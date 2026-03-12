@@ -43,6 +43,7 @@
 
 #include "device_config.h"
 #include "device_parameter.h"
+#include "button_parameter.h"
 
 #define SDA_PIN 21
 #define SCL_PIN 22
@@ -67,59 +68,82 @@ void setup() {
   new Supla::Html::DeviceInfo(&SuplaDevice);
   new Supla::Html::WifiParameters;
   new Supla::Html::ProtocolParameters;
+  new Supla::Html::ButtonMulticlickParameters();
+  new Supla::Html::ButtonHoldTimeParameters();
   new Supla::Html::DeviceParameter();
+  new Supla::Html::ButtonParameter();
 
   loadChannels();
 
   // Czyścimy runtimeChannels, aby nie było starych wskaźników
-      // Czyścimy runtimeChannels
-    for (auto &rt : runtimeChannels) {
-        for (auto r : rt.relays) delete r;
-        for (auto b : rt.buttons) delete b;
-    }
-    runtimeChannels.clear();
-    runtimeChannels.resize(channelCount);
+  // Czyścimy runtimeChannels
+  for (auto &rt : runtimeChannels) {
+    for (auto r : rt.relays) delete r;
+    for (auto b : rt.buttons) delete b;
+  }
+  runtimeChannels.clear();
+  runtimeChannels.resize(channelCount);
 
-    for (int i = 0; i < channelCount; i++) {
-        auto &c = channels[i];
-        auto &rt = runtimeChannels[i];
+  for (int i = 0; i < channelCount; i++) {
+    auto &c = channels[i];
+    auto &rt = runtimeChannels[i];
 
-        switch (c.type) {
-            case CHANNEL_RELAY:
-            case CHANNEL_RELAY_INVERTED: {
-                auto relay = new Supla::Control::Relay(c.gpio, true, true);
-                relay->keepTurnOnDuration();
-                relay->setDefaultStateRestore();
-                relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
-                rt.relays.push_back(relay);
-                break;
-            }
+    switch (c.type) {
+      case CHANNEL_RELAY:
+      case CHANNEL_RELAY_INVERTED: {
+        auto relay = new Supla::Control::Relay(c.gpio, true, true);
+        relay->keepTurnOnDuration();
+        relay->setDefaultStateRestore();
+        relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
+        rt.relays.push_back(relay);
+        break;
+      }
 
-            case CHANNEL_BUTTON:
-            case CHANNEL_BUTTON_INVERTED: {
-                auto button = new Supla::Control::Button(c.gpio, true, true);
-                button->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
-                rt.buttons.push_back(button);
-                break;
-            }
+      case CHANNEL_BUTTON:
+      case CHANNEL_BUTTON_INVERTED: {
+        auto button = new Supla::Control::Button(c.gpio, true, true);
 
-            case CHANNEL_DHT22:
-                new Supla::Sensor::DHT(c.gpio, DHT22);
-                break;
+        Supla::Control::Button::ButtonType bt = Supla::Control::Button::ButtonType::MONOSTABLE;
 
-            case CHANNEL_DS18x20:
-            //    new Supla::Sensor::DS18x20(c.gpio);
-                break;
-
-            default:
-                break;
+        switch (c.buttonType) {
+          case 0:
+            bt = Supla::Control::Button::ButtonType::MONOSTABLE;
+            break;
+          case 1:
+            bt = Supla::Control::Button::ButtonType::BISTABLE;
+            break;
+          case 2:
+            bt = Supla::Control::Button::ButtonType::MOTION_SENSOR;
+            break;
+          case 3:
+            bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL;
+            break;
+          default:
+            bt = Supla::Control::Button::ButtonType::MONOSTABLE;
+            break;
         }
-    }
 
-    attachButtons();
+        button->setButtonType(bt);
+        rt.buttons.push_back(button);
+        break;
+      }
+
+      case CHANNEL_DHT22:
+        new Supla::Sensor::DHT(c.gpio, DHT22);
+        break;
+
+      case CHANNEL_DS18x20:
+        //    new Supla::Sensor::DS18x20(c.gpio);
+        break;
+
+      default:
+        break;
+    }
+  }
+
+  attachButtons();
 
   // Po utworzeniu wszystkich przycisków i przekaźników, przypisz je
-
 
   // // fallback jeśli relay nie istnieje
   // else if (buttons[i] && relays[1]) {

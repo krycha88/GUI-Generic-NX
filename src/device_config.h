@@ -26,6 +26,7 @@ struct ChannelConfig {
   ChannelType type = CHANNEL_NONE;  // typ kanału
   int index = 0;                    // np. Relay1 → 101
   int gpio = -1;                    // -1 = brak przypisania
+  uint8_t buttonType = 0;
 };
 
 #define MAX_CHANNELS 16

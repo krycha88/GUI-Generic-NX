@@ -15,29 +15,39 @@ class DeviceParameter : public Supla::HtmlElement {
 
   void send(Supla::WebSender* sender) {
     sender->send("<h3>External Device</h3>");
+
     for (auto& g : gpioList) {
       int selectedFunction = -1;
 
+      // sprawdź jaka funkcja jest przypisana do GPIO
       for (uint8_t i = 0; i < channelCount; i++) {
         auto& ch = channels[i];
+
         if (ch.gpio == g.gpio) {
           selectedFunction = ch.index;
           break;
         }
       }
       sender->send("<div class=\"form-field\">");
+
       sender->sendLabelFor(g.gpioStr, g.label);
+
       sender->send("<select");
       sender->sendNameAndId(g.gpioStr);
       sender->send(">");
 
       for (auto& f : gpioFunctions) {
-        char idBuf[6];
+        if (selectedFunction == f.index)
+
+        char idBuf[8];
         snprintf(idBuf, sizeof(idBuf), "%d", f.index);
+
         sender->send("<option value=\"");
         sender->send(idBuf);
         sender->send("\"");
+
         sender->send(selected(selectedFunction == f.index));
+
         sender->send(">");
         sender->send(f.name);
         sender->send("</option>");
@@ -49,6 +59,7 @@ class DeviceParameter : public Supla::HtmlElement {
   }
 
   bool handleResponse(const char* key, const char* value) {
+    // 🔹 obsługa funkcji GPIO
     int gpio = atoi(key);
     int funcId = atoi(value);
 
@@ -66,7 +77,7 @@ class DeviceParameter : public Supla::HtmlElement {
       return false;
     }
 
-    // szukamy czy kanał już istnieje
+    // szukamy, czy kanał już istnieje
     for (uint8_t i = 0; i < channelCount; i++) {
       if (channels[i].gpio == gpio) {
         // jeśli funkcja = NONE, usuń kanał
@@ -83,6 +94,11 @@ class DeviceParameter : public Supla::HtmlElement {
         // aktualizuj istniejący kanał
         channels[i].type = func->type;
         channels[i].index = func->index;
+
+        // jeśli przycisk, zachowaj buttonType lub ustaw domyślnie 0
+        if (func->type == CHANNEL_BUTTON && channels[i].buttonType > 3)
+          channels[i].buttonType = 0;
+
         saveChannels();
         Serial.printf("Updated channel: GPIO %u -> type %u, index %u\n", gpio, func->type, func->index);
         return true;
@@ -95,6 +111,7 @@ class DeviceParameter : public Supla::HtmlElement {
         channels[channelCount].gpio = gpio;
         channels[channelCount].type = func->type;
         channels[channelCount].index = func->index;
+        channels[channelCount].buttonType = (func->type == CHANNEL_BUTTON) ? 0 : 0;
         channelCount++;
         saveChannels();
         Serial.printf("Added new channel: GPIO %u -> type %u, index %u\n", gpio, func->type, func->index);
