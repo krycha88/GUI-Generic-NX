@@ -36,11 +36,17 @@
 #include <supla/network/html/button_type_parameters.h>
 #include <supla/network/html/button_hold_time_parameters.h>
 #include <supla/storage/eeprom.h>
+#include <supla/network/html/relay_parameters.h>
 
 #include <Adafruit_Sensor.h>
 #include <DHT.h>
 #include <DHT_U.h>
+#include <supla/sensor/BMP180.h>
+#include <supla/sensor/BMP280.h>
+#include <supla/sensor/BME280.h>
+#include <Wire.h>
 
+#include "i2c_sensor_parameter.h"
 #include "device_config.h"
 #include "device_parameter.h"
 #include "button_parameter.h"
@@ -48,17 +54,8 @@
 #define SDA_PIN 21
 #define SCL_PIN 22
 
-#define RED_PIN         4
-#define GREEN_PIN       5
-#define BLUE_PIN        12
-#define BRIGHTNESS_PIN  13
-#define BUTTON_PIN      0
-#define STATUS_LED_GPIO 2
-
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
-
-Supla::Device::StatusLed statusLed(STATUS_LED_GPIO, true);  // inverted state
 Supla::EspWebServer suplaServer;
 
 void setup() {
@@ -72,6 +69,8 @@ void setup() {
   new Supla::Html::ButtonHoldTimeParameters();
   new Supla::Html::DeviceParameter();
   new Supla::Html::ButtonParameter();
+  new Supla::Html::I2CSensorParameter();
+  new Supla::Html::I2Cscanner();
 
   loadChannels();
 
@@ -84,6 +83,9 @@ void setup() {
   runtimeChannels.clear();
   runtimeChannels.resize(channelCount);
 
+  int sclPin = -1;
+  int sdaPin = -1;
+
   for (int i = 0; i < channelCount; i++) {
     auto &c = channels[i];
     auto &rt = runtimeChannels[i];
@@ -91,7 +93,9 @@ void setup() {
     switch (c.type) {
       case CHANNEL_RELAY:
       case CHANNEL_RELAY_INVERTED: {
-        auto relay = new Supla::Control::Relay(c.gpio, true, true);
+        const bool highIsOn = (c.type == CHANNEL_RELAY);
+
+        auto relay = new Supla::Control::Relay(c.gpio, highIsOn);
         relay->keepTurnOnDuration();
         relay->setDefaultStateRestore();
         relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
@@ -101,14 +105,13 @@ void setup() {
 
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_INVERTED: {
-        auto button = new Supla::Control::Button(c.gpio, true, true);
+        const bool pullUp = true;
+        const bool invertLogic = (c.type == CHANNEL_BUTTON_INVERTED);
+
+        auto button = new Supla::Control::Button(c.gpio, pullUp, invertLogic);
 
         Supla::Control::Button::ButtonType bt = Supla::Control::Button::ButtonType::MONOSTABLE;
-
         switch (c.buttonType) {
-          case 0:
-            bt = Supla::Control::Button::ButtonType::MONOSTABLE;
-            break;
           case 1:
             bt = Supla::Control::Button::ButtonType::BISTABLE;
             break;
@@ -128,12 +131,28 @@ void setup() {
         break;
       }
 
+      case CHANNEL_LED:
+      case CHANNEL_LED_INVERTED: {
+        const bool invert = (c.type == CHANNEL_LED_INVERTED);
+        new Supla::Device::StatusLed(c.gpio, invert);
+        break;
+      }
+
+      case CHANNEL_I2C_SCL: {
+        sclPin = c.gpio;
+        break;
+      }
+      case CHANNEL_I2C_SDA: {
+        sdaPin = c.gpio;
+        break;
+      }
+
       case CHANNEL_DHT22:
         new Supla::Sensor::DHT(c.gpio, DHT22);
         break;
 
       case CHANNEL_DS18x20:
-        //    new Supla::Sensor::DS18x20(c.gpio);
+        // new Supla::Sensor::DS18x20(c.gpio);
         break;
 
       default:
@@ -141,104 +160,50 @@ void setup() {
     }
   }
 
+  if (sclPin >= 0 && sdaPin >= 0) {
+    Wire.begin(sdaPin, sclPin);
+    for (uint8_t i = 0; i < i2cSensorCount; i++) {
+      auto &cfg = i2cSensors[i];
+
+      if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
+        continue;
+
+      const I2CSensorDesc *desc = nullptr;
+      for (const auto &d : i2cSensorList) {
+        if (d.type == cfg.type) {
+          desc = &d;
+          break;
+        }
+      }
+      if (!desc) {
+        Serial.printf("Nieznany sensor type %d\n", cfg.type);
+        continue;
+      }
+
+      switch (desc->type) {
+        case I2C_SENSOR_BME280:
+          new Supla::Sensor::BME280(desc->address);
+          Serial.printf("BME280 start na 0x%02X\n", desc->address);
+          break;
+
+        case I2C_SENSOR_BMP280:
+          new Supla::Sensor::BMP280(desc->address);
+          Serial.printf("BMP280 start na 0x%02X\n", desc->address);
+          break;
+
+        case I2C_SENSOR_BMP180:
+          new Supla::Sensor::BMP180(desc->address);
+          Serial.printf("BMP180 start na 0x%02X\n", desc->address);
+          break;
+
+        default:
+          Serial.printf("Nieznany sensor type %d na 0x%02X\n", desc->type, desc->address);
+          break;
+      }
+    }
+  }
+
   attachButtons();
-
-  // Po utworzeniu wszystkich przycisków i przekaźników, przypisz je
-
-  // // fallback jeśli relay nie istnieje
-  // else if (buttons[i] && relays[1]) {
-
-  //   Serial.print("Attach BUTTON ");
-  //   Serial.print(i);
-  //   Serial.println(" -> RELAY 1 (fallback)");
-
-  //   relays[1]->attach(buttons[i]);
-  // }
-
-  // new Supla::Html::StatusLedParameters;
-  //  new Supla::Html::ButtonMulticlickParameters;
-  //  new Supla::Html::ButtonHoldTimeParameters;
-  // new Supla::Html::ButtonUpdate(&suplaServer);
-  // new Supla::Html::DeviceParameter();
-
-  // Wire.begin(SDA_PIN, SCL_PIN);
-  // new Supla::Html::I2Cscanner();
-
-  // auto cfgButton = new Supla::Control::Button(BUTTON_PIN, true, true);
-  // cfgButton->configureAsConfigButton(&SuplaDevice);
-
-  //   sensorType = cfgGetUInt32(SENSOR_TYPE, 0, 0, 5);
-  // Serial.println("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
-  // Serial.println(sensorType);
-
-  // auto type = new Supla::Html::SelectInputParameter(TYP_WLACZNIKA, "Typ włącznika");
-  // type->registerValue("Bistabilny", 0);
-  // type->registerValue("Monostabilny", 1);
-
-  // auto mySelect = new Supla::Html::SelectInputParameter(SENSOR_TYPE, "Test Input");
-  // mySelect->registerValue("key1", 0);
-  // mySelect->registerValue("key2", 1);
-  // mySelect->registerValue("key3", 2);
-
-  // if (Supla::Storage::ConfigInstance()->getString(DEV_NAME, devName, 30)) {
-  //   SUPLA_LOG_DEBUG("# Param[%s]: %s", DEV_NAME, devName);
-  // }
-  // else {
-  //   SUPLA_LOG_DEBUG("# Param[%s] is not set", DEV_NAME);
-  // }
-
-  // nazwa urządzenia
-  //  new Supla::Html::CustomTextParameter(DEV_NAME, "Nazwa testowa", 30);
-
-  // selectMode = cfgGetUInt32(SELECT_MODE, 0, 0, 5);
-  // typ_tasmy = cfgGetUInt32(TYP_TASMY, 0, 0, 10);
-  // Typ_Wlacznika = cfgGetUInt32(TYP_WLACZNIKA, 0, 0, 3);
-
-  // btnStep = cfgGetInt32(BUTTON_STEP, 1, 1, 20);
-  // fadeEffect_ = cfgGetInt32(FADE_EFFECT, 2000, 1, 3000);
-  // iterationDelay = cfgGetInt32(ITERATION_DELAY, 2000, 1, 5000);
-
-  // ilosc_diod = cfgGetUInt32(ILOSC_DIOD, 180, 0, 600);
-  // Predkosc = cfgGetUInt32(PARAM3, 10, 0, 1000);
-
-  // Serial.println("==== Konfiguracja ====");
-
-  // Serial.print("selectMode: ");
-  // Serial.println(selectMode);
-
-  // Serial.print("typ_tasmy: ");
-  // Serial.println(typ_tasmy);
-
-  // Serial.print("Typ_Wlacznika: ");
-  // Serial.println(Typ_Wlacznika);
-
-  // Serial.print("btnStep: ");
-  // Serial.println(btnStep);
-
-  // Serial.print("fadeEffect_: ");
-  // Serial.println(fadeEffect_);
-
-  // Serial.print("iterationDelay: ");
-  // Serial.println(iterationDelay);
-
-  // Serial.print("ilosc_diod: ");
-  // Serial.println(ilosc_diod);
-
-  // Serial.print("Predkosc: ");
-  // Serial.println(Predkosc);
-
-  // auto rgbw = new Supla::Control::RGBWLeds(RED_PIN, GREEN_PIN, BLUE_PIN, BRIGHTNESS_PIN);
-  // auto button = new Supla::Control::Button(BUTTON_PIN, true, true);
-  // button->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
-
-  // button->setMulticlickTime(200);
-  // button->setHoldTime(400);
-  // button->repeatOnHoldEvery(35);
-
-  // auto buttonGroup = new Supla::Control::GroupButtonControlRgbw;
-
-  // buttonGroup->attach(button);
-  // buttonGroup->addToGroup(rgbw);
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);

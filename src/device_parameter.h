@@ -1,9 +1,9 @@
 #pragma once
+#include "device_config.h"
+
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
 #include <supla/tools.h>
-
-#include "device_config.h"
 
 namespace Supla {
 namespace Html {
@@ -14,7 +14,7 @@ class DeviceParameter : public Supla::HtmlElement {
   }
 
   void send(Supla::WebSender* sender) {
-    sender->send("<h3>External Device</h3>");
+    sender->send("<h3>GPIO Functions</h3>");
 
     for (auto& g : gpioList) {
       int selectedFunction = -1;
@@ -28,6 +28,9 @@ class DeviceParameter : public Supla::HtmlElement {
           break;
         }
       }
+
+      //::ChannelType selectedType = CHANNEL_NONE;
+
       sender->send("<div class=\"form-field\">");
 
       sender->sendLabelFor(g.gpioStr, g.label);
@@ -37,7 +40,8 @@ class DeviceParameter : public Supla::HtmlElement {
       sender->send(">");
 
       for (auto& f : gpioFunctions) {
-        if (selectedFunction == f.index)
+        // if (selectedFunction == f.index)
+        // selectedType = f.type;
 
         char idBuf[8];
         snprintf(idBuf, sizeof(idBuf), "%d", f.index);
@@ -59,11 +63,9 @@ class DeviceParameter : public Supla::HtmlElement {
   }
 
   bool handleResponse(const char* key, const char* value) {
-    // 🔹 obsługa funkcji GPIO
     int gpio = atoi(key);
     int funcId = atoi(value);
 
-    // znajdź funkcję w gpioFunctions
     GpioFunction* func = nullptr;
     for (auto& f : gpioFunctions) {
       if (f.index == funcId) {

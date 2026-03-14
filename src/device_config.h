@@ -5,6 +5,7 @@
 #include <supla/log_wrapper.h>
 
 #include <supla/sensor/DHT.h>
+#include "i2c_sensor_parameter.h"
 
 enum ChannelType
 {
@@ -13,14 +14,18 @@ enum ChannelType
   CHANNEL_RELAY_INVERTED,
   CHANNEL_BUTTON,
   CHANNEL_BUTTON_INVERTED,
+  CHANNEL_LED,
+  CHANNEL_LED_INVERTED,
   CHANNEL_SENSOR,
   CHANNEL_DS18x20,
+  CHANNEL_I2C_SCL,
+  CHANNEL_I2C_SDA,
+  CHANNEL_BME280,
+  CHANNEL_BMP180,
+  CHANNEL_BMP280,
   CHANNEL_DHT22,
   CHANNEL_ADC
 };
-
-#define MAX_RELAYS  4
-#define MAX_BUTTONS 4
 
 struct ChannelConfig {
   ChannelType type = CHANNEL_NONE;  // typ kanału
@@ -33,15 +38,34 @@ struct ChannelConfig {
 ChannelConfig channels[MAX_CHANNELS];
 uint8_t channelCount = 0;
 
-struct ChannelRuntime {
-  std::vector<Supla::Control::Relay *> relays;
-  std::vector<Supla::Control::Button *> buttons;
-  // Supla::Sensor::Sensor* sensor = nullptr; // opcjonalnie
+enum I2CSensorType
+{
+  I2C_SENSOR_NONE = 0,
+  I2C_SENSOR_BMP180,
+  I2C_SENSOR_BMP280,
+  I2C_SENSOR_BME280,
 };
 
-std::vector<ChannelRuntime> runtimeChannels;
+struct I2CSensorDesc {
+  I2CSensorType type;  // typ sensora
+  uint8_t address;     // stały adres I2C
+  const char *label;   // opis, np. "BMP280 Temp/Press"
+};
 
-struct {
+// stała lista wszystkich możliwych czujników
+static const I2CSensorDesc i2cSensorList[] = {
+    {I2C_SENSOR_BMP280, 0x76, "BMP280"}, {I2C_SENSOR_BMP180, 0x77, "BMP180"}, {I2C_SENSOR_BME280, 0x60, "BME280"}};
+
+struct I2CSensorConfig {
+  I2CSensorType type;  // typ sensora (może być I2C_SENSOR_NONE)
+  bool enabled;        // czy włączony
+};
+
+#define MAX_I2C_SENSORS 8
+I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
+uint8_t i2cSensorCount = sizeof(i2cSensors) / sizeof(i2cSensors[0]);
+
+static const struct {
   uint8_t gpio;         // wartość liczbowa GPIO
   const char *gpioStr;  // GPIO jako string (np. do configu)
   const char *label;    // opis
@@ -63,11 +87,6 @@ GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE},
                                 {"Relay3", 103, CHANNEL_RELAY},
                                 {"Relay4", 104, CHANNEL_RELAY},
                                 {"Relay5", 105, CHANNEL_RELAY},
-                                {"Relay6", 106, CHANNEL_RELAY},
-                                {"Relay7", 107, CHANNEL_RELAY},
-                                {"Relay8", 108, CHANNEL_RELAY},
-                                {"Relay9", 109, CHANNEL_RELAY},
-                                {"Relay10", 110, CHANNEL_RELAY},
 
                                 // Przekaźniki odwrócone
                                 {"Relay1_i", 111, CHANNEL_RELAY_INVERTED},
@@ -82,11 +101,6 @@ GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE},
                                 {"Button3", 203, CHANNEL_BUTTON},
                                 {"Button4", 204, CHANNEL_BUTTON},
                                 {"Button5", 205, CHANNEL_BUTTON},
-                                {"Button6", 206, CHANNEL_BUTTON},
-                                {"Button7", 207, CHANNEL_BUTTON},
-                                {"Button8", 208, CHANNEL_BUTTON},
-                                {"Button9", 209, CHANNEL_BUTTON},
-                                {"Button10", 210, CHANNEL_BUTTON},
 
                                 // Przyciski odwrócone
                                 {"Button1_i", 211, CHANNEL_BUTTON_INVERTED},
@@ -95,34 +109,59 @@ GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE},
                                 {"Button4_i", 214, CHANNEL_BUTTON_INVERTED},
                                 {"Button5_i", 215, CHANNEL_BUTTON_INVERTED},
 
-                                // ===== Sensory =====
-                                {"DS18x20_1", 301, CHANNEL_DS18x20},
-                                {"DS18x20_2", 302, CHANNEL_DS18x20},
-                                {"DHT22_1", 401, CHANNEL_DHT22},
-                                {"ADC Input", 501, CHANNEL_ADC}};
+                                {"Led1", 288, CHANNEL_LED},
+                                {"Led1i", 320, CHANNEL_LED_INVERTED},
 
-void loadChannels() {
+                                // ===== Sensory =====
+                                {"I2C SCL", 608, CHANNEL_I2C_SCL},
+                                {"I2C SDA", 640, CHANNEL_I2C_SDA}};
+
+struct ChannelRuntime {
+  std::vector<Supla::Control::Relay *> relays;
+  std::vector<Supla::Control::Button *> buttons;
+};
+
+std::vector<ChannelRuntime> runtimeChannels;
+
+inline void loadChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;
 
+  // ===== GPIO channels =====
   cfg->getUInt8("ch_count", &channelCount);
   if (channelCount > MAX_CHANNELS)
     channelCount = MAX_CHANNELS;
 
   cfg->getBlob("channels", reinterpret_cast<char *>(channels), sizeof(ChannelConfig) * channelCount);
 
+  // przygotuj runtime
   runtimeChannels.clear();
-  runtimeChannels.resize(channelCount);  // przygotuj miejsce na wskaźniki
+  runtimeChannels.resize(channelCount);
+
+  // ===== I2C sensors =====
+  // cfg->getUInt8("i2c_count", &i2cSensorCount);
+  // if (i2cSensorCount > MAX_I2C_SENSORS)
+  //   i2cSensorCount = MAX_I2C_SENSORS;
+
+  cfg->getBlob("i2c_sensors", reinterpret_cast<char *>(i2cSensors), sizeof(I2CSensorConfig) * i2cSensorCount);
 }
 
-void saveChannels() {
+inline void saveChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;
 
+  // ===== GPIO channels =====
   cfg->setUInt8("ch_count", channelCount);
+
   cfg->setBlob("channels", reinterpret_cast<const char *>(channels), sizeof(ChannelConfig) * channelCount);
+
+  // ===== I2C sensors =====
+  // cfg->setUInt8("i2c_count", i2cSensorCount);
+
+  cfg->setBlob("i2c_sensors", reinterpret_cast<const char *>(i2cSensors), sizeof(I2CSensorConfig) * i2cSensorCount);
+
   cfg->saveWithDelay(5000);
 }
 
