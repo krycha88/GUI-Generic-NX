@@ -2,7 +2,7 @@
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
 #include <supla/tools.h>
-
+#include "storage.h"
 #include "device_config.h"
 
 namespace Supla {
@@ -63,7 +63,8 @@ class ButtonParameter : public Supla::HtmlElement {
           }
         }
 
-        const char* names[] = {"Monostable", "Bistable", "Motion sensor", "Central control"};
+        //const char* names[] = {"Monostable", "Bistable", "Motion sensor", "Central control"};
+        const char* names[] = {"Monostable", "Bistable", "Motion sensor"};
 
         for (uint8_t i = 0; i < 4; i++) {
           sender->send("<option value=\"");

@@ -5,7 +5,7 @@
 #include <supla/log_wrapper.h>
 
 #include <supla/sensor/DHT.h>
-#include "i2c_sensor_parameter.h"
+#include "storage.h"
 
 enum ChannelType
 {
@@ -38,274 +38,108 @@ struct ChannelConfig {
 ChannelConfig channels[MAX_CHANNELS];
 uint8_t channelCount = 0;
 
-enum I2CSensorType
-{
-  I2C_SENSOR_NONE = 0,
-  I2C_SENSOR_BMP180,
-  I2C_SENSOR_BMP280,
-  I2C_SENSOR_BME280,
-};
-
-struct I2CSensorDesc {
-  I2CSensorType type;  // typ sensora
-  uint8_t address;     // stały adres I2C
-  const char *label;   // opis, np. "BMP280 Temp/Press"
-};
-
-// stała lista wszystkich możliwych czujników
-static const I2CSensorDesc i2cSensorList[] = {
-    {I2C_SENSOR_BMP280, 0x76, "BMP280"}, {I2C_SENSOR_BMP180, 0x77, "BMP180"}, {I2C_SENSOR_BME280, 0x60, "BME280"}};
-
-struct I2CSensorConfig {
-  I2CSensorType type;  // typ sensora (może być I2C_SENSOR_NONE)
-  bool enabled;        // czy włączony
-};
-
-#define MAX_I2C_SENSORS 8
-I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
-uint8_t i2cSensorCount = sizeof(i2cSensors) / sizeof(i2cSensors[0]);
-
 static const struct {
   uint8_t gpio;         // wartość liczbowa GPIO
-  const char *gpioStr;  // GPIO jako string (np. do configu)
-  const char *label;    // opis
+  const char* gpioStr;  // GPIO jako string (np. do configu)
+  const char* label;    // opis
 } gpioList[] = {{16, "16", "D0 GPIO16"}, {5, "5", "D1 GPIO5"},    {4, "4", "D2 GPIO4"},    {0, "0", "D3 GPIO0"},
                 {2, "2", "D4 GPIO2"},    {14, "14", "D5 GPIO14"}, {12, "12", "D6 GPIO12"}, {13, "13", "D7 GPIO13"},
                 {15, "15", "D8 GPIO15"}, {3, "3", "RX GPIO3"},    {1, "1", "TX GPIO1"}};
 
 struct GpioFunction {
-  const char *name;
-  int index;         // Twój własny ID
-  ChannelType type;  // Typ funkcji
+  const char* name;
+  int index;         // Twój własny ID (bez zmian)
+  ChannelType type;  // Typ funkcji (bez zmian)
+  uint8_t group;     // <--- NOWE: numer grupy logicznej (0 = brak grupy)
 };
 
-GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE},
+GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE, 0},
 
                                 // ===== Przekaźniki =====
-                                {"Relay1", 101, CHANNEL_RELAY},
-                                {"Relay2", 102, CHANNEL_RELAY},
-                                {"Relay3", 103, CHANNEL_RELAY},
-                                {"Relay4", 104, CHANNEL_RELAY},
-                                {"Relay5", 105, CHANNEL_RELAY},
+                                {"Relay1", 101, CHANNEL_RELAY, 1},
+                                {"Relay2", 102, CHANNEL_RELAY, 2},
+                                {"Relay3", 103, CHANNEL_RELAY, 3},
+                                {"Relay4", 104, CHANNEL_RELAY, 4},
+                                {"Relay5", 105, CHANNEL_RELAY, 5},
 
                                 // Przekaźniki odwrócone
-                                {"Relay1_i", 111, CHANNEL_RELAY_INVERTED},
-                                {"Relay2_i", 112, CHANNEL_RELAY_INVERTED},
-                                {"Relay3_i", 113, CHANNEL_RELAY_INVERTED},
-                                {"Relay4_i", 114, CHANNEL_RELAY_INVERTED},
-                                {"Relay5_i", 115, CHANNEL_RELAY_INVERTED},
+                                {"Relay1_i", 111, CHANNEL_RELAY_INVERTED, 1},
+                                {"Relay2_i", 112, CHANNEL_RELAY_INVERTED, 2},
+                                {"Relay3_i", 113, CHANNEL_RELAY_INVERTED, 3},
+                                {"Relay4_i", 114, CHANNEL_RELAY_INVERTED, 4},
+                                {"Relay5_i", 115, CHANNEL_RELAY_INVERTED, 5},
 
                                 // ===== Przyciski =====
-                                {"Button1", 201, CHANNEL_BUTTON},
-                                {"Button2", 202, CHANNEL_BUTTON},
-                                {"Button3", 203, CHANNEL_BUTTON},
-                                {"Button4", 204, CHANNEL_BUTTON},
-                                {"Button5", 205, CHANNEL_BUTTON},
+                                {"Button1", 201, CHANNEL_BUTTON, 1},
+                                {"Button2", 202, CHANNEL_BUTTON, 2},
+                                {"Button3", 203, CHANNEL_BUTTON, 3},
+                                {"Button4", 204, CHANNEL_BUTTON, 4},
+                                {"Button5", 205, CHANNEL_BUTTON, 5},
 
                                 // Przyciski odwrócone
-                                {"Button1_i", 211, CHANNEL_BUTTON_INVERTED},
-                                {"Button2_i", 212, CHANNEL_BUTTON_INVERTED},
-                                {"Button3_i", 213, CHANNEL_BUTTON_INVERTED},
-                                {"Button4_i", 214, CHANNEL_BUTTON_INVERTED},
-                                {"Button5_i", 215, CHANNEL_BUTTON_INVERTED},
+                                {"Button1_i", 211, CHANNEL_BUTTON_INVERTED, 1},
+                                {"Button2_i", 212, CHANNEL_BUTTON_INVERTED, 2},
+                                {"Button3_i", 213, CHANNEL_BUTTON_INVERTED, 3},
+                                {"Button4_i", 214, CHANNEL_BUTTON_INVERTED, 4},
+                                {"Button5_i", 215, CHANNEL_BUTTON_INVERTED, 5},
 
-                                {"Led1", 288, CHANNEL_LED},
-                                {"Led1i", 320, CHANNEL_LED_INVERTED},
+                                {"Led1", 288, CHANNEL_LED, 1},
+                                {"Led1i", 320, CHANNEL_LED_INVERTED, 1},
 
                                 // ===== Sensory =====
-                                {"I2C SCL", 608, CHANNEL_I2C_SCL},
-                                {"I2C SDA", 640, CHANNEL_I2C_SDA}};
+                                {"I2C SCL", 608, CHANNEL_I2C_SCL, 0},
+                                {"I2C SDA", 640, CHANNEL_I2C_SDA, 0}};
 
-struct ChannelRuntime {
-  std::vector<Supla::Control::Relay *> relays;
-  std::vector<Supla::Control::Button *> buttons;
+struct DeviceRuntime {
+  // Przekaźniki + grupy (do łączenia z przyciskami)
+  Supla::Control::Relay* relays[MAX_CHANNELS];
+  uint8_t relayGroup[MAX_CHANNELS];
+  int relayCount = 0;
+
+  // Przyciski (opcjonalnie, jeśli chcesz je potem sprzątać lub referencjonować)
+  Supla::Control::Button* buttons[MAX_CHANNELS];
+  int buttonCount = 0;
+
+  // LED-y (opcjonalnie)
+  // Supla::Device::StatusLed* leds[MAX_CHANNELS];
+  // int                       ledCount = 0;
+
+  // I2C (opcjonalnie; tylko piny lub też wskaźniki do sensorów)
+  int sdaPin = -1;
+  int sclPin = -1;
+
+  // (opcjonalnie) Czujniki I2C – jeśli chcesz trzymać wskaźniki
+  // Supla::Sensor::BME280* bmeList[MAX_I2C_SENSORS]; int bmeCount = 0;
+
+  void clear() {
+    relayCount = 0;
+    buttonCount = 0;
+    // ledCount = 0;
+    sdaPin = sclPin = -1;
+  }
+
+  void cleanup() {
+    for (int i = 0; i < buttonCount; ++i) {
+      delete buttons[i];
+      buttons[i] = nullptr;
+    }
+    for (int i = 0; i < relayCount; ++i) {
+      delete relays[i];
+      relays[i] = nullptr;
+    }
+    // for (int i = 0; i < ledCount;    ++i) { delete leds[i];    leds[i]    = nullptr; }
+    clear();
+  }
 };
 
-std::vector<ChannelRuntime> runtimeChannels;
+DeviceRuntime rt;
 
-inline void loadChannels() {
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return;
+static inline const GpioFunction* findGpioFuncById(int id) {
+  const size_t count = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
 
-  // ===== GPIO channels =====
-  cfg->getUInt8("ch_count", &channelCount);
-  if (channelCount > MAX_CHANNELS)
-    channelCount = MAX_CHANNELS;
-
-  cfg->getBlob("channels", reinterpret_cast<char *>(channels), sizeof(ChannelConfig) * channelCount);
-
-  // przygotuj runtime
-  runtimeChannels.clear();
-  runtimeChannels.resize(channelCount);
-
-  // ===== I2C sensors =====
-  // cfg->getUInt8("i2c_count", &i2cSensorCount);
-  // if (i2cSensorCount > MAX_I2C_SENSORS)
-  //   i2cSensorCount = MAX_I2C_SENSORS;
-
-  cfg->getBlob("i2c_sensors", reinterpret_cast<char *>(i2cSensors), sizeof(I2CSensorConfig) * i2cSensorCount);
-}
-
-inline void saveChannels() {
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return;
-
-  // ===== GPIO channels =====
-  cfg->setUInt8("ch_count", channelCount);
-
-  cfg->setBlob("channels", reinterpret_cast<const char *>(channels), sizeof(ChannelConfig) * channelCount);
-
-  // ===== I2C sensors =====
-  // cfg->setUInt8("i2c_count", i2cSensorCount);
-
-  cfg->setBlob("i2c_sensors", reinterpret_cast<const char *>(i2cSensors), sizeof(I2CSensorConfig) * i2cSensorCount);
-
-  cfg->saveWithDelay(5000);
-}
-
-void attachButtons() {
-  for (int i = 0; i < channelCount; i++) {
-    auto &btnChannel = channels[i];
-    auto &rtBtn = runtimeChannels[i];
-
-    // Pomijamy kanały bez przycisków
-    if (rtBtn.buttons.empty())
-      continue;
-
-    for (auto button : rtBtn.buttons) {
-      auto at = new Supla::Control::ActionTrigger();
-
-      // Przypisujemy wszystkie przekaźniki w runtimeChannels, które mają ten sam index grupy
-      int buttonGroup = btnChannel.index % 100;
-
-      for (int j = 0; j < channelCount; j++) {
-        auto &relayChannel = channels[j];
-        auto &rtRelay = runtimeChannels[j];
-
-        if (rtRelay.relays.empty())
-          continue;
-
-        int relayGroup = relayChannel.index % 100;
-
-        // jeśli numer grupy pasuje, przypisujemy przekaźnik do przycisku
-        if (relayGroup == buttonGroup) {
-          for (auto relay : rtRelay.relays) {
-            relay->attach(button);
-            at->setRelatedChannel(relay);
-          }
-        }
-      }
-
-      at->attach(button);
-    }
+  for (size_t i = 0; i < count; ++i) {
+    if (gpioFunctions[i].index == id)
+      return &gpioFunctions[i];
   }
-}
-
-inline int32_t cfgGetInt32(const char *key, int32_t def = 0, int32_t minVal = 0, int32_t maxVal = 0) {
-  auto cfg = Supla::Storage::ConfigInstance();
-  int32_t value;
-
-  if (!cfg || !cfg->getInt32(key, &value)) {
-    value = def;
-    if (cfg) {
-      cfg->setInt32(key, value);
-    }
-  }
-
-  if ((minVal != 0 && value < minVal) || (maxVal != 0 && value > maxVal)) {
-    value = def;
-    if (cfg) {
-      cfg->setInt32(key, value);
-    }
-  }
-
-  // SUPLA_LOG_DEBUG("# Param[%s]: %d", key, value);
-  return value;
-}
-
-inline uint32_t cfgGetUInt32(const char *key, uint32_t def = 0, uint32_t minVal = 0, uint32_t maxVal = 0) {
-  auto cfg = Supla::Storage::ConfigInstance();
-  uint32_t value;
-
-  if (!cfg->getUInt32(key, &value)) {
-    value = def;
-    cfg->setUInt32(key, value);
-  }
-
-  if ((minVal != 0 && value < minVal) || (maxVal != 0 && value > maxVal)) {
-    value = def;
-    cfg->setUInt32(key, value);
-  }
-
-  // SUPLA_LOG_DEBUG("# Param[%s]: %u", key, value);
-  return value;
-}
-
-inline void cfgGetString(const char *key, char *value, size_t maxSize, const char *def = "") {
-  auto cfg = Supla::Storage::ConfigInstance();
-
-  if (cfg && cfg->getString(key, value, maxSize)) {
-    SUPLA_LOG_DEBUG("# Param[%s]: %s", key, value);
-  }
-  else {
-    strncpy(value, def, maxSize);
-    value[maxSize - 1] = '\0';  // zabezpieczenie końca stringa
-    if (cfg) {
-      cfg->setString(key, value);
-    }
-    // SUPLA_LOG_DEBUG("# Param[%s] is not set, default=%s", key, value);
-  }
-}
-
-inline uint32_t cfgGetStringAsUInt32(const char *key, uint32_t def = 0) {
-  char valueStr[32];
-  cfgGetString(key, valueStr, sizeof(valueStr), "-1");
-
-  if (strcmp(valueStr, "-1") == 0) {
-    return def;
-  }
-
-  return static_cast<uint32_t>(atoi(valueStr));
-}
-// if (Supla::Storage::ConfigInstance()->getString(DEV_NAME, devName, 30)) {
-//   SUPLA_LOG_DEBUG("# Param[%s]: %s", DEV_NAME, devName);
-// }
-// else {
-//   SUPLA_LOG_DEBUG("# Param[%s] is not set", DEV_NAME);
-// }
-
-inline bool cfgSetUInt32(const char *key, uint32_t value, uint32_t minVal, uint32_t maxVal, uint32_t &varRef) {
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return false;
-
-  if (value < minVal)
-    value = minVal;
-  if (value > maxVal)
-    value = maxVal;
-
-  cfg->setUInt32(key, value);
-  varRef = value;
-
-  // SUPLA_LOG_DEBUG("# Set Param[%s]: %u", key, value);
-  return true;
-}
-
-inline bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal, int32_t &varRef) {
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return false;
-
-  if (value < minVal)
-    value = minVal;
-  if (value > maxVal)
-    value = maxVal;
-
-  cfg->setInt32(key, value);
-  varRef = value;
-
-  // SUPLA_LOG_DEBUG("# Set Param[%s]: %d", key, value);
-  return true;
+  return nullptr;
 }
