@@ -67,8 +67,10 @@ class DeviceParameter : public Supla::HtmlElement {
     int gpio = atoi(key);
     int funcId = atoi(value);
 
-    GpioFunction* func = nullptr;
+    Serial.printf("\n[REQ] GPIO=%d funcId=%d\n", gpio, funcId);
 
+    // --- znajdź funkcję w tabeli ---
+    GpioFunction* func = nullptr;
     for (auto& f : gpioFunctions) {
       if (f.index == funcId) {
         func = &f;
@@ -77,70 +79,57 @@ class DeviceParameter : public Supla::HtmlElement {
     }
 
     if (!func) {
-      Serial.printf("Unknown function ID: %d\n", funcId);
+      Serial.printf("[ERR] No function for ID=%d\n", funcId);
       return false;
     }
 
-    // --- SZUKAJ ISTNIEJĄCEGO KANAŁU ---
+    Serial.printf("[MAP] %s (index=%d base=%d)\n", func->name, func->index, func->base);
+
+    // --- szukaj istniejącego kanału ---
     for (uint8_t i = 0; i < channelCount; i++) {
       if (channels[i].gpio == gpio) {
-        // USUWANIE FUNKCJI
-        if (func->type == CHANNEL_NONE) {
-          for (uint8_t j = i; j < channelCount - 1; j++) channels[j] = channels[j + 1];
+        Serial.printf("[FOUND] Channel idx=%d supla=%u\n", i, channels[i].suplaChannelNumber);
 
+        // usuwanie
+        if (func->type == CHANNEL_NONE) {
+          Serial.println("[DO] remove");
+          for (uint8_t j = i; j < channelCount - 1; j++) channels[j] = channels[j + 1];
           channelCount--;
           saveChannels();
-          Serial.printf("Channel removed GPIO %d\n", gpio);
           return true;
         }
 
-        // BLOKADA: rodzina musi być ta sama
-        if (getFamily(channels[i].type) != func->family) {
-          Serial.printf("FAMILY BLOCK: cannot change %d → %d\n", channels[i].type, func->type);
-          return false;
-        }
-
-        // BLOKADA: grupa musi być ta sama
-        if (channels[i].index != func->index && func->group != 0 && func->group != gpioFunctions[i].group) {
-          Serial.println("GROUP BLOCK: groups differ");
-          return false;
-        }
-
-        // --- AKTUALIZACJA ---
+        // aktualizacja (supla NIE zmieniamy)
+        Serial.println("[DO] update");
         channels[i].type = func->type;
         channels[i].index = func->index;
-
-        // suplaChannel must follow the same function group
-        channels[i].suplaChannelNumber = calcSuplaChannel(func);
-
         saveChannels();
-
-        Serial.printf("Updated channel GPIO %d → Supla %u\n", gpio, channels[i].suplaChannelNumber);
-
         return true;
       }
     }
 
-    // --- NOWY KANAŁ ---
+    // --- nowy kanał ---
     if (func->type != CHANNEL_NONE) {
-      if (channelCount < MAX_CHANNELS) {
-        channels[channelCount].gpio = gpio;
-        channels[channelCount].type = func->type;
-        channels[channelCount].index = func->index;
-        channels[channelCount].buttonType = 0;
-        channels[channelCount].suplaChannelNumber = calcSuplaChannel(func);
-
-        channelCount++;
-
-        saveChannels();
-
-        Serial.printf("New channel GPIO %d → Supla %u\n", gpio, channels[channelCount - 1].suplaChannelNumber);
-
-        return true;
+      if (channelCount >= MAX_CHANNELS) {
+        Serial.println("[ERR] No slots");
+        return false;
       }
 
-      Serial.println("No channel slots left!");
-      return false;
+      Serial.println("[NEW] create channel");
+
+      channels[channelCount].gpio = gpio;
+      channels[channelCount].type = func->type;
+      channels[channelCount].index = func->index;
+      channels[channelCount].buttonType = 0;
+
+      uint8_t supla = findFreeSuplaChannel(func->base);
+      channels[channelCount].suplaChannelNumber = supla;
+
+      Serial.printf("[SUPLA] assigned=%u (base=%d)\n", supla, func->base);
+
+      channelCount++;
+      saveChannels();
+      return true;
     }
 
     return true;

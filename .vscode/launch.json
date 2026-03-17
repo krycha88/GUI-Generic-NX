@@ -12,9 +12,9 @@
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug",
-            "executable": "c:/Users/kfranieczek/Documents/PlatformIO/Projects/SuplaDeviceGUI/.pio/build/SuplaDevice_1MB/firmware.elf",
+            "executable": "C:/Users/user/Documents/GitHub/SuplaDeviceGUI/.pio/build/SuplaDevice_1MB/firmware.elf",
             "projectEnvName": "SuplaDevice_1MB",
-            "toolchainBinDir": "C:/Users/kfranieczek/.platformio/packages/toolchain-xtensa/bin",
+            "toolchainBinDir": "C:/Users/user/.platformio/packages/toolchain-xtensa/bin",
             "internalConsoleOptions": "openOnSessionStart",
             "preLaunchTask": {
                 "type": "PlatformIO",
@@ -25,18 +25,18 @@
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug (skip Pre-Debug)",
-            "executable": "c:/Users/kfranieczek/Documents/PlatformIO/Projects/SuplaDeviceGUI/.pio/build/SuplaDevice_1MB/firmware.elf",
+            "executable": "C:/Users/user/Documents/GitHub/SuplaDeviceGUI/.pio/build/SuplaDevice_1MB/firmware.elf",
             "projectEnvName": "SuplaDevice_1MB",
-            "toolchainBinDir": "C:/Users/kfranieczek/.platformio/packages/toolchain-xtensa/bin",
+            "toolchainBinDir": "C:/Users/user/.platformio/packages/toolchain-xtensa/bin",
             "internalConsoleOptions": "openOnSessionStart"
         },
         {
             "type": "platformio-debug",
             "request": "launch",
             "name": "PIO Debug (without uploading)",
-            "executable": "c:/Users/kfranieczek/Documents/PlatformIO/Projects/SuplaDeviceGUI/.pio/build/SuplaDevice_1MB/firmware.elf",
+            "executable": "C:/Users/user/Documents/GitHub/SuplaDeviceGUI/.pio/build/SuplaDevice_1MB/firmware.elf",
             "projectEnvName": "SuplaDevice_1MB",
-            "toolchainBinDir": "C:/Users/kfranieczek/.platformio/packages/toolchain-xtensa/bin",
+            "toolchainBinDir": "C:/Users/user/.platformio/packages/toolchain-xtensa/bin",
             "internalConsoleOptions": "openOnSessionStart",
             "loadMode": "manual"
         }

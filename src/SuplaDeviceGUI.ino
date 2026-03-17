@@ -59,6 +59,8 @@ Supla::EspWebServer suplaServer;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
+
+  // cleanupChannels();
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
   new Supla::Html::WifiParameters;
@@ -126,12 +128,12 @@ void setup() {
         dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
         break;
 
-      // case CHANNEL_DS18x20:
-      //   // new Supla::Sensor::DS18x20(c.gpio);
-      //   break;
+        // case CHANNEL_DS18x20:
+        //   // new Supla::Sensor::DS18x20(c.gpio);
+        //   break;
 
-      // default:
-      //   break;
+        // default:
+        //   break;
     }
   }
 
@@ -157,23 +159,25 @@ void setup() {
         continue;
       }
 
-      // Tworzenie sensora + przypisanie numeru SUPLA
       switch (desc->type) {
         case I2C_SENSOR_BME280: {
           auto *s = new Supla::Sensor::BME280(desc->address);
           s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+          s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
           Serial.printf("BME280 start 0x%02X, kanał %u\n", desc->address, cfg.suplaChannelNumber);
         } break;
 
         case I2C_SENSOR_BMP280: {
           auto *s = new Supla::Sensor::BMP280(desc->address);
           s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+          s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
           Serial.printf("BMP280 start 0x%02X, kanał %u\n", desc->address, cfg.suplaChannelNumber);
         } break;
 
         case I2C_SENSOR_BMP180: {
           auto *s = new Supla::Sensor::BMP180(desc->address);
           s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+          s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
           Serial.printf("BMP180 start 0x%02X, kanał %u\n", desc->address, cfg.suplaChannelNumber);
         } break;
 
@@ -219,9 +223,9 @@ void setup() {
       }
       button->setButtonType(bt);
 
-      if (rt.buttonCount < MAX_CHANNELS) {
-        rt.buttons[rt.buttonCount++] = button;  // opcjonalne (tylko jeśli kiedyś chcesz sprzątać)
-      }
+      // if (rt.buttonCount < MAX_CHANNELS) {
+      //   rt.buttons[rt.buttonCount++] = button;  // opcjonalne (tylko jeśli kiedyś chcesz sprzątać)
+      // }
 
       // Podpinamy do wszystkich przekaźników z tej samej grupy
       auto *at = new Supla::Control::ActionTrigger();
@@ -231,6 +235,7 @@ void setup() {
         if (rt.relayGroup[r] == group) {
           rt.relays[r]->attach(button);
           at->setRelatedChannel(rt.relays[r]);
+          at->getChannel()->setChannelNumber(c.suplaChannelNumber);
         }
       }
       at->attach(button);

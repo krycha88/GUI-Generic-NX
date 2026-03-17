@@ -63,10 +63,10 @@ class ButtonParameter : public Supla::HtmlElement {
           }
         }
 
-        //const char* names[] = {"Monostable", "Bistable", "Motion sensor", "Central control"};
+        // const char* names[] = {"Monostable", "Bistable", "Motion sensor", "Central control"};
         const char* names[] = {"Monostable", "Bistable", "Motion sensor"};
 
-        for (uint8_t i = 0; i < 4; i++) {
+        for (uint8_t i = 0; i < (sizeof(names) / sizeof(names[0])); i++) {
           sender->send("<option value=\"");
           char buf[4];
           snprintf(buf, sizeof(buf), "%d", i);

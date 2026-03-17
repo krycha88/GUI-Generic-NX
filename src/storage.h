@@ -49,6 +49,20 @@ inline void saveChannels() {
   cfg->saveWithDelay(5000);
 }
 
+void cleanupChannels() {
+    for (uint8_t i = 0; i < channelCount; ) {
+        if (channels[i].type == CHANNEL_NONE) {
+            for (uint8_t j = i; j < channelCount - 1; j++) {
+                channels[j] = channels[j + 1];
+            }
+            channelCount--;
+        } else {
+            i++;
+        }
+    }
+    saveChannels();
+}
+
 
 inline int32_t cfgGetInt32(const char *key, int32_t def = 0, int32_t minVal = 0, int32_t maxVal = 0) {
   auto cfg = Supla::Storage::ConfigInstance();

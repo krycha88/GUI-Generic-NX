@@ -16,35 +16,29 @@ enum ChannelType
   CHANNEL_BUTTON_INVERTED,
   CHANNEL_LED,
   CHANNEL_LED_INVERTED,
-  CHANNEL_SENSOR,
-  CHANNEL_DS18x20,
   CHANNEL_I2C_SCL,
   CHANNEL_I2C_SDA,
-  CHANNEL_BME280,
-  CHANNEL_BMP180,
-  CHANNEL_BMP280,
+
   CHANNEL_DHT22,
-  CHANNEL_ADC
+
 };
 
-#define BASE_RELAY  0   // 0–15
-#define BASE_BUTTON 16  // 16–31
-#define BASE_LED    32  // 32–47
-#define BASE_SENSOR 48  // 48–79 (więcej bo BME280 ma 3 kanały)
-#define BASE_I2C    80  // 80–95
-
-enum ChannelFamily
+enum SuplaBase : uint8_t
 {
-  FAMILY_NONE = 0,
-  FAMILY_RELAY,
-  FAMILY_BUTTON,
-  FAMILY_LED,
-  FAMILY_SENSOR,
-  FAMILY_I2C,
-  FAMILY_THERMOMETER,  // SUPLA_CHANNELTYPE_THERMOMETER
-  FAMILY_HUMID_TEMP,   // SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR
-  FAMILY_PRESSURE
+  BASE_NONE = 0xFF,  // Brak kanału
+  BASE_RELAY = 0,    // 0–15
+  BASE_BUTTON = 16,  // 16–31 (ActionTrigger)
+  BASE_LED = 32,     // 32–47
 
+  // Sensory
+  BASE_THERMOMETER = 48,  // 48–63 (np. DS18B20, BMP280_T)
+  BASE_TEMP = 48,         // tylko temperatura
+  BASE_TEMP_HUMID = 64,   // wilgotność + temperatura
+  BASE_TEMP_PRESS = 80,   // temperatura + ciśnienie
+  BASE_TEMP_HUMID_PRESS = 96
+
+  // (opcjonalnie)
+  // BASE_I2C       = XX   // ← nie jest SUPLA channel, więc NIE dodajemy
 };
 
 struct ChannelConfig {
@@ -72,45 +66,76 @@ struct GpioFunction {
   int index;         // Twój własny ID (bez zmian)
   ChannelType type;  // Typ funkcji (bez zmian)
   uint8_t group;     // Numer grupy logicznej (0 = brak grupy)
-  ChannelFamily family;
+  SuplaBase base;
 };
 
-GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE, 0},
+GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE, 0, BASE_NONE},
 
-                                // ===== Przekaźniki =====
-                                {"Relay1", 101, CHANNEL_RELAY, 1},
-                                {"Relay2", 102, CHANNEL_RELAY, 2},
-                                {"Relay3", 103, CHANNEL_RELAY, 3},
-                                {"Relay4", 104, CHANNEL_RELAY, 4},
-                                {"Relay5", 105, CHANNEL_RELAY, 5},
+                                // ===== RELAY =====
+                                {"Relay1", 101, CHANNEL_RELAY, 1, BASE_RELAY},
+                                {"Relay2", 102, CHANNEL_RELAY, 2, BASE_RELAY},
+                                {"Relay3", 103, CHANNEL_RELAY, 3, BASE_RELAY},
+                                {"Relay4", 104, CHANNEL_RELAY, 4, BASE_RELAY},
+                                {"Relay5", 105, CHANNEL_RELAY, 5, BASE_RELAY},
 
-                                // Przekaźniki odwrócone
-                                {"Relay1_i", 111, CHANNEL_RELAY_INVERTED, 1},
-                                {"Relay2_i", 112, CHANNEL_RELAY_INVERTED, 2},
-                                {"Relay3_i", 113, CHANNEL_RELAY_INVERTED, 3},
-                                {"Relay4_i", 114, CHANNEL_RELAY_INVERTED, 4},
-                                {"Relay5_i", 115, CHANNEL_RELAY_INVERTED, 5},
+                                {"Relay1_i", 111, CHANNEL_RELAY_INVERTED, 1, BASE_RELAY},
+                                {"Relay2_i", 112, CHANNEL_RELAY_INVERTED, 2, BASE_RELAY},
+                                {"Relay3_i", 113, CHANNEL_RELAY_INVERTED, 3, BASE_RELAY},
+                                {"Relay4_i", 114, CHANNEL_RELAY_INVERTED, 4, BASE_RELAY},
+                                {"Relay5_i", 115, CHANNEL_RELAY_INVERTED, 5, BASE_RELAY},
 
-                                // ===== Przyciski =====
-                                {"Button1", 201, CHANNEL_BUTTON, 1},
-                                {"Button2", 202, CHANNEL_BUTTON, 2},
-                                {"Button3", 203, CHANNEL_BUTTON, 3},
-                                {"Button4", 204, CHANNEL_BUTTON, 4},
-                                {"Button5", 205, CHANNEL_BUTTON, 5},
+                                {"Button1", 201, CHANNEL_BUTTON, 1, BASE_BUTTON},
+                                {"Button2", 202, CHANNEL_BUTTON, 2, BASE_BUTTON},
+                                {"Button3", 203, CHANNEL_BUTTON, 3, BASE_BUTTON},
+                                {"Button4", 204, CHANNEL_BUTTON, 4, BASE_BUTTON},
+                                {"Button5", 205, CHANNEL_BUTTON, 5, BASE_BUTTON},
 
-                                // Przyciski odwrócone
-                                {"Button1_i", 211, CHANNEL_BUTTON_INVERTED, 1},
-                                {"Button2_i", 212, CHANNEL_BUTTON_INVERTED, 2},
-                                {"Button3_i", 213, CHANNEL_BUTTON_INVERTED, 3},
-                                {"Button4_i", 214, CHANNEL_BUTTON_INVERTED, 4},
-                                {"Button5_i", 215, CHANNEL_BUTTON_INVERTED, 5},
+                                {"Button1_i", 211, CHANNEL_BUTTON_INVERTED, 1, BASE_BUTTON},
+                                {"Button2_i", 212, CHANNEL_BUTTON_INVERTED, 2, BASE_BUTTON},
+                                {"Button3_i", 213, CHANNEL_BUTTON_INVERTED, 3, BASE_BUTTON},
+                                {"Button4_i", 214, CHANNEL_BUTTON_INVERTED, 4, BASE_BUTTON},
+                                {"Button5_i", 215, CHANNEL_BUTTON_INVERTED, 5, BASE_BUTTON},
 
-                                {"Led1", 288, CHANNEL_LED, 1},
-                                {"Led1i", 320, CHANNEL_LED_INVERTED, 1},
+                                // ===== LED =====
+                                {"Led1", 288, CHANNEL_LED, 1, BASE_LED},
+                                {"Led1i", 320, CHANNEL_LED_INVERTED, 1, BASE_LED},
 
-                                // ===== Sensory =====
-                                {"I2C SCL", 608, CHANNEL_I2C_SCL, 0},
-                                {"I2C SDA", 640, CHANNEL_I2C_SDA, 0}};
+                                // ===== SENSOR =====
+                                {"DHT22", 400, CHANNEL_DHT22, 1, BASE_TEMP_HUMID},
+
+                                // ===== I2C =====
+                                {"I2C SCL", 608, CHANNEL_I2C_SCL, 0, BASE_NONE},
+                                {"I2C SDA", 640, CHANNEL_I2C_SDA, 0, BASE_NONE}};
+
+enum I2CSensorType
+{
+  I2C_SENSOR_NONE = 0,
+  I2C_SENSOR_BMP180,
+  I2C_SENSOR_BMP280,
+  I2C_SENSOR_BME280,
+};
+
+struct I2CSensorDesc {
+  I2CSensorType type;  // typ sensora
+  uint8_t address;     // stały adres I2C
+  const char* label;   // opis, np. "BMP280 Temp/Press"
+  SuplaBase base;
+};
+
+// stała lista wszystkich możliwych czujników
+static const I2CSensorDesc i2cSensorList[] = {{I2C_SENSOR_BMP280, 0x76, "BMP280", BASE_TEMP_PRESS},
+                                              {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP_PRESS},
+                                              {I2C_SENSOR_BME280, 0x60, "BME280", BASE_TEMP_HUMID_PRESS}};
+
+struct I2CSensorConfig {
+  I2CSensorType type;  // typ sensora (może być I2C_SENSOR_NONE)
+  bool enabled;        // czy włączony
+  uint8_t suplaChannelNumber;
+};
+
+#define MAX_I2C_SENSORS 8
+I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
+uint8_t i2cSensorCount = sizeof(i2cSensors) / sizeof(i2cSensors[0]);
 
 struct DeviceRuntime {
   // Przekaźniki + grupy (do łączenia z przyciskami)
@@ -119,37 +144,22 @@ struct DeviceRuntime {
   int relayCount = 0;
 
   // Przyciski (opcjonalnie, jeśli chcesz je potem sprzątać lub referencjonować)
-  Supla::Control::Button* buttons[MAX_CHANNELS];
-  int buttonCount = 0;
+  // Supla::Control::Button* buttons[MAX_CHANNELS];
+  // int buttonCount = 0;
 
-  // LED-y (opcjonalnie)
-  // Supla::Device::StatusLed* leds[MAX_CHANNELS];
-  // int                       ledCount = 0;
-
-  // I2C (opcjonalnie; tylko piny lub też wskaźniki do sensorów)
   int sdaPin = -1;
   int sclPin = -1;
 
-  // (opcjonalnie) Czujniki I2C – jeśli chcesz trzymać wskaźniki
-  // Supla::Sensor::BME280* bmeList[MAX_I2C_SENSORS]; int bmeCount = 0;
-
   void clear() {
     relayCount = 0;
-    buttonCount = 0;
-    // ledCount = 0;
     sdaPin = sclPin = -1;
   }
 
   void cleanup() {
-    for (int i = 0; i < buttonCount; ++i) {
-      delete buttons[i];
-      buttons[i] = nullptr;
-    }
     for (int i = 0; i < relayCount; ++i) {
       delete relays[i];
       relays[i] = nullptr;
     }
-    // for (int i = 0; i < ledCount;    ++i) { delete leds[i];    leds[i]    = nullptr; }
     clear();
   }
 };
@@ -166,68 +176,37 @@ static inline const GpioFunction* findGpioFuncById(int id) {
   return nullptr;
 }
 
-ChannelFamily getFamily(ChannelType type) {
-  switch (type) {
-    case CHANNEL_RELAY:
-    case CHANNEL_RELAY_INVERTED:
-      return FAMILY_RELAY;
+uint8_t calcSuplaChannel(GpioFunction* func) {
+  uint8_t offset = 0;
 
-    case CHANNEL_BUTTON:
-    case CHANNEL_BUTTON_INVERTED:
-      return FAMILY_BUTTON;
-
-    case CHANNEL_LED:
-    case CHANNEL_LED_INVERTED:
-      return FAMILY_LED;
-
-    case CHANNEL_SENSOR:
-    case CHANNEL_DS18x20:
-    case CHANNEL_BME280:
-    case CHANNEL_BMP180:
-    case CHANNEL_BMP280:
-    case CHANNEL_DHT22:
-    case CHANNEL_ADC:
-      return FAMILY_SENSOR;
-
-    case CHANNEL_I2C_SCL:
-    case CHANNEL_I2C_SDA:
-      return FAMILY_I2C;
-
-    default:
-      return FAMILY_NONE;
-  }
-}
-
-uint8_t calcI2CSensorChannel(uint8_t index) {
-  return BASE_SENSOR + (index * 4);
-}
-
-uint8_t calcSuplaChannel(const GpioFunction* func) {
-  switch (func->family) {
-    case FAMILY_RELAY:
-      return BASE_RELAY + (func->group - 1);
-
-    case FAMILY_BUTTON:
-      return BASE_BUTTON + (func->group - 1);
-
-    case FAMILY_LED:
-      return BASE_LED + (func->group - 1);
-
-    case FAMILY_SENSOR:
-      return BASE_SENSOR + (func->group - 1);
-
-    case FAMILY_I2C:
-      return BASE_I2C + (func->group);
-
-    default:
-      return 0;
-  }
-}
-
-ChannelFamily getFamilyFromType(I2CSensorType type) {
-    for (const auto &d : i2cSensorList) {
-        if (d.type == type) return d.family;
+  // oblicz kolejność w swojej rodzinie (base)
+  for (auto& f : gpioFunctions) {
+    if (f.base == func->base) {
+      if (&f == func)
+        break;
+      offset++;
     }
-    return FAMILY_NONE;
+  }
+
+  return func->base + offset;
 }
 
+uint8_t findFreeSuplaChannel(uint8_t base) {
+  // zakres 16 kanałów
+  for (uint8_t offset = 0; offset < 16; offset++) {
+    uint8_t candidate = base + offset;
+
+    bool used = false;
+    for (uint8_t i = 0; i < channelCount; i++) {
+      if (channels[i].suplaChannelNumber == candidate) {
+        used = true;
+        break;
+      }
+    }
+
+    if (!used)
+      return candidate;
+  }
+
+  return 0xFF;  // brak miejsca
+}
