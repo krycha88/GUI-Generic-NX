@@ -25,6 +25,7 @@ static const I2CSensorDesc i2cSensorList[] = {
 struct I2CSensorConfig {
   I2CSensorType type;  // typ sensora (może być I2C_SENSOR_NONE)
   bool enabled;        // czy włączony
+  uint8_t suplaChannelNumber;
 };
 
 #define MAX_I2C_SENSORS 8
@@ -86,45 +87,45 @@ class I2CSensorParameter : public Supla::HtmlElement {
   }
 
   bool handleResponse(const char* key, const char* value) {
-    // Oczekujemy kluczy w formacie "i2c_<idx>" (np. "i2c_0", "i2c_1", ...)
     if (strncmp(key, "i2c_", 4) != 0)
       return false;
 
-    // Parsuj indeks z nazwy pola
     const int listIdx = atoi(key + 4);
-
-    // Liczba pozycji w liście znanych czujników
     const size_t listCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
-    if (listIdx < 0 || static_cast<size_t>(listIdx) >= listCount)
+
+    if (listIdx < 0 || (size_t)listIdx >= listCount)
       return false;
 
     const I2CSensorType type = i2cSensorList[listIdx].type;
     const bool enabled = (atoi(value) != 0);
 
-    // 1) Spróbuj znaleźć istniejący wpis i zaktualizować
+    // 1) aktualizacja istniejącego sensora
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
       if (i2cSensors[i].type == type) {
         i2cSensors[i].enabled = enabled;
-        // NIE zapisujemy tutaj; zrób to po przetworzeniu całego formularza
+
+        // Jeśli sensor właśnie został włączony → nadaj numer SUPLA
+        if (enabled && i2cSensors[i].suplaChannelNumber == 0) {
+          i2cSensors[i].suplaChannelNumber = calcI2CSensorChannel(i);
+        }
+
         return true;
       }
     }
 
-    // 2) Jeżeli zaznaczono (enabled==true), a wpis nie istnieje — dodaj do pierwszego wolnego slotu
+    // 2) dodawanie nowego sensora
     if (enabled) {
       for (uint8_t i = 0; i < i2cSensorCount; i++) {
-        if (i2cSensors[i].type == I2C_SENSOR_NONE || i2cSensors[i].enabled == false) {
+        if (i2cSensors[i].type == I2C_SENSOR_NONE || !i2cSensors[i].enabled) {
           i2cSensors[i].type = type;
           i2cSensors[i].enabled = true;
+
+          // Nadajemy numer SUPLA (spójna nazwa)
+          i2cSensors[i].suplaChannelNumber = calcI2CSensorChannel(i);
+
           return true;
         }
       }
-      // Brak wolnego miejsca — możesz zalogować/wyświetlić błąd
-      // albo nadpisać najstarszy, według Twojej polityki.
-    }
-    else {
-      // enabled == false i brak istniejącego wpisu -> nic do zrobienia
-      return true;
     }
 
     return true;

@@ -91,6 +91,7 @@ void setup() {
         relay->keepTurnOnDuration();
         relay->setDefaultStateRestore();
         relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
+        relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
         if (rt.relayCount < MAX_CHANNELS) {
           rt.relays[rt.relayCount] = relay;
@@ -121,20 +122,22 @@ void setup() {
       }
 
       case CHANNEL_DHT22:
-        new Supla::Sensor::DHT(c.gpio, DHT22);
+        auto *dht = new Supla::Sensor::DHT(c.gpio, DHT22);
+        dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
         break;
 
-      case CHANNEL_DS18x20:
-        // new Supla::Sensor::DS18x20(c.gpio);
-        break;
+      // case CHANNEL_DS18x20:
+      //   // new Supla::Sensor::DS18x20(c.gpio);
+      //   break;
 
-      default:
-        break;
+      // default:
+      //   break;
     }
   }
 
   if (rt.sclPin >= 0 && rt.sdaPin >= 0) {
     Wire.begin(rt.sdaPin, rt.sclPin);
+
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
       auto &cfg = i2cSensors[i];
 
@@ -148,26 +151,31 @@ void setup() {
           break;
         }
       }
+
       if (!desc) {
         Serial.printf("Nieznany sensor type %d\n", cfg.type);
         continue;
       }
 
+      // Tworzenie sensora + przypisanie numeru SUPLA
       switch (desc->type) {
-        case I2C_SENSOR_BME280:
-          new Supla::Sensor::BME280(desc->address);
-          Serial.printf("BME280 start na 0x%02X\n", desc->address);
-          break;
+        case I2C_SENSOR_BME280: {
+          auto *s = new Supla::Sensor::BME280(desc->address);
+          s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+          Serial.printf("BME280 start 0x%02X, kanał %u\n", desc->address, cfg.suplaChannelNumber);
+        } break;
 
-        case I2C_SENSOR_BMP280:
-          new Supla::Sensor::BMP280(desc->address);
-          Serial.printf("BMP280 start na 0x%02X\n", desc->address);
-          break;
+        case I2C_SENSOR_BMP280: {
+          auto *s = new Supla::Sensor::BMP280(desc->address);
+          s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+          Serial.printf("BMP280 start 0x%02X, kanał %u\n", desc->address, cfg.suplaChannelNumber);
+        } break;
 
-        case I2C_SENSOR_BMP180:
-          new Supla::Sensor::BMP180(desc->address);
-          Serial.printf("BMP180 start na 0x%02X\n", desc->address);
-          break;
+        case I2C_SENSOR_BMP180: {
+          auto *s = new Supla::Sensor::BMP180(desc->address);
+          s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+          Serial.printf("BMP180 start 0x%02X, kanał %u\n", desc->address, cfg.suplaChannelNumber);
+        } break;
 
         default:
           Serial.printf("Nieznany sensor type %d na 0x%02X\n", desc->type, desc->address);

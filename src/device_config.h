@@ -27,10 +27,27 @@ enum ChannelType
   CHANNEL_ADC
 };
 
+#define BASE_RELAY  0   // 0–15
+#define BASE_BUTTON 16  // 16–31
+#define BASE_LED    32  // 32–47
+#define BASE_SENSOR 48  // 48–79 (więcej bo BME280 ma 3 kanały)
+#define BASE_I2C    80  // 80–95
+
+enum ChannelFamily
+{
+  FAMILY_NONE = 0,
+  FAMILY_RELAY,
+  FAMILY_BUTTON,
+  FAMILY_LED,
+  FAMILY_SENSOR,
+  FAMILY_I2C,
+};
+
 struct ChannelConfig {
   ChannelType type = CHANNEL_NONE;  // typ kanału
   int index = 0;                    // np. Relay1 → 101
   int gpio = -1;                    // -1 = brak przypisania
+  uint8_t suplaChannelNumber = 0;
   uint8_t buttonType = 0;
 };
 
@@ -50,7 +67,8 @@ struct GpioFunction {
   const char* name;
   int index;         // Twój własny ID (bez zmian)
   ChannelType type;  // Typ funkcji (bez zmian)
-  uint8_t group;     // <--- NOWE: numer grupy logicznej (0 = brak grupy)
+  uint8_t group;     // Numer grupy logicznej (0 = brak grupy)
+  ChannelFamily family;
 };
 
 GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE, 0},
@@ -142,4 +160,64 @@ static inline const GpioFunction* findGpioFuncById(int id) {
       return &gpioFunctions[i];
   }
   return nullptr;
+}
+
+ChannelFamily getFamily(ChannelType type) {
+  switch (type) {
+    case CHANNEL_RELAY:
+    case CHANNEL_RELAY_INVERTED:
+      return FAMILY_RELAY;
+
+    case CHANNEL_BUTTON:
+    case CHANNEL_BUTTON_INVERTED:
+      return FAMILY_BUTTON;
+
+    case CHANNEL_LED:
+    case CHANNEL_LED_INVERTED:
+      return FAMILY_LED;
+
+    case CHANNEL_SENSOR:
+    case CHANNEL_DS18x20:
+    case CHANNEL_BME280:
+    case CHANNEL_BMP180:
+    case CHANNEL_BMP280:
+    case CHANNEL_DHT22:
+    case CHANNEL_ADC:
+      return FAMILY_SENSOR;
+
+    case CHANNEL_I2C_SCL:
+    case CHANNEL_I2C_SDA:
+      return FAMILY_I2C;
+
+    default:
+      return FAMILY_NONE;
+  }
+}
+
+
+uint8_t calcI2CSensorChannel(uint8_t index) {
+    return BASE_SENSOR + (index * 4);
+}
+
+
+uint8_t calcSuplaChannel(const GpioFunction* func) {
+  switch (func->family) {
+    case FAMILY_RELAY:
+      return BASE_RELAY + (func->group - 1);
+
+    case FAMILY_BUTTON:
+      return BASE_BUTTON + (func->group - 1);
+
+    case FAMILY_LED:
+      return BASE_LED + (func->group - 1);
+
+    case FAMILY_SENSOR:
+      return BASE_SENSOR + (func->group - 1);
+
+    case FAMILY_I2C:
+      return BASE_I2C + (func->group);
+
+    default:
+      return 0;
+  }
 }
