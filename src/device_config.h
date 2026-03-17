@@ -41,6 +41,10 @@ enum ChannelFamily
   FAMILY_LED,
   FAMILY_SENSOR,
   FAMILY_I2C,
+  FAMILY_THERMOMETER,  // SUPLA_CHANNELTYPE_THERMOMETER
+  FAMILY_HUMID_TEMP,   // SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR
+  FAMILY_PRESSURE
+
 };
 
 struct ChannelConfig {
@@ -194,11 +198,9 @@ ChannelFamily getFamily(ChannelType type) {
   }
 }
 
-
 uint8_t calcI2CSensorChannel(uint8_t index) {
-    return BASE_SENSOR + (index * 4);
+  return BASE_SENSOR + (index * 4);
 }
-
 
 uint8_t calcSuplaChannel(const GpioFunction* func) {
   switch (func->family) {
@@ -221,3 +223,11 @@ uint8_t calcSuplaChannel(const GpioFunction* func) {
       return 0;
   }
 }
+
+ChannelFamily getFamilyFromType(I2CSensorType type) {
+    for (const auto &d : i2cSensorList) {
+        if (d.type == type) return d.family;
+    }
+    return FAMILY_NONE;
+}
+

@@ -16,11 +16,13 @@ struct I2CSensorDesc {
   I2CSensorType type;  // typ sensora
   uint8_t address;     // stały adres I2C
   const char* label;   // opis, np. "BMP280 Temp/Press"
+  ChannelFamily family;
 };
 
 // stała lista wszystkich możliwych czujników
-static const I2CSensorDesc i2cSensorList[] = {
-    {I2C_SENSOR_BMP280, 0x76, "BMP280"}, {I2C_SENSOR_BMP180, 0x77, "BMP180"}, {I2C_SENSOR_BME280, 0x60, "BME280"}};
+static const I2CSensorDesc i2cSensorList[] = {{I2C_SENSOR_BMP280, 0x76, "BMP280", FAMILY_PRESSURE},
+                                              {I2C_SENSOR_BMP180, 0x77, "BMP180", FAMILY_HUMID_TEMP},
+                                              {I2C_SENSOR_BME280, 0x60, "BME280", FAMILY_HUMID_TEMP}};
 
 struct I2CSensorConfig {
   I2CSensorType type;  // typ sensora (może być I2C_SENSOR_NONE)
@@ -96,31 +98,42 @@ class I2CSensorParameter : public Supla::HtmlElement {
     if (listIdx < 0 || (size_t)listIdx >= listCount)
       return false;
 
-    const I2CSensorType type = i2cSensorList[listIdx].type;
+    const I2CSensorDesc& desc = i2cSensorList[listIdx];
+    const I2CSensorType newType = desc.type;
+    const ChannelFamily newFamily = desc.family;
     const bool enabled = (atoi(value) != 0);
 
-    // 1) aktualizacja istniejącego sensora
+    // --- Aktualizacja istniejącego sensora ---
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
-      if (i2cSensors[i].type == type) {
+      I2CSensorType oldType = i2cSensors[i].type;
+
+      if (oldType == newType) {
+        // Typ się zgadza -> po prostu aktualizacja enabled
         i2cSensors[i].enabled = enabled;
 
-        // Jeśli sensor właśnie został włączony → nadaj numer SUPLA
         if (enabled && i2cSensors[i].suplaChannelNumber == 0) {
           i2cSensors[i].suplaChannelNumber = calcI2CSensorChannel(i);
         }
-
         return true;
+      }
+
+      // Jeśli w tym slocie był inny sensor → sprawdzamy rodzinę
+      if (i2cSensors[i].enabled && i2cSensors[i].type != I2C_SENSOR_NONE) {
+        ChannelFamily oldFamily = getFamilyFromType(i2cSensors[i].type);
+
+        if (oldFamily != newFamily) {
+          Serial.println("BLOCK: zmiana na sensor o innym SUPLA channel type!");
+          return false;
+        }
       }
     }
 
-    // 2) dodawanie nowego sensora
+    // --- Dodawanie nowego sensora ---
     if (enabled) {
       for (uint8_t i = 0; i < i2cSensorCount; i++) {
         if (i2cSensors[i].type == I2C_SENSOR_NONE || !i2cSensors[i].enabled) {
-          i2cSensors[i].type = type;
+          i2cSensors[i].type = newType;
           i2cSensors[i].enabled = true;
-
-          // Nadajemy numer SUPLA (spójna nazwa)
           i2cSensors[i].suplaChannelNumber = calcI2CSensorChannel(i);
 
           return true;
