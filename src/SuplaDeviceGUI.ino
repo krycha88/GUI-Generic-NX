@@ -56,6 +56,17 @@ Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
 Supla::EspWebServer suplaServer;
 
+struct GroupLogic {
+  Supla::Control::ActionTrigger *at = nullptr;
+  Supla::Control::Button *buttons[MAX_CHANNELS];
+  uint8_t buttonCount = 0;
+
+  Supla::Control::Relay *relays[MAX_CHANNELS];
+  uint8_t relayCount = 0;
+};
+
+GroupLogic groups[8];  // grupy 0–7
+
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
@@ -79,31 +90,61 @@ void setup() {
     if (c.gpio < 0)
       continue;
 
+    const GpioFunction *gf = findGpioFuncById(c.index);
+    if (!gf)
+      continue;
+
+    uint8_t g = gf->group;
+
     switch (c.type) {
       case CHANNEL_RELAY:
       case CHANNEL_RELAY_INVERTED: {
-        const GpioFunction *gf = findGpioFuncById(c.index);
-        if (!gf) {
-          // (opcjonalnie) Serial.printf("ERR: brak GpioFunction dla index=%d (relay)\n", c.index);
-          break;
-        }
-
-        const bool highIsOn = (c.type == CHANNEL_RELAY);
+        bool highIsOn = (c.type == CHANNEL_RELAY);
         auto *relay = new Supla::Control::Relay(c.gpio, highIsOn);
+
         relay->keepTurnOnDuration();
         relay->setDefaultStateRestore();
         relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
         relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-        if (rt.relayCount < MAX_CHANNELS) {
-          rt.relays[rt.relayCount] = relay;
-          rt.relayGroup[rt.relayCount] = gf->group;  // tylko group z katalogu
-          ++rt.relayCount;
+        // Zapisz relay do grupy
+        groups[g].relays[groups[g].relayCount++] = relay;
+        break;
+      }
+
+      case CHANNEL_BUTTON:
+      case CHANNEL_BUTTON_INVERTED: {
+        bool invertLogic = (c.type == CHANNEL_BUTTON_INVERTED);
+
+        auto *button = new Supla::Control::Button(c.gpio, true, invertLogic);
+
+        Supla::Control::Button::ButtonType bt;
+        switch (c.buttonType) {
+          case 1:
+            bt = Supla::Control::Button::ButtonType::BISTABLE;
+            break;
+          case 2:
+            bt = Supla::Control::Button::ButtonType::MOTION_SENSOR;
+            break;
+          case 3:
+            bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL;
+            break;
+          default:
+            bt = Supla::Control::Button::ButtonType::MONOSTABLE;
+            break;
         }
-        else {
-          // (opcjonalnie) Serial.println("WARN: relayCount overflow");
+        button->setButtonType(bt);
+
+        // Zapisz przycisk do grupy
+        groups[g].buttons[groups[g].buttonCount++] = button;
+
+        // Jeśli grupa nie ma ActionTrigger → utwórz
+        if (!groups[g].at) {
+          groups[g].at = new Supla::Control::ActionTrigger();
+          groups[g].at->getChannel()->setChannelNumber(c.suplaChannelNumber);
         }
 
+        groups[g].at->attach(button);  // każdy button pod AT grupy
         break;
       }
 
@@ -134,6 +175,26 @@ void setup() {
 
         // default:
         //   break;
+    }
+
+    // Po ostatniej iteracji i == channelCount-1
+    if (i == channelCount - 1) {
+      // Końcowe powiązania Button → Relay + AT → Relay
+      for (uint8_t g = 0; g < 8; g++) {
+        if (!groups[g].at)
+          continue;
+
+        for (uint8_t b = 0; b < groups[g].buttonCount; b++) {
+          auto *button = groups[g].buttons[b];
+
+          for (uint8_t r = 0; r < groups[g].relayCount; r++) {
+            auto *relay = groups[g].relays[r];
+
+            relay->attach(button);
+            groups[g].at->setRelatedChannel(relay);
+          }
+        }
+      }
     }
   }
 
@@ -189,58 +250,59 @@ void setup() {
   }
 
   // ---------- PRZEBIEG 2: PRZYCISKI + ATTACH PO GRUPIE ----------
-  for (int i = 0; i < channelCount; ++i) {
-    const auto &c = channels[i];
-    if (c.gpio < 0)
-      continue;
+  // ---------- PRZEBIEG 2: PRZYCISKI + ATTACH PO GRUPIE ----------
+  // for (int i = 0; i < channelCount; ++i) {
+  //   const auto &c = channels[i];
+  //   if (c.gpio < 0)
+  //     continue;
 
-    if (c.type == CHANNEL_BUTTON || c.type == CHANNEL_BUTTON_INVERTED) {
-      const GpioFunction *gf = findGpioFuncById(c.index);
-      if (!gf) {
-        // (opcjonalnie) Serial.printf("ERR: brak GpioFunction dla index=%d (button)\n", c.index);
-        continue;
-      }
+  //   if (c.type == CHANNEL_BUTTON || c.type == CHANNEL_BUTTON_INVERTED) {
+  //     const GpioFunction *gf = findGpioFuncById(c.index);
+  //     if (!gf) {
+  //       continue;
+  //     }
 
-      const bool pullUp = true;  // jeśli pull-up masz gdzie indziej, pobierz stamtąd
-      const bool invertLogic = (c.type == CHANNEL_BUTTON_INVERTED);
+  //     const bool pullUp = true;
+  //     const bool invertLogic = (c.type == CHANNEL_BUTTON_INVERTED);
 
-      auto *button = new Supla::Control::Button(c.gpio, pullUp, invertLogic);
+  //     auto *button = new Supla::Control::Button(c.gpio, pullUp, invertLogic);
 
-      Supla::Control::Button::ButtonType bt = Supla::Control::Button::ButtonType::MONOSTABLE;
-      switch (c.buttonType) {
-        case 0:
-          bt = Supla::Control::Button::ButtonType::MONOSTABLE;
-          break;
-        case 1:
-          bt = Supla::Control::Button::ButtonType::BISTABLE;
-          break;
-        case 2:
-          bt = Supla::Control::Button::ButtonType::MOTION_SENSOR;
-          break;
-        case 3:
-          bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL;
-          break;
-      }
-      button->setButtonType(bt);
+  //     // Typ przycisku
+  //     Supla::Control::Button::ButtonType bt = Supla::Control::Button::ButtonType::MONOSTABLE;
+  //     switch (c.buttonType) {
+  //       case 1:
+  //         bt = Supla::Control::Button::ButtonType::BISTABLE;
+  //         break;
+  //       case 2:
+  //         bt = Supla::Control::Button::ButtonType::MOTION_SENSOR;
+  //         break;
+  //       case 3:
+  //         bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL;
+  //         break;
+  //     }
+  //     button->setButtonType(bt);
 
-      // if (rt.buttonCount < MAX_CHANNELS) {
-      //   rt.buttons[rt.buttonCount++] = button;  // opcjonalne (tylko jeśli kiedyś chcesz sprzątać)
-      // }
+  //     // ACTION TRIGGER — musi być PRZED attach do relaya
+  //     auto *at = new Supla::Control::ActionTrigger();
+  //     at->attach(button);
+  //     at->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-      // Podpinamy do wszystkich przekaźników z tej samej grupy
-      auto *at = new Supla::Control::ActionTrigger();
-      const uint8_t group = gf->group;
+  //     const uint8_t group = gf->group;
 
-      for (int r = 0; r < rt.relayCount; ++r) {
-        if (rt.relayGroup[r] == group) {
-          rt.relays[r]->attach(button);
-          at->setRelatedChannel(rt.relays[r]);
-          at->getChannel()->setChannelNumber(c.suplaChannelNumber);
-        }
-      }
-      at->attach(button);
-    }
-  }
+  //     // PODPINAMY DO WSZYSTKICH PRZEKAŹNIKÓW Z TEJ SAMEJ GROUP
+  //     for (int r = 0; r < rt.relayCount; ++r) {
+  //       // Grupa musi pasować
+  //       if (rt.relayGroup[r] != group)
+  //         continue;
+
+  //       // BUTTON → RELAY
+  //       rt.relays[r]->attach(button);
+
+  //       // ACTION TRIGGER → RELAY
+  //       at->setRelatedChannel(rt.relays[r]);
+  //     }
+  //   }
+  // }
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);
