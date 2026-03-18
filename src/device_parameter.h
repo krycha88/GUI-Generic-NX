@@ -15,92 +15,160 @@ class DeviceParameter : public Supla::HtmlElement {
   }
 
   void send(Supla::WebSender* sender) {
-    sender->send("<h3>GPIO Functions</h3>");
+    sender->send(
+        "<script>"
+        "function toggleNum(id){"
+        "var f=document.getElementById('func'+id);"
+        "var n=document.getElementById('num'+id);"
+        "if(!f||!n) return;"
+        "n.style.display = f.options[f.selectedIndex].dataset.hasnum === '1' ? 'inline-block' : 'none';"
+        "}"
+        "</script>");
 
     for (auto& g : gpioList) {
-      int selectedFunction = -1;
+      int selectedFunc = -1;
+      int selectedNumber = 1;
 
-      // sprawdź jaka funkcja jest przypisana do GPIO
+      // szukanie aktualnej konfiguracji
       for (uint8_t i = 0; i < channelCount; i++) {
         auto& ch = channels[i];
-
         if (ch.gpio == g.gpio) {
-          selectedFunction = ch.index;
+          selectedFunc = ch.index;
+          selectedNumber = ch.group;
           break;
         }
       }
 
-      //::ChannelType selectedType = CHANNEL_NONE;
+      sender->send("<div class=\"form-field\" style=\"display:flex;align-items:center;margin-bottom:8px;\">");
 
-      sender->send("<div class=\"form-field\">");
+      // --- LABEL Z STAŁĄ SZEROKOŚCIĄ ---
+      sender->send("<label for=\"");
+      sender->send(g.gpioStr);
+      sender->send("\" style=\"width:160px;display:inline-block;\">");
+      sender->send(g.label);
+      sender->send("</label>");
 
-      sender->sendLabelFor(g.gpioStr, g.label);
+      // --- SELECT FUNKCJI ---
+      sender->send("<select style=\"width:160px;\" name=\"");
+      sender->send(g.gpioStr);
+      sender->send("\" id=\"func");
+      sender->send(g.gpioStr);
+      sender->send("\" onchange=\"toggleNum('");
+      sender->send(g.gpioStr);
+      sender->send("')\">");
 
-      sender->send("<select");
-      sender->sendNameAndId(g.gpioStr);
-      sender->send(">");
+      bool selectedHasNumber = false;
 
       for (auto& f : gpioFunctions) {
-        // if (selectedFunction == f.index)
-        // selectedType = f.type;
+        if (selectedFunc == f.index)
+          selectedHasNumber = f.hasNumber;
 
-        char idBuf[8];
-        snprintf(idBuf, sizeof(idBuf), "%d", f.index);
+        char buf[8];
+        snprintf(buf, sizeof(buf), "%d", f.index);
 
         sender->send("<option value=\"");
-        sender->send(idBuf);
+        sender->send(buf);
         sender->send("\"");
 
-        sender->send(selected(selectedFunction == f.index));
+        if (selectedFunc == f.index)
+          sender->send(" selected");
 
-        sender->send(">");
+        // oznaczamy w <option> czy ma numer — dla JS
+        sender->send(" data-hasnum=\"");
+        sender->send(f.hasNumber ? "1" : "0");
+        sender->send("\">");
+
         sender->send(f.name);
         sender->send("</option>");
       }
 
       sender->send("</select>");
+
+      // --- SELECT NUMERU ---
+      sender->send("<select name=\"num");
+      sender->send(g.gpioStr);
+      sender->send("\" id=\"num");
+      sender->send(g.gpioStr);
+      sender->send("\" style=\"width:60px;margin-left:10px;");
+      if (!selectedHasNumber)
+        sender->send("display:none;");
+      sender->send("\">");
+
+      for (int n = 1; n <= 5; n++) {
+        char buf[4];
+        snprintf(buf, sizeof(buf), "%d", n);
+
+        sender->send("<option value=\"");
+        sender->send(buf);
+        sender->send("\"");
+
+        if (selectedNumber == n)
+          sender->send(" selected");
+
+        sender->send(">");
+        sender->send(buf);
+        sender->send("</option>");
+      }
+
+      sender->send("</select>");
+
       sender->send("</div>");
     }
   }
 
   bool handleResponse(const char* key, const char* value) {
-    int gpio = atoi(key);
-    int funcId = atoi(value);
+    // ------------------------
+    // OBSŁUGA numXX (numer 1..5)
+    // ------------------------
+    if (strncmp(key, "num", 3) == 0) {
+      int gpio = atoi(key + 3);  // num16 → 16
+      int number = atoi(value);  // "2"   → 2
 
-    Serial.printf("\n[REQ] GPIO=%d funcId=%d\n", gpio, funcId);
+      Serial.printf("[NUM] GPIO=%d number=%d\n", gpio, number);
 
-    // --- znajdź funkcję w tabeli ---
-    GpioFunction* func = nullptr;
-    for (auto& f : gpioFunctions) {
-      if (f.index == funcId) {
-        func = &f;
-        break;
+      for (uint8_t i = 0; i < channelCount; i++) {
+        if (channels[i].gpio == gpio) {
+          channels[i].group = number;
+          saveChannels();
+          return true;
+        }
       }
+      return true;
     }
 
-    if (!func) {
-      Serial.printf("[ERR] No function for ID=%d\n", funcId);
+    // ------------------------
+    // FUNKCJA GŁÓWNA
+    // ------------------------
+    int gpio = atoi(key);
+    int funcIndex = atoi(value);
+
+    Serial.printf("[FUNC] GPIO=%d typeID=%d\n", gpio, funcIndex);
+
+    // znajdź funkcję
+    GpioFunction* func = nullptr;
+    for (auto& f : gpioFunctions)
+      if (f.index == funcIndex)
+        func = &f;
+
+    if (!func)
       return false;
-    }
 
-    Serial.printf("[MAP] %s (index=%d base=%d)\n", func->name, func->index, func->base);
-
-    // --- szukaj istniejącego kanału ---
-    for (uint8_t i = 0; i < channelCount; i++) {
-      if (channels[i].gpio == gpio) {
-        Serial.printf("[FOUND] Channel idx=%d supla=%u\n", i, channels[i].suplaChannelNumber);
-
-        // usuwanie
-        if (func->type == CHANNEL_NONE) {
-          Serial.println("[DO] remove");
+    // USUWANIE
+    if (func->type == CHANNEL_NONE) {
+      for (uint8_t i = 0; i < channelCount; i++) {
+        if (channels[i].gpio == gpio) {
           for (uint8_t j = i; j < channelCount - 1; j++) channels[j] = channels[j + 1];
           channelCount--;
           saveChannels();
           return true;
         }
+      }
+      return true;
+    }
 
-        // aktualizacja (supla NIE zmieniamy)
-        Serial.println("[DO] update");
+    // AKTUALIZACJA
+    for (uint8_t i = 0; i < channelCount; i++) {
+      if (channels[i].gpio == gpio) {
         channels[i].type = func->type;
         channels[i].index = func->index;
         saveChannels();
@@ -108,30 +176,21 @@ class DeviceParameter : public Supla::HtmlElement {
       }
     }
 
-    // --- nowy kanał ---
-    if (func->type != CHANNEL_NONE) {
-      if (channelCount >= MAX_CHANNELS) {
-        Serial.println("[ERR] No slots");
-        return false;
-      }
+    // NOWY
+    if (channelCount >= MAX_CHANNELS)
+      return false;
 
-      Serial.println("[NEW] create channel");
+    channels[channelCount].gpio = gpio;
+    channels[channelCount].type = func->type;
+    channels[channelCount].index = func->index;
+    channels[channelCount].group = 1;  // domyślnie 1
+    channels[channelCount].buttonType = 0;
 
-      channels[channelCount].gpio = gpio;
-      channels[channelCount].type = func->type;
-      channels[channelCount].index = func->index;
-      channels[channelCount].buttonType = 0;
+    uint8_t supla = findFreeSuplaChannel(func->base);
+    channels[channelCount].suplaChannelNumber = supla;
 
-      uint8_t supla = findFreeSuplaChannel(func->base);
-      channels[channelCount].suplaChannelNumber = supla;
-
-      Serial.printf("[SUPLA] assigned=%u (base=%d)\n", supla, func->base);
-
-      channelCount++;
-      saveChannels();
-      return true;
-    }
-
+    channelCount++;
+    saveChannels();
     return true;
   }
 };

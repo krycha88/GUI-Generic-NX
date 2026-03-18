@@ -71,7 +71,7 @@ void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
 
-  // cleanupChannels();
+  //cleanupChannels();
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
   new Supla::Html::WifiParameters;
@@ -85,7 +85,19 @@ void setup() {
 
   loadChannels();
 
+  
+  // --- RUNTIME GRUPOWY ---
+  for (int g = 0; g < 8; g++) {
+    groups[g].at = nullptr;
+    groups[g].relayCount = 0;
+    groups[g].buttonCount = 0;
+  }
+
+  // ============================================================
+  //   GŁÓWNA PĘTLA KONFIGURACJI (RELAY, BUTTON, LED, SENSORY)
+  // ============================================================
   for (int i = 0; i < channelCount; i++) {
+
     auto &c = channels[i];
     if (c.gpio < 0)
       continue;
@@ -94,11 +106,17 @@ void setup() {
     if (!gf)
       continue;
 
-    uint8_t g = gf->group;
+    // ⭐ numer 1..5 wybrany przez użytkownika
+    uint8_t g = c.group;
 
     switch (c.type) {
+
+      // ---------------------------------------------------------
+      //                      RELAY
+      // ---------------------------------------------------------
       case CHANNEL_RELAY:
       case CHANNEL_RELAY_INVERTED: {
+
         bool highIsOn = (c.type == CHANNEL_RELAY);
         auto *relay = new Supla::Control::Relay(c.gpio, highIsOn);
 
@@ -107,96 +125,95 @@ void setup() {
         relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
         relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-        // Zapisz relay do grupy
-        groups[g].relays[groups[g].relayCount++] = relay;
+        groups[g].relays[ groups[g].relayCount++ ] = relay;
         break;
       }
 
+      // ---------------------------------------------------------
+      //                      BUTTON
+      // ---------------------------------------------------------
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_INVERTED: {
-        bool invertLogic = (c.type == CHANNEL_BUTTON_INVERTED);
 
-        auto *button = new Supla::Control::Button(c.gpio, true, invertLogic);
+        bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
+        auto *button = new Supla::Control::Button(c.gpio, true, invert);
 
         Supla::Control::Button::ButtonType bt;
         switch (c.buttonType) {
-          case 1:
-            bt = Supla::Control::Button::ButtonType::BISTABLE;
-            break;
-          case 2:
-            bt = Supla::Control::Button::ButtonType::MOTION_SENSOR;
-            break;
-          case 3:
-            bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL;
-            break;
-          default:
-            bt = Supla::Control::Button::ButtonType::MONOSTABLE;
-            break;
+          case 1: bt = Supla::Control::Button::ButtonType::BISTABLE; break;
+          case 2: bt = Supla::Control::Button::ButtonType::MOTION_SENSOR; break;
+          case 3: bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL; break;
+          default: bt = Supla::Control::Button::ButtonType::MONOSTABLE; break;
         }
         button->setButtonType(bt);
 
-        // Zapisz przycisk do grupy
-        groups[g].buttons[groups[g].buttonCount++] = button;
-
-        // Jeśli grupa nie ma ActionTrigger → utwórz
+        // --- ACTIONTRIGGER DLA GRUPY ---
         if (!groups[g].at) {
           groups[g].at = new Supla::Control::ActionTrigger();
           groups[g].at->getChannel()->setChannelNumber(c.suplaChannelNumber);
         }
 
-        groups[g].at->attach(button);  // każdy button pod AT grupy
+        groups[g].at->attach(button);
+        groups[g].buttons[ groups[g].buttonCount++ ] = button;
+
         break;
       }
 
+      // ---------------------------------------------------------
+      //                        LED
+      // ---------------------------------------------------------
       case CHANNEL_LED:
       case CHANNEL_LED_INVERTED: {
-        const bool invert = (c.type == CHANNEL_LED_INVERTED);
-        new Supla::Device::StatusLed(c.gpio, invert);
+        new Supla::Device::StatusLed(c.gpio, c.type == CHANNEL_LED_INVERTED);
         break;
       }
 
-      case CHANNEL_I2C_SCL: {
+      // ---------------------------------------------------------
+      //                        I2C
+      // ---------------------------------------------------------
+      case CHANNEL_I2C_SCL:
         rt.sclPin = c.gpio;
         break;
-      }
-      case CHANNEL_I2C_SDA: {
+
+      case CHANNEL_I2C_SDA:
         rt.sdaPin = c.gpio;
         break;
-      }
 
-      case CHANNEL_DHT22:
+      // ---------------------------------------------------------
+      //                        DHT22
+      // ---------------------------------------------------------
+      case CHANNEL_DHT22: {
         auto *dht = new Supla::Sensor::DHT(c.gpio, DHT22);
         dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
         break;
-
-        // case CHANNEL_DS18x20:
-        //   // new Supla::Sensor::DS18x20(c.gpio);
-        //   break;
-
-        // default:
-        //   break;
+      }
     }
 
-    // Po ostatniej iteracji i == channelCount-1
+
+    // ============================================================
+    //   PO OSTATNIEJ ITERACJI — SPIĘCIE BUTTON ↔ RELAY
+    // ============================================================
     if (i == channelCount - 1) {
-      // Końcowe powiązania Button → Relay + AT → Relay
-      for (uint8_t g = 0; g < 8; g++) {
-        if (!groups[g].at)
-          continue;
 
-        for (uint8_t b = 0; b < groups[g].buttonCount; b++) {
-          auto *button = groups[g].buttons[b];
+      for (uint8_t gr = 0; gr < 8; gr++) {
 
-          for (uint8_t r = 0; r < groups[g].relayCount; r++) {
-            auto *relay = groups[g].relays[r];
+        if (!groups[gr].at)
+          continue;   // grupa bez przycisków
 
-            relay->attach(button);
-            groups[g].at->setRelatedChannel(relay);
+        for (uint8_t b = 0; b < groups[gr].buttonCount; b++) {
+          auto *button = groups[gr].buttons[b];
+
+          for (uint8_t r = 0; r < groups[gr].relayCount; r++) {
+            auto *relay = groups[gr].relays[r];
+
+            relay->attach(button);                 // BUTTON → RELAY
+            groups[gr].at->setRelatedChannel(relay); // AT → RELAY
           }
         }
       }
     }
   }
+
 
   if (rt.sclPin >= 0 && rt.sdaPin >= 0) {
     Wire.begin(rt.sdaPin, rt.sclPin);
