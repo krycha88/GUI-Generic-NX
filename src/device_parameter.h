@@ -17,11 +17,18 @@ class DeviceParameter : public Supla::HtmlElement {
   void send(Supla::WebSender* sender) {
     sender->send(
         "<script>"
-        "function toggleNum(id){"
+        "function toggleGPIO(id){"
         "var f=document.getElementById('func'+id);"
         "var n=document.getElementById('num'+id);"
-        "if(!f||!n) return;"
-        "n.style.display = f.options[f.selectedIndex].dataset.hasnum === '1' ? 'inline-block' : 'none';"
+        "if(f && n){"
+        "n.style.display = f.options[f.selectedIndex].dataset.hasnum==='1' ? 'inline-block':'none';"
+        "}"
+        "var showI2C=false;"
+        "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
+        "if(s.value==='608' || s.value==='640'){ showI2C=true; }"
+        "});"
+        "var sec=document.getElementById('i2cSection');"
+        "if(sec){ sec.style.display = showI2C ? 'block':'none'; }"
         "}"
         "</script>");
 
@@ -53,7 +60,7 @@ class DeviceParameter : public Supla::HtmlElement {
       sender->send(g.gpioStr);
       sender->send("\" id=\"func");
       sender->send(g.gpioStr);
-      sender->send("\" onchange=\"toggleNum('");
+      sender->send("\" onchange=\"toggleGPIO('");
       sender->send(g.gpioStr);
       sender->send("')\">");
 

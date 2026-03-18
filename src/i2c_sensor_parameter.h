@@ -22,6 +22,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
   }
 
   void send(Supla::WebSender* sender) {
+    sender->send("<div id=\"i2cSection\" style=\"display:none;\">");
     sender->send("<h3>I2C Sensors</h3>");
 
     const uint8_t listCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
@@ -56,6 +57,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
 
       sender->send("</div>");
     }
+    sender->send("</div>");
   }
 
   bool handleResponse(const char* key, const char* value) {
@@ -81,7 +83,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
         i2cSensors[i].enabled = enabled;
 
         // suplaChannelNumber NIE zmieniamy
-      //  saveI2CSensors();
+        //  saveI2CSensors();
         return true;
       }
     }
@@ -100,7 +102,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
 
           Serial.printf("[I2C] Assigned SUPLA=%u base=%u\n", i2cSensors[i].suplaChannelNumber, desc.base);
 
-        //  saveI2CSensors();
+          //  saveI2CSensors();
           return true;
         }
       }
