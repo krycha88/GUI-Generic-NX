@@ -42,11 +42,12 @@ enum SuplaBase : uint8_t
 };
 
 struct ChannelConfig {
-  ChannelType type = CHANNEL_NONE;  // typ kanału
-  int index = 0;                    // np. Relay1 → 101
-  int gpio = -1;                    // -1 = brak przypisania
-  uint8_t suplaChannelNumber = 0;
-  uint8_t buttonType = 0;
+  int gpio;
+  ChannelType type;
+  int index;
+  uint8_t group;
+  uint8_t buttonType;
+  uint8_t suplaChannelNumber;
 };
 
 #define MAX_CHANNELS 16
@@ -61,51 +62,32 @@ static const struct {
                 {2, "2", "D4 GPIO2"},    {14, "14", "D5 GPIO14"}, {12, "12", "D6 GPIO12"}, {13, "13", "D7 GPIO13"},
                 {15, "15", "D8 GPIO15"}, {3, "3", "RX GPIO3"},    {1, "1", "TX GPIO1"}};
 
+
 struct GpioFunction {
   const char* name;
-  int index;         // Twój własny ID (bez zmian)
-  ChannelType type;  // Typ funkcji (bez zmian)
-  uint8_t group;     // Numer grupy logicznej (0 = brak grupy)
+  ChannelType type;
   SuplaBase base;
+  int index;
+  bool hasNumber;
 };
 
-GpioFunction gpioFunctions[] = {{"None", -1, CHANNEL_NONE, 0, BASE_NONE},
+GpioFunction gpioFunctions[] = {
+    {"None", CHANNEL_NONE, BASE_NONE, -1, false},
 
-                                // ===== RELAY =====
-                                {"Relay1", 101, CHANNEL_RELAY, 1, BASE_RELAY},
-                                {"Relay2", 102, CHANNEL_RELAY, 2, BASE_RELAY},
-                                {"Relay3", 103, CHANNEL_RELAY, 3, BASE_RELAY},
-                                {"Relay4", 104, CHANNEL_RELAY, 4, BASE_RELAY},
-                                {"Relay5", 105, CHANNEL_RELAY, 5, BASE_RELAY},
+    {"Relay", CHANNEL_RELAY, BASE_RELAY, 100, true},
+    {"Relay (inverted)", CHANNEL_RELAY_INVERTED, BASE_RELAY, 110, true},
 
-                                {"Relay1_i", 111, CHANNEL_RELAY_INVERTED, 1, BASE_RELAY},
-                                {"Relay2_i", 112, CHANNEL_RELAY_INVERTED, 2, BASE_RELAY},
-                                {"Relay3_i", 113, CHANNEL_RELAY_INVERTED, 3, BASE_RELAY},
-                                {"Relay4_i", 114, CHANNEL_RELAY_INVERTED, 4, BASE_RELAY},
-                                {"Relay5_i", 115, CHANNEL_RELAY_INVERTED, 5, BASE_RELAY},
+    {"Button", CHANNEL_BUTTON, BASE_BUTTON, 200, true},
+    {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, 210, true},
 
-                                {"Button1", 201, CHANNEL_BUTTON, 1, BASE_BUTTON},
-                                {"Button2", 202, CHANNEL_BUTTON, 2, BASE_BUTTON},
-                                {"Button3", 203, CHANNEL_BUTTON, 3, BASE_BUTTON},
-                                {"Button4", 204, CHANNEL_BUTTON, 4, BASE_BUTTON},
-                                {"Button5", 205, CHANNEL_BUTTON, 5, BASE_BUTTON},
+    {"LED", CHANNEL_LED, BASE_LED, 300, true},
+    {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, 310, true},
 
-                                {"Button1_i", 211, CHANNEL_BUTTON_INVERTED, 1, BASE_BUTTON},
-                                {"Button2_i", 212, CHANNEL_BUTTON_INVERTED, 2, BASE_BUTTON},
-                                {"Button3_i", 213, CHANNEL_BUTTON_INVERTED, 3, BASE_BUTTON},
-                                {"Button4_i", 214, CHANNEL_BUTTON_INVERTED, 4, BASE_BUTTON},
-                                {"Button5_i", 215, CHANNEL_BUTTON_INVERTED, 5, BASE_BUTTON},
+    {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 400, true},
 
-                                // ===== LED =====
-                                {"Led1", 288, CHANNEL_LED, 1, BASE_LED},
-                                {"Led1i", 320, CHANNEL_LED_INVERTED, 1, BASE_LED},
-
-                                // ===== SENSOR =====
-                                {"DHT22", 400, CHANNEL_DHT22, 1, BASE_TEMP_HUMID},
-
-                                // ===== I2C =====
-                                {"I2C SCL", 608, CHANNEL_I2C_SCL, 0, BASE_NONE},
-                                {"I2C SDA", 640, CHANNEL_I2C_SDA, 0, BASE_NONE}};
+    {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false},
+    {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false},
+};
 
 enum I2CSensorType
 {
