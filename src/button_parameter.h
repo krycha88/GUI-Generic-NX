@@ -14,75 +14,86 @@ class ButtonParameter : public Supla::HtmlElement {
   }
 
   void send(Supla::WebSender* sender) {
-    sender->send("<h3>Button Parameters</h3>");
+    bool anyButton = false;
 
-    for (auto& g : gpioList) {
-      int selectedFunction = -1;
-
-      // sprawdź jaka funkcja jest przypisana do GPIO
-      for (uint8_t i = 0; i < channelCount; i++) {
-        auto& ch = channels[i];
-        if (ch.gpio == g.gpio) {
-          selectedFunction = ch.index;
-          break;
-        }
+    for (uint8_t i = 0; i < channelCount; i++) {
+      if (channels[i].type == CHANNEL_BUTTON || channels[i].type == CHANNEL_BUTTON_INVERTED) {
+        anyButton = true;
+        break;
       }
+    }
 
-      ::ChannelType selectedType = CHANNEL_NONE;
+    if (anyButton) {
+      sender->send("<h3>Button Parameters</h3>");
 
-      // znajdź typ funkcji dla tego indexu
-      for (auto& f : gpioFunctions) {
-        if (f.index == selectedFunction) {
-          selectedType = f.type;
-          break;
-        }
-      }
+      for (auto& g : gpioList) {
+        int selectedFunction = -1;
 
-      // jeśli to przycisk, pokaż dodatkowy select
-      if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED) {
-        char name[20];
-        snprintf(name, sizeof(name), "btnType%d", g.gpio);
-
-        sender->send("<div class=\"form-field\">");
-
-        // label z numerem GPIO
-        char labelBuf[50];
-        snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d type", g.gpio);
-        sender->sendLabelFor(name, labelBuf);
-
-        sender->send("<select");
-        sender->sendNameAndId(name);
-        sender->send(">");
-
-        // znajdź obecny buttonType
-        uint8_t selectedButtonType = 0;
+        // sprawdź jaka funkcja jest przypisana do GPIO
         for (uint8_t i = 0; i < channelCount; i++) {
-          if (channels[i].gpio == g.gpio) {
-            selectedButtonType = channels[i].buttonType;
+          auto& ch = channels[i];
+          if (ch.gpio == g.gpio) {
+            selectedFunction = ch.index;
             break;
           }
         }
 
-        // const char* names[] = {"Monostable", "Bistable", "Motion sensor", "Central control"};
-        const char* names[] = {"Monostable", "Bistable", "Motion sensor"};
+        ::ChannelType selectedType = CHANNEL_NONE;
 
-        for (uint8_t i = 0; i < (sizeof(names) / sizeof(names[0])); i++) {
-          sender->send("<option value=\"");
-          char buf[4];
-          snprintf(buf, sizeof(buf), "%d", i);
-          sender->send(buf);
-          sender->send("\"");
-
-          if (i == selectedButtonType)
-            sender->send(" selected");
-
-          sender->send(">");
-          sender->send(names[i]);
-          sender->send("</option>");
+        // znajdź typ funkcji dla tego indexu
+        for (auto& f : gpioFunctions) {
+          if (f.index == selectedFunction) {
+            selectedType = f.type;
+            break;
+          }
         }
 
-        sender->send("</select>");
-        sender->send("</div>");
+        // jeśli to przycisk, pokaż dodatkowy select
+        if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED) {
+          char name[20];
+          snprintf(name, sizeof(name), "btnType%d", g.gpio);
+
+          sender->send("<div class=\"form-field\">");
+
+          // label z numerem GPIO
+          char labelBuf[50];
+          snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d type", g.gpio);
+          sender->sendLabelFor(name, labelBuf);
+
+          sender->send("<select");
+          sender->sendNameAndId(name);
+          sender->send(">");
+
+          // znajdź obecny buttonType
+          uint8_t selectedButtonType = 0;
+          for (uint8_t i = 0; i < channelCount; i++) {
+            if (channels[i].gpio == g.gpio) {
+              selectedButtonType = channels[i].buttonType;
+              break;
+            }
+          }
+
+          // const char* names[] = {"Monostable", "Bistable", "Motion sensor", "Central control"};
+          const char* names[] = {"Monostable", "Bistable", "Motion sensor"};
+
+          for (uint8_t i = 0; i < (sizeof(names) / sizeof(names[0])); i++) {
+            sender->send("<option value=\"");
+            char buf[4];
+            snprintf(buf, sizeof(buf), "%d", i);
+            sender->send(buf);
+            sender->send("\"");
+
+            if (i == selectedButtonType)
+              sender->send(" selected");
+
+            sender->send(">");
+            sender->send(names[i]);
+            sender->send("</option>");
+          }
+
+          sender->send("</select>");
+          sender->send("</div>");
+        }
       }
     }
   }
