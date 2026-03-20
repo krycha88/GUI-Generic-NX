@@ -31,10 +31,11 @@ class DeviceParameter : public Supla::HtmlElement {
         "if(sec){ sec.style.display = showI2C ? 'block':'none'; }"
         "}"
         "</script>");
-
+    sender->send("<h3>GPIO Functions</h3>");
     for (auto& g : gpioList) {
       int selectedFunc = -1;
       int selectedNumber = 1;
+      int suplaCh = -1;
 
       // szukanie aktualnej konfiguracji
       for (uint8_t i = 0; i < channelCount; i++) {
@@ -42,6 +43,7 @@ class DeviceParameter : public Supla::HtmlElement {
         if (ch.gpio == g.gpio) {
           selectedFunc = ch.index;
           selectedNumber = ch.group;
+          suplaCh = ch.suplaChannelNumber;
           break;
         }
       }
@@ -53,6 +55,9 @@ class DeviceParameter : public Supla::HtmlElement {
       sender->send(g.gpioStr);
       sender->send("\" style=\"width:160px;display:inline-block;\">");
       sender->send(g.label);
+      sender->send(" (");
+      sender->send(suplaCh);
+      sender->send(" )");
       sender->send("</label>");
 
       // --- SELECT FUNKCJI ---
@@ -124,80 +129,120 @@ class DeviceParameter : public Supla::HtmlElement {
   }
 
   bool handleResponse(const char* key, const char* value) {
-    // ------------------------
-    // OBSŁUGA numXX (numer 1..5)
-    // ------------------------
+    // ================= ZMIANA GRUPY =================
     if (strncmp(key, "num", 3) == 0) {
-      int gpio = atoi(key + 3);  // num16 → 16
-      int number = atoi(value);  // "2"   → 2
-
-      Serial.printf("[NUM] GPIO=%d number=%d\n", gpio, number);
+      int gpio = atoi(key + 3);
+      int number = atoi(value);
 
       for (uint8_t i = 0; i < channelCount; i++) {
         if (channels[i].gpio == gpio) {
           channels[i].group = number;
+
+          // jeśli funkcja grupowana → przelicz SUPLA
+          auto* f = getFunctionByIndex(channels[i].index);
+          if (f && f->grouped) {
+            channels[i].suplaChannelNumber = assignGroupedSuplaChannel(number, f->base);
+          }
+
           saveChannels();
+
+          Serial.printf("[GROUP] GPIO=%d group=%d supla=%d\n", gpio, number, channels[i].suplaChannelNumber);
           return true;
         }
       }
       return true;
     }
 
-    // ------------------------
-    // FUNKCJA GŁÓWNA
-    // ------------------------
+    // ================= WYBÓR FUNKCJI =================
     int gpio = atoi(key);
     int funcIndex = atoi(value);
 
-    Serial.printf("[FUNC] GPIO=%d typeID=%d\n", gpio, funcIndex);
-
-    // znajdź funkcję
-    GpioFunction* func = nullptr;
-    for (auto& f : gpioFunctions)
-      if (f.index == funcIndex)
-        func = &f;
-
-    if (!func)
-      return false;
-
-    // USUWANIE
-    if (func->type == CHANNEL_NONE) {
+    // ================= NONE → USUWANIE =================
+    if (funcIndex == -1) {
       for (uint8_t i = 0; i < channelCount; i++) {
         if (channels[i].gpio == gpio) {
-          for (uint8_t j = i; j < channelCount - 1; j++) channels[j] = channels[j + 1];
+          // przesunięcie tablicy w lewo
+          for (uint8_t j = i; j < channelCount - 1; j++) {
+            channels[j] = channels[j + 1];
+          }
+
           channelCount--;
+          channels[channelCount].suplaChannelNumber = 0xFF;
+          channels[channelCount].gpio = -1;
           saveChannels();
+
+          Serial.printf("[REMOVE] GPIO=%d removed\n", gpio);
           return true;
         }
       }
       return true;
     }
 
-    // AKTUALIZACJA
+    // ================= ZNAJDŹ FUNKCJĘ =================
+    GpioFunction* func = getFunctionByIndex(funcIndex);
+    if (!func) {
+      Serial.printf("[ERROR] Function index %d not found\n", funcIndex);
+      return false;
+    }
+
+    // ================= AKTUALIZACJA ISTNIEJĄCEGO =================
     for (uint8_t i = 0; i < channelCount; i++) {
       if (channels[i].gpio == gpio) {
+        auto* oldFunc = getFunctionByIndex(channels[i].index);
+
+        // aktualizacja typu
         channels[i].type = func->type;
         channels[i].index = func->index;
+
+        if (func->grouped) {
+          // grupowane → zawsze liczymy od grupy
+          channels[i].suplaChannelNumber = assignGroupedSuplaChannel(channels[i].group, func->base);
+        }
+        else {
+          // 🔥 NIEGRUPOWANE
+
+          if (!oldFunc) {
+            // safety fallback
+            channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+          }
+          else if (oldFunc->base != func->base) {
+            // zmiana typu (np. RELAY → BUTTON)
+            channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+          }
+          // jeśli base ten sam → NIC NIE RÓB (zachowaj kanał)
+        }
+
         saveChannels();
+
+        Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, channels[i].group, channels[i].suplaChannelNumber);
+
         return true;
       }
     }
 
-    // NOWY
+    // ================= DODANIE NOWEGO =================
     if (channelCount >= MAX_CHANNELS)
       return false;
 
     channels[channelCount].gpio = gpio;
     channels[channelCount].type = func->type;
     channels[channelCount].index = func->index;
-    channels[channelCount].group = 1;  // domyślnie 1
+    channels[channelCount].group = 1;  // domyślna grupa
     channels[channelCount].buttonType = 0;
 
-    uint8_t supla = findFreeSuplaChannel(func->base);
-    channels[channelCount].suplaChannelNumber = supla;
+    if (func->grouped) {
+      channels[channelCount].suplaChannelNumber = assignGroupedSuplaChannel(1, func->base);
+    }
+    else {
+      channels[channelCount].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+    }
+
+    Serial.printf("[NEW] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, channels[channelCount].group,
+                  channels[channelCount].suplaChannelNumber);
 
     channelCount++;
     saveChannels();
+
     return true;
   }
 };

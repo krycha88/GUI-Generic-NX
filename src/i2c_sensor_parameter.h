@@ -73,12 +73,12 @@ class I2CSensorParameter : public Supla::HtmlElement {
     const I2CSensorDesc& desc = i2cSensorList[listIdx];
     const bool enabled = (atoi(value) != 0);
 
-    Serial.printf("[I2C] key=%s index=%d type=%d enabled=%d base=%d\n", key, listIdx, desc.type, enabled, desc.base);
+    //Serial.printf("[I2C] key=%s index=%d type=%d enabled=%d base=%d\n", key, listIdx, desc.type, enabled, desc.base);
 
     // --- aktualizacja istniejącego sensora ---
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
       if (i2cSensors[i].type == desc.type) {
-        Serial.printf("[I2C] Found existing sensor slot=%d supla=%u\n", i, i2cSensors[i].suplaChannelNumber);
+        //Serial.printf("[I2C] Found existing sensor slot=%d supla=%u\n", i, i2cSensors[i].suplaChannelNumber);
 
         i2cSensors[i].enabled = enabled;
 
@@ -92,15 +92,15 @@ class I2CSensorParameter : public Supla::HtmlElement {
     if (enabled) {
       for (uint8_t i = 0; i < i2cSensorCount; i++) {
         if (i2cSensors[i].type == I2C_SENSOR_NONE || !i2cSensors[i].enabled) {
-          Serial.printf("[I2C] Adding new sensor slot=%d\n", i);
+         // Serial.printf("[I2C] Adding new sensor slot=%d\n", i);
 
           i2cSensors[i].type = desc.type;
           i2cSensors[i].enabled = true;
 
           // WYZNACZAMY NUMER SUPLA RAZ NA ZAWSZE
-          i2cSensors[i].suplaChannelNumber = findFreeSuplaChannel(desc.base);
+          i2cSensors[i].suplaChannelNumber = findLowestFreeSuplaChannel(desc.base);
 
-          Serial.printf("[I2C] Assigned SUPLA=%u base=%u\n", i2cSensors[i].suplaChannelNumber, desc.base);
+         // Serial.printf("[I2C] Assigned SUPLA=%u base=%u\n", i2cSensors[i].suplaChannelNumber, desc.base);
 
           //  saveI2CSensors();
           return true;

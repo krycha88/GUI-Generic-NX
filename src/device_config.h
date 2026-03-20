@@ -9,36 +9,66 @@
 
 enum ChannelType
 {
+  // --- PODSTAWOWE ---
   CHANNEL_NONE = 0,
+
   CHANNEL_RELAY,
   CHANNEL_RELAY_INVERTED,
+
   CHANNEL_BUTTON,
   CHANNEL_BUTTON_INVERTED,
+
   CHANNEL_LED,
   CHANNEL_LED_INVERTED,
+
+  // --- SENSORY ---
+  CHANNEL_DHT22,
+
+  // --- I2C PINS ---
   CHANNEL_I2C_SCL,
   CHANNEL_I2C_SDA,
 
-  CHANNEL_DHT22,
+  CHANNEL_RGB_R,  // RED PIN
+  CHANNEL_RGB_G,  // GREEN PIN
+  CHANNEL_RGB_B,  // BLUE PIN
 
+  CHANNEL_RGBW_R,  // RED PIN
+  CHANNEL_RGBW_G,  // GREEN PIN
+  CHANNEL_RGBW_B,  // BLUE PIN
+  CHANNEL_RGBW_W,  // WHITE PIN
+
+  // DIMMER / W-only (jasność)
+  CHANNEL_DIMMER_W,
+
+  // -------------------------------
+  // NIEOBSŁUGIWANE / PRZYSZŁE
+  // -------------------------------
+  CHANNEL_UNSUPPORTED
 };
 
 enum SuplaBase : uint8_t
 {
-  BASE_NONE = 0xFF,  // Brak kanału
+  BASE_NONE = 0xFF,  // brak kanału w SUPLI
+
+  // GŁÓWNE TYPY, OFICJALNE
   BASE_RELAY = 0,    // 0–15
-  BASE_BUTTON = 16,  // 16–31 (ActionTrigger)
+  BASE_BUTTON = 16,  // 16–31
   BASE_LED = 32,     // 32–47
 
-  // Sensory
-  BASE_THERMOMETER = 48,  // 48–63 (np. DS18B20, BMP280_T)
-  BASE_TEMP = 48,         // tylko temperatura
-  BASE_TEMP_HUMID = 64,   // wilgotność + temperatura
-  BASE_TEMP_PRESS = 80,   // temperatura + ciśnienie
-  BASE_TEMP_HUMID_PRESS = 96
+  // CZUJNIKI
+  BASE_THERMOMETER = 48,  // 48–63
+  BASE_TEMP = 48,
+  BASE_TEMP_HUMID = 64,        // 64–79
+  BASE_TEMP_PRESS = 80,        // 80–95
+  BASE_TEMP_HUMID_PRESS = 96,  // 96–111
 
-  // (opcjonalnie)
-  // BASE_I2C       = XX   // ← nie jest SUPLA channel, więc NIE dodajemy
+  // TWOJE NOWE TYPY LED
+  BASE_RGB = 112,  // 112–115 (RGB)
+  BASE_RGBW = 116,
+  BASE_DIMMER = 120,  // 120–123 (W / Brightness / Dimmer)
+
+  // --- UWAGA: ZAKRES 124–127 WOLNY ---
+  BASE_UNSUPPORTED = 124  // 124–127
 };
 
 struct ChannelConfig {
@@ -62,31 +92,42 @@ static const struct {
                 {2, "2", "D4 GPIO2"},    {14, "14", "D5 GPIO14"}, {12, "12", "D6 GPIO12"}, {13, "13", "D7 GPIO13"},
                 {15, "15", "D8 GPIO15"}, {3, "3", "RX GPIO3"},    {1, "1", "TX GPIO1"}};
 
-
 struct GpioFunction {
   const char* name;
   ChannelType type;
   SuplaBase base;
   int index;
   bool hasNumber;
+  bool grouped;  // 🔥 tylko to
 };
 
-GpioFunction gpioFunctions[] = {
-    {"None", CHANNEL_NONE, BASE_NONE, -1, false},
+GpioFunction gpioFunctions[] = {{"None", CHANNEL_NONE, BASE_NONE, -1, false, false},
 
-    {"Relay", CHANNEL_RELAY, BASE_RELAY, 100, true},
-    {"Relay (inverted)", CHANNEL_RELAY_INVERTED, BASE_RELAY, 110, true},
+                                {"Relay", CHANNEL_RELAY, BASE_RELAY, 100, true, false},
+                                {"Relay (inverted)", CHANNEL_RELAY_INVERTED, BASE_RELAY, 110, true, false},
 
-    {"Button", CHANNEL_BUTTON, BASE_BUTTON, 200, true},
-    {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, 210, true},
+                                {"Button", CHANNEL_BUTTON, BASE_BUTTON, 200, true, false},
+                                {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, 210, true, false},
 
-    {"LED", CHANNEL_LED, BASE_LED, 300, true},
-    {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, 310, true},
+                                {"LED", CHANNEL_LED, BASE_LED, 300, true},
+                                {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, 310, true, false},
 
-    {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 400, true},
+                                {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 400, true, false},
 
-    {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false},
-    {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false},
+                                {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false, false},
+                                {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false, false},
+
+                                {"RGB Red", CHANNEL_RGB_R, BASE_RGB, 700, true, true},
+                                {"RGB Green", CHANNEL_RGB_G, BASE_RGB, 701, true, true},
+                                {"RGB Blue", CHANNEL_RGB_B, BASE_RGB, 702, true, true},
+
+                                {"RGBW Red", CHANNEL_RGBW_R, BASE_RGBW, 710, true, true},
+                                {"RGBW Green", CHANNEL_RGBW_G, BASE_RGBW, 711, true, true},
+                                {"RGBW Blue", CHANNEL_RGBW_B, BASE_RGBW, 712, true, true},
+                                {"RGBW White", CHANNEL_RGBW_W, BASE_RGBW, 713, true, true},
+
+                                {"Brightness (W)", CHANNEL_DIMMER_W, BASE_DIMMER, 704, true, false}
+
 };
 
 enum I2CSensorType
@@ -121,9 +162,9 @@ uint8_t i2cSensorCount = sizeof(i2cSensors) / sizeof(i2cSensors[0]);
 
 struct DeviceRuntime {
   // Przekaźniki + grupy (do łączenia z przyciskami)
-  Supla::Control::Relay* relays[MAX_CHANNELS];
-  uint8_t relayGroup[MAX_CHANNELS];
-  int relayCount = 0;
+  // Supla::Control::Relay* relays[MAX_CHANNELS];
+  // uint8_t relayGroup[MAX_CHANNELS];
+  // int relayCount = 0;
 
   // Przyciski (opcjonalnie, jeśli chcesz je potem sprzątać lub referencjonować)
   // Supla::Control::Button* buttons[MAX_CHANNELS];
@@ -133,48 +174,34 @@ struct DeviceRuntime {
   int sclPin = -1;
 
   void clear() {
-    relayCount = 0;
+    //  relayCount = 0;
     sdaPin = sclPin = -1;
   }
 
-  void cleanup() {
-    for (int i = 0; i < relayCount; ++i) {
-      delete relays[i];
-      relays[i] = nullptr;
-    }
-    clear();
-  }
+  // void cleanup() {
+  //   for (int i = 0; i < relayCount; ++i) {
+  //     delete relays[i];
+  //     relays[i] = nullptr;
+  //   }
+  //   clear();
+  // }
 };
 
 DeviceRuntime rt;
 
-static inline const GpioFunction* findGpioFuncById(int id) {
-  const size_t count = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
-
-  for (size_t i = 0; i < count; ++i) {
-    if (gpioFunctions[i].index == id)
-      return &gpioFunctions[i];
+// ================= HELPER =================
+// Szuka funkcji po jej "index" (np. 100, 700 itd.)
+GpioFunction* getFunctionByIndex(int index) {
+  for (auto& f : gpioFunctions) {
+    if (f.index == index)
+      return &f;
   }
   return nullptr;
 }
 
-uint8_t calcSuplaChannel(GpioFunction* func) {
-  uint8_t offset = 0;
-
-  // oblicz kolejność w swojej rodzinie (base)
-  for (auto& f : gpioFunctions) {
-    if (f.base == func->base) {
-      if (&f == func)
-        break;
-      offset++;
-    }
-  }
-
-  return func->base + offset;
-}
-
-uint8_t findFreeSuplaChannel(uint8_t base) {
-  // zakres 16 kanałów
+// ================= SZUKANIE WOLNEGO SUPLA =================
+// Znajduje pierwszy wolny kanał w zakresie base..base+15
+uint8_t findLowestFreeSuplaChannel(uint8_t base) {
   for (uint8_t offset = 0; offset < 16; offset++) {
     uint8_t candidate = base + offset;
 
@@ -186,9 +213,38 @@ uint8_t findFreeSuplaChannel(uint8_t base) {
       }
     }
 
-    if (!used)
-      return candidate;
+    if (!used) {
+      return candidate; // 🔥 pierwszy wolny (czyli 16 wróci!)
+    }
   }
 
-  return 0xFF;  // brak miejsca
+  return 0xFF;
+}
+
+// ================= GRUPOWANIE =================
+// Każda grupa dostaje offset: base + (group-1)
+// np. RGB: 112,113,114...
+uint8_t assignGroupedSuplaChannel(int group, SuplaBase base) {
+  if (group <= 0)
+    return base;
+
+  uint8_t candidate = base + (group - 1);
+
+  // sprawdź konflikt (inny kanał używa tego samego numeru)
+  for (uint8_t i = 0; i < channelCount; i++) {
+    auto& c = channels[i];
+
+    auto* f = getFunctionByIndex(c.index);
+    if (!f)
+      continue;
+
+    if (f->base == base && c.suplaChannelNumber == candidate && c.group != group) {
+      Serial.printf("[CONFLICT] base=%d group=%d already used\n", base, group);
+
+      // fallback → pierwszy wolny
+      return findLowestFreeSuplaChannel(base);
+    }
+  }
+
+  return candidate;
 }
