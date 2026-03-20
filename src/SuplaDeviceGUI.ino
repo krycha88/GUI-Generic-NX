@@ -48,6 +48,7 @@
 #include <supla/control/rgbw_leds.h>
 #include <supla/control/rgb_leds.h>
 #include <supla/control/dimmer_leds.h>
+#include <supla/sensor/multi_ds_handler.h>
 
 #include <map>
 
@@ -89,6 +90,8 @@ struct ButtonEntry {
 std::map<uint8_t, RelayEntry> relays;
 std::map<uint8_t, LedEntry> leds;
 std::map<uint8_t, ButtonEntry> buttons;
+int sdaPin = -1;
+int sclPin = -1;
 
 // Używane przez Ciebie wcześniej – działa idealnie:
 // struct RGBWButtonGroupManager {
@@ -195,18 +198,48 @@ void setup() {
           case CHANNEL_RGBW_W:
             E.w = c.gpio;
             break;
-
           case CHANNEL_DIMMER_W:
             E.dim = c.gpio;
+            break;
+          default:
             break;
         }
       } break;
 
-      default:
+      case CHANNEL_LED:
+      case CHANNEL_LED_INVERTED: {
+        bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
+        Supla::Device::StatusLed statusLed(c.gpio, invert);
+      } break;
+
+      case CHANNEL_I2C_SCL: {
+        sclPin = c.gpio;
+        break;
+      }
+      case CHANNEL_I2C_SDA: {
+        sdaPin = c.gpio;
+        break;
+      }
+      case CHANNEL_DS18X20: {
+        auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
+        // handler->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        handler->setChannelNumberOffset(c.suplaChannelNumber);
+        handler->setMaxDeviceCount(5);
+        handler->disableSensorsChannelState();
+
+        break;
+      }
+      case CHANNEL_DHT22: {
+      }
+        auto dht = new Supla::Sensor::DHT(c.gpio, DHT22);
+        dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
         break;
     }
   }
 
+  // ------------------------------------------
+  // RGB RGBW DIMMER
+  // ------------------------------------------
   for (auto &kv : leds) {
     auto &E = kv.second;
 
@@ -233,6 +266,9 @@ void setup() {
     E.ptr->getChannel()->setChannelNumber(E.suplaChannel);
   }
 
+  // ------------------------------------------
+  // BUTTON AT
+  // ------------------------------------------
   for (auto &btnKV : buttons) {
     auto &B = btnKV.second;
     uint8_t myIndex = B.index;
@@ -283,8 +319,8 @@ void setup() {
   // ------------------------------------------
   //  I2C
   // ------------------------------------------
-  if (rt.sclPin >= 0 && rt.sdaPin >= 0) {
-    Wire.begin(rt.sdaPin, rt.sclPin);
+  if (sclPin >= 0 && sdaPin >= 0) {
+    Wire.begin(sdaPin, sclPin);
 
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
       auto &cfg = i2cSensors[i];
@@ -333,61 +369,6 @@ void setup() {
       }
     }
   }
-
-  // ---------- PRZEBIEG 2: PRZYCISKI + ATTACH PO GRUPIE ----------
-  // ---------- PRZEBIEG 2: PRZYCISKI + ATTACH PO GRUPIE ----------
-  // for (int i = 0; i < channelCount; ++i) {
-  //   const auto &c = channels[i];
-  //   if (c.gpio < 0)
-  //     continue;
-
-  //   if (c.type == CHANNEL_BUTTON || c.type == CHANNEL_BUTTON_INVERTED) {
-  //     const GpioFunction *gf = findGpioFuncById(c.index);
-  //     if (!gf) {
-  //       continue;
-  //     }
-
-  //     const bool pullUp = true;
-  //     const bool invertLogic = (c.type == CHANNEL_BUTTON_INVERTED);
-
-  //     auto *button = new Supla::Control::Button(c.gpio, pullUp, invertLogic);
-
-  //     // Typ przycisku
-  //     Supla::Control::Button::ButtonType bt = Supla::Control::Button::ButtonType::MONOSTABLE;
-  //     switch (c.buttonType) {
-  //       case 1:
-  //         bt = Supla::Control::Button::ButtonType::BISTABLE;
-  //         break;
-  //       case 2:
-  //         bt = Supla::Control::Button::ButtonType::MOTION_SENSOR;
-  //         break;
-  //       case 3:
-  //         bt = Supla::Control::Button::ButtonType::CENTRAL_CONTROL;
-  //         break;
-  //     }
-  //     button->setButtonType(bt);
-
-  //     // ACTION TRIGGER — musi być PRZED attach do relaya
-  //     auto *at = new Supla::Control::ActionTrigger();
-  //     at->attach(button);
-  //     at->getChannel()->setChannelNumber(c.suplaChannelNumber);
-
-  //     const uint8_t group = gf->group;
-
-  //     // PODPINAMY DO WSZYSTKICH PRZEKAŹNIKÓW Z TEJ SAMEJ GROUP
-  //     for (int r = 0; r < rt.relayCount; ++r) {
-  //       // Grupa musi pasować
-  //       if (rt.relayGroup[r] != group)
-  //         continue;
-
-  //       // BUTTON → RELAY
-  //       rt.relays[r]->attach(button);
-
-  //       // ACTION TRIGGER → RELAY
-  //       at->setRelatedChannel(rt.relays[r]);
-  //     }
-  //   }
-  // }
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);

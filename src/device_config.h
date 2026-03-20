@@ -22,6 +22,7 @@ enum ChannelType
   CHANNEL_LED_INVERTED,
 
   // --- SENSORY ---
+  CHANNEL_DS18X20,
   CHANNEL_DHT22,
 
   // --- I2C PINS ---
@@ -36,8 +37,6 @@ enum ChannelType
   CHANNEL_RGBW_G,  // GREEN PIN
   CHANNEL_RGBW_B,  // BLUE PIN
   CHANNEL_RGBW_W,  // WHITE PIN
-
-  // DIMMER / W-only (jasność)
   CHANNEL_DIMMER_W,
 
   // -------------------------------
@@ -55,12 +54,15 @@ enum SuplaBase : uint8_t
   BASE_BUTTON = 16,  // 16–31
   BASE_LED = 32,     // 32–47
 
+  BASE_THERMOSTAT = 36,
+
   // CZUJNIKI
-  BASE_THERMOMETER = 48,  // 48–63
+  BASE_THERMOMETER = 45,  // 48–63
   BASE_TEMP = 48,
   BASE_TEMP_HUMID = 64,        // 64–79
   BASE_TEMP_PRESS = 80,        // 80–95
   BASE_TEMP_HUMID_PRESS = 96,  // 96–111
+  BASE_DS18X20 = 100,
 
   // TWOJE NOWE TYPY LED
   BASE_RGB = 112,  // 112–115 (RGB)
@@ -112,7 +114,8 @@ GpioFunction gpioFunctions[] = {{"None", CHANNEL_NONE, BASE_NONE, -1, false, fal
                                 {"LED", CHANNEL_LED, BASE_LED, 300, true},
                                 {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, 310, true, false},
 
-                                {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 400, true, false},
+                                {"DS18x20", CHANNEL_DS18X20, BASE_DS18X20, 400, false, false},
+                                {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 401, true, false},
 
                                 {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false, false},
                                 {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false, false},
@@ -160,35 +163,6 @@ struct I2CSensorConfig {
 I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
 uint8_t i2cSensorCount = sizeof(i2cSensors) / sizeof(i2cSensors[0]);
 
-struct DeviceRuntime {
-  // Przekaźniki + grupy (do łączenia z przyciskami)
-  // Supla::Control::Relay* relays[MAX_CHANNELS];
-  // uint8_t relayGroup[MAX_CHANNELS];
-  // int relayCount = 0;
-
-  // Przyciski (opcjonalnie, jeśli chcesz je potem sprzątać lub referencjonować)
-  // Supla::Control::Button* buttons[MAX_CHANNELS];
-  // int buttonCount = 0;
-
-  int sdaPin = -1;
-  int sclPin = -1;
-
-  void clear() {
-    //  relayCount = 0;
-    sdaPin = sclPin = -1;
-  }
-
-  // void cleanup() {
-  //   for (int i = 0; i < relayCount; ++i) {
-  //     delete relays[i];
-  //     relays[i] = nullptr;
-  //   }
-  //   clear();
-  // }
-};
-
-DeviceRuntime rt;
-
 // ================= HELPER =================
 // Szuka funkcji po jej "index" (np. 100, 700 itd.)
 GpioFunction* getFunctionByIndex(int index) {
@@ -214,7 +188,7 @@ uint8_t findLowestFreeSuplaChannel(uint8_t base) {
     }
 
     if (!used) {
-      return candidate; // 🔥 pierwszy wolny (czyli 16 wróci!)
+      return candidate;  // 🔥 pierwszy wolny (czyli 16 wróci!)
     }
   }
 

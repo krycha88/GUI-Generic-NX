@@ -17,25 +17,41 @@ class DeviceParameter : public Supla::HtmlElement {
   void send(Supla::WebSender* sender) {
     sender->send(
         "<script>"
-        "function toggleGPIO(id){"
-        "var f=document.getElementById('func'+id);"
-        "var n=document.getElementById('num'+id);"
-        "if(f && n){"
-        "n.style.display = f.options[f.selectedIndex].dataset.hasnum==='1' ? 'inline-block':'none';"
-        "}"
-        "var showI2C=false;"
+        "function updateUI(){"
+
+        // --- NUM ---
         "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-        "if(s.value==='608' || s.value==='640'){ showI2C=true; }"
-        "});"
-        "var sec=document.getElementById('i2cSection');"
-        "if(sec){ sec.style.display = showI2C ? 'block':'none'; }"
+        "var id = s.id.replace('func','');"
+        "var n = document.getElementById('num'+id);"
+        "if(n){"
+        "n.style.display = s.options[s.selectedIndex].dataset.hasnum==='1' ? 'inline-block':'none';"
         "}"
+        "});"
+
+        // --- I2C ---
+        "var showI2C = Array.from(document.querySelectorAll('select[id^=\"func\"]'))"
+        ".some(s => s.value==='608' || s.value==='640');"
+
+        "var sec = document.getElementById('i2cSection');"
+        "if(sec){ sec.style.display = showI2C ? 'block':'none'; }"
+
+        "}"
+
+        // --- init + onchange ---
+        "document.addEventListener('DOMContentLoaded', function(){"
+        "updateUI();"
+        "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
+        "s.addEventListener('change', updateUI);"
+        "});"
+        "});"
+
         "</script>");
     sender->send("<h3>GPIO Functions</h3>");
     for (auto& g : gpioList) {
       int selectedFunc = -1;
       int selectedNumber = 1;
       int suplaCh = -1;
+      int type = -1;
 
       // szukanie aktualnej konfiguracji
       for (uint8_t i = 0; i < channelCount; i++) {
@@ -43,6 +59,7 @@ class DeviceParameter : public Supla::HtmlElement {
         if (ch.gpio == g.gpio) {
           selectedFunc = ch.index;
           selectedNumber = ch.group;
+          type = ch.type;
           suplaCh = ch.suplaChannelNumber;
           break;
         }
@@ -55,9 +72,11 @@ class DeviceParameter : public Supla::HtmlElement {
       sender->send(g.gpioStr);
       sender->send("\" style=\"width:160px;display:inline-block;\">");
       sender->send(g.label);
-      sender->send(" (");
-      sender->send(suplaCh);
-      sender->send(" )");
+      if (suplaCh >= 0 && type != CHANNEL_I2C_SCL && type != CHANNEL_I2C_SDA) {
+        sender->send(" [");
+        sender->send(suplaCh);
+        sender->send("]");
+      }
       sender->send("</label>");
 
       // --- SELECT FUNKCJI ---

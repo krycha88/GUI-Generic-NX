@@ -33,10 +33,26 @@ class I2CSensorParameter : public Supla::HtmlElement {
       char name[24];
       snprintf(name, sizeof(name), "i2c_%u", idx);
 
-      char label[64];
-      snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
+      int suplaCh = -1;
+      bool enabled = false;
 
-      bool enabled = isTypeEnabledInConfig(d.type);
+      for (uint8_t i = 0; i < i2cSensorCount; i++) {
+        auto& cfg = i2cSensors[i];
+
+        if (cfg.type == d.type && cfg.type != I2C_SENSOR_NONE) {
+          suplaCh = cfg.suplaChannelNumber;
+          enabled = cfg.enabled;
+          break;
+        }
+      }
+
+      char label[96];
+      if (suplaCh >= 0) {
+        snprintf(label, sizeof(label), "%s (0x%02X) [%d]", d.label, d.address, suplaCh);
+      }
+      else {
+        snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
+      }
 
       sender->send("<div class=\"form-field\">");
 
@@ -57,6 +73,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
 
       sender->send("</div>");
     }
+
     sender->send("</div>");
   }
 
@@ -73,12 +90,12 @@ class I2CSensorParameter : public Supla::HtmlElement {
     const I2CSensorDesc& desc = i2cSensorList[listIdx];
     const bool enabled = (atoi(value) != 0);
 
-    //Serial.printf("[I2C] key=%s index=%d type=%d enabled=%d base=%d\n", key, listIdx, desc.type, enabled, desc.base);
+    // Serial.printf("[I2C] key=%s index=%d type=%d enabled=%d base=%d\n", key, listIdx, desc.type, enabled, desc.base);
 
     // --- aktualizacja istniejącego sensora ---
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
       if (i2cSensors[i].type == desc.type) {
-        //Serial.printf("[I2C] Found existing sensor slot=%d supla=%u\n", i, i2cSensors[i].suplaChannelNumber);
+        // Serial.printf("[I2C] Found existing sensor slot=%d supla=%u\n", i, i2cSensors[i].suplaChannelNumber);
 
         i2cSensors[i].enabled = enabled;
 
@@ -92,7 +109,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
     if (enabled) {
       for (uint8_t i = 0; i < i2cSensorCount; i++) {
         if (i2cSensors[i].type == I2C_SENSOR_NONE || !i2cSensors[i].enabled) {
-         // Serial.printf("[I2C] Adding new sensor slot=%d\n", i);
+          // Serial.printf("[I2C] Adding new sensor slot=%d\n", i);
 
           i2cSensors[i].type = desc.type;
           i2cSensors[i].enabled = true;
@@ -100,7 +117,7 @@ class I2CSensorParameter : public Supla::HtmlElement {
           // WYZNACZAMY NUMER SUPLA RAZ NA ZAWSZE
           i2cSensors[i].suplaChannelNumber = findLowestFreeSuplaChannel(desc.base);
 
-         // Serial.printf("[I2C] Assigned SUPLA=%u base=%u\n", i2cSensors[i].suplaChannelNumber, desc.base);
+          // Serial.printf("[I2C] Assigned SUPLA=%u base=%u\n", i2cSensors[i].suplaChannelNumber, desc.base);
 
           //  saveI2CSensors();
           return true;
