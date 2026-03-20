@@ -49,6 +49,8 @@
 #include <supla/control/rgb_leds.h>
 #include <supla/control/dimmer_leds.h>
 
+#include <map>
+
 #include "storage.h"
 #include "i2c_sensor_parameter.h"
 #include "device_config.h"
@@ -59,29 +61,42 @@ Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
 Supla::EspWebServer suplaServer;
 
-struct LedEntry {
-  uint8_t suplaChannel;  // numer kanału z konfiguratora GUI
-  int r = -1;
-  int g = -1;
-  int b = -1;
-  int w = -1;
-  int dim = -1;
+// ==================================================================
+//  STRUKTURY DO ZARZĄDZANIA URZĄDZENIAMI
+// ==================================================================
 
+struct RelayEntry {
+  uint8_t index;
+  Supla::Control::Relay *ptr;
+};
+
+struct LedEntry {
+  uint8_t index;
+  int r = -1, g = -1, b = -1, w = -1, dim = -1;
+  int suplaChannel = -1;
   Supla::Control::RGBWBase *ptr = nullptr;
   Supla::Control::RGBWBase::ButtonControlType ctrlType;
 };
 
-struct GroupLogic {
-  Supla::Control::ActionTrigger *at = nullptr;
-  Supla::Control::Button *buttons[MAX_CHANNELS];
-  uint8_t buttonCount = 0;
-  Supla::Control::Relay *relays[MAX_CHANNELS];
-  uint8_t relayCount = 0;
-  LedEntry leds[MAX_CHANNELS];
-  uint8_t ledCount = 0;
+struct ButtonEntry {
+  uint8_t index;
+  Supla::Control::Button *btn;
+  Supla::Control::ActionTrigger *at;
 };
 
-GroupLogic groups[8];  // grupy 0–7
+// --- MAPY ---
+
+std::map<uint8_t, RelayEntry> relays;
+std::map<uint8_t, LedEntry> leds;
+std::map<uint8_t, ButtonEntry> buttons;
+
+// Używane przez Ciebie wcześniej – działa idealnie:
+// struct RGBWButtonGroupManager {
+//   std::map<uint8_t, Supla::Control::GroupButtonControlRgbw *> buttonGroups;
+//   std::map<uint8_t, Supla::Control::Button *> buttonRGBW;
+// };
+
+// RGBWButtonGroupManager rgbwManager;
 
 void setup() {
   Serial.begin(115200);
@@ -101,77 +116,50 @@ void setup() {
 
   loadChannels();
 
-  // --------------------------------------------
-  // RESET GRUP
-  // --------------------------------------------
-  for (int g = 0; g < 8; g++) {
-    groups[g].at = nullptr;
-    groups[g].buttonCount = 0;
-    groups[g].relayCount = 0;
-    groups[g].ledCount = 0;
-  }
-
-  // ============================================================
-  //   ETAP 1 — RELAY, BUTTON, STATUS LED, I2C, DHT, ZBIERANIE PINÓW LED
-  // ============================================================
   for (int i = 0; i < channelCount; i++) {
     auto &c = channels[i];
     if (c.gpio < 0)
       continue;
 
-    uint8_t g = c.group;
-
     switch (c.type) {
-      // ---------------- RELAY ----------------
-      case CHANNEL_RELAY:
-      case CHANNEL_RELAY_INVERTED: {
-        bool highIsOn = (c.type == CHANNEL_RELAY);
-        auto *relay = new Supla::Control::Relay(c.gpio, highIsOn);
-        relay->keepTurnOnDuration();
-        relay->setDefaultStateRestore();
-        relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
-        relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
-        groups[g].relays[groups[g].relayCount++] = relay;
-        break;
-      }
-
-      // ---------------- BUTTON ----------------
+      // =====================================================
+      //  BUTTON + ActionTrigger
+      // =====================================================
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_INVERTED: {
         bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
-        auto *button = new Supla::Control::Button(c.gpio, true, invert);
-
         Supla::Control::Button::ButtonType bt = (c.buttonType == 1)   ? Supla::Control::Button::ButtonType::BISTABLE
                                                 : (c.buttonType == 2) ? Supla::Control::Button::ButtonType::MOTION_SENSOR
                                                                       : Supla::Control::Button::ButtonType::MONOSTABLE;
 
-        button->setButtonType(bt);
+        auto *btn = new Supla::Control::Button(c.gpio, true, !invert);
+        btn->setButtonType(bt);
+        btn->dontUseOnLoadConfig();
 
-        if (!groups[g].at) {
-          groups[g].at = new Supla::Control::ActionTrigger();
-          groups[g].at->getChannel()->setChannelNumber(c.suplaChannelNumber);
-        }
+        auto *at = new Supla::Control::ActionTrigger();
+        at->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-        groups[g].at->attach(button);
-        groups[g].buttons[groups[g].buttonCount++] = button;
-        break;
-      }
+        buttons[c.suplaChannelNumber] = {c.group, btn, at};
+      } break;
 
-      // ---------------- STATUS LED ----------------
-      case CHANNEL_LED:
-      case CHANNEL_LED_INVERTED:
-        new Supla::Device::StatusLed(c.gpio, c.type == CHANNEL_LED_INVERTED);
-        break;
+      // =====================================================
+      //  RELAY
+      // =====================================================
+      case CHANNEL_RELAY:
+      case CHANNEL_RELAY_INVERTED: {
+        auto *relay = new Supla::Control::Relay(c.gpio, c.type == CHANNEL_RELAY);
 
-      // ---------------- I2C ----------------
-      case CHANNEL_I2C_SCL:
-        rt.sclPin = c.gpio;
-        break;
-      case CHANNEL_I2C_SDA:
-        rt.sdaPin = c.gpio;
-        break;
+        relay->keepTurnOnDuration();
+        relay->setDefaultStateRestore();
+        relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
+        relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-      // ---------------- RGB / RGBW / DIMMER ----------------
+        relays[c.suplaChannelNumber] = {c.group, relay};
+      } break;
+
+      // =====================================================
+      //  RGB / RGBW / DIMMER
+      // =====================================================
       case CHANNEL_RGB_R:
       case CHANNEL_RGB_G:
       case CHANNEL_RGB_B:
@@ -180,141 +168,121 @@ void setup() {
       case CHANNEL_RGBW_B:
       case CHANNEL_RGBW_W:
       case CHANNEL_DIMMER_W: {
-        // najpierw szukamy, czy w tej grupie już istnieje entry dla tego suplaChannel
-        int idx = -1;
-        for (uint8_t x = 0; x < groups[g].ledCount; x++) {
-          if (groups[g].leds[x].suplaChannel == c.suplaChannelNumber) {
-            idx = x;
-            break;
-          }
-        }
+        auto &E = leds[c.suplaChannelNumber];
+        E.index = c.group;
+        E.suplaChannel = c.suplaChannelNumber;
 
-        if (idx == -1) {
-          idx = groups[g].ledCount++;
-          groups[g].leds[idx].suplaChannel = c.suplaChannelNumber;
-          groups[g].leds[idx].r = -1;
-          groups[g].leds[idx].g = -1;
-          groups[g].leds[idx].b = -1;
-          groups[g].leds[idx].w = -1;
-          groups[g].leds[idx].dim = -1;
-          groups[g].leds[idx].ptr = nullptr;
-        }
-
-        // przypisujemy piny wg typu
         switch (c.type) {
           case CHANNEL_RGB_R:
-            groups[g].leds[idx].r = c.gpio;
+            E.r = c.gpio;
             break;
           case CHANNEL_RGB_G:
-            groups[g].leds[idx].g = c.gpio;
+            E.g = c.gpio;
             break;
           case CHANNEL_RGB_B:
-            groups[g].leds[idx].b = c.gpio;
+            E.b = c.gpio;
             break;
+
           case CHANNEL_RGBW_R:
-            groups[g].leds[idx].r = c.gpio;
+            E.r = c.gpio;
             break;
           case CHANNEL_RGBW_G:
-            groups[g].leds[idx].g = c.gpio;
+            E.g = c.gpio;
             break;
           case CHANNEL_RGBW_B:
-            groups[g].leds[idx].b = c.gpio;
+            E.b = c.gpio;
             break;
           case CHANNEL_RGBW_W:
-            groups[g].leds[idx].w = c.gpio;
+            E.w = c.gpio;
             break;
+
           case CHANNEL_DIMMER_W:
-            groups[g].leds[idx].dim = c.gpio;
+            E.dim = c.gpio;
             break;
         }
+      } break;
 
+      default:
         break;
-      }
-
-      // ---------------- DHT22 ----------------
-      case CHANNEL_DHT22: {
-        auto *dht = new Supla::Sensor::DHT(c.gpio, DHT22);
-        dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
-        break;
-      }
     }
   }
 
-  // ================= TWORZENIE OBIEKTÓW RGBW RGB DIMMER =================
-  for (uint8_t gr = 0; gr < 8; gr++) {
-    for (uint8_t i = 0; i < groups[gr].ledCount; i++) {
-      auto &E = groups[gr].leds[i];
+  for (auto &kv : leds) {
+    auto &E = kv.second;
 
-      bool hasRGB = (E.r >= 0 && E.g >= 0 && E.b >= 0);
-      bool hasRGBW = (hasRGB && E.w >= 0);
-      bool hasDIM = (E.dim >= 0);
+    bool hasRGB = (E.r >= 0 && E.g >= 0 && E.b >= 0);
+    bool hasRGBW = (hasRGB && E.w >= 0);
+    bool hasDim = (E.dim >= 0);
 
-      Supla::Control::RGBWBase *dev = nullptr;
-      Supla::Control::RGBWBase::ButtonControlType type;
+    if (hasRGBW) {
+      E.ptr = new Supla::Control::RGBWLeds(E.r, E.g, E.b, E.w);
+      E.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGBW;
+    }
+    else if (hasRGB) {
+      E.ptr = new Supla::Control::RGBLeds(E.r, E.g, E.b);
+      E.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
+    }
+    else if (hasDim) {
+      E.ptr = new Supla::Control::DimmerLeds(E.dim);
+      E.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_W;
+    }
+    else
+      continue;
 
-      if (hasRGBW) {
-        dev = new Supla::Control::RGBWLeds(E.r, E.g, E.b, E.w);
-        type = Supla::Control::RGBWBase::BUTTON_FOR_RGBW;
-      }
-      else if (hasRGB) {
-        dev = new Supla::Control::RGBLeds(E.r, E.g, E.b);
-        type = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
-      }
-      else if (hasDIM) {
-        dev = new Supla::Control::DimmerLeds(E.dim);
-        type = Supla::Control::RGBWBase::BUTTON_FOR_W;
-      }
-      else {
-        continue;  // brak kompletnego zestawu → pomijamy
-      }
+    E.ptr->setStep(1);
+    E.ptr->getChannel()->setChannelNumber(E.suplaChannel);
+  }
 
-      dev->setStep(1);
-      // nadaj SUPLA channel number zgodnie z wcześniejszym przypisaniem
-      dev->getChannel()->setChannelNumber(E.suplaChannel);
+  for (auto &btnKV : buttons) {
+    auto &B = btnKV.second;
+    uint8_t myIndex = B.index;
 
-      // zapisz finalny obiekt LED i typ przycisku
-      E.ptr = dev;
-      E.ctrlType = type;
+    auto *button = B.btn;
+    auto *at = B.at;
 
-      Serial.printf("[SETUP LED] GRUPA=%d IDX=%d suplaChannel=%d hasRGB=%d hasRGBW=%d hasDIM=%d\n", gr, i, E.suplaChannel, hasRGB, hasRGBW, hasDIM);
+    // ------------------------------------------
+    // BUTTON → AT
+    // ------------------------------------------
+    at->attach(button);
+
+    // ------------------------------------------
+    //  BUTTON → RELAYS + AT → RELAYS
+    // ------------------------------------------
+    for (auto &rKV : relays) {
+      auto &R = rKV.second;
+
+      // WAŻNE: tylko własny index!
+      if (R.index != myIndex)
+        continue;
+
+      R.ptr->attach(button);
+      at->setRelatedChannel(R.ptr);
+    }
+
+    // ------------------------------------------
+    //  BUTTON → RGB/RGBW + AT → LED
+    // ------------------------------------------
+    auto *group = new Supla::Control::GroupButtonControlRgbw;
+    group->attach(button);
+
+    for (auto &lKV : leds) {
+      auto &E = lKV.second;
+
+      if (E.index != myIndex)
+        continue;
+      if (!E.ptr)
+        continue;
+
+      group->setButtonControlType(btnKV.first, E.ctrlType);
+      group->addToGroup(E.ptr);
+
+      at->setRelatedChannel(E.ptr);
     }
   }
 
-  // ============================================================
-  //   ETAP 3 — SPIĘCIE BUTTON ↔ RELAY oraz BUTTON ↔ LED
-  // ============================================================
-
-  for (uint8_t gr = 0; gr < 8; gr++) {
-    if (!groups[gr].at)
-      continue;  // grupa bez ActionTrigger → żadnych przycisków
-
-    for (uint8_t b = 0; b < groups[gr].buttonCount; b++) {
-      auto *button = groups[gr].buttons[b];
-
-      // ---------- BUTTON → RELAY ----------
-      for (uint8_t r = 0; r < groups[gr].relayCount; r++) {
-        auto *relay = groups[gr].relays[r];
-        relay->attach(button);  // sterowanie
-                                // groups[gr].at->setRelatedChannel(relay);  // ActionTrigger
-      }
-
-      // ---------- BUTTON → LED (RGB/RGBW/DIMMER) ----------
-      for (uint8_t l = 0; l < groups[gr].ledCount; l++) {
-        auto &E = groups[gr].leds[l];
-        if (!E.ptr)
-          continue;
-
-        auto ctrl = new Supla::Control::GroupButtonControlRgbw();
-
-        button->repeatOnHoldEvery(35);
-        ctrl->setButtonControlType(b, E.ctrlType);
-
-        ctrl->attach(button);
-        ctrl->addToGroup(E.ptr);
-      }
-    }
-  }
-
+  // ------------------------------------------
+  //  I2C
+  // ------------------------------------------
   if (rt.sclPin >= 0 && rt.sdaPin >= 0) {
     Wire.begin(rt.sdaPin, rt.sclPin);
 
