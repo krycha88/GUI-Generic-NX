@@ -15,6 +15,10 @@ class DeviceParameter : public Supla::HtmlElement {
   }
 
   void send(Supla::WebSender* sender) {
+    sender->send("</div>");
+
+    sender->send("<style>.box .form-field:first-of-type { border-top: 0; }</style>");
+    sender->send("<div class=\"box\">");
     sender->send(
         "<script>"
         "function updateUI(){"
@@ -80,7 +84,7 @@ class DeviceParameter : public Supla::HtmlElement {
       sender->send("</label>");
 
       // --- SELECT FUNKCJI ---
-      sender->send("<select style=\"width:160px;\" name=\"");
+      sender->send("<select style=\"width:225px;\" name=\"");
       sender->send(g.gpioStr);
       sender->send("\" id=\"func");
       sender->send(g.gpioStr);

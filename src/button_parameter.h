@@ -24,6 +24,8 @@ class ButtonParameter : public Supla::HtmlElement {
     }
 
     if (anyButton) {
+      sender->send("</div>");
+      sender->send("<div class=\"box\">");
       sender->send("<h3>Button Parameters</h3>");
 
       for (auto& g : gpioList) {

@@ -21,6 +21,13 @@ enum ChannelType
   CHANNEL_LED,
   CHANNEL_LED_INVERTED,
 
+  // --- ROLETA ---
+  CHANNEL_ROLLER_SHUTTER_MOTOR_UP,
+  CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN,
+
+  CHANNEL_ROLLER_SHUTTER_BUTTON_UP,
+  CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN,
+
   // --- SENSORY ---
   CHANNEL_DS18X20,
   CHANNEL_DHT22,
@@ -29,6 +36,7 @@ enum ChannelType
   CHANNEL_I2C_SCL,
   CHANNEL_I2C_SDA,
 
+  // --- RGB RGBW DIMMER ---
   CHANNEL_RGB_R,  // RED PIN
   CHANNEL_RGB_G,  // GREEN PIN
   CHANNEL_RGB_B,  // BLUE PIN
@@ -53,8 +61,8 @@ enum SuplaBase : uint8_t
   BASE_RELAY = 0,    // 0–15
   BASE_BUTTON = 16,  // 16–31
   BASE_LED = 32,     // 32–47
-
-  BASE_THERMOSTAT = 36,
+  BASE_ROLLER_SHUTTER = 36,
+  BASE_THERMOSTAT = 40,
 
   // CZUJNIKI
   BASE_THERMOMETER = 45,  // 48–63
@@ -62,7 +70,7 @@ enum SuplaBase : uint8_t
   BASE_TEMP_HUMID = 64,        // 64–79
   BASE_TEMP_PRESS = 80,        // 80–95
   BASE_TEMP_HUMID_PRESS = 96,  // 96–111
-  BASE_DS18X20 = 100,
+  BASE_DS18X20 = 100,          // powołane dodatkowo zamiast BASE_THERMOMETER bo jest to mulitDS który rezerwuje automatycznie kanały
 
   // TWOJE NOWE TYPY LED
   BASE_RGB = 112,  // 112–115 (RGB)
@@ -103,33 +111,39 @@ struct GpioFunction {
   bool grouped;    // grupuje te same Channeltype aby wyznaczyc wspólny channelSupla
 };
 
-GpioFunction gpioFunctions[] = {{"None", CHANNEL_NONE, BASE_NONE, -1, false, false},
+GpioFunction gpioFunctions[] = {
+    {"None", CHANNEL_NONE, BASE_NONE, -1, false, false},
 
-                                {"Relay", CHANNEL_RELAY, BASE_RELAY, 100, true, false},
-                                {"Relay (inverted)", CHANNEL_RELAY_INVERTED, BASE_RELAY, 110, true, false},
+    {"Relay", CHANNEL_RELAY, BASE_RELAY, 100, true, false},
+    {"Relay (inverted)", CHANNEL_RELAY_INVERTED, BASE_RELAY, 110, true, false},
 
-                                {"Button", CHANNEL_BUTTON, BASE_BUTTON, 200, true, false},
-                                {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, 210, true, false},
+    {"Button", CHANNEL_BUTTON, BASE_BUTTON, 200, true, false},
+    {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, 210, true, false},
 
-                                {"LED", CHANNEL_LED, BASE_LED, 300, true},
-                                {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, 310, true, false},
+    {"LED", CHANNEL_LED, BASE_LED, 300, true},
+    {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, 310, true, false},
 
-                                {"DS18x20", CHANNEL_DS18X20, BASE_DS18X20, 400, false, false},
-                                {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 401, true, false},
+    {"DS18x20", CHANNEL_DS18X20, BASE_DS18X20, 400, false, false},
+    {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 401, true, false},
 
-                                {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false, false},
-                                {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false, false},
+    {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false, false},
+    {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false, false},
 
-                                {"RGB Red", CHANNEL_RGB_R, BASE_RGB, 700, true, true},
-                                {"RGB Green", CHANNEL_RGB_G, BASE_RGB, 701, true, true},
-                                {"RGB Blue", CHANNEL_RGB_B, BASE_RGB, 702, true, true},
+    {"RGB Red", CHANNEL_RGB_R, BASE_RGB, 700, true, true},
+    {"RGB Green", CHANNEL_RGB_G, BASE_RGB, 701, true, true},
+    {"RGB Blue", CHANNEL_RGB_B, BASE_RGB, 702, true, true},
 
-                                {"RGBW Red", CHANNEL_RGBW_R, BASE_RGBW, 710, true, true},
-                                {"RGBW Green", CHANNEL_RGBW_G, BASE_RGBW, 711, true, true},
-                                {"RGBW Blue", CHANNEL_RGBW_B, BASE_RGBW, 712, true, true},
-                                {"RGBW White", CHANNEL_RGBW_W, BASE_RGBW, 713, true, true},
+    {"RGBW Red", CHANNEL_RGBW_R, BASE_RGBW, 710, true, true},
+    {"RGBW Green", CHANNEL_RGBW_G, BASE_RGBW, 711, true, true},
+    {"RGBW Blue", CHANNEL_RGBW_B, BASE_RGBW, 712, true, true},
+    {"RGBW White", CHANNEL_RGBW_W, BASE_RGBW, 713, true, true},
+    {"Brightness (W)", CHANNEL_DIMMER_W, BASE_DIMMER, 704, true, false},
 
-                                {"Brightness (W)", CHANNEL_DIMMER_W, BASE_DIMMER, 704, true, false}
+    {"Shutter Motor Up", CHANNEL_ROLLER_SHUTTER_MOTOR_UP, BASE_ROLLER_SHUTTER, 800, true, false},
+    {"Shutter Motor Down", CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN, BASE_ROLLER_SHUTTER, 801, true, false},
+
+    {"Shutter Button Up", CHANNEL_ROLLER_SHUTTER_BUTTON_UP, BASE_BUTTON, 810, true, false},
+    {"Shutter Button Down", CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN, BASE_BUTTON, 811, true, false},
 
 };
 

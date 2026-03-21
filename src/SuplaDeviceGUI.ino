@@ -49,6 +49,7 @@
 #include <supla/control/rgb_leds.h>
 #include <supla/control/dimmer_leds.h>
 #include <supla/sensor/multi_ds_handler.h>
+#include <supla/control/roller_shutter.h>
 
 #include <map>
 
@@ -85,21 +86,26 @@ struct ButtonEntry {
   Supla::Control::ActionTrigger *at;
 };
 
-// --- MAPY ---
+struct RollerShutterEntry {
+  uint8_t index;
+
+  uint8_t relayUpPin = 0xFF;
+  uint8_t relayDownPin = 0xFF;
+
+  int buttonUpPin = -1;
+  int buttonDownPin = -1;
+  int suplaChannel = -1;
+  int suplaChannelUpAT = -1;
+  int suplaChannelDownAT = -1;
+};
 
 std::map<uint8_t, RelayEntry> relays;
 std::map<uint8_t, LedEntry> leds;
 std::map<uint8_t, ButtonEntry> buttons;
+std::map<uint8_t, RollerShutterEntry> rollerShutters;
 int sdaPin = -1;
 int sclPin = -1;
 
-// Używane przez Ciebie wcześniej – działa idealnie:
-// struct RGBWButtonGroupManager {
-//   std::map<uint8_t, Supla::Control::GroupButtonControlRgbw *> buttonGroups;
-//   std::map<uint8_t, Supla::Control::Button *> buttonRGBW;
-// };
-
-// RGBWButtonGroupManager rgbwManager;
 
 void setup() {
   Serial.begin(115200);
@@ -109,15 +115,19 @@ void setup() {
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
   new Supla::Html::WifiParameters;
+  new Supla::Html::ButtonMulticlickParameters;
+  new Supla::Html::ButtonHoldTimeParameters;
+  new Supla::Html::StatusLedParameters;
+  new Supla::Html::DeviceParameter;
+  new Supla::Html::ButtonParameter;
   new Supla::Html::ProtocolParameters;
-  new Supla::Html::ButtonMulticlickParameters();
-  new Supla::Html::ButtonHoldTimeParameters();
-  new Supla::Html::DeviceParameter();
-  new Supla::Html::ButtonParameter();
-  new Supla::Html::I2CSensorParameter();
-  new Supla::Html::I2Cscanner();
+
+  new Supla::Html::I2CSensorParameter;
+  new Supla::Html::I2Cscanner;
 
   loadChannels();
+
+#pragma region INIT CHANNEL DEVICE
 
   for (int i = 0; i < channelCount; i++) {
     auto &c = channels[i];
@@ -125,9 +135,6 @@ void setup() {
       continue;
 
     switch (c.type) {
-      // =====================================================
-      //  BUTTON + ActionTrigger
-      // =====================================================
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_INVERTED: {
         bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
@@ -143,11 +150,9 @@ void setup() {
         at->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
         buttons[c.suplaChannelNumber] = {c.group, btn, at};
-      } break;
+        break;
+      }
 
-      // =====================================================
-      //  RELAY
-      // =====================================================
       case CHANNEL_RELAY:
       case CHANNEL_RELAY_INVERTED: {
         auto *relay = new Supla::Control::Relay(c.gpio, c.type == CHANNEL_RELAY);
@@ -158,11 +163,9 @@ void setup() {
         relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
         relays[c.suplaChannelNumber] = {c.group, relay};
-      } break;
+        break;
+      }
 
-      // =====================================================
-      //  RGB / RGBW / DIMMER
-      // =====================================================
       case CHANNEL_RGB_R:
       case CHANNEL_RGB_G:
       case CHANNEL_RGB_B:
@@ -204,22 +207,26 @@ void setup() {
           default:
             break;
         }
-      } break;
+        break;
+      }
 
       case CHANNEL_LED:
       case CHANNEL_LED_INVERTED: {
         bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
         Supla::Device::StatusLed statusLed(c.gpio, invert);
-      } break;
+        break;
+      }
 
       case CHANNEL_I2C_SCL: {
         sclPin = c.gpio;
         break;
       }
+
       case CHANNEL_I2C_SDA: {
         sdaPin = c.gpio;
         break;
       }
+
       case CHANNEL_DS18X20: {
         auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
         // handler->getChannel()->setChannelNumber(c.suplaChannelNumber);
@@ -229,17 +236,86 @@ void setup() {
 
         break;
       }
+
       case CHANNEL_DHT22: {
-      }
         auto dht = new Supla::Sensor::DHT(c.gpio, DHT22);
         dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
         break;
+      }
+
+      case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
+      case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
+      case CHANNEL_ROLLER_SHUTTER_BUTTON_UP:
+      case CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN: {
+        auto &rs = rollerShutters[c.group];
+        rs.index = c.group;
+
+        switch (c.type) {
+          case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
+            rs.relayUpPin = c.gpio;
+            rs.suplaChannel = c.suplaChannelNumber;
+            break;
+
+          case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
+            rs.relayDownPin = c.gpio;
+            rs.suplaChannel = c.suplaChannelNumber;
+            break;
+
+          case CHANNEL_ROLLER_SHUTTER_BUTTON_UP:
+            rs.buttonUpPin = c.gpio;
+            rs.suplaChannelUpAT = c.suplaChannelNumber;
+            break;
+
+          case CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN:
+            rs.buttonDownPin = c.gpio;
+            rs.suplaChannelDownAT = c.suplaChannelNumber;
+            break;
+
+          default:
+            break;
+        }
+      }
     }
   }
+#pragma endregion
 
-  // ------------------------------------------
-  // RGB RGBW DIMMER
-  // ------------------------------------------
+#pragma region ADD ROLLER SHUTTERS
+  for (auto &it : rollerShutters) {
+    auto &rs = it.second;
+
+    if (rs.relayUpPin == 0xFF || rs.relayDownPin == 0xFF)
+      continue;
+
+    auto *ptr = new Supla::Control::RollerShutter(rs.relayUpPin, rs.buttonDownPin, false);
+    ptr->addTiltFunctions();
+    ptr->getChannel()->setChannelNumber(rs.suplaChannel);
+
+    // Add two LEDs to inform about roller shutter relay status
+    // If inverted value is required, please add third parameter with true value
+    // new Supla::Control::PinStatusLed(30, 24);  // pin 30 status to be informed on pin 24
+    // new Supla::Control::PinStatusLed(31, 25);  // pin 31 status to be informed on pin 25
+
+    if (rs.buttonUpPin != -1) {
+      auto *btnUp = new Supla::Control::Button(rs.buttonUpPin, true, true);
+      auto *atUp = new Supla::Control::ActionTrigger();
+      atUp->getChannel()->setChannelNumber(rs.suplaChannelUpAT);
+      atUp->setRelatedChannel(ptr);
+      atUp->attach(btnUp);
+      btnUp->addAction(Supla::OPEN_OR_STOP, ptr, Supla::ON_PRESS);
+    }
+
+    if (rs.buttonDownPin != -1) {
+      auto *btnDown = new Supla::Control::Button(rs.buttonDownPin, true, true);
+      auto *atDown = new Supla::Control::ActionTrigger();
+      atDown->getChannel()->setChannelNumber(rs.suplaChannelDownAT);
+      atDown->setRelatedChannel(ptr);
+      atDown->attach(btnDown);
+      btnDown->addAction(Supla::CLOSE_OR_STOP, ptr, Supla::ON_PRESS);
+    }
+  }
+#pragma endregion
+
+#pragma region ADD RGB RGBW DIMMER
   for (auto &kv : leds) {
     auto &E = kv.second;
 
@@ -265,10 +341,9 @@ void setup() {
     E.ptr->setStep(1);
     E.ptr->getChannel()->setChannelNumber(E.suplaChannel);
   }
+#pragma endregion
 
-  // ------------------------------------------
-  // BUTTON AT
-  // ------------------------------------------
+#pragma region ADD BUTTON AT FOR RELAYS AND RGB / RGBW / DIMMER
   for (auto &btnKV : buttons) {
     auto &B = btnKV.second;
     uint8_t myIndex = B.index;
@@ -276,14 +351,10 @@ void setup() {
     auto *button = B.btn;
     auto *at = B.at;
 
-    // ------------------------------------------
     // BUTTON → AT
-    // ------------------------------------------
     at->attach(button);
 
-    // ------------------------------------------
-    //  BUTTON → RELAYS + AT → RELAYS
-    // ------------------------------------------
+    //  BUTTON → RELAYS + AT
     for (auto &rKV : relays) {
       auto &R = rKV.second;
 
@@ -295,9 +366,7 @@ void setup() {
       at->setRelatedChannel(R.ptr);
     }
 
-    // ------------------------------------------
-    //  BUTTON → RGB/RGBW + AT → LED
-    // ------------------------------------------
+    //  BUTTON → RGB/RGBW + AT
     auto *group = new Supla::Control::GroupButtonControlRgbw;
     group->attach(button);
 
@@ -315,10 +384,10 @@ void setup() {
       at->setRelatedChannel(E.ptr);
     }
   }
+#pragma endregion
 
-  // ------------------------------------------
-  //  I2C
-  // ------------------------------------------
+#pragma region I2C
+
   if (sclPin >= 0 && sdaPin >= 0) {
     Wire.begin(sdaPin, sclPin);
 
@@ -369,10 +438,13 @@ void setup() {
       }
     }
   }
+#pragma endregion
 
+#pragma region SUPLA INIT
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);
   SuplaDevice.begin();
+#pragma endregion
 }
 
 void loop() {

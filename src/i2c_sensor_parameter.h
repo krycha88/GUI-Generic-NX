@@ -22,6 +22,8 @@ class I2CSensorParameter : public Supla::HtmlElement {
   }
 
   void send(Supla::WebSender* sender) {
+    sender->send("</div>");
+    sender->send("<div class=\"box\">");
     sender->send("<div id=\"i2cSection\" style=\"display:none;\">");
     sender->send("<h3>I2C Sensors</h3>");
 
