@@ -97,10 +97,10 @@ static const struct {
 struct GpioFunction {
   const char* name;
   ChannelType type;
-  SuplaBase base;
-  int index;
-  bool hasNumber;
-  bool grouped;  // 🔥 tylko to
+  SuplaBase base;  // przesuniecie na każdego kanału
+  int index;       // funkcja kanału
+  bool hasNumber;  // na potrzeby pokazania listy w GUI
+  bool grouped;    // grupuje te same Channeltype aby wyznaczyc wspólny channelSupla
 };
 
 GpioFunction gpioFunctions[] = {{"None", CHANNEL_NONE, BASE_NONE, -1, false, false},
