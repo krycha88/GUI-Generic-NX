@@ -4,6 +4,7 @@
 #include <supla/tools.h>
 #include "storage.h"
 #include "device_config.h"
+#include "GpioBoardProfiles.h"
 
 namespace Supla {
 namespace Html {

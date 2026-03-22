@@ -94,14 +94,6 @@ struct ChannelConfig {
 ChannelConfig channels[MAX_CHANNELS];
 uint8_t channelCount = 0;
 
-static const struct {
-  uint8_t gpio;         // wartość liczbowa GPIO
-  const char* gpioStr;  // GPIO jako string (np. do configu)
-  const char* label;    // opis
-} gpioList[] = {{16, "16", "D0 GPIO16"}, {5, "5", "D1 GPIO5"},    {4, "4", "D2 GPIO4"},    {0, "0", "D3 GPIO0"},
-                {2, "2", "D4 GPIO2"},    {14, "14", "D5 GPIO14"}, {12, "12", "D6 GPIO12"}, {13, "13", "D7 GPIO13"},
-                {15, "15", "D8 GPIO15"}, {3, "3", "RX GPIO3"},    {1, "1", "TX GPIO1"}};
-
 struct GpioFunction {
   const char* name;
   ChannelType type;

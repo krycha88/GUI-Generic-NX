@@ -106,7 +106,6 @@ std::map<uint8_t, RollerShutterEntry> rollerShutters;
 int sdaPin = -1;
 int sclPin = -1;
 
-
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
@@ -144,6 +143,7 @@ void setup() {
 
         auto *btn = new Supla::Control::Button(c.gpio, true, !invert);
         btn->setButtonType(bt);
+        btn->configureAsConfigButton(&SuplaDevice);
         btn->dontUseOnLoadConfig();
 
         auto *at = new Supla::Control::ActionTrigger();
@@ -212,8 +212,8 @@ void setup() {
 
       case CHANNEL_LED:
       case CHANNEL_LED_INVERTED: {
-        bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
-        Supla::Device::StatusLed statusLed(c.gpio, invert);
+        bool invert = (c.type == CHANNEL_LED_INVERTED);
+        new Supla::Device::StatusLed(c.gpio, invert);
         break;
       }
 
@@ -274,6 +274,7 @@ void setup() {
           default:
             break;
         }
+        break;
       }
     }
   }

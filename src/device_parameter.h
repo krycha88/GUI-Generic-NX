@@ -1,6 +1,7 @@
 #pragma once
 #include "device_config.h"
 #include "storage.h"
+#include "GpioBoardProfiles.h"
 
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
