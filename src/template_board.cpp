@@ -12,16 +12,15 @@ namespace Html {
 TemplateParameter::TemplateParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
 }
 
-int TemplateParameter::getOrCreateTemplateGroup(int gpioJSON) {
+int TemplateParameter::getOrCreateTemplateGroup(int groupKey) {
   for (uint8_t i = 0; i < tplGroupCount; i++) {
-    if (tplGroups[i].gpioJSON == gpioJSON) {
+    if (tplGroups[i].gpioJSON == groupKey) {
       return tplGroups[i].group;
     }
   }
 
   int newGroup = tplGroupCount + 1;
-  tplGroups[tplGroupCount++] = {gpioJSON, newGroup};
-
+  tplGroups[tplGroupCount++] = {groupKey, newGroup};
   return newGroup;
 }
 
@@ -216,19 +215,18 @@ void TemplateParameter::applyTemplateToChannels(String board) {
 
 int TemplateParameter::convertOldToNew(int oldId) {
   switch (oldId) {
-
     // ========== NONE ==========
     case None:
       return NewNone;
 
     // ========== BUTTON ==========
-    case Button1:   // 17
+    case Button1:  // 17
       return NewButton1;
-    case Button2:   // 18
+    case Button2:  // 18
       return NewButton2;
-    case Button3:   // 19
+    case Button3:  // 19
       return NewButton3;
-    case Button4:   // 20
+    case Button4:  // 20
       return NewButton4;
 
     // ========== BUTTON INVERTED ==========
@@ -242,13 +240,13 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewButton4n;
 
     // ========== SWITCH ==========
-    case Switch1:   // 9
+    case Switch1:  // 9
       return NewSwitch1;
-    case Switch2:   // 10
+    case Switch2:  // 10
       return NewSwitch2;
-    case Switch3:   // 11
+    case Switch3:  // 11
       return NewSwitch3;
-    case Switch4:   // 12
+    case Switch4:  // 12
       return NewSwitch4;
     case Switch5:
       return NewSwitch5;
@@ -276,7 +274,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewSwitch7n;
 
     // ========== RELAYS ==========
-    case Relay1:   // 21
+    case Relay1:  // 21
       return NewRelay1;
     case Relay2:
       return NewRelay2;
@@ -296,7 +294,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewRelay4i;
 
     // ========== LED ==========
-    case Led1:   // 52
+    case Led1:  // 52
       return NewLed1;
     case Led2:
       return NewLed2;
@@ -306,7 +304,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewLed4;
 
     // ========== LED INVERTED ==========
-    case Led1i:   // 56
+    case Led1i:  // 56
       return NewLed1i;
     case Led2i:
       return NewLed2i;
@@ -316,27 +314,27 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewLed4i;
 
     // ========== SPECIAL LED ==========
-    case LedLink:    // 157
+    case LedLink:  // 157
       return NewLedLink;
-    case LedLinki:   // 158
+    case LedLinki:  // 158
       return NewLedLinki;
 
     // ========== I2C ==========
-    case I2CSCL:   // 5
+    case I2CSCL:  // 5
       return NewI2CSCL;
-    case I2CSDA:   // 6
+    case I2CSDA:  // 6
       return NewI2CSDA;
 
     // ========== SENSORS ==========
     case DS18x20:  // 4
       return NewDS18x20;
-    case SI7021:   // 3
+    case SI7021:  // 3
       return NewSI7021;
 
     // ========== ENERGY METERS ==========
-    case HLWBLSELi:    // 131
+    case HLWBLSELi:  // 131
       return NewHLWBLSELi;
-    case HLWBLCF1:     // 132
+    case HLWBLCF1:  // 132
       return NewHLWBLCF1;
     case HLW8012CF:
       return NewHLW8012CF;
@@ -344,13 +342,13 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewBL0937CF;
 
     // ========== UART ENERGY ==========
-    case CSE7766Tx:   // 145
+    case CSE7766Tx:  // 145
       return NewCSE7766Tx;
-    case CSE7766Rx:   // 146
+    case CSE7766Rx:  // 146
       return NewCSE7766Rx;
 
     // ========== IRQ ENERGY ==========
-    case ADE7953_IRQ: // 156
+    case ADE7953_IRQ:  // 156
       return NewADE7953_IRQ;
 
     // ========== BINARY ==========
@@ -364,11 +362,11 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewBinary4;
 
     // ========== USERS ==========
-    case Users:    // 255
+    case Users:  // 255
       return NewUsers;
 
     default:
-      return oldId;   // już NEW
+      return oldId;  // już NEW
   }
 }
 
