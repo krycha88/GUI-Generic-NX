@@ -26,7 +26,8 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   sender->send("<div class=\"box\">");
   sender->send("<h3>Button Parameters</h3>");
 
-  for (const auto &g : gpioList) {
+  for (int i = 0; i < gpioListSize; i++) {
+    auto &g = gpioList[i];
     int selectedFunction = -1;
 
     for (uint8_t i = 0; i < channelCount; i++) {

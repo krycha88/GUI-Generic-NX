@@ -49,6 +49,7 @@
 #include <supla/control/dimmer_leds.h>
 #include <supla/sensor/multi_ds_handler.h>
 #include <supla/control/roller_shutter.h>
+#include <supla/control/pin_status_led.h>
 #include <map>
 
 #include "gpio_board_profiles.h"
@@ -71,6 +72,10 @@ Supla::EspWebServer suplaServer;
 struct RelayEntry {
   uint8_t index;
   Supla::Control::Relay *ptr;
+
+  int relayGpio = -1;
+  int ledGpio = -1;
+  bool ledInverted = false;
 };
 
 struct LedEntry {
@@ -114,7 +119,7 @@ void setup() {
   // cleanupChannels();
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
-  new Supla::Html::I2Cscanner;
+  // new Supla::Html::I2Cscanner;
   new Supla::Html::WifiParameters;
   new Supla::Html::ButtonMulticlickParameters;
   new Supla::Html::ButtonHoldTimeParameters;
@@ -128,7 +133,6 @@ void setup() {
   loadChannels();
 
 #pragma region INIT CHANNEL DEVICE
-
   for (int i = 0; i < channelCount; i++) {
     auto &c = channels[i];
     if (c.gpio < 0)
@@ -163,7 +167,13 @@ void setup() {
         relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
         relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-        relays[c.suplaChannelNumber] = {c.group, relay};
+        RelayEntry entry;
+        entry.index = c.index;
+        entry.relayGpio = c.gpio;
+        entry.ptr = new Supla::Control::Relay(c.gpio);
+
+        relays[c.index] = entry;
+
         break;
       }
 
@@ -214,7 +224,18 @@ void setup() {
       case CHANNEL_LED:
       case CHANNEL_LED_INVERTED: {
         bool invert = (c.type == CHANNEL_LED_INVERTED);
-        new Supla::Device::StatusLed(c.gpio, invert);
+
+        if (c.group == 1) {
+          new Supla::Device::StatusLed(c.gpio, invert);
+          break;
+        }
+
+        if (relays.count(c.group)) {
+          auto &R = relays[c.group];
+          R.ledGpio = c.gpio;
+          R.ledInverted = invert;
+        }
+
         break;
       }
 
@@ -345,45 +366,61 @@ void setup() {
   }
 #pragma endregion
 
+#pragma region PinStatusLed FOR RELAYS
+  for (auto &kv : relays) {
+    auto &R = kv.second;
+
+    if (R.ledGpio != -1) {
+      new Supla::Control::PinStatusLed(R.relayGpio, R.ledGpio, R.ledInverted);
+    }
+  }
+#pragma endregion
+
 #pragma region ADD BUTTON AT FOR RELAYS AND RGB / RGBW / DIMMER
-  for (auto &btnKV : buttons) {
-    auto &B = btnKV.second;
-    uint8_t myIndex = B.index;
+  for (auto &buttonEntry : buttons) {
+    auto &buttonData = buttonEntry.second;
+    uint8_t buttonIndex = buttonData.index;
 
-    auto *button = B.btn;
-    auto *at = B.at;
+    auto *button = buttonData.btn;
+    auto *actionTrigger = buttonData.at;
 
-    // BUTTON → AT
-    at->attach(button);
+    //
+    // BUTTON → ACTION TRIGGER
+    //
+    actionTrigger->attach(button);
 
-    //  BUTTON → RELAYS + AT
-    for (auto &rKV : relays) {
-      auto &R = rKV.second;
+    //
+    // BUTTON → RELAYS + ACTION TRIGGER
+    //
+    for (auto &relayEntry : relays) {
+      auto &relayData = relayEntry.second;
 
-      // WAŻNE: tylko własny index!
-      if (R.index != myIndex)
+      if (relayData.index != buttonIndex)
         continue;
 
-      R.ptr->attach(button);
-      at->setRelatedChannel(R.ptr);
+      relayData.ptr->attach(button);
+      actionTrigger->setRelatedChannel(relayData.ptr);
     }
 
-    //  BUTTON → RGB/RGBW + AT
-    auto *group = new Supla::Control::GroupButtonControlRgbw;
-    group->attach(button);
+    //
+    // BUTTON → RGB / RGBW + ACTION TRIGGER
+    //
+    auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
+    rgbGroup->attach(button);
 
-    for (auto &lKV : leds) {
-      auto &E = lKV.second;
+    for (auto &ledEntry : leds) {
+      auto &ledData = ledEntry.second;
 
-      if (E.index != myIndex)
+      if (ledData.index != buttonIndex)
         continue;
-      if (!E.ptr)
+
+      if (!ledData.ptr)
         continue;
 
-      group->setButtonControlType(btnKV.first, E.ctrlType);
-      group->addToGroup(E.ptr);
+      rgbGroup->setButtonControlType(buttonEntry.first, ledData.ctrlType);
+      rgbGroup->addToGroup(ledData.ptr);
 
-      at->setRelatedChannel(E.ptr);
+      actionTrigger->setRelatedChannel(ledData.ptr);
     }
   }
 #pragma endregion

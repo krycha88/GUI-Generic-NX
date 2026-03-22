@@ -46,7 +46,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 
       "</script>");
   sender->send("<h3>GPIO Functions</h3>");
-  for (auto& g : gpioList) {
+  for (int i = 0; i < gpioListSize; i++) {
+    auto& g = gpioList[i];
+    
     int selectedFunc = -1;
     int selectedNumber = 1;
     int suplaCh = -1;
