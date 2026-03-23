@@ -32,7 +32,6 @@
 #include <supla/element.h>
 
 namespace Supla {
-
 class EspSender : public Supla::WebSender {
  public:
   explicit EspSender(::ESPWebServer *req);
@@ -42,6 +41,12 @@ class EspSender : public Supla::WebSender {
  protected:
   ::ESPWebServer *reqHandler;
   bool error = false;
+
+  static const int BUF_SIZE = 1024;
+  char buffer[BUF_SIZE];
+  int buf_pos = 0;
+
+  void flushBuffer();
 };
 
 class EspWebServer : public Supla::WebServer, public Supla::Element {

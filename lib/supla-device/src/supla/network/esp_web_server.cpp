@@ -194,6 +194,16 @@ Supla::EspSender::EspSender(::ESPWebServer *req) : reqHandler(req) {
 }
 
 Supla::EspSender::~EspSender() {
+  flushBuffer();
+}
+
+void Supla::EspSender::flushBuffer() {
+  if (buf_pos > 0 &&
+      reqHandler &&
+      reqHandler->client().connected()) {
+    reqHandler->sendContent(buffer, buf_pos);
+  }
+  buf_pos = 0;
 }
 
 void Supla::EspSender::send(const char *buf, int size) {
@@ -212,8 +222,18 @@ void Supla::EspSender::send(const char *buf, int size) {
   if (size == 0) {
     return;
   }
+  while (size > 0) {
+    int space = BUF_SIZE - buf_pos;
+    int chunk = size < space ? size : space;
 
-  reqHandler->sendContent(buf, size);
+    memcpy(&buffer[buf_pos], buf, chunk);
+    buf_pos += chunk;
+    buf += chunk;
+    size -= chunk;
+
+    if (buf_pos == BUF_SIZE)
+      flushBuffer();
+  }
 }
 
 void Supla::EspWebServer::iterateAlways() {
