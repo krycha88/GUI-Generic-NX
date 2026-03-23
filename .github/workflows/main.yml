@@ -43,10 +43,10 @@ jobs:
 
       - name: Create Release
         id: create_release
-        uses: actions/create-release@v1
+        uses: softprops/action-gh-release@v1
         with:
           tag_name: v0.0.${{ github.run_number }}
-          release_name: SuplaDeviceGUI v0.0.${{ github.run_number }}
+          name: SuplaDeviceGUI v0.0.${{ github.run_number }}
           draft: false
           prerelease: false
         env:
