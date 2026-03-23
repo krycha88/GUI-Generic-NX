@@ -1,15 +1,41 @@
-- name: Build SuplaDevice_1MB
+name: Build and Release SuplaDeviceGUI Latest
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build_and_release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build SuplaDevice_1MB
         run: pio run -e SuplaDevice_1MB
 
       - name: Build SuplaDevice_ESP32
         run: pio run -e SuplaDevice_ESP32
+
+      - name: Debug build structure
+        run: |
+          echo "Listing .pio/build:"
+          ls -R .pio/build || true
 
       - name: Copy firmware binaries
         run: |
           mkdir -p release
           cp .pio/build/SuplaDevice_1MB/firmware.bin release/SuplaDevice_1MB.bin
           cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin
-          echo "=== Copied binaries ==="
+          echo "Copied binaries:"
           ls -l release
 
       - name: Delete old latest release
@@ -27,7 +53,6 @@
           name: SuplaDeviceGUI latest
           draft: false
           prerelease: false
-          make_latest: true
           files: |
             release/SuplaDevice_1MB.bin
             release/SuplaDevice_ESP32.bin
