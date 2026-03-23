@@ -38,6 +38,24 @@ jobs:
           echo "Copied binaries:"
           ls -l release
 
+      - name: Generate SHA256 checksums
+        run: |
+          sha256sum release/SuplaDevice_1MB.bin > release/SuplaDevice_1MB.sha256
+          sha256sum release/SuplaDevice_ESP32.bin > release/SuplaDevice_ESP32.sha256
+
+      - name: Create ZIP packages
+        run: |
+          cd release
+          zip SuplaDevice_1MB.zip SuplaDevice_1MB.bin SuplaDevice_1MB.sha256
+          zip SuplaDevice_ESP32.zip SuplaDevice_ESP32.bin SuplaDevice_ESP32.sha256
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuplaDeviceGUI-firmware
+          path: release/
+          retention-days: 14
+
       - name: Delete old latest release
         uses: dev-drprasad/delete-tag-and-release@v1.0
         with:
@@ -56,5 +74,9 @@ jobs:
           files: |
             release/SuplaDevice_1MB.bin
             release/SuplaDevice_ESP32.bin
+            release/SuplaDevice_1MB.sha256
+            release/SuplaDevice_ESP32.sha256
+            release/SuplaDevice_1MB.zip
+            release/SuplaDevice_ESP32.zip
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
