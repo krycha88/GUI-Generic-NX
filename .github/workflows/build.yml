@@ -31,10 +31,10 @@ jobs:
       - name: Set build version
         run: echo "BUILD_VERSION=$(date +'%Y.%m.%d_%H-%M')" >> $GITHUB_ENV
 
-      - name: Show version
-        run: echo "VERSION = $BUILD_VERSION"
-
-          echo "build_flags = -D BUILD_VERSION=\\\"${BUILD_VERSION}\\\"" >> build_flags.ini
+      - name: Show version and write build_flags.ini
+        run: |
+          echo "VERSION = $BUILD_VERSION"
+          echo "build_flags = -D BUILD_VERSION=\"${BUILD_VERSION}\"" > build_flags.ini
 
       # -----------------------------
       # BUILD ESP8266
@@ -47,12 +47,6 @@ jobs:
       # -----------------------------
       - name: Build SuplaDevice_ESP32
         run: pio run -e SuplaDevice_ESP32 --project-conf=build_flags.ini
-
-      # Debugging
-      - name: Debug build structure
-        run: |
-          echo "Listing .pio/build:"
-          ls -R .pio/build || true
 
       # -----------------------------
       # COPY BINARIES
@@ -129,8 +123,3 @@ jobs:
             release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.bin
             release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.sha256
             release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.zip
-
-      # -----------------------------
-      - name: Generate dynamic PlatformIO config
-        run: |
-          echo "[extra]" > build_flags.ini
