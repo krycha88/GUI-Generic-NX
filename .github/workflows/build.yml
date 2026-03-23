@@ -53,15 +53,29 @@ jobs:
           zip release/SuplaDevice_1MB.zip release/SuplaDevice_1MB.bin release/SuplaDevice_1MB.sha256
           zip release/SuplaDevice_ESP32.zip release/SuplaDevice_ESP32.bin release/SuplaDevice_ESP32.sha256
 
-      - name: Upload workflow artifacts
+      - name: Upload artifact ESP8266
         uses: actions/upload-artifact@v4
         with:
-          name: SuplaDeviceGUI-firmware
-          path: release/
+          name: SuplaDeviceGUI-esp8266
+          path: |
+            release/SuplaDevice_1MB.bin
+            release/SuplaDevice_1MB.sha256
+            release/SuplaDevice_1MB.zip
+          retention-days: 14
+
+      - name: Upload artifact ESP32
+        uses: actions/upload-artifact@v4
+        with:
+          name: SuplaDeviceGUI-esp32
+          path: |
+            release/SuplaDevice_ESP32.bin
+            release/SuplaDevice_ESP32.sha256
+            release/SuplaDevice_ESP32.zip
           retention-days: 14
 
       - name: Delete old latest release
         uses: dev-drprasad/delete-tag-and-release@v1.0
+        continue-on-error: true
         with:
           tag_name: latest
           delete_release: true
