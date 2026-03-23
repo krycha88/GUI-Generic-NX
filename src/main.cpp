@@ -168,10 +168,9 @@ void setup() {
         relay->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
         RelayEntry entry;
-        entry.index = c.index;
+        entry.index = c.group;
         entry.relayGpio = c.gpio;
         entry.ptr = relay;
-
         relays[c.index] = entry;
 
         break;
