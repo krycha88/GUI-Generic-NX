@@ -171,7 +171,7 @@ void setup() {
         entry.index = c.group;
         entry.relayGpio = c.gpio;
         entry.ptr = relay;
-        relays[c.index] = entry;
+        relays[c.suplaChannelNumber] = entry;
 
         break;
       }

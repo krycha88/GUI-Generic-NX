@@ -70,7 +70,7 @@ enum SuplaBase : uint8_t {
 struct ChannelConfig {
   int gpio;
   ChannelType type;
-  int index;
+  int functionId;
   uint8_t group;
   uint8_t buttonType;
   uint8_t suplaChannelNumber;
@@ -80,7 +80,7 @@ struct GpioFunction {
   const char *name;
   ChannelType type;
   SuplaBase base;
-  int index;
+  int functionId;
   bool hasNumber;
   bool grouped;
 };

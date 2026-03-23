@@ -58,7 +58,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     for (uint8_t i = 0; i < channelCount; i++) {
       auto& ch = channels[i];
       if (ch.gpio == g.gpio) {
-        selectedFunc = ch.index;
+        selectedFunc = ch.functionId;
         selectedNumber = ch.group;
         type = ch.type;
         suplaCh = ch.suplaChannelNumber;
@@ -92,17 +92,17 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     bool selectedHasNumber = false;
     for (int i = 0; i < gpioFunctionsCount; i++) {
       auto& f = gpioFunctions[i];
-      if (selectedFunc == f.index)
+      if (selectedFunc == f.functionId)
         selectedHasNumber = f.hasNumber;
 
       char buf[8];
-      snprintf(buf, sizeof(buf), "%d", f.index);
+      snprintf(buf, sizeof(buf), "%d", f.functionId);
 
       sender->send("<option value=\"");
       sender->send(buf);
       sender->send("\"");
 
-      if (selectedFunc == f.index)
+      if (selectedFunc == f.functionId)
         sender->send(" selected");
 
       // oznaczamy w <option> czy ma numer — dla JS
@@ -159,7 +159,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         channels[i].group = number;
 
         // jeśli funkcja grupowana → przelicz SUPLA
-        auto* f = getFunctionByIndex(channels[i].index);
+        auto* f = getFunctionByIndex(channels[i].functionId);
         if (f && f->grouped) {
           channels[i].suplaChannelNumber = assignGroupedSuplaChannel(number, f->base);
         }
@@ -208,11 +208,11 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // ================= AKTUALIZACJA ISTNIEJĄCEGO =================
   for (uint8_t i = 0; i < channelCount; i++) {
     if (channels[i].gpio == gpio) {
-      auto* oldFunc = getFunctionByIndex(channels[i].index);
+      auto* oldFunc = getFunctionByIndex(channels[i].functionId);
 
       // aktualizacja typu
       channels[i].type = func->type;
-      channels[i].index = func->index;
+      channels[i].functionId = func->functionId;
 
       if (func->grouped) {
         // grupowane → zawsze liczymy od grupy
@@ -246,7 +246,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   channels[channelCount].gpio = gpio;
   channels[channelCount].type = func->type;
-  channels[channelCount].index = func->index;
+  channels[channelCount].functionId = func->functionId;
   channels[channelCount].group = 1;  // domyślna grupa
   channels[channelCount].buttonType = 0;
 

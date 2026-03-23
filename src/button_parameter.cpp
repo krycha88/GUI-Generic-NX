@@ -33,7 +33,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     for (uint8_t i = 0; i < channelCount; i++) {
       auto &ch = channels[i];
       if (ch.gpio == g.gpio) {
-        selectedFunction = ch.index;
+        selectedFunction = ch.functionId;
         break;
       }
     }
@@ -43,7 +43,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     for (int i = 0; i < gpioFunctionsCount; i++) {
       auto &f = gpioFunctions[i];
 
-      if (f.index == selectedFunction) {
+      if (f.functionId == selectedFunction) {
         selectedType = f.type;
         break;
       }

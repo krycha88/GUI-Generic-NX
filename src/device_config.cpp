@@ -47,9 +47,9 @@ const int gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
 
 // ===================== IMPLEMENTACJA FUNKCJI =====================
 
-GpioFunction *getFunctionByIndex(int index) {
+GpioFunction *getFunctionByIndex(int functionId) {
   for (auto &f : gpioFunctions) {
-    if (f.index == index)
+    if (f.functionId == functionId)
       return &f;
   }
   return nullptr;
@@ -83,7 +83,7 @@ uint8_t assignGroupedSuplaChannel(int group, SuplaBase base) {
   for (uint8_t i = 0; i < channelCount; i++) {
     auto &c = channels[i];
 
-    auto *f = getFunctionByIndex(c.index);
+    auto *f = getFunctionByIndex(c.functionId);
     if (!f)
       continue;
 
