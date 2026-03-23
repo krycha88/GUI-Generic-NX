@@ -9,6 +9,7 @@ on:
 jobs:
   build_and_release:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -19,24 +20,22 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
-      # Build ESP8266
       - name: Build SuplaDevice_1MB
         run: pio run -e SuplaDevice_1MB
 
-      # Build ESP32
       - name: Build SuplaDevice_ESP32
         run: pio run -e SuplaDevice_ESP32
 
-      # Create Release latest + upload firmware
       - name: Create Release latest
         uses: softprops/action-gh-release@v1
         with:
           tag_name: latest
           name: SuplaDeviceGUI latest
+          make_latest: true
           draft: false
           prerelease: false
           files: |
-            .pio/build/SuplaDevice_1MB/firmware.bin
-            .pio/build/SuplaDevice_ESP32/firmware.bin
+            .pio/build/SuplaDevice_1MB/firmware.bin#SuplaDevice_1MB.bin
+            .pio/build/SuplaDevice_ESP32/firmware.bin#SuplaDevice_ESP32.bin
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
