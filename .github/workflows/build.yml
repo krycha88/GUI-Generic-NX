@@ -1,4 +1,4 @@
-name: Build and Release SuplaDeviceGUI Latest
+name: Build and Release SuplaDeviceGUI
 
 on:
   push:
@@ -12,6 +12,7 @@ env:
 jobs:
   build_and_release:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -24,55 +25,95 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
+      # Generate dynamic build version
+      - name: Set build version
+        run: echo "BUILD_VERSION=$(date +'%Y.%m.%d_%H-%M')" >> $GITHUB_ENV
+
+      - name: Show version
+        run: echo "VERSION = $BUILD_VERSION"
+
+      # ---- BUILD ESP8266 ----
       - name: Build SuplaDevice_1MB
-        run: pio run -e SuplaDevice_1MB
+        run: |
+          pio run -e SuplaDevice_1MB \
+            --project-option="build_flags=-D BUILD_VERSION=\"${BUILD_VERSION}\""
 
+      # ---- BUILD ESP32 ----
       - name: Build SuplaDevice_ESP32
-        run: pio run -e SuplaDevice_ESP32
+        run: |
+          pio run -e SuplaDevice_ESP32 \
+            --project-option="build_flags=-D BUILD_VERSION=\"${BUILD_VERSION}\""
 
+      # Debug
       - name: Debug build structure
         run: |
           echo "Listing .pio/build:"
           ls -R .pio/build || true
 
+      # Copy output files
       - name: Copy firmware binaries
         run: |
           mkdir -p release
-          cp .pio/build/SuplaDevice_1MB/firmware.bin release/SuplaDevice_1MB.bin
-          cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin
-          echo "Copied binaries:"
+          cp .pio/build/SuplaDevice_1MB/firmware.bin release/SuplaDevice_1MB_${BUILD_VERSION}.bin
+          cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32_${BUILD_VERSION}.bin
           ls -l release
 
+      # SHA256
       - name: Generate SHA256 checksums
         run: |
-          sha256sum release/SuplaDevice_1MB.bin > release/SuplaDevice_1MB.sha256
-          sha256sum release/SuplaDevice_ESP32.bin > release/SuplaDevice_ESP32.sha256
+          sha256sum release/SuplaDevice_1MB_${BUILD_VERSION}.bin > release/SuplaDevice_1MB_${BUILD_VERSION}.sha256
+          sha256sum release/SuplaDevice_ESP32_${BUILD_VERSION}.bin > release/SuplaDevice_ESP32_${BUILD_VERSION}.sha256
 
+      # ZIP
       - name: Create ZIP packages
         run: |
-          zip release/SuplaDevice_1MB.zip release/SuplaDevice_1MB.bin release/SuplaDevice_1MB.sha256
-          zip release/SuplaDevice_ESP32.zip release/SuplaDevice_ESP32.bin release/SuplaDevice_ESP32.sha256
+          zip release/SuplaDevice_1MB_${BUILD_VERSION}.zip \
+              release/SuplaDevice_1MB_${BUILD_VERSION}.bin \
+              release/SuplaDevice_1MB_${BUILD_VERSION}.sha256
 
+          zip release/SuplaDevice_ESP32_${BUILD_VERSION}.zip \
+              release/SuplaDevice_ESP32_${BUILD_VERSION}.bin \
+              release/SuplaDevice_ESP32_${BUILD_VERSION}.sha256
+
+      # ---- ARTIFACTS ----
       - name: Upload artifact ESP8266
         uses: actions/upload-artifact@v4
         with:
-          name: SuplaDeviceGUI-esp8266
+          name: SuplaDeviceGUI-esp8266-${{ env.BUILD_VERSION }}
           path: |
-            release/SuplaDevice_1MB.bin
-            release/SuplaDevice_1MB.sha256
-            release/SuplaDevice_1MB.zip
-          retention-days: 14
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.bin
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.sha256
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.zip
+          retention-days: 30
 
       - name: Upload artifact ESP32
         uses: actions/upload-artifact@v4
         with:
-          name: SuplaDeviceGUI-esp32
+          name: SuplaDeviceGUI-esp32-${{ env.BUILD_VERSION }}
           path: |
-            release/SuplaDevice_ESP32.bin
-            release/SuplaDevice_ESP32.sha256
-            release/SuplaDevice_ESP32.zip
-          retention-days: 14
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.bin
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.sha256
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.zip
+          retention-days: 30
 
+      # ---- VERSIONED RELEASE (ARCHIVE) ----
+      - name: Create versioned release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: v${{ env.BUILD_VERSION }}
+          name: SuplaDeviceGUI v${{ env.BUILD_VERSION }}
+          draft: false
+          prerelease: false
+          token: ${{ secrets.PAT_TOKEN }}
+          files: |
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.bin
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.sha256
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.zip
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.bin
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.sha256
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.zip
+
+      # ---- DELETE OLD LATEST ----
       - name: Delete old latest release
         uses: dev-drprasad/delete-tag-and-release@v1.0
         continue-on-error: true
@@ -81,6 +122,7 @@ jobs:
           delete_release: true
           github_token: ${{ secrets.PAT_TOKEN }}
 
+      # ---- LATEST RELEASE ----
       - name: Upload latest release
         uses: softprops/action-gh-release@v1
         with:
@@ -90,9 +132,9 @@ jobs:
           prerelease: false
           token: ${{ secrets.PAT_TOKEN }}
           files: |
-            release/SuplaDevice_1MB.bin
-            release/SuplaDevice_ESP32.bin
-            release/SuplaDevice_1MB.sha256
-            release/SuplaDevice_ESP32.sha256
-            release/SuplaDevice_1MB.zip
-            release/SuplaDevice_ESP32.zip
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.bin
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.bin
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.sha256
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.sha256
+            release/SuplaDevice_1MB_${{ env.BUILD_VERSION }}.zip
+            release/SuplaDevice_ESP32_${{ env.BUILD_VERSION }}.zip
