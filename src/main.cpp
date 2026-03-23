@@ -170,7 +170,7 @@ void setup() {
         RelayEntry entry;
         entry.index = c.index;
         entry.relayGpio = c.gpio;
-        entry.ptr = new Supla::Control::Relay(c.gpio);
+        entry.ptr = relay;
 
         relays[c.index] = entry;
 
