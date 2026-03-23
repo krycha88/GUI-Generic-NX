@@ -10,7 +10,7 @@ jobs:
   build_and_release:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout repo
         uses: actions/checkout@v4
 
       - name: Setup Python
@@ -27,32 +27,16 @@ jobs:
       - name: Build SuplaDevice_ESP32
         run: pio run -e SuplaDevice_ESP32
 
-      # Create Release (latest)
+      # Create Release latest + upload firmware
       - name: Create Release latest
-        id: create_release
         uses: softprops/action-gh-release@v1
         with:
           tag_name: latest
           name: SuplaDeviceGUI latest
           draft: false
           prerelease: false
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
-
-      # Copy firmware to release_files
-      - name: Collect firmware files
-        run: |
-          mkdir -p release_files
-          cp .pio/build/SuplaDevice_1MB/firmware.bin release_files/firmware-SuplaDevice_1MB.bin
-          cp .pio/build/SuplaDevice_ESP32/firmware.bin release_files/firmware-SuplaDevice_ESP32.bin
-
-      # Upload firmware to Release
-      - name: Upload firmware to Release
-        uses: softprops/action-gh-release@v1
-        with:
-          upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: release_files
-          asset_name: firmware_files
-          asset_content_type: application/octet-stream
+          files: |
+            .pio/build/SuplaDevice_1MB/firmware.bin
+            .pio/build/SuplaDevice_ESP32/firmware.bin
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
