@@ -3,39 +3,46 @@ name: Build and Release SuplaDeviceGUI
 on:
   push:
     branches:
-      - main          # Release tylko przy pushu do main
-  workflow_dispatch:  # możliwość uruchomienia ręcznie
+      - main
+  workflow_dispatch:
 
 jobs:
-  build:
+  build_all:
     runs-on: ubuntu-latest
-
     strategy:
       matrix:
         env:
           - SuplaDevice_1MB
           - SuplaDevice_ESP32
+    outputs:
+      bin_paths: ${{ steps.set_output.outputs.bin_paths }}
 
     steps:
-      # 1. Pobranie repo
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      # 2. Python + PlatformIO
       - name: Setup Python
         uses: actions/setup-python@v5
 
       - name: Install PlatformIO
         run: pip install platformio
 
-      # 3. Build firmware
       - name: Build firmware
         run: pio run -e ${{ matrix.env }}
 
-      # 4. Utworzenie Release (jeśli pierwszy matrix env)
+      - name: Save path for Release upload
+        id: set_output
+        run: echo "bin_paths=${{ matrix.env }}:${{ github.workspace }}/.pio/build/${{ matrix.env }}/firmware.bin" >> $GITHUB_OUTPUT
+
+  release:
+    runs-on: ubuntu-latest
+    needs: build_all
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
       - name: Create Release
         id: create_release
-        if: ${{ matrix.env == 'SuplaDevice_1MB' }}
         uses: actions/create-release@v1
         with:
           tag_name: v0.0.${{ github.run_number }}
@@ -45,11 +52,19 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      # 5. Upload firmware do Release
-      - name: Upload Release Asset
+      - name: Download built firmware
+        run: |
+          for line in ${{ needs.build_all.outputs.bin_paths }}; do
+            ENV_NAME=$(echo $line | cut -d: -f1)
+            BIN_PATH=$(echo $line | cut -d: -f2)
+            mkdir -p release_files
+            cp $BIN_PATH release_files/firmware-${ENV_NAME}.bin
+          done
+
+      - name: Upload firmware to Release
         uses: actions/upload-release-asset@v1
         with:
           upload_url: ${{ steps.create_release.outputs.upload_url }}
-          asset_path: .pio/build/${{ matrix.env }}/firmware.bin
-          asset_name: firmware-${{ matrix.env }}.bin
+          asset_path: release_files
+          asset_name: firmware_files
           asset_content_type: application/octet-stream
