@@ -96,3 +96,45 @@ jobs:
             release/SuplaDevice_ESP32.sha256
             release/SuplaDevice_1MB.zip
             release/SuplaDevice_ESP32.zip
+
+      - name: Push firmware to external repo
+        run: |
+          git clone https://x-access-token:${{ secrets.PAT_TOKEN }}@github.com/krycha88/SuplaDeviceGUI-Firmware.git firmware-repo
+          cd firmware-repo
+
+          mkdir -p latest
+
+          cp ../release/* latest/
+
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+
+          git add .
+          git commit -m "Update firmware $(date +'%Y-%m-%d %H:%M:%S')" || echo "No changes to commit"
+          git push
+
+      - name: Delete old latest release (firmware repo)
+        uses: dev-drprasad/delete-tag-and-release@v1.0
+        continue-on-error: true
+        with:
+          repository: krycha88/SuplaDeviceGUI-Firmware
+          tag_name: latest
+          delete_release: true
+          github_token: ${{ secrets.PAT_TOKEN }}
+
+      - name: Upload release to firmware repo
+        uses: softprops/action-gh-release@v1
+        with:
+          repository: krycha88/SuplaDeviceGUI-Firmware
+          tag_name: latest
+          name: SuplaDeviceGUI Firmware latest
+          draft: false
+          prerelease: false
+          token: ${{ secrets.PAT_TOKEN }}
+          files: |
+            release/SuplaDevice_1MB.bin
+            release/SuplaDevice_ESP32.bin
+            release/SuplaDevice_1MB.sha256
+            release/SuplaDevice_ESP32.sha256
+            release/SuplaDevice_1MB.zip
+            release/SuplaDevice_ESP32.zip
