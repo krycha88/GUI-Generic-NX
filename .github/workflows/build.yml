@@ -65,7 +65,6 @@ jobs:
         with:
           tag_name: latest
           delete_release: true
-        env:
           github_token: ${{ secrets.PAT_TOKEN }}
 
       - name: Upload latest release
