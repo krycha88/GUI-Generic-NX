@@ -20,7 +20,7 @@ jobs:
           - ESP32
           - ESP32C3
           # - ESP32C5
-          - ESP32C6
+          # - ESP32C6
           - ESP32S2
           - ESP32S3
 
@@ -40,7 +40,7 @@ jobs:
             ESP32)   pio run -e SuplaDevice_ESP32 ;;
             ESP32C3) pio run -e SuplaDevice_ESP32C3 ;;
             # ESP32C5) pio run -e SuplaDevice_ESP32C5 ;;
-            ESP32C6) pio run -e SuplaDevice_ESP32C6 ;;
+            # ESP32C6) pio run -e SuplaDevice_ESP32C6 ;;
             ESP32S2) pio run -e SuplaDevice_ESP32S2 ;;
             ESP32S3) pio run -e SuplaDevice_ESP32S3 ;;
           esac
@@ -53,7 +53,7 @@ jobs:
             ESP32)   BIN_PATH=".pio/build/SuplaDevice_ESP32/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32.zip" ;;
             ESP32C3) BIN_PATH=".pio/build/SuplaDevice_ESP32C3/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C3.zip" ;;
             # ESP32C5) BIN_PATH=".pio/build/SuplaDevice_ESP32C5/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C5.zip" ;;
-            ESP32C6) BIN_PATH=".pio/build/SuplaDevice_ESP32C6/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C6.zip" ;;
+            # ESP32C6) BIN_PATH=".pio/build/SuplaDevice_ESP32C6/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C6.zip" ;;
             ESP32S2) BIN_PATH=".pio/build/SuplaDevice_ESP32S2/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32S2.zip" ;;
             ESP32S3) BIN_PATH=".pio/build/SuplaDevice_ESP32S3/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32S3.zip" ;;
           esac
