@@ -38,3 +38,5 @@ build_output
 *.exe
 *.out
 *.app
+/.pio
+/.vscode
