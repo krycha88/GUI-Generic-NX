@@ -9,7 +9,6 @@ on:
 jobs:
   build_firmware:
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -20,20 +19,11 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
-      # Build ESP8266
       - name: Build SuplaDevice_1MB
         run: pio run -e SuplaDevice_1MB
 
-      # Build ESP32
       - name: Build SuplaDevice_ESP32
         run: pio run -e SuplaDevice_ESP32
-
-      # Zapis ścieżek do GITHUB_OUTPUT (poprawny format)
-      - name: Save build paths
-        id: save_path
-        run: |
-          echo "SuplaDevice_1MB=${GITHUB_WORKSPACE}/.pio/build/SuplaDevice_1MB/firmware.bin" >> $GITHUB_OUTPUT
-          echo "SuplaDevice_ESP32=${GITHUB_WORKSPACE}/.pio/build/SuplaDevice_ESP32/firmware.bin" >> $GITHUB_OUTPUT
 
   release_latest:
     runs-on: ubuntu-latest
@@ -42,30 +32,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # Sprawdzenie, czy Release 'latest' istnieje
-      - name: Get existing release
-        id: get_release
-        uses: actions/github-script@v6
-        with:
-          script: |
-            const tag = "latest";
-            try {
-              const release = await github.rest.repos.getReleaseByTag({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                tag
-              });
-              return release.data.id;
-            } catch (e) {
-              return null;
-            }
-          result-encoding: string
-
-      # Utworzenie Release jeśli nie istnieje
-      - name: Create Release if missing
+      - name: Create or get Release
         id: create_release
         uses: softprops/action-gh-release@v1
-        if: steps.get_release.outputs.result == 'null'
         with:
           tag_name: latest
           name: SuplaDeviceGUI latest
@@ -74,14 +43,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
 
-      # Skopiowanie firmware do folderu release_files
       - name: Collect firmware files
         run: |
           mkdir -p release_files
-          cp "${{ needs.build_firmware.outputs.SuplaDevice_1MB }}" release_files/firmware-SuplaDevice_1MB.bin
-          cp "${{ needs.build_firmware.outputs.SuplaDevice_ESP32 }}" release_files/firmware-SuplaDevice_ESP32.bin
+          cp .pio/build/SuplaDevice_1MB/firmware.bin release_files/firmware-SuplaDevice_1MB.bin
+          cp .pio/build/SuplaDevice_ESP32/firmware.bin release_files/firmware-SuplaDevice_ESP32.bin
 
-      # Upload firmware do Release 'latest'
       - name: Upload firmware to Release
         uses: softprops/action-gh-release@v1
         with:
