@@ -82,4 +82,3 @@ jobs:
             release/SuplaDevice_ESP32.sha256
             release/SuplaDevice_1MB.zip
             release/SuplaDevice_ESP32.zip
-``
