@@ -1,8 +1,10 @@
-name: Build SuplaDeviceGUI
+name: Build and Release SuplaDeviceGUI
 
 on:
   push:
-  pull_request:
+    branches:
+      - main          # Release tylko przy pushu do main
+  workflow_dispatch:  # możliwość uruchomienia ręcznie
 
 jobs:
   build:
@@ -15,20 +17,39 @@ jobs:
           - SuplaDevice_ESP32
 
     steps:
+      # 1. Pobranie repo
       - name: Checkout repo
         uses: actions/checkout@v4
 
+      # 2. Python + PlatformIO
       - name: Setup Python
         uses: actions/setup-python@v5
 
       - name: Install PlatformIO
         run: pip install platformio
 
+      # 3. Build firmware
       - name: Build firmware
         run: pio run -e ${{ matrix.env }}
 
-      - name: Upload firmware
-        uses: actions/upload-artifact@v4
+      # 4. Utworzenie Release (jeśli pierwszy matrix env)
+      - name: Create Release
+        id: create_release
+        if: ${{ matrix.env == 'SuplaDevice_1MB' }}
+        uses: actions/create-release@v1
         with:
-          name: firmware-${{ matrix.env }}
-          path: .pio/build/${{ matrix.env }}/*.bin
+          tag_name: v0.0.${{ github.run_number }}
+          release_name: SuplaDeviceGUI v0.0.${{ github.run_number }}
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # 5. Upload firmware do Release
+      - name: Upload Release Asset
+        uses: actions/upload-release-asset@v1
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }}
+          asset_path: .pio/build/${{ matrix.env }}/firmware.bin
+          asset_name: firmware-${{ matrix.env }}.bin
+          asset_content_type: application/octet-stream
