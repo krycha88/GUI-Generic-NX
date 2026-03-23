@@ -6,6 +6,9 @@ on:
       - main
   workflow_dispatch:
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
 jobs:
   build_and_release:
     runs-on: ubuntu-latest
@@ -15,6 +18,8 @@ jobs:
 
       - name: Setup Python
         uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
 
       - name: Install PlatformIO
         run: pip install platformio
@@ -45,9 +50,8 @@ jobs:
 
       - name: Create ZIP packages
         run: |
-          cd release
-          zip SuplaDevice_1MB.zip SuplaDevice_1MB.bin SuplaDevice_1MB.sha256
-          zip SuplaDevice_ESP32.zip SuplaDevice_ESP32.bin SuplaDevice_ESP32.sha256
+          zip release/SuplaDevice_1MB.zip release/SuplaDevice_1MB.bin release/SuplaDevice_1MB.sha256
+          zip release/SuplaDevice_ESP32.zip release/SuplaDevice_ESP32.bin release/SuplaDevice_ESP32.sha256
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -62,7 +66,7 @@ jobs:
           tag_name: latest
           delete_release: true
         env:
-          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
+          github_token: ${{ secrets.PAT_TOKEN }}
 
       - name: Upload latest release
         uses: softprops/action-gh-release@v1
@@ -71,6 +75,7 @@ jobs:
           name: SuplaDeviceGUI latest
           draft: false
           prerelease: false
+          github_token: ${{ secrets.PAT_TOKEN }}
           files: |
             release/SuplaDevice_1MB.bin
             release/SuplaDevice_ESP32.bin
@@ -78,5 +83,4 @@ jobs:
             release/SuplaDevice_ESP32.sha256
             release/SuplaDevice_1MB.zip
             release/SuplaDevice_ESP32.zip
-        env:
-          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
+``
