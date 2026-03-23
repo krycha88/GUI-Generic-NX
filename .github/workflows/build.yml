@@ -12,26 +12,26 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-
     strategy:
       matrix:
         env:
           - ESP8266
           - ESP32
           - ESP32C3
-          # - ESP32C5
-          # - ESP32C6
           - ESP32S2
           - ESP32S3
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - run: pip install platformio
+      - name: Install PlatformIO
+        run: pip install platformio
 
       - name: Build ${{ matrix.env }}
         run: |
@@ -39,33 +39,26 @@ jobs:
             ESP8266) pio run -e SuplaDevice_ESP8266 ;;
             ESP32)   pio run -e SuplaDevice_ESP32 ;;
             ESP32C3) pio run -e SuplaDevice_ESP32C3 ;;
-            # ESP32C5) pio run -e SuplaDevice_ESP32C5 ;;
-            # ESP32C6) pio run -e SuplaDevice_ESP32C6 ;;
             ESP32S2) pio run -e SuplaDevice_ESP32S2 ;;
             ESP32S3) pio run -e SuplaDevice_ESP32S3 ;;
           esac
 
-      - name: Pack ZIP
+      - name: Copy firmware binaries
         run: |
-          mkdir -p artifacts
+          mkdir -p release
           case "${{ matrix.env }}" in
-            ESP8266) BIN_PATH=".pio/build/SuplaDevice_ESP8266/firmware.bin"; ZIP_NAME="SuplaDevice_ESP8266.zip" ;;
-            ESP32)   BIN_PATH=".pio/build/SuplaDevice_ESP32/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32.zip" ;;
-            ESP32C3) BIN_PATH=".pio/build/SuplaDevice_ESP32C3/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C3.zip" ;;
-            # ESP32C5) BIN_PATH=".pio/build/SuplaDevice_ESP32C5/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C5.zip" ;;
-            # ESP32C6) BIN_PATH=".pio/build/SuplaDevice_ESP32C6/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32C6.zip" ;;
-            ESP32S2) BIN_PATH=".pio/build/SuplaDevice_ESP32S2/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32S2.zip" ;;
-            ESP32S3) BIN_PATH=".pio/build/SuplaDevice_ESP32S3/firmware.bin"; ZIP_NAME="SuplaDevice_ESP32S3.zip" ;;
+            ESP8266) cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/SuplaDevice_ESP8266.bin ;;
+            ESP32)   cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin ;;
+            ESP32C3) cp .pio/build/SuplaDevice_ESP32C3/firmware.bin release/SuplaDevice_ESP32C3.bin ;;
+            ESP32S2) cp .pio/build/SuplaDevice_ESP32S2/firmware.bin release/SuplaDevice_ESP32S2.bin ;;
+            ESP32S3) cp .pio/build/SuplaDevice_ESP32S3/firmware.bin release/SuplaDevice_ESP32S3.bin ;;
           esac
-          cp $BIN_PATH firmware.bin
-          sha256sum firmware.bin > firmware.sha256
-          zip artifacts/$ZIP_NAME firmware.bin firmware.sha256
 
-      - name: Upload artifact
+      - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.env }}
-          path: artifacts/*.zip
+          name: ${{ matrix.env }}-bin
+          path: release/*.bin
 
   release:
     needs: build
@@ -76,12 +69,6 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: release
-
-      - name: Flatten artifacts
-        run: |
-          mkdir -p final
-          find release -name "*.zip" -exec cp {} final/ \;
-          ls -l final
 
       - name: Generate version
         run: |
@@ -95,7 +82,7 @@ jobs:
           tag_name: ${{ env.VERSION }}
           name: SuplaDeviceGUI ${{ env.VERSION }}
           token: ${{ secrets.PAT_TOKEN }}
-          files: final/*.zip
+          files: release/*.bin
 
       - name: Delete old latest (main)
         uses: dev-drprasad/delete-tag-and-release@v1.0
@@ -111,15 +98,15 @@ jobs:
           tag_name: latest
           name: SuplaDeviceGUI latest
           token: ${{ secrets.PAT_TOKEN }}
-          files: final/*.zip
+          files: release/*.bin
 
-      # 🚀 Release firmware repo
+      # 🚀 Push firmware do repo firmware
       - name: Push firmware to external repo
         run: |
           git clone https://x-access-token:${{ secrets.PAT_TOKEN }}@github.com/krycha88/SuplaDeviceGUI-Firmware.git firmware-repo
           cd firmware-repo
           mkdir -p latest
-          cp ../final/* latest/
+          cp ../release/* latest/
           git config user.name "github-actions"
           git config user.email "actions@github.com"
           git add .
@@ -133,7 +120,7 @@ jobs:
           tag_name: ${{ env.VERSION }}
           name: SuplaDeviceGUI Firmware ${{ env.VERSION }}
           token: ${{ secrets.PAT_TOKEN }}
-          files: final/*.zip
+          files: release/*.bin
 
       - name: Delete old latest release (firmware repo)
         uses: dev-drprasad/delete-tag-and-release@v1.0
@@ -151,7 +138,7 @@ jobs:
           tag_name: latest
           name: SuplaDeviceGUI Firmware latest
           token: ${{ secrets.PAT_TOKEN }}
-          files: final/*.zip
+          files: release/*.bin
 # name: Build and Release SuplaDeviceGUI Latest
 
 # on:
