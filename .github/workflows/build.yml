@@ -1,9 +1,13 @@
+# name: Build and Release SuplaDeviceGUI Latest
+# 
+# on:
+#   push:
+#     branches:
+#       - main
+#   workflow_dispatch:
 name: Build and Release SuplaDeviceGUI Latest
 
 on:
-  # push:
-  branches:
-      - main
   workflow_dispatch:
 
 env:
