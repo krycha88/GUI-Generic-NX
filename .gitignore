@@ -40,3 +40,4 @@ build_output
 *.app
 /.pio
 /.vscode
+/.pio
