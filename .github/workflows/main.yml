@@ -1,10 +1,10 @@
-name: Build and Release SuplaDeviceGUI
+name: Build and Release SuplaDeviceGUI Latest
 
 on:
   push:
     branches:
-      - main            # Release tylko przy pushu do main
-  workflow_dispatch:    # możliwość ręcznego uruchomienia
+      - main
+  workflow_dispatch:
 
 jobs:
   build_firmware:
@@ -14,7 +14,6 @@ jobs:
         env:
           - SuplaDevice_1MB
           - SuplaDevice_ESP32
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,28 +30,47 @@ jobs:
       - name: Save build path
         id: save_path
         run: echo "${{ matrix.env }}:${GITHUB_WORKSPACE}/.pio/build/${{ matrix.env }}/firmware.bin" >> $GITHUB_OUTPUT
-        # zapisuje ścieżkę do firmware, będzie użyta w jobie release
 
-  release:
+  release_latest:
     runs-on: ubuntu-latest
     needs: build_firmware
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 1️⃣ Tworzymy Release
-      - name: Create Release
+      # 1️⃣ Sprawdzamy, czy Release "latest" istnieje
+      - name: Get existing release
+        id: get_release
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const tag = "latest";
+            try {
+              const release = await github.rest.repos.getReleaseByTag({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                tag
+              });
+              return release.data.id;
+            } catch (e) {
+              return null;
+            }
+          result-encoding: string
+
+      # 2️⃣ Tworzymy Release jeśli nie istnieje
+      - name: Create Release if missing
         id: create_release
         uses: softprops/action-gh-release@v1
+        if: steps.get_release.outputs.result == 'null'
         with:
-          tag_name: v0.0.${{ github.run_number }}
-          name: SuplaDeviceGUI v0.0.${{ github.run_number }}
+          tag_name: latest
+          name: SuplaDeviceGUI latest
           draft: false
           prerelease: false
         env:
-          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}  # <- Twój Personal Access Token z uprawnieniami repo
+          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
 
-      # 2️⃣ Pobieramy firmware z build_firmware i kopiujemy do jednego folderu
+      # 3️⃣ Pobieramy firmware i kopiujemy do folderu release_files
       - name: Collect firmware files
         run: |
           mkdir -p release_files
@@ -62,7 +80,7 @@ jobs:
             cp $BIN_PATH release_files/firmware-${ENV_NAME}.bin
           done
 
-      # 3️⃣ Upload wszystkich firmware do Release
+      # 4️⃣ Upload plików do Release "latest" (nadpisuje stare)
       - name: Upload firmware to Release
         uses: softprops/action-gh-release@v1
         with:
