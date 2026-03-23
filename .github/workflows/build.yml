@@ -74,7 +74,7 @@ jobs:
           name: SuplaDeviceGUI latest
           draft: false
           prerelease: false
-          github_token: ${{ secrets.PAT_TOKEN }}
+          token: ${{ secrets.PAT_TOKEN }}
           files: |
             release/SuplaDevice_1MB.bin
             release/SuplaDevice_ESP32.bin
