@@ -1,34 +1,35 @@
-name: Build SuplaDeviceGUI
+- name: Build SuplaDevice_1MB
+        run: pio run -e SuplaDevice_1MB
 
-on:
-  push:
-  pull_request:
+      - name: Build SuplaDevice_ESP32
+        run: pio run -e SuplaDevice_ESP32
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
+      - name: Copy firmware binaries
+        run: |
+          mkdir -p release
+          cp .pio/build/SuplaDevice_1MB/firmware.bin release/SuplaDevice_1MB.bin
+          cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin
+          echo "=== Copied binaries ==="
+          ls -l release
 
-    strategy:
-      matrix:
-        env:
-          - SuplaDevice_1MB
-          - SuplaDevice_ESP32
-
-    steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Setup Python
-        uses: actions/setup-python@v5
-
-      - name: Install PlatformIO
-        run: pip install platformio
-
-      - name: Build firmware
-        run: pio run -e ${{ matrix.env }}
-
-      - name: Upload firmware
-        uses: actions/upload-artifact@v4
+      - name: Delete old latest release
+        uses: dev-drprasad/delete-tag-and-release@v1.0
         with:
-          name: firmware-${{ matrix.env }}
-          path: .pio/build/${{ matrix.env }}/*.bin
+          tag_name: latest
+          delete_release: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
+
+      - name: Upload latest release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: latest
+          name: SuplaDeviceGUI latest
+          draft: false
+          prerelease: false
+          make_latest: true
+          files: |
+            release/SuplaDevice_1MB.bin
+            release/SuplaDevice_ESP32.bin
+        env:
+          GITHUB_TOKEN: ${{ secrets.PAT_TOKEN }}
