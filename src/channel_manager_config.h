@@ -18,6 +18,9 @@
 #include <supla/sensor/bmp280.h>
 #include <supla/sensor/bmp180.h>
 #include <supla/device/status_led.h>
+#ifdef SUPLA_PZEM
+#include <supla/sensor/PzemV3.h>
+#endif
 
 struct RelayEntry {
   uint8_t index;
@@ -54,3 +57,12 @@ struct RollerShutterEntry {
   int suplaChannelUpAT = -1;
   int suplaChannelDownAT = -1;
 };
+
+#ifdef SUPLA_PZEM
+struct PzemEntry {
+  int rx = -1;
+  int tx = -1;
+  uint8_t addr = 0xF8;
+  int suplaChannel = -1;
+};
+#endif

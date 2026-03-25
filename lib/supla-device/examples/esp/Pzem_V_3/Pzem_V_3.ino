@@ -59,7 +59,7 @@ void setup() {
 
   new Supla::Sensor::PZEMv3(5, 4);  // (RX,TX)  "PZEM Addr default to 0xF8"
 
-  // new Supla::Sensor::PZEMv3(5, 4, 0x10);  // (RX,TX, PZEM Addr)
+  new Supla::Sensor::PZEMv3(5, 4, 0x10);  // (RX,TX, PZEM Addr)
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   SuplaDevice.begin();

@@ -1,4 +1,5 @@
 #include "channel_manager.h"
+#include <HardwareSerial.h>
 
 void ChannelManager::processAllChannels(const ChannelConfig channels[], int count) {
   for (int i = 0; i < count; i++) {
@@ -39,6 +40,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
       case CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN:
         processRoller(c);
         break;
+
+#ifdef SUPLA_PZEM
+      case CHANNEL_PZEM_RX:
+      case CHANNEL_PZEM_TX:
+        processPzem(c);
+#endif
 
       case CHANNEL_DS18X20:
         processDs18(c);
@@ -171,6 +178,24 @@ void ChannelManager::processDht(const ChannelConfig &c) {
   dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
 
+// ------------------------- PZEM -------------------------------
+#ifdef SUPLA_PZEM
+void ChannelManager::processPzem(const ChannelConfig &c) {
+  auto &pzemConfig = pzem;
+
+  pzemConfig.suplaChannel = c.suplaChannelNumber;
+
+  switch (c.type) {
+    case CHANNEL_PZEM_RX:
+      pzemConfig.rx = c.gpio;
+      break;
+    case CHANNEL_PZEM_TX:
+      pzemConfig.tx = c.gpio;
+      break;
+  }
+}
+#endif
+
 // ======================================================================
 //   2. INITIALIZATION
 // ======================================================================
@@ -180,6 +205,9 @@ void ChannelManager::initializeAll() {
   initLeds();
   initButtons();
   initRollers();
+#ifdef SUPLA_PZEM
+  initPzem();
+#endif
   initI2C();
 }
 
@@ -330,6 +358,42 @@ void ChannelManager::initRollers() {
   }
 }
 
+// --------------------------- PZEM -----------------------------
+#ifdef SUPLA_PZEM
+void ChannelManager::initPzem() {
+  if (pzem.rx < 0 || pzem.tx < 0)
+    return;
+
+  Supla::Sensor::PZEMv3 *sensor = nullptr;
+
+#if defined(ESP32)
+
+  auto &serial = getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
+
+  if (pzem.addr == 0xF8) {
+    sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
+  }
+  else {
+    sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx, pzem.addr);
+  }
+
+#else
+
+  if (pzem.addr == 0xF8) {
+    sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
+  }
+  else {
+    sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx, pzem.addr);
+  }
+
+#endif
+
+  if (sensor) {
+    sensor->getChannel()->setChannelNumber(pzem.suplaChannel);
+  }
+}
+#endif
+
 // --------------------------- I2C -----------------------------
 
 void ChannelManager::initI2C() {
@@ -378,3 +442,54 @@ void ChannelManager::initI2C() {
     }
   }
 }
+
+HardwareSerial &ChannelManager::getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg) {
+#if defined(ARDUINO_ARCH_ESP32)
+
+  // --- ESP32 / S2 / S3 / C3 ---
+  // używamy Serial1, bo jest dostępny zawsze i nie koliduje z USB/JTAG
+
+  Serial1.end();
+  Serial1.begin(baud, cfg, rxPin, txPin);  // txPin = -1 → RX‑only
+
+  return Serial1;
+
+#elif defined(ARDUINO_ARCH_ESP8266)
+
+  // --- ESP8266 ---
+  // UART0 (Serial) to jedyny z RX pełnym
+  // UART0:
+  //   normal: RX=3, TX=1
+  //   swap:   RX=13, TX=15
+
+  Serial.end();
+
+  bool doSwap = false;
+
+  // decydujemy o swapie
+  if (rxPin == 13 || txPin == 15) {
+    doSwap = true;
+  }
+
+  if (doSwap) {
+    Serial.swap();  // RX=13 TX=15
+  }
+
+  // jeśli TX < 0 → RX-only
+#if defined(SERIAL_FULL) && defined(SERIAL_RX_ONLY)
+  Serial.begin(baud, static_cast<SerialConfig>(cfg), (txPin < 0) ? SERIAL_RX_ONLY : SERIAL_FULL);
+#else
+  Serial.begin(baud, static_cast<SerialConfig>(cfg));
+#endif
+
+  return Serial;
+
+#else
+
+  // --- fallback ---
+  Serial.end();
+  Serial.begin(baud);
+  return Serial;
+
+#endif
+};

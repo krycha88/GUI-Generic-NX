@@ -22,6 +22,9 @@ GpioFunction gpioFunctions[] = {
     {"DS18x20", CHANNEL_DS18X20, BASE_DS18X20, 400, false, false},
     {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, 401, true, false},
 
+    {"PZEM TX", CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, 900, false, true},
+    {"PZEM RX", CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, 901, false, true},
+
     {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, 608, false, false},
     {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, 640, false, false},
 
