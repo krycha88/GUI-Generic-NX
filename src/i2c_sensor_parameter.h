@@ -9,6 +9,7 @@ enum I2CSensorType {
   I2C_SENSOR_BMP180,
   I2C_SENSOR_BMP280,
   I2C_SENSOR_BME280,
+  I2C_OLED,
 };
 
 struct I2CSensorDesc {

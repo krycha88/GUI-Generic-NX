@@ -20,6 +20,7 @@
 #include "button_parameter.h"
 #include "template_board.h"
 #include "channel_manager.h"
+#include "oled.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
@@ -29,12 +30,11 @@ ChannelManager cm;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
-
   // cleanupChannels();
-  
+
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
-  // new Supla::Html::I2Cscanner;
+  //new Supla::Html::I2Cscanner;
   new Supla::Html::WifiParameters;
   new Supla::Html::ButtonMulticlickParameters;
   new Supla::Html::ButtonHoldTimeParameters;
@@ -44,7 +44,8 @@ void setup() {
   new Supla::Html::ProtocolParameters;
   new Supla::Html::I2CSensorParameter;
   new Supla::Html::TemplateParameter;
-
+  new Supla::Html::OledParameter;
+  
   loadChannels();
 
   cm.processAllChannels(channels, channelCount);
@@ -52,6 +53,7 @@ void setup() {
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);
+  SuplaDevice.setSwVersion(BUILD_VERSION);
   SuplaDevice.begin();
 }
 

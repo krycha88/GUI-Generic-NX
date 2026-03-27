@@ -7,6 +7,7 @@ const I2CSensorDesc i2cSensorList[] = {
     {I2C_SENSOR_BMP280, 0x76, "BMP280", BASE_TEMP_PRESS},
     {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP_PRESS},
     {I2C_SENSOR_BME280, 0x60, "BME280", BASE_TEMP_HUMID_PRESS},
+    {I2C_OLED, 0xFF, "OLED", BASE_NONE},
 };
 const int i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
 
@@ -31,9 +32,7 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
 
   // i2c section
   sender->send("<div id=\"i2cSection\" style=\"display:none;\">");
-  // otwarcie box
   sender->send("<div class=\"box\">");
-
   sender->send("<h3>I2C Sensors</h3>");
 
   const uint8_t listCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
@@ -57,13 +56,15 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
     }
 
     char label[96];
-    if (suplaCh >= 0) {
+    if (suplaCh == 0xFF) {
+      snprintf(label, sizeof(label), "%s", d.label);
+    }
+    else if (suplaCh >= 0) {
       snprintf(label, sizeof(label), "%s (0x%02X) [%d]", d.label, d.address, suplaCh);
     }
     else {
       snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
     }
-
     sender->send("<div class=\"form-field\">");
     sender->sendLabelFor(name, label);
 
@@ -78,11 +79,11 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
       sender->send(" checked");
     sender->send(">");
 
-    sender->send("</div>");  // .form-field
+    sender->send("</div>");
   }
 
   sender->send("</div>");  // #i2cSection
-  sender->send("</div>");  // .box   <<< BRAKOWAŁO TEGO
+  sender->send("</div>");
 }
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   if (strncmp(key, "i2c_", 4) != 0)

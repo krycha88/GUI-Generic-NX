@@ -103,6 +103,6 @@ extern const int gpioFunctionsCount;
 // ===================== DEKLARACJE FUNKCJI =====================
 
 GpioFunction *getFunctionByIndex(int index);
-uint8_t findLowestFreeSuplaChannel(uint8_t base);
+uint8_t findLowestFreeSuplaChannel(SuplaBase base);
 uint8_t assignGroupedSuplaChannel(int group, SuplaBase base);
 GpioFunction *getFunctionByType(ChannelType type);

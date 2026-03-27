@@ -58,7 +58,10 @@ GpioFunction *getFunctionByIndex(int functionId) {
   return nullptr;
 }
 
-uint8_t findLowestFreeSuplaChannel(uint8_t base) {
+uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
+  if (base == BASE_NONE)
+    return 0xFF;
+
   for (uint8_t offset = 0; offset < 16; offset++) {
     uint8_t candidate = base + offset;
 
@@ -78,8 +81,8 @@ uint8_t findLowestFreeSuplaChannel(uint8_t base) {
 }
 
 uint8_t assignGroupedSuplaChannel(int group, SuplaBase base) {
-  if (group <= 0)
-    return base;
+  if (base == BASE_NONE || group <= 0)
+    return (base == BASE_NONE) ? 0xFF : base;
 
   uint8_t candidate = base + (group - 1);
 

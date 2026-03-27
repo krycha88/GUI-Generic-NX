@@ -1,4 +1,6 @@
 #include "channel_manager.h"
+
+#include "oled.h"
 #include <HardwareSerial.h>
 
 void ChannelManager::processAllChannels(const ChannelConfig channels[], int count) {
@@ -116,6 +118,8 @@ void ChannelManager::processLed(const ChannelConfig &c) {
     case CHANNEL_DIMMER_W:
       E.dim = c.gpio;
       break;
+    default:
+      break;
   }
 }
 
@@ -159,6 +163,8 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
       rs.buttonDownPin = c.gpio;
       rs.suplaChannelDownAT = c.suplaChannelNumber;
       break;
+    default:
+      break;
   }
 }
 
@@ -191,6 +197,8 @@ void ChannelManager::processPzem(const ChannelConfig &c) {
       break;
     case CHANNEL_PZEM_TX:
       pzemConfig.tx = c.gpio;
+      break;
+    default:
       break;
   }
 }
@@ -438,6 +446,10 @@ void ChannelManager::initI2C() {
         auto *s = new Supla::Sensor::BMP180(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
+      } break;
+
+      case I2C_OLED: {
+        new SuplaOled(sdaPin, sclPin);
       } break;
     }
   }

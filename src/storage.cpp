@@ -19,7 +19,7 @@ void loadChannels() {
   // runtimeChannels.resize(channelCount);
 
   // ===== I2C sensors =====
-  // cfg->getUInt8("i2c_count", &i2cSensorCount);
+  cfg->getUInt8("i2c_count", &i2cSensorCount);
   // if (i2cSensorCount > MAX_I2C_SENSORS)
   //   i2cSensorCount = MAX_I2C_SENSORS;
 

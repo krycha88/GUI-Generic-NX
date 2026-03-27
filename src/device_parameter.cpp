@@ -34,21 +34,33 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "var sec = document.getElementById('i2cSection');"
       "if(sec){ sec.style.display = showI2C ? 'block':'none'; }"
 
+      // --- OLED ---
+      "var oled = document.querySelector('input[name=\"i2c_3\"][type=\"checkbox\"]');"
+      "var oledSec = document.getElementById('oledSection');"
+      "if(oled && oledSec){"
+      "oledSec.style.display = oled.checked ? 'block':'none';"
+      "}"
+
       "}"
 
       // --- init + onchange ---
       "document.addEventListener('DOMContentLoaded', function(){"
       "updateUI();"
+
       "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
       "s.addEventListener('change', updateUI);"
       "});"
+
+      "var oled = document.querySelector('input[name=\"i2c_3\"][type=\"checkbox\"]');"
+      "if(oled){ oled.addEventListener('change', updateUI); }"
+
       "});"
 
       "</script>");
   sender->send("<h3>GPIO Functions</h3>");
   for (int i = 0; i < gpioListSize; i++) {
     auto& g = gpioList[i];
-    
+
     int selectedFunc = -1;
     int selectedNumber = 1;
     int suplaCh = -1;
@@ -73,7 +85,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     sender->send(g.gpioStr);
     sender->send("\" style=\"width:160px;display:inline-block;\">");
     sender->send(g.label);
-    if (suplaCh >= 0 && type != CHANNEL_I2C_SCL && type != CHANNEL_I2C_SDA) {
+    if (suplaCh >= 0 && suplaCh != 0xFF) {
       sender->send(" [");
       sender->send(suplaCh);
       sender->send("]");
@@ -201,7 +213,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // ================= ZNAJDŹ FUNKCJĘ =================
   GpioFunction* func = getFunctionByIndex(funcIndex);
   if (!func) {
-    Serial.printf("[ERROR] Function index %d not found\n", funcIndex);
+    // Serial.printf("[ERROR] Function index %d not found\n", funcIndex);
     return false;
   }
 
