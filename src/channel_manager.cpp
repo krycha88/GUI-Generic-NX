@@ -1,16 +1,14 @@
 #include "channel_manager.h"
 
-
 #include <supla/sensor/multi_ds_handler.h>
-#include <supla/sensor/dht.h>
-#include <supla/sensor/bme280.h>
-#include <supla/sensor/bmp280.h>
-#include <supla/sensor/bmp180.h>
+#include <supla/sensor/DHT.h>
+#include <supla/sensor/BME280.h>
+#include <supla/sensor/BMP280.h>
+#include <supla/sensor/BMP180.h>
 #include <supla/device/status_led.h>
 #ifdef SUPLA_PZEM
 #include <supla/sensor/PzemV3.h>
 #endif
-
 #include "oled.h"
 #include <HardwareSerial.h>
 

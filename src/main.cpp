@@ -1,15 +1,5 @@
 #include <SuplaDevice.h>
 
-#include <supla/sensor/multi_ds_handler.h>
-#include <supla/sensor/dht.h>
-#include <supla/sensor/bme280.h>
-#include <supla/sensor/bmp280.h>
-#include <supla/sensor/bmp180.h>
-#include <supla/device/status_led.h>
-#ifdef SUPLA_PZEM
-#include <supla/sensor/PzemV3.h>
-#endif
-
 #include <supla/network/esp_web_server.h>
 #include <supla/network/html/wifi_parameters.h>
 #include <supla/network/html/i2cscanner.h>
