@@ -204,14 +204,8 @@ void SuplaOled::displayConfigMode(OLEDDisplay* display) {
   int fontHeight = 13;                                                 // wysokość czcionki
   int offsetFromBottom = 30;                                           // px od dolnej krawędzi
   int yBottom = display->getHeight() - offsetFromBottom - fontHeight;  // AP
-#ifdef ESP8266
-  display->drawString(0, yBottom, WiFi.softAPSSID());
-#elif defined(ESP32)
-  display->drawString(0, yBottom, WiFi.softAPgetSSID());
-#else
-  display->drawString(0, yBottom, "ESP Config");
-#endif
 
+  display->drawString(0, yBottom, WiFi.softAPSSID());
   display->drawString(0, yBottom + fontHeight, "192.168.4.1");  // IP poniżej AP
 
   display->display();
