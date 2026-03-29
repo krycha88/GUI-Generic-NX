@@ -14,6 +14,12 @@
 #include <supla/network/html/button_type_parameters.h>
 #include <supla/network/html/button_hold_time_parameters.h>
 
+#ifdef ARDUINO_ARCH_ESP8266
+#include <ESP8266WiFi.h>
+#else
+#include <WiFi.h>
+#endif
+
 #include "storage.h"
 #include "i2c_sensor_parameter.h"
 #include "device_parameter.h"
@@ -50,6 +56,22 @@ void setup() {
 
   cm.processAllChannels(channels, channelCount);
   cm.initializeAll();
+
+  // --- WiFi Stability Test ---
+#ifdef ARDUINO_ARCH_ESP8266
+  WiFi.setSleepMode(WIFI_NONE_SLEEP);
+  WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+  WiFi.setOutputPower(20.5);
+  WiFi.setAutoConnect(true);
+  WiFi.persistent(false);
+#endif
+
+#ifdef ARDUINO_ARCH_ESP32
+  WiFi.setSleep(false);
+  WiFi.setTxPower(WIFI_POWER_19_5dBm);
+  WiFi.setAutoReconnect(true);
+  WiFi.persistent(false);
+#endif
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);
