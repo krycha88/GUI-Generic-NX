@@ -63,9 +63,9 @@ enum SuplaBase : uint8_t {
   BASE_TEMP_HUMID_PRESS = 65,
   BASE_DS18X20 = 70,
 
-  BASE_RGB = 112,
-  BASE_RGBW = 116,
-  BASE_DIMMER = 120,
+  BASE_RGB = 91,
+  BASE_RGBW = 96,
+  BASE_DIMMER = 101,
 
   BASE_UNSUPPORTED = 124
 };

@@ -183,8 +183,8 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
 void ChannelManager::processDs18(const ChannelConfig &c) {
   auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
   handler->setChannelNumberOffset(c.suplaChannelNumber);
-  handler->setMaxDeviceCount(5);
-  handler->disableSensorsChannelState();
+  handler->setMaxDeviceCount(20);
+  //handler->disableSensorsChannelState();
 }
 
 // ------------------------- DHT -------------------------------
