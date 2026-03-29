@@ -3,9 +3,11 @@
 
 #ifdef ARDUINO_ARCH_ESP32
 #include <HTTPUpdateServer.h>
+#include <WiFi.h>
 HTTPUpdateServer httpUpdater;
 #else
 #include <ESP8266HTTPUpdateServer.h>
+#include <ESP8266WiFi.h>
 ESP8266HTTPUpdateServer httpUpdater;
 #endif
 
