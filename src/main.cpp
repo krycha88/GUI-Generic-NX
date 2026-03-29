@@ -22,6 +22,7 @@
 #include "channel_manager.h"
 #include "oled.h"
 #include "device_utils.h"
+#include "firmware_update_parameter.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
@@ -49,6 +50,7 @@ void setup() {
   new Supla::Html::I2CSensorParameter;
   new Supla::Html::TemplateParameter;
   new Supla::Html::OledParameter;
+  new Supla::Html::FirmwareUpdateParameter;
 
   loadChannels();
 
@@ -64,24 +66,25 @@ void setup() {
 }
 
 void loop() {
-  const uint32_t now = millis();
+  // uint32_t now = millis();
 
-  if (now - last_loop >= LOOP_INTERVAL) {
-    SuplaDevice.iterate();
+  // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
+  //   SuplaDevice.iterate();
 
-    static bool LOCAL_WEB_SERVER = false;
-    if (!LOCAL_WEB_SERVER) {
-      if (Supla::Network::IsReady()) {
-        LOCAL_WEB_SERVER = true;
-        SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
-      }
-    }
+  //   last_loop += LOOP_INTERVAL;
+  //   if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
+  //     last_loop = now;
 
-    last_loop += LOOP_INTERVAL;
+  //   delay(1);
+  // }
 
-    if (now - last_loop >= LOOP_INTERVAL) {
-      last_loop = now;
+  SuplaDevice.iterate();
+
+  static bool LOCAL_WEB_SERVER = false;
+  if (!LOCAL_WEB_SERVER) {
+    if (Supla::Network::IsReady()) {
+      LOCAL_WEB_SERVER = true;
+      SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
     }
   }
-  delay(1);
 }
