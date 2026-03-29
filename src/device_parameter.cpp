@@ -161,6 +161,10 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 }
 
 bool DeviceParameter::handleResponse(const char* key, const char* value) {
+  if (!isdigit(key[0])) {
+    return false;
+  }
+
   // ================= ZMIANA GRUPY =================
   if (strncmp(key, "num", 3) == 0) {
     int gpio = atoi(key + 3);
@@ -213,7 +217,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // ================= ZNAJDŹ FUNKCJĘ =================
   GpioFunction* func = getFunctionByIndex(funcIndex);
   if (!func) {
-    // Serial.printf("[ERROR] Function index %d not found\n", funcIndex);
+    Serial.printf("[ERROR] Function index %d not found\n", funcIndex);
     return false;
   }
 

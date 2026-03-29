@@ -19,7 +19,7 @@
 #include <supla/clock/clock.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include <supla/sensor/distance.h>
-#include "common.h"
+#include "device_utils.h"
 
 #define BUF_SIZE 16
 #define S_ERROR  "-1"
@@ -644,7 +644,7 @@ void SuplaOled::onInit() {
   // Overlays
   overlays[0] = {msOverlay};
 
-  int maxFrames = getCountSensorChannels() + getCountActiveThermostat();
+  int maxFrames = DeviceUtils::getCountSensorChannels() + DeviceUtils::getCountActiveThermostat();
   if (maxFrames == 0)
     maxFrames = 1;
 
@@ -664,7 +664,7 @@ void SuplaOled::onInit() {
   for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
     if (auto channel = element->getChannel()) {
       // --- tryb z termostatami ---
-      if (getCountActiveThermostat() != 0) {
+      if (DeviceUtils::getCountActiveThermostat() != 0) {
         if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY)
           nrRelay++;
 
