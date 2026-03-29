@@ -28,6 +28,9 @@ Supla::LittleFsConfig configSupla;
 Supla::EspWebServer suplaServer;
 ChannelManager cm;
 
+uint32_t last_loop = 0;
+#define LOOP_INTERVAL 16
+
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
@@ -61,13 +64,24 @@ void setup() {
 }
 
 void loop() {
-  SuplaDevice.iterate();
+  const uint32_t now = millis();
 
-  static bool LOCAL_WEB_SERVER = false;
-  if (!LOCAL_WEB_SERVER) {
-    if (Supla::Network::IsReady()) {
-      LOCAL_WEB_SERVER = true;
-      SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
+  if (now - last_loop >= LOOP_INTERVAL) {
+    SuplaDevice.iterate();
+
+    static bool LOCAL_WEB_SERVER = false;
+    if (!LOCAL_WEB_SERVER) {
+      if (Supla::Network::IsReady()) {
+        LOCAL_WEB_SERVER = true;
+        SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
+      }
+    }
+
+    last_loop += LOOP_INTERVAL;
+
+    if (now - last_loop >= LOOP_INTERVAL) {
+      last_loop = now;
     }
   }
+  delay(1);
 }
