@@ -26,6 +26,8 @@
 #define OLED_DEFAULT_BACKLIGHT   60  // w sekundach
 #define OLED_DEFAULT_SCREEN_TIME 10  // w sekundach
 
+#define MAX_FRAMES 10
+
 enum customActions
 {
   OLED_TURN_ON = 99,
@@ -76,8 +78,9 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   static OLEDDisplay* display;
   static OLEDDisplayUi* ui;
 
-  static FrameCallback* frames;
-  static oledStruct* oled;
+  static FrameCallback frames[MAX_FRAMES];
+  static oledStruct oled[MAX_FRAMES];
+
   static uint8_t frameCount;
   static int oledType;
 
@@ -152,7 +155,7 @@ class OledParameter : public Supla::HtmlElement, public Supla::Element {
   bool handleResponse(const char* key, const char* value) override;
   void onLoadState() override;
   void onSaveState() override;
-    void initOledConfig();
+  void initOledConfig();
 };
 }  // namespace Html
 }  // namespace Supla

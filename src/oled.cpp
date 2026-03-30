@@ -28,8 +28,8 @@ OledConfig oledConfig;
 
 OLEDDisplay* SuplaOled::display = nullptr;
 OLEDDisplayUi* SuplaOled::ui = nullptr;
-FrameCallback* SuplaOled::frames = nullptr;
-oledStruct* SuplaOled::oled = nullptr;
+FrameCallback SuplaOled::frames[MAX_FRAMES] = {nullptr};
+oledStruct SuplaOled::oled[MAX_FRAMES] = {};
 uint8_t SuplaOled::frameCount = 0;
 int SuplaOled::oledType = 0;
 
@@ -81,11 +81,7 @@ int SuplaOled::getQuality() {
   if (WiFi.status() != WL_CONNECTED)
     return -1;
 
-#ifdef ARDUINO_ARCH_ESP32
   int dBm = WiFi.RSSI();
-#else
-  int dBm = WiFi.RSSI();
-#endif
 
   if (dBm <= -100)
     return 0;
@@ -170,10 +166,12 @@ void SuplaOled::displayUiSuplaClock(OLEDDisplay* display) {
 
     if (suplaClock->isReady()) {
       sprintf_P(clockBuff, PSTR("%02d:%02d"), suplaClock->getHour(), suplaClock->getMin());
+
       display->setColor(WHITE);
       display->setFont(ArialMT_Plain_10);
       display->setTextAlignment(TEXT_ALIGN_LEFT);
-      display->drawString(0, display->getHeight() - 10, String(clockBuff));
+
+      display->drawString(0, display->getHeight() - 10, clockBuff);
     }
   }
 }
@@ -220,7 +218,9 @@ void SuplaOled::displayUiBlank(OLEDDisplay* display, OLEDDisplayUiState* state, 
 
 void SuplaOled::displayUiGeneral(
     OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, double value, const char* unit, const uint8_t* xbm) {
-  displayUiGeneral(display, state, x, y, value, unit, xbm);
+  char buf[16];
+  snprintf(buf, sizeof(buf), "%.1f", value);
+  displayUiGeneral(display, state, x, y, buf, unit, xbm);
 }
 
 void SuplaOled::displayUiGeneral(
@@ -260,9 +260,10 @@ void SuplaOled::displayUiThreeValues(
   display->setColor(WHITE);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
 
-  String valueStr1 = (abs(value1) >= 100) ? String(value1, 0) : String(value1, 1);
-  String valueStr2 = (abs(value2) >= 100) ? String(value2, 0) : String(value2, 1);
-  String valueStr3 = (abs(value3) >= 100) ? String(value3, 0) : String(value3, 1);
+  char buf1[BUF_SIZE], buf2[BUF_SIZE], buf3[BUF_SIZE];
+  snprintf(buf1, BUF_SIZE, (abs(value1) >= 100) ? "%.0f" : "%.1f", value1);
+  snprintf(buf2, BUF_SIZE, (abs(value2) >= 100) ? "%.0f" : "%.1f", value2);
+  snprintf(buf3, BUF_SIZE, (abs(value3) >= 100) ? "%.0f" : "%.1f", value3);
 
   //   String name = ConfigManager->get(KEY_NAME_SENSOR)->getElement(state->currentFrame);
   //   if (!name.isEmpty()) {
@@ -274,9 +275,9 @@ void SuplaOled::displayUiThreeValues(
   display->setFont(ArialMT_Win1250_Plain_16);
 
   int16_t screenWidth = display->getWidth();
-  int16_t value1Width = display->getStringWidth(valueStr1);
-  int16_t value2Width = display->getStringWidth(valueStr2);
-  int16_t value3Width = display->getStringWidth(valueStr3);
+  int16_t value1Width = display->getStringWidth(buf1);
+  int16_t value2Width = display->getStringWidth(buf2);
+  int16_t value3Width = display->getStringWidth(buf3);
 
   int16_t totalValuesWidth = value1Width + value2Width + value3Width;
   int16_t remainingSpace = screenWidth - totalValuesWidth;
@@ -285,11 +286,11 @@ void SuplaOled::displayUiThreeValues(
   int16_t xOffset = x + (screenWidth - totalValuesWidth - (gap * 2)) / 2;
   int16_t verticalOffset = y + display->getHeight() / 2;
 
-  display->drawString(xOffset, verticalOffset, valueStr1);
+  display->drawString(xOffset, verticalOffset, buf1);
   xOffset += value1Width + gap;
-  display->drawString(xOffset, verticalOffset, valueStr2);
+  display->drawString(xOffset, verticalOffset, buf2);
   xOffset += value2Width + gap;
-  display->drawString(xOffset, verticalOffset, valueStr3);
+  display->drawString(xOffset, verticalOffset, buf3);
 
   if (unit && unit[0] != '\0') {
     int16_t unitWidth = display->getStringWidth(unit);
@@ -301,6 +302,7 @@ void SuplaOled::displayUiThreeValues(
 void SuplaOled::displayRelay(OLEDDisplay* display, OLEDDisplayUiState* state) {
   uint8_t relayIndex = 0;
   size_t maxIterations = 8;
+  char buf[4];
 
   display->setFont(ArialMT_Win1250_Plain_10);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
@@ -312,21 +314,22 @@ void SuplaOled::displayRelay(OLEDDisplay* display, OLEDDisplayUiState* state) {
 
         int posX = relayIndex * 15;
 
+        snprintf(buf, sizeof(buf), "%d", relayIndex + 1);
+
         if (isOn) {
           display->setColor(WHITE);
           display->fillRect(posX, 1, 10, 10);
 
           display->setColor(BLACK);
-          display->drawString(posX + 2, 0, String(relayIndex + 1));
+          display->drawString(posX + 2, 0, buf);
         }
         else {
           display->setColor(WHITE);
           display->drawRect(posX, 1, 10, 10);
-          display->drawString(posX + 2, 0, String(relayIndex + 1));
+          display->drawString(posX + 2, 0, buf);
         }
 
         relayIndex++;
-
         if (relayIndex >= maxIterations)
           break;
       }
@@ -338,6 +341,8 @@ void SuplaOled::displayRelay(OLEDDisplay* display, OLEDDisplayUiState* state) {
 
 void SuplaOled::displayTemperature(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
 
   char buf[BUF_SIZE];
   getTempString(channel->getValueDouble(), buf, sizeof(buf));
@@ -347,6 +352,8 @@ void SuplaOled::displayTemperature(OLEDDisplay* display, OLEDDisplayUiState* sta
 
 void SuplaOled::displayDoubleHumidity(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
 
   if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
     char buf[BUF_SIZE];
@@ -358,6 +365,8 @@ void SuplaOled::displayDoubleHumidity(OLEDDisplay* display, OLEDDisplayUiState* 
 
 void SuplaOled::displayPressure(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
 
   if (!channel)
     return;
@@ -370,6 +379,8 @@ void SuplaOled::displayPressure(OLEDDisplay* display, OLEDDisplayUiState* state,
 
 void SuplaOled::displayDistance(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
   if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_DISTANCESENSOR) {
     char buf[BUF_SIZE];
     getDistanceString(channel->getValueDouble(), buf, sizeof(buf));
@@ -379,6 +390,8 @@ void SuplaOled::displayDistance(OLEDDisplay* display, OLEDDisplayUiState* state,
 
 void SuplaOled::displayGeneral(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
 
   if (channel) {
     if (oled[state->currentFrame].forSecondaryValue) {
@@ -398,6 +411,10 @@ bool SuplaOled::readElectricityMeterValues(OLEDDisplay* display,
                                            TElectricityMeter_ExtendedValue_V3*& emValue,
                                            _supla_int_t& flags) {
   auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount) {
+    return false;
+  }
+
   if (!channel) {
     displayUiGeneral(display, state, x, y, "Channel error");
     return false;
@@ -425,24 +442,29 @@ void SuplaOled::displayEnergyVoltage(OLEDDisplay* display, OLEDDisplayUiState* s
   _supla_int_t flags;
 
   if (!readElectricityMeterValues(display, state, x, y, extValue, emValue, flags)) {
-    return;  // Jeśli odczyt danych się nie powiódł, zakończ funkcję
+    return;
   }
+
+  char buf[BUF_SIZE];
 
   if (flags & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)) {
     double voltage = emValue->m[0].voltage[0] / 100.0;
-    displayUiGeneral(display, state, x, y, String(voltage, 0).c_str(), "V");
+    snprintf(buf, sizeof(buf), "%.0f", voltage);
+    displayUiGeneral(display, state, x, y, buf, "V");
   }
   else {
     if (oledType == OLED_SSD1306_0_66) {
-      double averageVoltage = (emValue->m[0].voltage[0] + emValue->m[0].voltage[1] + emValue->m[0].voltage[2]) / 3;
-      displayUiGeneral(display, state, x, y, String(averageVoltage / 100.0, 0).c_str(), "V");
+      double avg = (emValue->m[0].voltage[0] + emValue->m[0].voltage[1] + emValue->m[0].voltage[2]) / 3.0 / 100.0;
+
+      snprintf(buf, sizeof(buf), "%.0f", avg);
+      displayUiGeneral(display, state, x, y, buf, "V");
     }
     else {
-      double voltage1 = emValue->m[0].voltage[0] / 100.0;
-      double voltage2 = emValue->m[0].voltage[1] / 100.0;
-      double voltage3 = emValue->m[0].voltage[2] / 100.0;
+      double v1 = emValue->m[0].voltage[0] / 100.0;
+      double v2 = emValue->m[0].voltage[1] / 100.0;
+      double v3 = emValue->m[0].voltage[2] / 100.0;
 
-      displayUiThreeValues(display, state, x, y, voltage1, voltage2, voltage3, "");
+      displayUiThreeValues(display, state, x, y, v1, v2, v3, "");
     }
   }
 }
@@ -456,24 +478,30 @@ void SuplaOled::displayEnergyCurrent(OLEDDisplay* display, OLEDDisplayUiState* s
     return;
   }
 
+  char buf[BUF_SIZE];
+
   if (flags & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)) {
     double current = emValue->m[0].current[0] / 1000.0;
-    displayUiGeneral(display, state, x, y, String(current, 1).c_str(), "A");
+    snprintf(buf, sizeof(buf), "%.1f", current);
+    displayUiGeneral(display, state, x, y, buf, "A");
   }
   else {
     if (oledType == OLED_SSD1306_0_66) {
-      double sumCurrent = emValue->m[0].current[0] + emValue->m[0].current[1] + emValue->m[0].current[2];
-      displayUiGeneral(display, state, x, y, String(sumCurrent / 1000.0, 1).c_str(), "A");
+      double sum = (emValue->m[0].current[0] + emValue->m[0].current[1] + emValue->m[0].current[2]) / 1000.0;
+
+      snprintf(buf, sizeof(buf), "%.1f", sum);
+      displayUiGeneral(display, state, x, y, buf, "A");
     }
     else {
-      double current1 = emValue->m[0].current[0] / 1000.0;
-      double current2 = emValue->m[0].current[1] / 1000.0;
-      double current3 = emValue->m[0].current[2] / 1000.0;
+      double c1 = emValue->m[0].current[0] / 1000.0;
+      double c2 = emValue->m[0].current[1] / 1000.0;
+      double c3 = emValue->m[0].current[2] / 1000.0;
 
-      displayUiThreeValues(display, state, x, y, current1, current2, current3, "");
+      displayUiThreeValues(display, state, x, y, c1, c2, c3, "");
     }
   }
 }
+
 void SuplaOled::displayEnergyPowerActive(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   TSuplaChannelExtendedValue* extValue;
   TElectricityMeter_ExtendedValue_V3* emValue;
@@ -483,21 +511,26 @@ void SuplaOled::displayEnergyPowerActive(OLEDDisplay* display, OLEDDisplayUiStat
     return;
   }
 
+  char buf[BUF_SIZE];
+
   if (flags & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)) {
-    double powerActive = emValue->m[0].power_active[0] / 100000.0;
-    displayUiGeneral(display, state, x, y, String(powerActive, 1).c_str(), "W");
+    double power = emValue->m[0].power_active[0] / 100000.0;
+    snprintf(buf, sizeof(buf), "%.1f", power);
+    displayUiGeneral(display, state, x, y, buf, "W");
   }
   else {
     if (oledType == OLED_SSD1306_0_66) {
-      double sumPowerActive = emValue->m[0].power_active[0] + emValue->m[0].power_active[1] + emValue->m[0].power_active[2];
-      displayUiGeneral(display, state, x, y, String(sumPowerActive / 100000.0, 1).c_str(), "W");
+      double sum = (emValue->m[0].power_active[0] + emValue->m[0].power_active[1] + emValue->m[0].power_active[2]) / 100000.0;
+
+      snprintf(buf, sizeof(buf), "%.1f", sum);
+      displayUiGeneral(display, state, x, y, buf, "W");
     }
     else {
-      double powerActive1 = emValue->m[0].power_active[0] / 100000.0;
-      double powerActive2 = emValue->m[0].power_active[1] / 100000.0;
-      double powerActive3 = emValue->m[0].power_active[2] / 100000.0;
+      double p1 = emValue->m[0].power_active[0] / 100000.0;
+      double p2 = emValue->m[0].power_active[1] / 100000.0;
+      double p3 = emValue->m[0].power_active[2] / 100000.0;
 
-      displayUiThreeValues(display, state, x, y, powerActive1, powerActive2, powerActive3, "");
+      displayUiThreeValues(display, state, x, y, p1, p2, p3, "");
     }
   }
 }
@@ -648,10 +681,7 @@ void SuplaOled::onInit() {
   if (maxFrames == 0)
     maxFrames = 1;
 
-  // Statyczne tablice dla ESP8266
   ui = new OLEDDisplayUi(display);
-  frames = new FrameCallback[maxFrames];
-  oled = new oledStruct[maxFrames];
 
   ui->setFrames(frames, frameCount);
 
