@@ -36,7 +36,7 @@ jobs:
       - name: Build with ${{ matrix.flag }}
         run: |
           echo "Building with -D ${{ matrix.flag }}"
-          pio run -e SuplaDevice_ESP8266 -D ${{ matrix.flag }}
+          pio run -e SuplaDevice_ESP8266 --project-option "build_flags=-D${{ matrix.flag }}"
 
       - name: Copy firmware binary
         run: |
