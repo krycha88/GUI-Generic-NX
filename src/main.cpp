@@ -82,8 +82,6 @@ void loop() {
     delay(1);
   }
 
-  //SuplaDevice.iterate();
-
   static bool LOCAL_WEB_SERVER = false;
   if (!LOCAL_WEB_SERVER) {
     if (Supla::Network::IsReady()) {
