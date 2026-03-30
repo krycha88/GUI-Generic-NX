@@ -6,6 +6,7 @@ on:
 jobs:
   build_flags:
     runs-on: ubuntu-latest
+
     strategy:
       matrix:
         flag:
@@ -36,26 +37,11 @@ jobs:
       - name: Build with flag
         shell: bash
         run: |
-          echo "Building with -D${{ matrix.flag }}"
-
-          # Pobranie oryginalnej definicji środowiska z platformio.ini
-          awk '
-            $0 ~ /^\[env:SuplaDevice_ESP8266\]/ {copy=1}
-            $0 ~ /^\[/ && $0 !~ /^\[env:SuplaDevice_ESP8266\]/ && copy==1 {exit}
-            copy==1 {print}
-          ' platformio.ini > base_env.ini
-
-          # Nadpisanie build_flags
-          cat <<EOF > platformio_override.ini
-[env:SuplaDevice_ESP8266]
-$(grep -v "build_flags" base_env.ini)
-build_flags = -D${{ matrix.flag }}
-EOF
-
-          pio run -e SuplaDevice_ESP8266 -c platformio_override.ini
+          echo "Building with: -D${{ matrix.flag }}"
+          pio run -e SuplaDevice_ESP8266 \
+            --project-option="build_flags=-D${{ matrix.flag }}"
 
       - name: Copy firmware binary
-        shell: bash
         run: |
           mkdir -p release
           cp .pio/build/SuplaDevice_ESP8266/firmware.bin \
@@ -66,4 +52,3 @@ EOF
         with:
           name: ${{ matrix.flag }}-bin
           path: release/firmware_${{ matrix.flag }}.bin
-``
