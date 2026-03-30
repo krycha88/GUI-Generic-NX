@@ -94,7 +94,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   auto *btn = new Supla::Control::Button(c.gpio, true, !invert);
   btn->configureAsConfigButton(&SuplaDevice);
   btn->dontUseOnLoadConfig();
-  btn->repeatOnHoldEvery(250);
+  btn->repeatOnHoldEvery(35);
 
   auto *at = new Supla::Control::ActionTrigger();
   at->getChannel()->setChannelNumber(c.suplaChannelNumber);
