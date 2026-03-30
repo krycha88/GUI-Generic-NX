@@ -6,7 +6,6 @@ on:
 jobs:
   build_flags:
     runs-on: ubuntu-latest
-
     strategy:
       matrix:
         flag:
@@ -26,22 +25,42 @@ jobs:
       - name: Checkout repo
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Install Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: '3.11'
 
       - name: Install PlatformIO
         run: pip install platformio
 
-      - name: Build with flag
+      - name: Generate override environment
         shell: bash
         run: |
-          echo "Building with: -D${{ matrix.flag }}"
-          pio run -e SuplaDevice_ESP8266 \
-            --project-option="build_flags=-D${{ matrix.flag }}"
+          echo "Extracting base environment…"
 
-      - name: Copy firmware binary
+          # Wyciągamy oryginalny env
+          awk '
+            $0 ~ /^\[env:SuplaDevice_ESP8266\]/ {copy=1}
+            $0 ~ /^\[/ && $0 !~ /^\[env:SuplaDevice_ESP8266\]/ && copy==1 {exit}
+            copy==1 {print}
+          ' platformio.ini > base_env.ini
+
+          echo "Adding custom build flags: -D${{ matrix.flag }}"
+
+          # Tworzymy pełny override
+          {
+            echo "[env:SuplaDevice_ESP8266]"
+            grep -v "build_flags" base_env.ini
+            echo "build_flags = -D${{ matrix.flag }}"
+          } > platformio_override.ini
+
+          echo "Generated override:"
+          cat platformio_override.ini
+
+      - name: Build firmware
+        run: pio run -e SuplaDevice_ESP8266 -c platformio_override.ini
+
+      - name: Collect firmware
         run: |
           mkdir -p release
           cp .pio/build/SuplaDevice_ESP8266/firmware.bin \
