@@ -1,0 +1,119 @@
+name: Build SuplaDeviceGUI
+
+on:
+  workflow_dispatch:
+    inputs:
+      selected_flags:
+        type: choice
+        description: "Wybierz flagi do kompilacji"
+        multiple: true
+        options:
+          - SUPLA_RELAY
+          - SUPLA_BUTTON
+          - SUPLA_ROLLERSHUTTER
+          - SUPLA_RGBW
+          - SUPLA_DS18B20
+          - SUPLA_DHT22
+          - SUPLA_BMP180
+          - SUPLA_BMP280
+          - SUPLA_BME280
+          - SUPLA_PZEM
+          - SUPLA_OLED
+        required: true
+        default: SUPLA_RELAY
+
+jobs:
+
+  # ---------------------------
+  #  JOB 1 – pełna matryca buildów (tak jak działało Ci poprawnie)
+  # ---------------------------
+  build_all_flags:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        flag:
+          - SUPLA_RELAY
+          - SUPLA_BUTTON
+          - SUPLA_ROLLERSHUTTER
+          - SUPLA_RGBW
+          - SUPLA_DS18B20
+          - SUPLA_DHT22
+          - SUPLA_BMP180
+          - SUPLA_BMP280
+          - SUPLA_BME280
+          - SUPLA_PZEM
+          - SUPLA_OLED
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build with flag
+        shell: bash
+        env:
+          PLATFORMIO_BUILD_FLAGS: -D${{ matrix.flag }}
+        run: |
+          echo "Building with flag: $PLATFORMIO_BUILD_FLAGS"
+          pio run -e SuplaDevice_ESP8266
+
+      - name: Copy firmware
+        shell: bash
+        run: |
+          mkdir -p release
+          cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/firmware_${{ matrix.flag }}.bin
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.flag }}-bin
+          path: release/firmware_${{ matrix.flag }}.bin
+
+
+  # ---------------------------
+  #  JOB 2 – buduje flagi wybrane checkboxami
+  # ---------------------------
+  build_selected_flags:
+    runs-on: ubuntu-latest
+
+    strategy:
+      matrix:
+        flag: ${{ fromJson('["' + join(github.event.inputs.selected_flags, '","') + '"]') }}
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build selected flag
+        shell: bash
+        env:
+          PLATFORMIO_BUILD_FLAGS: -D${{ matrix.flag }}
+        run: |
+          FLAG=$(echo "${{ matrix.flag }}" | xargs)
+          echo "Building with flag: -D$FLAG"
+          PLATFORMIO_BUILD_FLAGS=-D$FLAG pio run -e SuplaDevice_ESP8266
+
+          mkdir -p selected_release
+          cp .pio/build/SuplaDevice_ESP8266/firmware.bin \
+             selected_release/firmware_${FLAG}.bin
+
+      - name: Upload ZIP of selected firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: selected-flags-firmware
+          path: selected_release
