@@ -184,7 +184,7 @@ void ChannelManager::processDs18(const ChannelConfig &c) {
   auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
   handler->setChannelNumberOffset(c.suplaChannelNumber);
   handler->setMaxDeviceCount(10);
-  //handler->disableSensorsChannelState();
+  // handler->disableSensorsChannelState();
 }
 
 // ------------------------- DHT -------------------------------
@@ -388,21 +388,11 @@ void ChannelManager::initPzem() {
 
   auto &serial = getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
 
-  if (pzem.addr == 0xF8) {
-    sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
-  }
-  else {
-    sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx, pzem.addr);
-  }
+  sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
 
 #else
 
-  if (pzem.addr == 0xF8) {
-    sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
-  }
-  else {
-    sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx, pzem.addr);
-  }
+  sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
 
 #endif
 
