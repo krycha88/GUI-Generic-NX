@@ -36,7 +36,10 @@ jobs:
       - name: Build with ${{ matrix.flag }}
         run: |
           echo "Building with -D ${{ matrix.flag }}"
-          pio run -e SuplaDevice_ESP8266 --project-option "build_flags=-D${{ matrix.flag }}"
+          # Tworzymy tymczasowy plik platformio_override.ini
+          echo "[env:SuplaDevice_ESP8266]" > platformio_override.ini
+          echo "build_flags = -D${{ matrix.flag }}" >> platformio_override.ini
+          pio run -e SuplaDevice_ESP8266 -c platformio_override.ini
 
       - name: Copy firmware binary
         run: |
