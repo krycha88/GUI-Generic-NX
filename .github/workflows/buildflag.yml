@@ -6,6 +6,7 @@ on:
 jobs:
   build_flags:
     runs-on: ubuntu-latest
+
     strategy:
       matrix:
         flag:
@@ -22,45 +23,27 @@ jobs:
           - SUPLA_OLED
 
     steps:
-      - name: Checkout repo
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install PlatformIO
         run: pip install platformio
 
-      - name: Generate override environment
-        shell: bash
-        run: |
-          echo "Extracting base environment…"
-
-          # Wyciągamy oryginalny env
-          awk '
-            $0 ~ /^\[env:SuplaDevice_ESP8266\]/ {copy=1}
-            $0 ~ /^\[/ && $0 !~ /^\[env:SuplaDevice_ESP8266\]/ && copy==1 {exit}
-            copy==1 {print}
-          ' platformio.ini > base_env.ini
-
-          echo "Adding custom build flags: -D${{ matrix.flag }}"
-
-          # Tworzymy pełny override
-          {
-            echo "[env:SuplaDevice_ESP8266]"
-            grep -v "build_flags" base_env.ini
-            echo "build_flags = -D${{ matrix.flag }}"
-          } > platformio_override.ini
-
-          echo "Generated override:"
-          cat platformio_override.ini
-
       - name: Build firmware
-        run: pio run -e SuplaDevice_ESP8266 -c platformio_override.ini
+        shell: bash
+        env:
+          PLATFORMIO_BUILD_FLAGS: -D${{ matrix.flag }}
+        run: |
+          echo "Building with flag: $PLATFORMIO_BUILD_FLAGS"
+          pio run -e SuplaDevice_ESP8266
 
-      - name: Collect firmware
+      - name: Save firmware
+        shell: bash
         run: |
           mkdir -p release
           cp .pio/build/SuplaDevice_ESP8266/firmware.bin \
@@ -69,5 +52,5 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.flag }}-bin
+          name: firmware-${{ matrix.flag }}
           path: release/firmware_${{ matrix.flag }}.bin
