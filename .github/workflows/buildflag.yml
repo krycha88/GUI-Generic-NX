@@ -37,17 +37,22 @@ jobs:
         shell: bash
         run: |
           echo "Building with -D${{ matrix.flag }}"
-          cat <<EOF > platformio_override.ini
+
+          # Plik z dodatkowymi flagami
+          cat <<EOF > build_flags.ini
 [env:SuplaDevice_ESP8266]
 build_flags = -D${{ matrix.flag }}
 EOF
 
-          pio run -e SuplaDevice_ESP8266 -c platformio_override.ini
+          # Uruchomienie kompilacji z dodatkową konfiguracją
+          pio run -e SuplaDevice_ESP8266 --project-option="extra_configs=build_flags.ini"
 
       - name: Copy firmware binary
+        shell: bash
         run: |
           mkdir -p release
-          cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/firmware_${{ matrix.flag }}.bin
+          cp .pio/build/SuplaDevice_ESP8266/firmware.bin \
+             release/firmware_${{ matrix.flag }}.bin
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
