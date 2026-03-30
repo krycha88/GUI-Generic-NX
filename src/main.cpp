@@ -41,18 +41,32 @@ void setup() {
 
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
-  //new Supla::Html::I2Cscanner;
+  // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
   new Supla::Html::WifiParameters;
+
+#ifdef SUPLA_BUTTON
   new Supla::Html::ButtonMulticlickParameters;
   new Supla::Html::ButtonHoldTimeParameters;
+#endif
+
   new Supla::Html::StatusLedParameters;
   new Supla::Html::DeviceParameter;
+
+#ifdef SUPLA_BUTTON
   new Supla::Html::ButtonParameter;
+#endif
+
   new Supla::Html::ProtocolParameters;
+
+#ifdef SUPLA_I2C
   new Supla::Html::I2CSensorParameter;
+#endif
   new Supla::Html::TemplateParameter;
+
+#ifdef SUPLA_OLED
   new Supla::Html::OledParameter;
+#endif
   new Supla::Html::FirmwareUpdateParameter;
 
   loadChannels();

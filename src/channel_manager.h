@@ -1,16 +1,29 @@
-
 #pragma once
+
+#include <map>
+#include <HardwareSerial.h>
+
 #include "device_config.h"
 #include "i2c_sensor_parameter.h"
-
 #include "channel_manager_config.h"
 
 class ChannelManager {
  public:
+#ifdef SUPLA_RELAY
   std::map<uint8_t, RelayEntry> relays;
+#endif
+
+#ifdef SUPLA_RGBW
   std::map<uint8_t, LedEntry> leds;
+#endif
+
+#ifdef SUPLA_BUTTON
   std::map<uint8_t, ButtonEntry> buttons;
+#endif
+
+#ifdef SUPLA_ROLLERSHUTTER
   std::map<uint8_t, RollerShutterEntry> rollers;
+#endif
 
 #ifdef SUPLA_PZEM
   PzemEntry pzem;
@@ -24,24 +37,70 @@ class ChannelManager {
   void initializeAll();
 
  private:
+  // ==========================
+  //      PROCESS FUNCTIONS
+  // ==========================
+
+#ifdef SUPLA_RELAY
   void processRelay(const ChannelConfig &c);
+#endif
+
+#ifdef SUPLA_BUTTON
   void processButton(const ChannelConfig &c);
+#endif
+
+#ifdef SUPLA_RGBW
   void processLed(const ChannelConfig &c);
+#endif
+
   void processLedStatus(const ChannelConfig &c);
+
+#ifdef SUPLA_ROLLERSHUTTER
   void processRoller(const ChannelConfig &c);
+#endif
+
+#ifdef SUPLA_DS18B20
   void processDs18(const ChannelConfig &c);
+#endif
+
+#ifdef SUPLA_DHT22
   void processDht(const ChannelConfig &c);
+#endif
+
 #ifdef SUPLA_PZEM
   void processPzem(const ChannelConfig &c);
 #endif
+
+  // ==========================
+  //      INIT FUNCTIONS
+  // ==========================
+
+#ifdef SUPLA_RELAY
   void initRelays();
+#endif
+
+#ifdef SUPLA_RGBW
   void initLeds();
+#endif
+
+#ifdef SUPLA_BUTTON
   void initButtons();
+#endif
+
+#ifdef SUPLA_ROLLERSHUTTER
   void initRollers();
+#endif
+
 #ifdef SUPLA_PZEM
   void initPzem();
 #endif
-  void initI2C();
 
+#ifdef SUPLA_I2C
+  void initI2C();
+#endif
+
+  // ==========================
+  //      SERIAL
+  // ==========================
   HardwareSerial &getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg);
 };

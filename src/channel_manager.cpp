@@ -1,16 +1,12 @@
 #include "channel_manager.h"
-
-#include <supla/sensor/multi_ds_handler.h>
-#include <supla/sensor/DHT.h>
-#include <supla/sensor/BME280.h>
-#include <supla/sensor/BMP280.h>
-#include <supla/sensor/BMP180.h>
-#include <supla/device/status_led.h>
-#ifdef SUPLA_PZEM
-#include <supla/sensor/PzemV3.h>
-#endif
 #include "oled.h"
+#include "i2c_sensor_parameter.h"
+
 #include <HardwareSerial.h>
+
+// ======================================================================
+//   1. PROCESS CHANNELS
+// ======================================================================
 
 void ChannelManager::processAllChannels(const ChannelConfig channels[], int count) {
   for (int i = 0; i < count; i++) {
@@ -19,21 +15,28 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
       continue;
 
     switch (c.type) {
+#ifdef SUPLA_BUTTON
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_INVERTED:
         processButton(c);
         break;
+#endif
 
+#ifdef SUPLA_RELAY
       case CHANNEL_RELAY:
       case CHANNEL_RELAY_INVERTED:
         processRelay(c);
         break;
+#endif
 
+#ifdef SUPLA_RELAY
       case CHANNEL_LED:
       case CHANNEL_LED_INVERTED:
         processLedStatus(c);
         break;
+#endif
 
+#ifdef SUPLA_RGBW
       case CHANNEL_RGB_R:
       case CHANNEL_RGB_G:
       case CHANNEL_RGB_B:
@@ -44,27 +47,35 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
       case CHANNEL_DIMMER_W:
         processLed(c);
         break;
+#endif
 
+#ifdef SUPLA_ROLLERSHUTTER
       case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
       case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
       case CHANNEL_ROLLER_SHUTTER_BUTTON_UP:
       case CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN:
         processRoller(c);
         break;
+#endif
 
 #ifdef SUPLA_PZEM
       case CHANNEL_PZEM_RX:
       case CHANNEL_PZEM_TX:
         processPzem(c);
+        break;
 #endif
 
+#ifdef SUPLA_DS18B20
       case CHANNEL_DS18X20:
         processDs18(c);
         break;
+#endif
 
+#ifdef SUPLA_DHT22
       case CHANNEL_DHT22:
         processDht(c);
         break;
+#endif
 
       case CHANNEL_I2C_SCL:
         sclPin = c.gpio;
@@ -77,17 +88,24 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
   }
 }
 
-// ------------------------- RELAY -----------------------------
+// ======================================================================
+//   RELAY
+// ======================================================================
 
+#ifdef SUPLA_RELAY
 void ChannelManager::processRelay(const ChannelConfig &c) {
   RelayEntry e;
   e.index = c.group;
   e.relayGpio = c.gpio;
   relays[c.suplaChannelNumber] = e;
 }
+#endif
 
-// ------------------------- BUTTON ----------------------------
+// ======================================================================
+//   BUTTON
+// ======================================================================
 
+#ifdef SUPLA_BUTTON
 void ChannelManager::processButton(const ChannelConfig &c) {
   bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
 
@@ -101,9 +119,13 @@ void ChannelManager::processButton(const ChannelConfig &c) {
 
   buttons[c.suplaChannelNumber] = {c.group, btn, at};
 }
+#endif
 
-// ------------------------- RGB / LED / DIMMER ----------------
+// ======================================================================
+//   LED / RGB / DIMMER
+// ======================================================================
 
+#ifdef SUPLA_RGBW
 void ChannelManager::processLed(const ChannelConfig &c) {
   auto &E = leds[c.suplaChannelNumber];
   E.index = c.group;
@@ -132,6 +154,7 @@ void ChannelManager::processLed(const ChannelConfig &c) {
       break;
   }
 }
+#endif
 
 void ChannelManager::processLedStatus(const ChannelConfig &c) {
   bool invert = (c.type == CHANNEL_LED_INVERTED);
@@ -147,8 +170,11 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
   }
 }
 
-// -------------------------- ROLLER ---------------------------
+// ======================================================================
+//   ROLLER SHUTTER
+// ======================================================================
 
+#ifdef SUPLA_ROLLERSHUTTER
 void ChannelManager::processRoller(const ChannelConfig &c) {
   auto &rs = rollers[c.group];
   rs.index = c.group;
@@ -177,60 +203,82 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
       break;
   }
 }
+#endif
 
-// ------------------------- DS18B20 ----------------------------
+// ======================================================================
+//   DS18B20
+// ======================================================================
 
+#ifdef SUPLA_DS18B20
 void ChannelManager::processDs18(const ChannelConfig &c) {
   auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
   handler->setChannelNumberOffset(c.suplaChannelNumber);
   handler->setMaxDeviceCount(10);
-  // handler->disableSensorsChannelState();
 }
+#endif
 
-// ------------------------- DHT -------------------------------
+// ======================================================================
+//   DHT
+// ======================================================================
 
+#ifdef SUPLA_DHT22
 void ChannelManager::processDht(const ChannelConfig &c) {
   auto *dht = new Supla::Sensor::DHT(c.gpio, DHT22);
   dht->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
+#endif
 
-// ------------------------- PZEM -------------------------------
+// ======================================================================
+//   PZEM
+// ======================================================================
+
 #ifdef SUPLA_PZEM
 void ChannelManager::processPzem(const ChannelConfig &c) {
-  auto &pzemConfig = pzem;
+  pzem.suplaChannel = c.suplaChannelNumber;
 
-  pzemConfig.suplaChannel = c.suplaChannelNumber;
+  if (c.type == CHANNEL_PZEM_RX)
+    pzem.rx = c.gpio;
 
-  switch (c.type) {
-    case CHANNEL_PZEM_RX:
-      pzemConfig.rx = c.gpio;
-      break;
-    case CHANNEL_PZEM_TX:
-      pzemConfig.tx = c.gpio;
-      break;
-    default:
-      break;
-  }
+  if (c.type == CHANNEL_PZEM_TX)
+    pzem.tx = c.gpio;
 }
 #endif
 
 // ======================================================================
-//   2. INITIALIZATION
+//   INITIALIZATION
 // ======================================================================
 
 void ChannelManager::initializeAll() {
+#ifdef SUPLA_RELAY
   initRelays();
+#endif
+
+#ifdef SUPLA_RGBW
   initLeds();
+#endif
+
+#ifdef SUPLA_BUTTON
   initButtons();
+#endif
+
+#ifdef SUPLA_ROLLERSHUTTER
   initRollers();
+#endif
+
 #ifdef SUPLA_PZEM
   initPzem();
 #endif
+
+#ifdef SUPLA_I2C
   initI2C();
+#endif
 }
 
-// ------------------------- RELAYS ----------------------------
+// ======================================================================
+//   INIT RELAYS
+// ======================================================================
 
+#ifdef SUPLA_RELAY
 void ChannelManager::initRelays() {
   for (auto &kv : relays) {
     auto &R = kv.second;
@@ -247,9 +295,13 @@ void ChannelManager::initRelays() {
       new Supla::Control::PinStatusLed(R.relayGpio, R.ledGpio, R.ledInverted);
   }
 }
+#endif
 
-// ------------------------- LED / RGB -------------------------
+// ======================================================================
+//   INIT LEDS / RGB
+// ======================================================================
 
+#ifdef SUPLA_RGBW
 void ChannelManager::initLeds() {
   for (auto &ledEntry : leds) {
     auto &ledConfig = ledEntry.second;
@@ -258,41 +310,30 @@ void ChannelManager::initLeds() {
     bool isRgbwConfigured = (ledConfig.w >= 0);
     bool isDimmerConfigured = (ledConfig.dim >= 0);
 
-    //
-    // RGBW LED
-    //
     if (isRgbConfigured && isRgbwConfigured) {
       ledConfig.ptr = new Supla::Control::RGBWLeds(ledConfig.r, ledConfig.g, ledConfig.b, ledConfig.w);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGBW;
     }
-
-    //
-    // RGB LED
-    //
     else if (isRgbConfigured) {
       ledConfig.ptr = new Supla::Control::RGBLeds(ledConfig.r, ledConfig.g, ledConfig.b);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
     }
-
-    //
-    // Dimmer LED
-    //
     else if (isDimmerConfigured) {
       ledConfig.ptr = new Supla::Control::DimmerLeds(ledConfig.dim);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_W;
     }
 
-    //
-    // Set channel number
-    //
-    if (ledConfig.ptr != nullptr) {
+    if (ledConfig.ptr != nullptr)
       ledConfig.ptr->getChannel()->setChannelNumber(ledConfig.suplaChannel);
-    }
   }
 }
+#endif
 
-// ------------------------- BUTTONS ---------------------------
+// ======================================================================
+//   INIT BUTTONS
+// ======================================================================
 
+#ifdef SUPLA_BUTTON
 void ChannelManager::initButtons() {
   for (auto &buttonEntry : buttons) {
     auto &buttonConfig = buttonEntry.second;
@@ -300,51 +341,51 @@ void ChannelManager::initButtons() {
     auto *button = buttonConfig.btn;
     auto *actionTrigger = buttonConfig.at;
 
-    //
-    // BUTTON → ACTION TRIGGER
-    //
     actionTrigger->attach(button);
 
-    //
-    // BUTTON → RELAYS
-    //
+    // --------------------------
+    // POWIĄZANIE Z PRZEKAŹNIKAMI
+    // --------------------------
+#ifdef SUPLA_RELAY
     for (auto &relayEntry : relays) {
       auto &relayConfig = relayEntry.second;
 
       if (relayConfig.index == buttonConfig.index) {
         relayConfig.ptr->attach(button);
-
         actionTrigger->setRelatedChannel(relayConfig.ptr);
       }
     }
+#endif  // SUPLA_RELAY
 
-    //
-    // BUTTON → RGB / DIMMER
-    //
+    // --------------------------
+    // RGB / DIMMER / RGBW GROUP
+    // --------------------------
+#ifdef SUPLA_RGBW
     auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
-
     rgbGroup->attach(button);
 
     for (auto &ledEntry : leds) {
       auto &ledConfig = ledEntry.second;
 
-      bool isSameButton = (ledConfig.index == buttonConfig.index);
+      bool sameGroup = (ledConfig.index == buttonConfig.index);
+      bool initialized = (ledConfig.ptr != nullptr);
 
-      bool isLedInitialized = (ledConfig.ptr != nullptr);
-
-      if (isSameButton && isLedInitialized) {
+      if (sameGroup && initialized) {
         rgbGroup->setButtonControlType(ledEntry.first, ledConfig.ctrlType);
-
         rgbGroup->addToGroup(ledConfig.ptr);
-
         actionTrigger->setRelatedChannel(ledConfig.ptr);
       }
     }
+#endif  // SUPLA_RGBW
   }
 }
+#endif  // SUPLA_BUTTON
 
-// --------------------------- ROLLER --------------------------
+// ======================================================================
+//   INIT ROLLER SHUTTER
+// ======================================================================
 
+#ifdef SUPLA_ROLLERSHUTTER
 void ChannelManager::initRollers() {
   for (auto &kv : rollers) {
     auto &rs = kv.second;
@@ -375,8 +416,12 @@ void ChannelManager::initRollers() {
     }
   }
 }
+#endif
 
-// --------------------------- PZEM -----------------------------
+// ======================================================================
+//   INIT PZEM
+// ======================================================================
+
 #ifdef SUPLA_PZEM
 void ChannelManager::initPzem() {
   if (pzem.rx < 0 || pzem.tx < 0)
@@ -385,25 +430,22 @@ void ChannelManager::initPzem() {
   Supla::Sensor::PZEMv3 *sensor = nullptr;
 
 #if defined(ESP32)
-
   auto &serial = getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
-
   sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
-
 #else
-
   sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
-
 #endif
 
-  if (sensor) {
+  if (sensor)
     sensor->getChannel()->setChannelNumber(pzem.suplaChannel);
-  }
 }
 #endif
 
-// --------------------------- I2C -----------------------------
+// ======================================================================
+//   INIT I2C — (BMP180 / BMP280 / BME280 / OLED)
+// ======================================================================
 
+#ifdef SUPLA_I2C
 void ChannelManager::initI2C() {
   if (sdaPin < 0 || sclPin < 0)
     return;
@@ -418,8 +460,8 @@ void ChannelManager::initI2C() {
 
     const I2CSensorDesc *desc = nullptr;
 
-    for (int i = 0; i < i2cSensorListCount; i++) {
-      const auto &d = i2cSensorList[i];
+    for (int j = 0; j < i2cSensorListCount; j++) {
+      const auto &d = i2cSensorList[j];
       if (d.type == cfg.type) {
         desc = &d;
         break;
@@ -430,55 +472,59 @@ void ChannelManager::initI2C() {
       continue;
 
     switch (desc->type) {
+#ifdef SUPLA_BME280
       case I2C_SENSOR_BME280: {
         auto *s = new Supla::Sensor::BME280(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
       } break;
+#endif
 
+#ifdef SUPLA_BMP280
       case I2C_SENSOR_BMP280: {
         auto *s = new Supla::Sensor::BMP280(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
       } break;
+#endif
 
+#ifdef SUPLA_BMP180
       case I2C_SENSOR_BMP180: {
         auto *s = new Supla::Sensor::BMP180(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
       } break;
+#endif
 
-      case I2C_OLED: {
+#ifdef SUPLA_OLED
+      case I2C_OLED:
         new SuplaOled(sdaPin, sclPin);
-      } break;
+        break;
+#endif
     }
   }
 }
+#endif
+
+// ======================================================================
+//   HARDWARE SERIAL (ESP32 / ESP8266)
+// ======================================================================
 
 HardwareSerial &ChannelManager::getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg) {
 #if defined(ARDUINO_ARCH_ESP32)
 
   // --- ESP32 / S2 / S3 / C3 ---
-  // używamy Serial1, bo jest dostępny zawsze i nie koliduje z USB/JTAG
-
   Serial1.end();
-  Serial1.begin(baud, cfg, rxPin, txPin);  // txPin = -1 → RX‑only
-
+  Serial1.begin(baud, cfg, rxPin, txPin);
   return Serial1;
 
 #elif defined(ARDUINO_ARCH_ESP8266)
 
   // --- ESP8266 ---
-  // UART0 (Serial) to jedyny z RX pełnym
-  // UART0:
-  //   normal: RX=3, TX=1
-  //   swap:   RX=13, TX=15
-
   Serial.end();
 
   bool doSwap = false;
 
-  // decydujemy o swapie
   if (rxPin == 13 || txPin == 15) {
     doSwap = true;
   }
@@ -487,7 +533,6 @@ HardwareSerial &ChannelManager::getHardwareSerial(int8_t rxPin, int8_t txPin, un
     Serial.swap();  // RX=13 TX=15
   }
 
-  // jeśli TX < 0 → RX-only
 #if defined(SERIAL_FULL) && defined(SERIAL_RX_ONLY)
   Serial.begin(baud, static_cast<SerialConfig>(cfg), (txPin < 0) ? SERIAL_RX_ONLY : SERIAL_FULL);
 #else
@@ -498,10 +543,9 @@ HardwareSerial &ChannelManager::getHardwareSerial(int8_t rxPin, int8_t txPin, un
 
 #else
 
-  // --- fallback ---
   Serial.end();
   Serial.begin(baud);
   return Serial;
 
 #endif
-};
+}
