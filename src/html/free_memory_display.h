@@ -1,0 +1,39 @@
+
+#include <Arduino.h>
+#if defined(ESP32)
+#include "esp_heap_caps.h"
+#endif
+
+#include <supla/network/html_element.h>
+
+namespace Supla {
+namespace Html {
+class FreeMemoryDisplay : public Supla::HtmlElement {
+ public:
+  FreeMemoryDisplay() : HtmlElement(HTML_SECTION_DEVICE_INFO) {
+  }
+
+  void send(Supla::WebSender* sender) {
+    sender->send("<span>");
+    sender->send("<br>Free Memory:");
+
+    // Pobranie wolnej pamięci
+    uint32_t freeHeap = ESP.getFreeHeap();
+
+    char buffer[20];
+    snprintf(buffer, sizeof(buffer), " %u bytes", freeHeap);
+    sender->send(buffer);
+
+#if defined(ESP32)
+    // Dodatkowo można wyświetlić DRAM/PSRAM jeśli ESP32
+    uint32_t dram = heap_caps_get_free_size(MALLOC_CAP_DEFAULT);
+    snprintf(buffer, sizeof(buffer), " (DRAM: %u bytes)", dram);
+    sender->send(buffer);
+#endif
+
+    sender->send("</span>");
+  }
+};
+
+}  // namespace Html
+}  // namespace Supla

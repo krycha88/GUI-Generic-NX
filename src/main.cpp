@@ -13,6 +13,7 @@
 #include <supla/network/html/button_update.h>
 #include <supla/network/html/button_type_parameters.h>
 #include <supla/network/html/button_hold_time_parameters.h>
+#include <supla/protocol/supla_srpc.h>
 
 #include "storage.h"
 #include "i2c_sensor_parameter.h"
@@ -23,6 +24,7 @@
 #include "oled.h"
 #include "device_utils.h"
 #include "firmware_update_parameter.h"
+#include "html/free_memory_display.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
@@ -39,7 +41,8 @@ void setup() {
 
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
-  // new Supla::Html::I2Cscanner;
+  //new Supla::Html::I2Cscanner;
+  new Supla::Html::FreeMemoryDisplay;
   new Supla::Html::WifiParameters;
   new Supla::Html::ButtonMulticlickParameters;
   new Supla::Html::ButtonHoldTimeParameters;
@@ -59,6 +62,7 @@ void setup() {
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);
+
   SuplaDevice.setSwVersion(BUILD_VERSION);
   SuplaDevice.begin();
 
@@ -66,19 +70,19 @@ void setup() {
 }
 
 void loop() {
-  // uint32_t now = millis();
+  uint32_t now = millis();
 
-  // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
-  //   SuplaDevice.iterate();
+  if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
+    SuplaDevice.iterate();
 
-  //   last_loop += LOOP_INTERVAL;
-  //   if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
-  //     last_loop = now;
+    last_loop += LOOP_INTERVAL;
+    if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
+      last_loop = now;
 
-  //   delay(1);
-  // }
+    delay(1);
+  }
 
-  SuplaDevice.iterate();
+  //SuplaDevice.iterate();
 
   static bool LOCAL_WEB_SERVER = false;
   if (!LOCAL_WEB_SERVER) {
