@@ -42,9 +42,9 @@ class EspSender : public Supla::WebSender {
   ::ESPWebServer *reqHandler;
   bool error = false;
 
-  static const int BUF_SIZE = 1024;
-  char buffer[BUF_SIZE];
-  int buf_pos = 0;
+  static const int BUF_SIZE = 512;
+  static char buffer[BUF_SIZE];
+  static int buf_pos; 
 
   void flushBuffer();
 };

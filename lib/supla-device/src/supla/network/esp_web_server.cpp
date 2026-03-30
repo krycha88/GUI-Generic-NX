@@ -188,6 +188,10 @@ void Supla::EspWebServer::stop() {
   }
 }
 
+
+char Supla::EspSender::buffer[Supla::EspSender::BUF_SIZE];
+int Supla::EspSender::buf_pos = 0;
+
 Supla::EspSender::EspSender(::ESPWebServer *req) : reqHandler(req) {
   reqHandler->setContentLength(CONTENT_LENGTH_UNKNOWN);
   reqHandler->send(200, "text/html", "");
