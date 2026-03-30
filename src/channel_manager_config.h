@@ -1,5 +1,5 @@
 #pragma once
-#include <map>
+
 #include <Wire.h>
 #include <SuplaDevice.h>
 

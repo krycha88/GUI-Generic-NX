@@ -2,9 +2,6 @@
 
 #ifdef SUPLA_OLED
 
-#include <vector>
-#include <map>
-
 #include <OLEDDisplayUi.h>
 #include <OLEDDisplay.h>
 

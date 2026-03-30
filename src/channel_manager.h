@@ -1,6 +1,7 @@
 #pragma once
 
-#include <map>
+#include <etl/map.h>
+
 #include <HardwareSerial.h>
 
 #include "device_config.h"
@@ -10,27 +11,29 @@
 class ChannelManager {
  public:
 #ifdef SUPLA_RELAY
-  std::map<uint8_t, RelayEntry> relays;
+  etl::map<uint8_t, RelayEntry, 16> relays;
 #endif
 
 #ifdef SUPLA_RGBW
-  std::map<uint8_t, LedEntry> leds;
+  etl::map<uint8_t, LedEntry, 16> leds;
 #endif
 
 #ifdef SUPLA_BUTTON
-  std::map<uint8_t, ButtonEntry> buttons;
+  etl::map<uint8_t, ButtonEntry, 16> buttons;
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER
-  std::map<uint8_t, RollerShutterEntry> rollers;
+  etl::map<uint8_t, RollerShutterEntry, 8> rollers;
 #endif
 
 #ifdef SUPLA_PZEM
   PzemEntry pzem;
 #endif
 
+#ifdef SUPLA_I2C
   int sdaPin = -1;
   int sclPin = -1;
+#endif
 
  public:
   void processAllChannels(const ChannelConfig channels[], int count);

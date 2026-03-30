@@ -62,11 +62,13 @@ void setup() {
 #ifdef SUPLA_I2C
   new Supla::Html::I2CSensorParameter;
 #endif
+
   new Supla::Html::TemplateParameter;
 
 #ifdef SUPLA_OLED
   new Supla::Html::OledParameter;
 #endif
+
   new Supla::Html::FirmwareUpdateParameter;
 
   loadChannels();
