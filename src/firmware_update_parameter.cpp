@@ -21,23 +21,32 @@ FirmwareUpdateParameter::FirmwareUpdateParameter() : HtmlElement(HTML_SECTION_FO
 }
 
 void FirmwareUpdateParameter::send(Supla::WebSender* sender) {
-    sender->send("</div>");
-    sender->send("<div class=\"box\">");
-    sender->send("<h3>OTA Update</h3>");
-    sender->send("<div class=\"form-field\">");
+  sender->send("</div>");
+  sender->send("<div class=\"box\">");
+  sender->send("<h3>OTA Update</h3>");
+  sender->send("<div class=\"form-field\">");
 
-    String otaUrl = String("http://") + WiFi.localIP().toString() + "/update";
+  IPAddress ip = (WiFi.getMode() & WIFI_AP) ? WiFi.softAPIP() : WiFi.localIP();
 
-    String iframe = "<iframe src='" + otaUrl + "' "
-                    "style='width:100%; height:150px; border:0;' "
-                    "onload=\"try { if (this.contentWindow.location.pathname != '/update') window.location.reload(); } catch(e){ window.location.reload(); }\">"
-                    "</iframe>";
+  char iframe[512];
 
-    sender->send(iframe.c_str());
+  snprintf(
+      iframe,
+      sizeof(iframe),
+      "<iframe src='http://%u.%u.%u.%u/update' "
+      "style='width:100%%; height:150px; border:0;' "
+      "onload=\"try { "
+      "if (this.contentWindow.location.pathname != '/update') "
+      "window.top.location.reload(); "
+      "} catch(e) {}\">"
+      "</iframe>",
+      ip[0], ip[1], ip[2], ip[3]);
 
-    sender->send("</div>");
-    sender->send("</div>");
-    sender->send("<div>");
+  sender->send(iframe);
+
+  sender->send("</div>");
+  sender->send("</div>");
+  sender->send("<div>");
 }
 
 }  // namespace Html

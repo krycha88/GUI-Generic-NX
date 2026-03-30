@@ -77,6 +77,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
         break;
 #endif
 
+#ifdef SUPLA_I2C
       case CHANNEL_I2C_SCL:
         sclPin = c.gpio;
         break;
@@ -84,6 +85,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
       case CHANNEL_I2C_SDA:
         sdaPin = c.gpio;
         break;
+#endif
     }
   }
 }

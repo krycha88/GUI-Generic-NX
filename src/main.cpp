@@ -14,6 +14,7 @@
 #include <supla/network/html/button_type_parameters.h>
 #include <supla/network/html/button_hold_time_parameters.h>
 #include <supla/protocol/supla_srpc.h>
+#include <supla/actions.h>
 
 #include "storage.h"
 #include "i2c_sensor_parameter.h"

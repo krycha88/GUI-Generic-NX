@@ -58,7 +58,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 
       "</script>");
   sender->send("<h3>GPIO Functions</h3>");
-  for (int i = 0; i < gpioListSize; i++) {
+  for (size_t i = 0; i < gpioListSize; i++) {
     auto& g = gpioList[i];
 
     int selectedFunc = -1;
@@ -78,9 +78,8 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       }
     }
 
-    sender->send("<div class=\"form-field\" style=\"display:flex;align-items:center;margin-bottom:8px;\">");
+    sender->send("<div class=\"form-field\" style=\"display:flex;align-items:center;padding:4px 0 4px 10px;min-height:50px;\">");
 
-    // --- LABEL Z STAŁĄ SZEROKOŚCIĄ ---
     sender->send("<label for=\"");
     sender->send(g.gpioStr);
     sender->send("\" style=\"width:160px;display:inline-block;\">");
@@ -158,6 +157,8 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 
     sender->send("</div>");
   }
+  sender->send("</div>");
+  sender->send("<div>");
 }
 
 bool DeviceParameter::handleResponse(const char* key, const char* value) {
