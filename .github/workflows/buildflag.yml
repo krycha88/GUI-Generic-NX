@@ -1,0 +1,50 @@
+name: Build SuplaDeviceGUI Flags
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build_flags:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        flag:
+          - SUPLA_RELAY
+          - SUPLA_BUTTON
+          - SUPLA_ROLLERSHUTTER
+          - SUPLA_RGBW
+          - SUPLA_DS18B20
+          - SUPLA_DHT22
+          - SUPLA_BMP180
+          - SUPLA_BMP280
+          - SUPLA_BME280
+          - SUPLA_PZEM
+          - SUPLA_OLED
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build with ${{ matrix.flag }}
+        run: |
+          echo "Building with -D ${{ matrix.flag }}"
+          pio run -e SuplaDevice_ESP8266 -D ${{ matrix.flag }}
+
+      - name: Copy firmware binary
+        run: |
+          mkdir -p release
+          cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/firmware_${{ matrix.flag }}.bin
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.flag }}-bin
+          path: release/firmware_${{ matrix.flag }}.bin
