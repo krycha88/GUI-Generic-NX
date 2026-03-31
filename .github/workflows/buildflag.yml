@@ -38,7 +38,8 @@ jobs:
         shell: bash
         run: |
           echo "Building with flag: ${{ matrix.flag }}"
-          pio run -e SuplaDevice_ESP8266 --build-flag "-D${{ matrix.flag }}"
+          pio run -e SuplaDevice_ESP8266 \
+            --project-option="build_flags=-D${{ matrix.flag }}"
 
       - name: Save firmware
         shell: bash
