@@ -23,41 +23,43 @@ jobs:
           - SUPLA_OLED
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Install PlatformIO
-        run: pip install platformio
+      - run: pip install platformio
 
-      - name: Create override file and build
+      - name: Build with appended flag
         shell: bash
         run: |
           echo "Building with flag: ${{ matrix.flag }}"
 
-          # Create override file
+          # Wyciągnij oryginalne build_flags z platformio.ini
+          ORIG_FLAGS=$(awk '
+            $0 ~ /^\[env:SuplaDevice_ESP8266\]/ {f=1}
+            f && $0 ~ /^build_flags/ {getline; while($0 ~ /^ {2}/) {printf "%s ", $1; getline} }
+          ' platformio.ini)
+
+          echo "Original flags: $ORIG_FLAGS"
+
+          # Utwórz override file
           cat <<EOF > platformio_override.ini
 [env:SuplaDevice_ESP8266]
 build_flags =
+  $ORIG_FLAGS
   -D${{ matrix.flag }}
 EOF
 
-          # Build using override config
           pio run -e SuplaDevice_ESP8266 --project-conf=platformio_override.ini
 
       - name: Save firmware
-        shell: bash
         run: |
           mkdir -p release
-          cp .pio/build/SuplaDevice_ESP8266/firmware.bin \
-             release/firmware_${{ matrix.flag }}.bin
+          cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/firmware_${{ matrix.flag }}.bin
 
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: firmware-${{ matrix.flag }}
           path: release/firmware_${{ matrix.flag }}.bin
