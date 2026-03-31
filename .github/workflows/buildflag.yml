@@ -35,12 +35,9 @@ jobs:
         run: pip install platformio
 
       - name: Build firmware
-        shell: bash
-        env:
-          PLATFORMIO_BUILD_FLAGS: -D${{ matrix.flag }}
         run: |
-          echo "Building with flag: $PLATFORMIO_BUILD_FLAGS"
-          pio run -e SuplaDevice_ESP8266
+          echo "Building with flag: ${{ matrix.flag }}"
+          pio run -e SuplaDevice_ESP8266 -D${{ matrix.flag }}
 
       - name: Save firmware
         shell: bash
