@@ -65,7 +65,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     int selectedFunc = -1;
     int selectedNumber = 1;
     int suplaCh = -1;
-    int type = -1;
+    // int type = -1;
 
     // szukanie aktualnej konfiguracji
     for (uint8_t i = 0; i < channelCount; i++) {
@@ -73,7 +73,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       if (ch.gpio == g.gpio) {
         selectedFunc = ch.functionId;
         selectedNumber = ch.group;
-        type = ch.type;
+        //  type = ch.type;
         suplaCh = ch.suplaChannelNumber;
         break;
       }
