@@ -34,7 +34,7 @@ struct I2CSensorDesc {
 };
 
 extern const I2CSensorDesc i2cSensorList[];
-extern const int i2cSensorListCount;
+extern const uint8_t i2cSensorListCount;
 
 // ======================================================================
 //   KONFIGURACJE CZUJNIKÓW (TYLKO WŁĄCZONE)

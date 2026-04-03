@@ -26,8 +26,7 @@ const I2CSensorDesc i2cSensorList[] = {
 #endif
 };
 
-const int i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
-
+const uint8_t i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
 
 // ======================================================================
 //   KOD HTML — DYNAMICZNIE TWORZONY NA PODSTAWIE LISTY
@@ -36,9 +35,8 @@ const int i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
 namespace Supla {
 namespace Html {
 
-I2CSensorParameter::I2CSensorParameter()
-  : Supla::HtmlElement(HTML_SECTION_FORM) {}
-
+I2CSensorParameter::I2CSensorParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
+}
 
 bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
   for (uint8_t i = 0; i < i2cSensorCount; i++) {
@@ -48,9 +46,7 @@ bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
   return false;
 }
 
-
 void I2CSensorParameter::send(Supla::WebSender *sender) {
-
   sender->send("</div>");  // zamknięcie poprzedniej sekcji
 
   sender->send("<div id=\"i2cSection\" style=\"display:none;\">");
@@ -58,13 +54,12 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
   sender->send("<h3>I2C Sensors</h3>");
 
   for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
-
     const auto &d = i2cSensorList[idx];
 
     char name[24];
     snprintf(name, sizeof(name), "i2c_%u", idx);
 
-    int suplaCh = -1;
+    int16_t suplaCh = -1;
     bool enabled = false;
 
     for (uint8_t i = 0; i < i2cSensorCount; i++) {
@@ -109,9 +104,7 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
   sender->send("</div>");  // #i2cSection
 }
 
-
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
-
   if (strncmp(key, "i2c_", 4) != 0)
     return false;
 

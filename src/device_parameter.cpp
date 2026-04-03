@@ -62,9 +62,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
   for (size_t i = 0; i < gpioListSize; i++) {
     auto& g = gpioList[i];
 
-    int selectedFunc = -1;
-    int selectedNumber = 1;
-    int suplaCh = -1;
+    int16_t selectedFunc = -1;
+    int16_t selectedNumber = 1;
+    int16_t suplaCh = -1;
     // int type = -1;
 
     // szukanie aktualnej konfiguracji
@@ -102,7 +102,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     sender->send("')\">");
 
     bool selectedHasNumber = false;
-    for (int i = 0; i < gpioFunctionsCount; i++) {
+    for (uint8_t i = 0; i < gpioFunctionsCount; i++) {
       auto& f = gpioFunctions[i];
       if (selectedFunc == f.functionId)
         selectedHasNumber = f.hasNumber;
@@ -138,7 +138,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       sender->send("display:none;");
     sender->send("\">");
 
-    for (int n = 1; n <= 5; n++) {
+    for (uint8_t n = 1; n <= 5; n++) {
       char buf[4];
       snprintf(buf, sizeof(buf), "%d", n);
 
@@ -171,8 +171,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   // ================= ZMIANA GRUPY =================
   if (strncmp(key, "num", 3) == 0) {
-    int gpio = atoi(key + 3);
-    int number = atoi(value);
+    int16_t gpio = atoi(key + 3);
+    int16_t number = atoi(value);
 
     for (uint8_t i = 0; i < channelCount; i++) {
       if (channels[i].gpio == gpio) {
@@ -194,8 +194,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
 
   // ================= WYBÓR FUNKCJI =================
-  int gpio = atoi(key);
-  int funcIndex = atoi(value);
+  int16_t gpio = atoi(key);
+  int16_t funcIndex = atoi(value);
 
   // ================= NONE → USUWANIE =================
   if (funcIndex == -1) {

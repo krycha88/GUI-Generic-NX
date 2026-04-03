@@ -68,7 +68,7 @@ GpioFunction gpioFunctions[] = {
 #endif
 };
 
-const int gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
+const uint8_t gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
 
 // ===================== IMPLEMENTACJA FUNKCJI =====================
 
@@ -133,4 +133,19 @@ GpioFunction *getFunctionByType(ChannelType type) {
   }
 
   return nullptr;
+}
+
+int getChannelGpio(ChannelType type, int group) {
+    for (size_t i = 0; i < channelCount; i++) {
+        const auto &c = channels[i];
+
+        if (c.gpio < 0)
+            continue;
+
+        if (c.type == type && c.group == group) {
+            return c.gpio;
+        }
+    }
+
+    return -1;
 }

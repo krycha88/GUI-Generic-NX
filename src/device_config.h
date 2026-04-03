@@ -5,7 +5,8 @@
 
 // ===================== ENUMY =====================
 
-enum ChannelType {
+enum ChannelType
+{
   CHANNEL_NONE = 0,
 
   CHANNEL_RELAY,
@@ -45,7 +46,8 @@ enum ChannelType {
   CHANNEL_UNSUPPORTED
 };
 
-enum SuplaBase : uint8_t {
+enum SuplaBase : uint8_t
+{
   BASE_NONE = 0xFF,
 
   BASE_RELAY = 0,
@@ -98,7 +100,7 @@ extern ChannelConfig channels[MAX_CHANNELS];
 extern uint8_t channelCount;
 
 extern GpioFunction gpioFunctions[];
-extern const int gpioFunctionsCount;
+extern const uint8_t gpioFunctionsCount;
 
 // ===================== DEKLARACJE FUNKCJI =====================
 
@@ -106,3 +108,4 @@ GpioFunction *getFunctionByIndex(int index);
 uint8_t findLowestFreeSuplaChannel(SuplaBase base);
 uint8_t assignGroupedSuplaChannel(int group, SuplaBase base);
 GpioFunction *getFunctionByType(ChannelType type);
+int getChannelGpio(ChannelType type, int group);

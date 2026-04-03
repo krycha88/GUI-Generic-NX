@@ -86,6 +86,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], int coun
         sdaPin = c.gpio;
         break;
 #endif
+
+      case CHANNEL_UNSUPPORTED:
+        break;
     }
   }
 }
@@ -503,6 +506,8 @@ void ChannelManager::initI2C() {
         new SuplaOled(sdaPin, sclPin);
         break;
 #endif
+      case I2C_SENSOR_NONE:
+        break;
     }
   }
 }
