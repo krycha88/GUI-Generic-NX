@@ -3,9 +3,6 @@
 #include <Wire.h>
 #include <SuplaDevice.h>
 
-#include <Wire.h>
-#include <SuplaDevice.h>
-
 #ifdef SUPLA_RELAY
 #include <supla/control/relay.h>
 #include <supla/control/pin_status_led.h>
@@ -62,8 +59,8 @@ struct RelayEntry {
   uint8_t index;
   Supla::Control::Relay *ptr;
 
-  int relayGpio = -1;
-  int ledGpio = -1;
+  int8_t relayGpio = -1;
+  int8_t ledGpio = -1;
   bool ledInverted = false;
 };
 #endif
@@ -76,13 +73,13 @@ struct RelayEntry {
 struct LedEntry {
   uint8_t index;
 
-  int r = -1;
-  int g = -1;
-  int b = -1;
-  int w = -1;
-  int dim = -1;
+  int8_t r = -1;
+  int8_t g = -1;
+  int8_t b = -1;
+  int8_t w = -1;
+  int8_t dim = -1;
 
-  int suplaChannel = -1;
+  int8_t suplaChannel = -1;
 
   Supla::Control::RGBWBase *ptr = nullptr;
   Supla::Control::RGBWBase::ButtonControlType ctrlType;
@@ -112,16 +109,14 @@ struct RollerShutterEntry {
   uint8_t relayUpPin = 0xFF;
   uint8_t relayDownPin = 0xFF;
 
-  int buttonUpPin = -1;
-  int buttonDownPin = -1;
+  int8_t buttonUpPin = -1;
+  int8_t buttonDownPin = -1;
 
-  int suplaChannel = -1;
-  int suplaChannelUpAT = -1;
-  int suplaChannelDownAT = -1;
+  int8_t suplaChannel = -1;
+  int8_t suplaChannelUpAT = -1;
+  int8_t suplaChannelDownAT = -1;
 };
 #endif
-
-
 
 // ======================================================================
 //   PZEM ENTRY
@@ -129,9 +124,9 @@ struct RollerShutterEntry {
 
 #ifdef SUPLA_PZEM
 struct PzemEntry {
-  int rx = -1;
-  int tx = -1;
+  int8_t rx = -1;
+  int8_t tx = -1;
   uint8_t addr = 0xF8;
-  int suplaChannel = -1;
+  int8_t suplaChannel = -1;
 };
 #endif
