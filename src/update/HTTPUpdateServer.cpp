@@ -26,15 +26,18 @@ namespace Supla {
 namespace Html {
 HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debug)
     : Supla::HtmlElement(HTML_SECTION_BUTTON_AFTER), _server(server), _serial_output(serial_debug) {
-#ifdef OPTIONS_HASH
-  _optionsHash = String(OPTIONS_HASH);
-#endif
   auto *nativeServer = _server->getServerPtr();
 
   nativeServer->on(
-      "/update", HTTP_POST, [this]() { successUpdateManualRefresh(); },  // final handler
-      [this]() { updateManual(); }                                       // upload handler
-  );
+      "/update", HTTP_POST, [this]() { successUpdateManualRefresh(); }, [this]() { updateManual(); });
+
+#ifdef OPTIONS_HASH
+  _optionsHash = String(OPTIONS_HASH);
+
+  nativeServer->on("/ota/check", HTTP_POST, [this]() { handleOnlineUpdate(false); });
+
+  nativeServer->on("/ota/update", HTTP_POST, [this]() { handleOnlineUpdate(true); });
+#endif
 }
 
 /* ============================================================
@@ -44,139 +47,147 @@ void HTTPUpdateServer::send(Supla::WebSender *sender) {
   if (!sender)
     return;
 
-  sender->send("</form>");
-
   sender->send("<div class='box'>");
   sender->send("<h3>Firmware update</h3>");
 
+#ifdef ARDUINO_ARCH_ESP8266
+
+  char buf[128];
+
+  uint32_t flashSize = ESP.getFlashChipSize() / 1024;
+  uint32_t sketchSize = ESP.getSketchSize() / 1024;
+  uint32_t freeSketch = (ESP.getFreeSketchSpace() - 0x1000) / 1024;
+
+  snprintf(buf, sizeof(buf), "<div class='info'>Flash: %u KB | Firmware: %u KB | Max OTA: %u KB</div>", flashSize, sketchSize, freeSketch);
+
+  sender->send(buf);
+
+#endif
+
 #ifdef OPTIONS_HASH
+
   sender->send("<div class='update-section'>");
   sender->send("<h4>Online update</h4>");
 
-  sender->send("<form method='POST'>");
   sender->send(
+      "<form method='POST'>"
       "<div class='update-buttons'>"
-      "<button type='submit' name='otaAction' value='check'>"
+      "<button formaction='/ota/check' type='submit'>"
       "🔍 Check update"
       "</button>"
-      "<button type='submit' name='otaAction' value='update'>"
+      "<button formaction='/ota/update' type='submit'>"
       "⬆ Update firmware"
       "</button>"
-      "</div>");
-  sender->send("</form>");
+      "</div>"
+      "</form>");
+
   sender->send("</div>");
+
 #endif
 
-  sender->send("<hr>");
+  sender->send("</br>");
 
   sender->send("<div class='update-section'>");
   sender->send("<h4>Manual update</h4>");
+
   sender->send(
-      "<form class='update-file' method='POST' action='/update' enctype='multipart/form-data'>"
+      "<form class='update-file' "
+      "method='POST' "
+      "action='/update' "
+      "enctype='multipart/form-data'>"
       "<input type='file' name='update' required><br>"
       "<button type='submit'>📤 Upload firmware</button>"
       "</form>");
-  sender->send("</div>");
 
+  sender->send("</div>");
   sender->send("</div>");
 }
-
 /* ============================================================
  *  OTA przez URL
  * ============================================================ */
-bool HTTPUpdateServer::handleResponse(const char *key, const char *value) {
-  if (!key || !value)
-    return false;
-
-  if (strcmp(key, "otaAction") != 0)
-    return false;
-
-  Serial.println(F("===== OTA ACTION ====="));
-  Serial.print(F("Action: "));
-  Serial.println(value);
-
+void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 #ifdef OPTIONS_HASH
-  bool doUpdate = strcmp(value, "update") == 0;
-  bool doCheck = strcmp(value, "check") == 0;
 
-  if (!doUpdate && !doCheck)
-    return false;
+  if (!_server)
+    return;
+
+  auto *nativeServer = _server->getServerPtr();
+
+  Serial.println(F("===== OTA ONLINE ====="));
 
   UpdateBuilder builder(getUpdateBuilderUrl());
-
   auto result = builder.check();
+
+  Serial.print(F("Update status: "));
+  Serial.println(result);
 
   switch (result) {
     case BUILDER_UPDATE_FAILED:
-      Serial.println(F("Check failed"));
       WebMessage::error("Check failed");
-      return true;
+      break;
 
     case BUILDER_UPDATE_NO_UPDATES:
-      Serial.println(F("No updates available"));
       WebMessage::info("No updates available");
-      return true;
+      break;
 
     case BUILDER_UPDATE_WAIT:
-      Serial.println(F("Builder preparing firmware"));
       WebMessage::info("Builder preparing firmware...");
-      return true;
+      break;
 
     case BUILDER_UPDATE_READY:
-      Serial.println(F("Firmware ready"));
+
       WebMessage::success("New firmware available");
 
       if (!doUpdate)
-        return true;
-
-      break;
-  }
-
-  Serial.println(F("Starting OTA update"));
+        break;
 
 #ifdef ARDUINO_ARCH_ESP8266
-  UpdateURL update(getUpdateBuilderUrl() + "&type=gz");
+      {
+        UpdateURL update(getUpdateBuilderUrl() + "&type=gz");
 #else
-  UpdateURL update(getUpdateBuilderUrl() + "&type=bin");
+      {
+        UpdateURL update(getUpdateBuilderUrl() + "&type=bin");
 #endif
 
-  WebMessage::info("Downloading firmware...");
+        WebMessage::info("Downloading firmware...");
 
-  switch (update.update()) {
-    case HTTP_UPDATE_FAILED:
+        switch (update.update()) {
+          case HTTP_UPDATE_FAILED:
 
 #ifdef ARDUINO_ARCH_ESP8266
-      Serial.printf_P(PSTR("HTTP_UPDATE_FAILD Error (%d): %s\n"), ESPhttpUpdate.getLastError(), ESPhttpUpdate.getLastErrorString().c_str());
+            if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
+              autoUpdate2Step();
+              return;
+            }
+#endif
 
-      if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
-        Serial.println(F("Not enough space - 2 step update"));
-        autoUpdate2Step();
-        return true;
+            WebMessage::error("Update failed");
+            break;
+
+          case HTTP_UPDATE_NO_UPDATES:
+            WebMessage::info("No updates available");
+            break;
+
+          case HTTP_UPDATE_OK:
+            WebMessage::success("Update successful. Rebooting...");
+            SuplaDevice.scheduleSoftRestart(5000);
+            nativeServer->sendHeader(F("Refresh"), F("6; url=/"));
+            break;
+        }
       }
-
-#else
-      Serial.printf("HTTP_UPDATE_FAILD Error (%d): %s\n", httpUpdate.getLastError(), httpUpdate.getLastErrorString().c_str());
-#endif
-
-      WebMessage::error("Update failed");
       break;
 
-    case HTTP_UPDATE_NO_UPDATES:
-      Serial.println(F("HTTP_UPDATE_NO_UPDATES"));
-      break;
-
-    case HTTP_UPDATE_OK:
-      Serial.println(F("HTTP_UPDATE_OK"));
-      WebMessage::success("Update successful. Rebooting...");
-      SuplaDevice.scheduleSoftRestart(5000);
+    default:
+      Serial.println(F("UNKNOWN STATUS"));
+      WebMessage::error("Unknown update status");
       break;
   }
 
-  return true;
+  // zawsze redirect
+  nativeServer->sendHeader("Location", "/", true);
+  nativeServer->send(303, "text/plain", "");
 
 #endif
-
-  return false;
 }
 /* ============================================================
  *  OTA – upload pliku
