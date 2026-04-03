@@ -1,0 +1,43 @@
+#pragma once
+#include <Arduino.h>
+#include <supla/network/html_element.h>
+#include <supla/network/web_sender.h>
+#include <supla/network/esp_web_server.h>
+
+namespace Supla {
+class WebSender;
+}
+
+#define HOST_BUILDER "http://gui-generic-builder.supla.io/"
+
+namespace Supla {
+namespace Html {
+
+class HTTPUpdateServer : public Supla::HtmlElement {
+ public:
+  HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debug = false);
+
+  void send(Supla::WebSender *sender) override;
+  bool handleResponse(const char *key, const char *value) override;
+
+ protected:
+  void successUpdateManualRefresh();
+
+ private:
+  Supla::EspWebServer *_server;
+  bool _serial_output = false;
+  String _updaterError;
+  String _optionsHash;
+
+  String getUpdateBuilderUrl();
+  //   void handleFirmwareUp();
+
+#ifdef ARDUINO_ARCH_ESP8266
+  void autoUpdate2Step();
+  //   void setUpdaterError();
+#endif
+
+  void updateManual();
+};
+}  // namespace Html
+}  // namespace Supla

@@ -1,0 +1,85 @@
+#include "web_message.h"
+
+uint8_t WebMessage::count = 0;
+uint8_t WebMessage::types[WEB_MESSAGE_MAX];
+const char *WebMessage::messages[WEB_MESSAGE_MAX];
+
+void WebMessage::push(uint8_t type, const char *msg) {
+  if (count >= WEB_MESSAGE_MAX)
+    return;
+
+  types[count] = type;
+  messages[count] = msg;
+  count++;
+}
+
+void WebMessage::success(const char *msg) {
+  push(1, msg);
+}
+
+void WebMessage::error(const char *msg) {
+  push(2, msg);
+}
+
+void WebMessage::info(const char *msg) {
+  push(3, msg);
+}
+
+void WebMessage::send(Supla::WebSender *sender) {
+  if (!count)
+    return;
+
+  sender->send(
+      "<script>"
+      "var el=document.getElementById('saveMsg');"
+      "if(!el){"
+      "el=document.createElement('div');"
+      "el.id='saveMsg';"
+      "el.style.position='fixed';"
+      "el.style.top='20px';"
+      "el.style.right='20px';"
+      "el.style.padding='10px 16px';"
+      "el.style.borderRadius='6px';"
+      "el.style.color='white';"
+      "el.style.fontWeight='bold';"
+      "el.style.boxShadow='0 2px 8px rgba(0,0,0,0.2)';"
+      "el.style.zIndex='9999';"
+      "document.body.appendChild(el);"
+      "}");
+
+  for (uint8_t i = 0; i < count; i++) {
+    sender->send("setTimeout(function(){");
+
+    sender->send("el.innerText='");
+    sender->send(messages[i]);
+    sender->send("';");
+
+    switch (types[i]) {
+      case 1:
+        sender->send("el.style.background='#2ecc71';");
+        break;
+      case 2:
+        sender->send("el.style.background='#e74c3c';");
+        break;
+      default:
+        sender->send("el.style.background='#3498db';");
+        break;
+    }
+
+    sender->send("el.style.display='block';");
+    sender->send("},");
+
+    sender->send(String(i * 2500).c_str());
+    sender->send(");");
+  }
+
+  sender->send(
+      "setTimeout(function(){"
+      "el.style.display='none';"
+      "},");
+
+  sender->send(String(count * 2500).c_str());
+  sender->send(");</script>");
+
+  count = 0;
+}

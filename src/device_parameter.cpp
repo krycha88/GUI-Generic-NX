@@ -2,6 +2,7 @@
 #include "device_config.h"
 #include "device_parameter.h"
 #include "storage.h"
+#include <web_message.h>
 
 namespace Supla {
 namespace Html {
@@ -159,6 +160,8 @@ void DeviceParameter::send(Supla::WebSender* sender) {
   }
   sender->send("</div>");
   sender->send("<div>");
+
+  WebMessage::send(sender);
 }
 
 bool DeviceParameter::handleResponse(const char* key, const char* value) {
@@ -252,7 +255,6 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       saveChannels();
 
       Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, channels[i].group, channels[i].suplaChannelNumber);
-
       return true;
     }
   }

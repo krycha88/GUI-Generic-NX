@@ -26,6 +26,7 @@
 #include "device_utils.h"
 #include "firmware_update_parameter.h"
 #include "html/free_memory_display.h"
+#include "update/HTTPUpdateServer.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
@@ -70,7 +71,9 @@ void setup() {
   new Supla::Html::OledParameter;
 #endif
 
-  new Supla::Html::FirmwareUpdateParameter;
+  //new Supla::Html::FirmwareUpdateParameter;
+
+  new Supla::Html::HTTPUpdateServer(&suplaServer);
 
   loadChannels();
 
