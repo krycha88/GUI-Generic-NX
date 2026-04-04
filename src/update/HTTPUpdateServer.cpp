@@ -65,8 +65,6 @@ void HTTPUpdateServer::send(Supla::WebSender *sender) {
 #endif
 
 #ifdef OPTIONS_HASH
-
-  sender->send("<div class='update-section'>");
   sender->send("<h4>Online update</h4>");
 
   sender->send(
@@ -80,16 +78,11 @@ void HTTPUpdateServer::send(Supla::WebSender *sender) {
       "</button>"
       "</div>"
       "</form>");
-
-  sender->send("</div>");
-
 #endif
 
   sender->send("</br>");
 
-  sender->send("<div class='update-section'>");
   sender->send("<h4>Manual update</h4>");
-
   sender->send(
       "<form class='update-file' "
       "method='POST' "
@@ -99,7 +92,6 @@ void HTTPUpdateServer::send(Supla::WebSender *sender) {
       "<button type='submit'>📤 Upload firmware</button>"
       "</form>");
 
-  sender->send("</div>");
   sender->send("</div>");
 }
 /* ============================================================

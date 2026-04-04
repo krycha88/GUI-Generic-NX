@@ -27,10 +27,12 @@
 #include "firmware_update_parameter.h"
 #include "html/free_memory_display.h"
 #include "update/HTTPUpdateServer.h"
+#include "esp_web_server_auth.h"
+#include "html/auth_parameters.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
-Supla::EspWebServer suplaServer;
+Supla::EspWebServerAuth suplaServer;
 ChannelManager cm;
 
 uint32_t last_loop = 0;
@@ -39,6 +41,7 @@ uint32_t last_loop = 0;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
+
   // cleanupChannels();
 
   // HTML www component
@@ -46,6 +49,7 @@ void setup() {
   // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
   new Supla::Html::WifiParameters;
+  new Supla::Html::AuthParameters;
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonMulticlickParameters;
@@ -72,7 +76,6 @@ void setup() {
 #endif
 
   //new Supla::Html::FirmwareUpdateParameter;
-
   new Supla::Html::HTTPUpdateServer(&suplaServer);
 
   loadChannels();
