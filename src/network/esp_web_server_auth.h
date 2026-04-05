@@ -2,6 +2,7 @@
 
 #include "supla/network/esp_web_server.h"
 #include "html/custom_html_generator.h"
+#include "network/custom_html_element.h"
 
 namespace Supla {
 
@@ -12,7 +13,7 @@ class EspWebServerAuth : public EspWebServer {
   void setAuth(const char *user, const char *pass);
   void start() override;
   void onLoadConfig(SuplaDeviceClass *sdc) override;
-  void addPage(const char *url, Supla::HtmlElement *element);
+  void addPage(const char *url, Supla::CustomHtmlElement *element);
 
  private:
   CustomHtmlGenerator *customGenerator;

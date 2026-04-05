@@ -17,12 +17,18 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
   sender->send(wrapperBegin, strlen(wrapperBegin));
   sendLogo(sender);
   sender->send("<div id='loader'>Loading...</div>");
+
   sender->send("<div class='form' id='form_content'>");
+  sendDeviceInfo(sender);
 
   WebMessage::send(sender);
 }
 
 void CustomHtmlGenerator::sendPageEnd(Supla::WebSender *sender) {
+  sender->send(
+      "<button type=\"button\" onclick=\"location.href='/';\">"
+      "HOME"
+      "</button>");
   sender->send("</div></div></div>");
   sendBodyEnd(sender);
 }

@@ -27,7 +27,7 @@
 #include "firmware_update_parameter.h"
 #include "html/free_memory_display.h"
 #include "update/HTTPUpdateServer.h"
-#include "esp_web_server_auth.h"
+#include "network/esp_web_server_auth.h"
 #include "html/auth_parameters.h"
 #include "html/custom_html_generator.h"
 

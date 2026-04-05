@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#include <supla/network/html_element.h>
+#include "network/custom_html_element.h"
 #include <supla/network/web_sender.h>
 #include <supla/network/esp_web_server.h>
 
@@ -13,12 +13,12 @@ class WebSender;
 namespace Supla {
 namespace Html {
 
-class HTTPUpdateServer : public Supla::HtmlElement {
+class HTTPUpdateServer : public Supla::CustomHtmlElement {
  public:
   HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debug = false);
 
   void send(Supla::WebSender *sender) override;
-  void sendCustom(Supla::WebSender *sender);
+  void sendCustom(Supla::WebSender *sender) override;
   void handleOnlineUpdate(bool doUpdate);
 
  protected:

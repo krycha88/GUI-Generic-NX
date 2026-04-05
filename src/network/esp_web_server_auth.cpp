@@ -13,7 +13,7 @@ EspWebServerAuth::EspWebServerAuth(CustomHtmlGenerator *generator) : EspWebServe
   instance = this;
 }
 
-void EspWebServerAuth::addPage(const char *url, Supla::HtmlElement *element) {
+void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *element) {
   auto srv = getServerPtr();
 
   srv->on(url, HTTP_GET, [this, element]() {
@@ -22,9 +22,8 @@ void EspWebServerAuth::addPage(const char *url, Supla::HtmlElement *element) {
 
     Supla::EspSender sender(getServerPtr());
 
-    // Używamy pola klasy customGenerator
     customGenerator->sendPageBegin(&sender);
-    element->send(&sender);
+    element->sendCustom(&sender);
     customGenerator->sendPageEnd(&sender);
   });
 }
