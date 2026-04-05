@@ -2,13 +2,31 @@
 #include <supla/log_wrapper.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
+#include "html/custom_html_generator.h"
+#include "update/HTTPUpdateServer.h"
 
 using namespace Supla;
 
 EspWebServerAuth *EspWebServerAuth::instance = nullptr;
 
-EspWebServerAuth::EspWebServerAuth(HtmlGenerator *generator) : EspWebServer(generator) {
+EspWebServerAuth::EspWebServerAuth(CustomHtmlGenerator *generator) : EspWebServer(generator), customGenerator(generator) {
   instance = this;
+}
+
+void EspWebServerAuth::addPage(const char *url, Supla::HtmlElement *element) {
+  auto srv = getServerPtr();
+
+  srv->on(url, HTTP_GET, [this, element]() {
+    if (!checkAuth())
+      return;
+
+    Supla::EspSender sender(getServerPtr());
+
+    // Używamy pola klasy customGenerator
+    customGenerator->sendPageBegin(&sender);
+    element->send(&sender);
+    customGenerator->sendPageEnd(&sender);
+  });
 }
 
 void EspWebServerAuth::setAuth(const char *user, const char *pass) {
@@ -108,18 +126,19 @@ void EspWebServerAuth::start() {
   SUPLA_LOG_INFO("Starting local web server (auth)");
 
   auto srv = getServerPtr();
-
   srv->on("/", HTTP_GET, getHandlerAuth);
   srv->on("/beta", HTTP_GET, getBetaHandlerAuth);
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);
   srv->on("/", HTTP_POST, postHandlerAuth);
   srv->on("/beta", HTTP_POST, postBetaHandlerAuth);
 
+  srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);
+
   srv->onNotFound([this]() {
     if (!checkAuth())
       return;
-    auto srvPtr = getServerPtr();
-    srvPtr->send(404, "text/plain", "Page not found");
+
+    getServerPtr()->send(404, "text/plain", "Page not found");
   });
 
   srv->begin();
@@ -141,4 +160,5 @@ void EspWebServerAuth::onLoadConfig(SuplaDeviceClass *sdc) {
   setAuth(user, pass);
 
   SUPLA_LOG_INFO("Auth user: %s", username);
+  SUPLA_LOG_INFO("Auth pass: %s", pass);
 };

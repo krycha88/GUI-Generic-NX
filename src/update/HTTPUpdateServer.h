@@ -18,6 +18,7 @@ class HTTPUpdateServer : public Supla::HtmlElement {
   HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debug = false);
 
   void send(Supla::WebSender *sender) override;
+  void sendCustom(Supla::WebSender *sender);
   void handleOnlineUpdate(bool doUpdate);
 
  protected:

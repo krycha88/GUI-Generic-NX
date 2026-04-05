@@ -44,6 +44,9 @@ HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debu
  *  HTML – strona OTA
  * ============================================================ */
 void HTTPUpdateServer::send(Supla::WebSender *sender) {
+}
+
+void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
   if (!sender)
     return;
 
@@ -163,7 +166,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
           case HTTP_UPDATE_OK:
             WebMessage::success("Update successful. Rebooting...");
             SuplaDevice.scheduleSoftRestart(5000);
-            nativeServer->sendHeader(F("Refresh"), F("6; url=/"));
+            nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
             break;
         }
       }
@@ -176,7 +179,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
   }
 
   // zawsze redirect
-  nativeServer->sendHeader("Location", "/", true);
+  nativeServer->sendHeader("Location", "/update", true);
   nativeServer->send(303, "text/plain", "");
 
 #endif
@@ -251,9 +254,9 @@ void HTTPUpdateServer::successUpdateManualRefresh() {
 
   WebMessage::success("Firmware uploaded. Rebooting...");
   SuplaDevice.scheduleSoftRestart(5000);
-  nativeServer->sendHeader("Location", "/", true);
+  nativeServer->sendHeader("Location", "/update", true);
   nativeServer->send(303, "text/plain", "");
-  nativeServer->sendHeader(F("Refresh"), F("6; url=/"));
+  nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
 }
 
 #ifdef ARDUINO_ARCH_ESP8266

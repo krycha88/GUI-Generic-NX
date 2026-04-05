@@ -29,10 +29,12 @@
 #include "update/HTTPUpdateServer.h"
 #include "esp_web_server_auth.h"
 #include "html/auth_parameters.h"
+#include "html/custom_html_generator.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
-Supla::EspWebServerAuth suplaServer;
+Supla::CustomHtmlGenerator customHtmlGenerator;
+Supla::EspWebServerAuth authServer(&customHtmlGenerator);
 ChannelManager cm;
 
 uint32_t last_loop = 0;
@@ -75,8 +77,9 @@ void setup() {
   new Supla::Html::OledParameter;
 #endif
 
-  //new Supla::Html::FirmwareUpdateParameter;
-  new Supla::Html::HTTPUpdateServer(&suplaServer);
+  // new Supla::Html::FirmwareUpdateParameter;
+  auto *updateServer = new Supla::Html::HTTPUpdateServer(&authServer);
+  authServer.addPage("/update", updateServer);
 
   loadChannels();
 
