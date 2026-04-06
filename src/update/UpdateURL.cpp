@@ -16,7 +16,7 @@
 
 #include "UpdateURL.h"
 
-UpdateURL::UpdateURL(const String& url) {
+UpdateURL::UpdateURL(const char* url) {
   Serial.println();
   Serial.println("===== OTA URL =====");
   Serial.println(url);
@@ -26,9 +26,9 @@ UpdateURL::UpdateURL(const String& url) {
 }
 
 int UpdateURL::update() {
-  String host = parseURL->getHost();
+  const char* host = parseURL->getHost();
   uint16_t port = parseURL->getPort();
-  String path = parseURL->getPath();
+  const char* path = parseURL->getPath();
 
   Serial.println();
   Serial.println("===== OTA DEBUG =====");
@@ -42,11 +42,10 @@ int UpdateURL::update() {
   Serial.println(path);
   Serial.println("=====================");
 
-  if (host.length() == 0 || port == 0) {
+  if (host[0] == '\0' || port == 0) {
     Serial.println("ERROR: Invalid URL");
     return HTTP_UPDATE_FAILED;
   }
-
   WiFiClient client;
 
   Serial.print("Connecting to ");
@@ -54,7 +53,7 @@ int UpdateURL::update() {
   Serial.print(":");
   Serial.println(port);
 
-  if (!client.connect(host.c_str(), port)) {
+  if (!client.connect(host, port)) {
     Serial.println("Connection failed");
     return HTTP_UPDATE_FAILED;
   }
@@ -71,7 +70,7 @@ int UpdateURL::update() {
 
   Serial.println("ESP8266 OTA start...");
 
-  auto ret = ESPhttpUpdate.update(client, host.c_str(), port, path.c_str());
+  auto ret = ESPhttpUpdate.update(client, host, port, path);
 
 #elif ARDUINO_ARCH_ESP32
 

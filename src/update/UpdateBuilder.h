@@ -35,7 +35,7 @@ enum UpdateBuilderResult
 
 class UpdateBuilder {
  public:
-  UpdateBuilder(const String& url);
+  UpdateBuilder(const char* url);
   int check();
 
  private:

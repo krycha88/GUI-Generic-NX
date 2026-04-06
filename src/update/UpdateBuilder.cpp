@@ -15,6 +15,7 @@
 */
 
 #include "UpdateBuilder.h"
+
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
 #include <ESP8266httpUpdate.h>
@@ -23,90 +24,105 @@
 #include <HTTPUpdate.h>
 #endif
 
-UpdateBuilder::UpdateBuilder(const String& url) {
-  // Poprawne dodanie parametru ver
-  String fullUrl = url;
-  if (url.indexOf('?') == -1) {
-    fullUrl += "?ver=" + String(BUILD_VERSION);
-  } else {
-    fullUrl += "&ver=" + String(BUILD_VERSION);
+UpdateBuilder::UpdateBuilder(const char* url) {
+  char fullUrl[256];
+
+  if (strchr(url, '?') == nullptr) {
+    snprintf(fullUrl, sizeof(fullUrl), "%s?ver=%s", url, BUILD_VERSION);
   }
+  else {
+    snprintf(fullUrl, sizeof(fullUrl), "%s&ver=%s", url, BUILD_VERSION);
+  }
+
   parseURL = new ParseURL(fullUrl);
 }
 
 int UpdateBuilder::check() {
   WiFiClient client;
-  client.setTimeout(5000); // timeout 5 sekund
+  client.setTimeout(5000);  // timeout 5 sekund
 
   Serial.print("Connecting to ");
   Serial.print(parseURL->getHost());
   Serial.print(":");
   Serial.println(parseURL->getPort());
 
-  if (!client.connect(parseURL->getHost().c_str(), parseURL->getPort())) {
+  if (!client.connect(parseURL->getHost(), parseURL->getPort())) {
     Serial.println("Connection failed");
     return BUILDER_UPDATE_FAILED;
   }
 
-  // Budujemy pełny GET request
-  String request = String("GET ") + parseURL->getPath().c_str() + " HTTP/1.1\r\n" +
-                   "Host: " + parseURL->getHost().c_str() + "\r\n" +
-                   "User-Agent: ESPUpdater/1.0\r\n" +
-                   "Connection: close\r\n\r\n";
+  client.printf("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: ESPUpdater/1.0\r\nConnection: close\r\n\r\n", parseURL->getPath(), parseURL->getHost());
 
-  Serial.println("Sending request:");
-  Serial.println(request);
-
-  client.print(request);
-
-  // Odczyt nagłówków HTTP
+  // Odczyt nagłówków HTTP do końca
+  char line[128];
   unsigned long startTime = millis();
   while (client.connected()) {
-    if (millis() - startTime > 5000) { // timeout nagłówków
+    if (millis() - startTime > 5000) {  // timeout nagłówków
       Serial.println("Header read timeout");
       client.stop();
       return BUILDER_UPDATE_FAILED;
     }
 
-    String line = client.readStringUntil('\n');
-    line.trim();
-    if (line.length() == 0) { // koniec nagłówków
+    size_t len = client.readBytesUntil('\n', line, sizeof(line) - 1);
+    if (len == 0)
+      continue;
+    line[len] = '\0';
+    if (len > 0 && line[len - 1] == '\r')
+      line[len - 1] = '\0';
+    if (strlen(line) == 0) {  // koniec nagłówków
       Serial.println(F("UpdateBuilder - Headers received"));
       break;
     }
   }
 
-  // Odczyt treści odpowiedzi do bufora
-  const size_t BUFFER_SIZE = 512; // bezpieczny rozmiar bufora
-  char buffer[BUFFER_SIZE];
-  size_t pos = 0;
+  // Odczyt treści odpowiedzi strumieniowo i sprawdzanie statusu
+  const char* patterns[] = {"NONE", "WAIT", "READY", "UNKNOWN", "ERROR"};
+  int result = BUILDER_UPDATE_FAILED;
+  size_t patIdx[5] = {0};
 
   startTime = millis();
   while (client.connected() || client.available()) {
-    if (millis() - startTime > 5000) { // timeout odczytu
+    if (millis() - startTime > 5000) {  // timeout odczytu
       Serial.println("Body read timeout");
       client.stop();
       return BUILDER_UPDATE_FAILED;
     }
 
-    while (client.available() && pos < BUFFER_SIZE - 1) {
+    if (client.available()) {
       char c = client.read();
-      buffer[pos++] = c;
+      for (int i = 0; i < 5; i++) {
+        if (c == patterns[i][patIdx[i]]) {
+          patIdx[i]++;
+          if (patterns[i][patIdx[i]] == '\0') {
+            // dopasowano pełny wzorzec
+            switch (i) {
+              case 0:
+                result = BUILDER_UPDATE_NO_UPDATES;
+                break;
+              case 1:
+                result = BUILDER_UPDATE_WAIT;
+                break;
+              case 2:
+                result = BUILDER_UPDATE_READY;
+                break;
+              case 3:
+              case 4:
+                result = BUILDER_UPDATE_FAILED;
+                break;
+            }
+            client.stop();
+            Serial.print("Update status: ");
+            Serial.println(patterns[i]);
+            return result;
+          }
+        }
+        else {
+          patIdx[i] = 0;  // reset jeśli znak nie pasuje
+        }
+      }
     }
   }
 
-  buffer[pos] = '\0'; // zakończenie stringa
   client.stop();
-
-  Serial.print("Update status: ");
-  Serial.println(buffer);
-
-  // Analiza odpowiedzi
-  if (strstr(buffer, "NONE") != nullptr)    return BUILDER_UPDATE_NO_UPDATES;
-  if (strstr(buffer, "WAIT") != nullptr)    return BUILDER_UPDATE_WAIT;
-  if (strstr(buffer, "READY") != nullptr)   return BUILDER_UPDATE_READY;
-  if (strstr(buffer, "UNKNOWN") != nullptr) return BUILDER_UPDATE_FAILED;
-  if (strstr(buffer, "ERROR") != nullptr)   return BUILDER_UPDATE_FAILED;
-
-  return BUILDER_UPDATE_FAILED;
+  return result;
 }

@@ -27,11 +27,10 @@ class HTTPUpdateServer : public Supla::CustomHtmlElement {
  private:
   Supla::EspWebServer *_server;
   bool _serial_output = false;
-  String _updaterError;
-  String _optionsHash;
 
-  String getUpdateBuilderUrl();
-  //   void handleFirmwareUp();
+  const char *getUpdateBuilderUrl();
+  char _urlBuffer[128];
+  char _optionsHash[33];
 
 #ifdef ARDUINO_ARCH_ESP8266
   void autoUpdate2Step();

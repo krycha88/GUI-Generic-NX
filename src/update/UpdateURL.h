@@ -30,7 +30,7 @@
 
 class UpdateURL {
  public:
-  UpdateURL(const String& url);
+  UpdateURL(const char* url);
 
   int update();
 

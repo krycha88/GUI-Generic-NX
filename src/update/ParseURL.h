@@ -15,37 +15,33 @@
 */
 #ifndef _PARSER_URL_H
 #define _PARSER_URL_H
+
 #include <Arduino.h>
 
 class ParseURL {
-  struct URL {
-    String protocol = "";
-    String host = "";
-    String port = "";
-    String path = "";
-  } _url;
-
  public:
-  ParseURL(const String& url);
+  ParseURL(const char* url);
 
-  const String& getProtocol() {
-    return _url.protocol;
+  const char* getProtocol() const {
+    return protocol;
   }
-
-  const String& getHost() {
-    return _url.host;
+  const char* getHost() const {
+    return host;
   }
-
-  uint16_t getPort() {
-    return _url.port.toInt();
+  uint16_t getPort() const {
+    return port;
   }
-
-  const String& getPath() {
-    return _url.path;
+  const char* getPath() const {
+    return path;
   }
 
  private:
-  String url;
-  void parse(URL* url);
+  char protocol[8];
+  char host[64];
+  char path[128];
+  uint16_t port;
+
+  void parse(const char* url);
 };
+
 #endif

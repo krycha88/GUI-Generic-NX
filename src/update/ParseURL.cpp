@@ -15,73 +15,54 @@
 */
 
 #include "ParseURL.h"
+#include <stdlib.h>
 
-ParseURL::ParseURL(const String& url) : url(url) {
-  parse(&_url);
+ParseURL::ParseURL(const char* url) {
+  parse(url);
 }
 
-void ParseURL::parse(URL* url) {
-  enum URLParseState
-  {
-    PROTOCOL,
-    SEPERATOR,
-    HOST,
-    PORT,
-    PATH,
-  } state = PROTOCOL;
+void ParseURL::parse(const char* urlStr) {
+  protocol[0] = host[0] = path[0] = '\0';
+  port = 80;
 
-  url->protocol = "";
-  url->host = "";
-  url->port = "";
-  url->path = "/";
-
-  for (unsigned int i = 0; i < this->url.length(); i++) {
-    switch (state) {
-      case PROTOCOL:
-        if (this->url[i] == ':')
-          state = SEPERATOR;
-        else
-          url->protocol += this->url[i];
-        break;
-      case SEPERATOR:
-        if (this->url[i] != '/') {
-          state = HOST;
-          url->host += this->url[i];
-        }
-        break;
-      case HOST:
-        if (this->url[i] == ':')
-          state = PORT;
-        else {
-          if (this->url[i] == '/')
-            state = PATH;
-          else
-            url->host += this->url[i];
-        }
-        break;
-      case PORT:
-        if (this->url[i] == '/')
-          state = PATH;
-        else
-          url->port += this->url[i];
-        break;
-
-      case PATH:
-        url->path += this->url[i];
-    }
+  const char* p = strstr(urlStr, "://");
+  if (p) {
+    size_t len = p - urlStr;
+    if (len >= sizeof(protocol))
+      len = sizeof(protocol) - 1;
+    strncpy(protocol, urlStr, len);
+    protocol[len] = '\0';
+    p += 3;
+  }
+  else {
+    p = urlStr;
+    strcpy(protocol, "http");
   }
 
-  if (url->port.isEmpty()) {
-    if (url->protocol == "http" || url->protocol == "https") {
-      url->port = "80";
-    }
-    // if (url->protocol == "https") {
-    //   url->port = "443";
-    // }
+  const char* slash = strchr(p, '/');
+  const char* colon = strchr(p, ':');
+
+  if (colon && (!slash || colon < slash)) {
+    size_t len = colon - p;
+    if (len >= sizeof(host))
+      len = sizeof(host) - 1;
+    strncpy(host, p, len);
+    host[len] = '\0';
+    port = atoi(colon + 1);
+  }
+  else {
+    size_t len = (slash ? (size_t)(slash - p) : strlen(p));
+    if (len >= sizeof(host))
+      len = sizeof(host) - 1;
+    strncpy(host, p, len);
+    host[len] = '\0';
   }
 
-  url->protocol.c_str();
-  url->host.c_str();
-  url->port.c_str();
-  url->path.c_str();
+  if (slash) {
+    strncpy(path, slash, sizeof(path) - 1);
+    path[sizeof(path) - 1] = '\0';
+  }
+  else {
+    strcpy(path, "/");
+  }
 }

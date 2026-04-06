@@ -7,14 +7,12 @@
 namespace Supla {
 namespace Html {
 
-DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
+DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_NETWORK) {
 }
 
 void DeviceParameter::send(Supla::WebSender* sender) {
-  sender->send("</div>");
-
   sender->send("<style>.box .form-field:first-of-type { border-top: 0; }</style>");
-  sender->send("<div class=\"box\">");
+
   sender->send(
       "<script>"
       "function updateUI(){"
@@ -159,8 +157,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     sender->send("</div>");
   }
   sender->send("</div>");
-  sender->send("<div>");
-
+  sender->send("<div class=\"box\">");
   WebMessage::send(sender);
 }
 

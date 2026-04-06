@@ -32,7 +32,8 @@ HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debu
       "/update", HTTP_POST, [this]() { successUpdateManualRefresh(); }, [this]() { updateManual(); });
 
 #ifdef OPTIONS_HASH
-  _optionsHash = String(OPTIONS_HASH);
+  strncpy(_optionsHash, OPTIONS_HASH, sizeof(_optionsHash) - 1);
+  _optionsHash[sizeof(_optionsHash) - 1] = '\0';
 
   nativeServer->on("/ota/check", HTTP_POST, [this]() { handleOnlineUpdate(false); });
 
@@ -133,48 +134,47 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
       WebMessage::info("Builder preparing firmware...");
       break;
 
-    case BUILDER_UPDATE_READY:
-
+    case BUILDER_UPDATE_READY: {
       WebMessage::success("New firmware available");
 
       if (!doUpdate)
         break;
 
+      char finalUrl[160];
 #ifdef ARDUINO_ARCH_ESP8266
-      {
-        UpdateURL update(getUpdateBuilderUrl() + "&type=gz");
+      snprintf(finalUrl, sizeof(finalUrl), "%s&type=gz", getUpdateBuilderUrl());
 #else
-      {
-        UpdateURL update(getUpdateBuilderUrl() + "&type=bin");
+      snprintf(finalUrl, sizeof(finalUrl), "%s&type=bin", getUpdateBuilderUrl());
 #endif
 
-        WebMessage::info("Downloading firmware...");
+      UpdateURL update(finalUrl);
 
-        switch (update.update()) {
-          case HTTP_UPDATE_FAILED:
+      WebMessage::info("Downloading firmware...");
+
+      switch (update.update()) {
+        case HTTP_UPDATE_FAILED:
 
 #ifdef ARDUINO_ARCH_ESP8266
-            if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
-              autoUpdate2Step();
-              return;
-            }
+          if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
+            autoUpdate2Step();
+            return;
+          }
 #endif
 
-            WebMessage::error("Update failed");
-            break;
+          WebMessage::error("Update failed");
+          break;
 
-          case HTTP_UPDATE_NO_UPDATES:
-            WebMessage::info("No updates available");
-            break;
+        case HTTP_UPDATE_NO_UPDATES:
+          WebMessage::info("No updates available");
+          break;
 
-          case HTTP_UPDATE_OK:
-            WebMessage::success("Update successful. Rebooting...");
-            SuplaDevice.scheduleSoftRestart(5000);
-            nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
-            break;
-        }
+        case HTTP_UPDATE_OK:
+          WebMessage::success("Update successful. Rebooting...");
+          SuplaDevice.scheduleSoftRestart(5000);
+          nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
+          break;
       }
-      break;
+    } break;
 
     default:
       Serial.println(F("UNKNOWN STATUS"));
@@ -291,10 +291,10 @@ void HTTPUpdateServer::autoUpdate2Step() {
   strncpy(settings.SSID, bufSSID, MAX_SSID);
   strncpy(settings.PASS, bufPASS, MAX_PASSWORD);
 
-  strncpy(bufHASH, _optionsHash.c_str(), MAX_HASH);
+  strncpy(bufHASH, _optionsHash, MAX_HASH);
   strncpy(settings.HASH, bufHASH, MAX_HASH);
 
-  strncpy(settings.HASH, _optionsHash.c_str(), MAX_HASH);
+  strncpy(settings.HASH, _optionsHash, MAX_HASH);
 
   // if (ConfigESP->getGpio(FUNCTION_CFG_LED) != OFF_GPIO) {
   //   settings.CFG_LED = ConfigESP->getGpio(FUNCTION_CFG_LED);
@@ -308,9 +308,10 @@ void HTTPUpdateServer::autoUpdate2Step() {
 
   Serial.println(F("Starting 2-step OTA update"));
 
-  // tutaj poprawka
-  String url = String(HOST_BUILDER) + "files/AutoUploader.bin";
-  UpdateURL update(url.c_str());
+  char urlBuffer[128];
+  snprintf(urlBuffer, sizeof(urlBuffer), "%sfiles/AutoUploader.bin", HOST_BUILDER);
+
+  UpdateURL update(urlBuffer);
 
   WebMessage::info("Preparing 2-step update...");
 
@@ -346,12 +347,13 @@ void HTTPUpdateServer::autoUpdate2Step() {
 
 #endif
 
-String HTTPUpdateServer::getUpdateBuilderUrl() {
+const char *HTTPUpdateServer::getUpdateBuilderUrl() {
 #ifdef BUILDER_TEST
-  return String(HOST_BUILDER) + "test.php?firmware=" + _optionsHash;
+  snprintf(_urlBuffer, sizeof(_urlBuffer), "%stest.php?firmware=%s", HOST_BUILDER, _optionsHash);
 #else
-  return String(HOST_BUILDER) + "?firmware=" + _optionsHash;
+  snprintf(_urlBuffer, sizeof(_urlBuffer), "%s?firmware=%s", HOST_BUILDER, _optionsHash);
 #endif
+  return _urlBuffer;
 }
 }  // namespace Html
 }  // namespace Supla
