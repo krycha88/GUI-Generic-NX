@@ -9,21 +9,30 @@
 namespace Supla {
 namespace Html {
 
-AuthParameters::AuthParameters() : HtmlElement(HTML_SECTION_NETWORK) {
+AuthParameters::AuthParameters() : CustomHtmlElement(HTML_SECTION_BUTTON_BEFORE) {
 }
 
 AuthParameters::~AuthParameters() {
 }
 
 void AuthParameters::send(Supla::WebSender *sender) {
+  sender->send(
+      "<button type=\"button\" onclick=\"location.href='/auth';\">"
+      "USER AUTH"
+      "</button>");
+}
+
+void AuthParameters::sendCustom(Supla::WebSender *sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg) {
     return;
   }
 
-  sender->send("</div>");
   sender->send("<div class=\"box\">");
   sender->send("<h3>User authentication</h3>");
+
+  sender->send("<form method='POST' action='/'>");
+
   char buf[128] = {};
 
   // ===== LOGIN =====
@@ -50,6 +59,12 @@ void AuthParameters::send(Supla::WebSender *sender) {
   sender->sendNameAndId(passKey);
   sender->send(">");
   sender->send("</div>");
+
+  // ===== SAVE BUTTON =====
+  sender->send("</div>");
+  sender->send("<button type='submit'>Save</button>");
+
+  sender->send("</form>");
 }
 
 bool AuthParameters::handleResponse(const char *key, const char *value) {

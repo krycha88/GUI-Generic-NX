@@ -21,7 +21,6 @@
 #include "template/template_board.h"
 #include "device/channel_manager.h"
 
-#include "html/i2c_sensor_parameter.h"
 #include "html/device_parameter.h"
 #include "html/button_parameter.h"
 #include "html/firmware_update_parameter.h"
@@ -30,6 +29,7 @@
 #include "html/auth_parameters.h"
 #include "html/custom_html_generator.h"
 
+#include "sensor/i2c_sensor_parameter.h"
 #include "display/oled.h"
 #include "network/esp_web_server_auth.h"
 
@@ -53,7 +53,6 @@ void setup() {
   // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
   new Supla::Html::WifiParameters;
-  new Supla::Html::AuthParameters;
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonMulticlickParameters;
@@ -82,6 +81,9 @@ void setup() {
   // new Supla::Html::FirmwareUpdateParameter;
   auto *updateServer = new Supla::Html::HTTPUpdateServer(&authServer);
   authServer.addPage("/update", updateServer);
+
+  auto *auth = new Supla::Html::AuthParameters;
+  authServer.addPage("/auth", auth);
 
   loadChannels();
 

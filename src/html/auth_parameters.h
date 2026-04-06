@@ -1,6 +1,6 @@
 #pragma once
 
-#include <supla/network/html_element.h>
+#include "network/custom_html_element.h"
 
 namespace Supla {
 
@@ -9,12 +9,13 @@ static const char AuthPasswordTag[] = "auth_pass";
 
 namespace Html {
 
-class AuthParameters : public HtmlElement {
+class AuthParameters : public CustomHtmlElement {
  public:
   AuthParameters();
   virtual ~AuthParameters();
 
   void send(Supla::WebSender *sender) override;
+  void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
 };
 
