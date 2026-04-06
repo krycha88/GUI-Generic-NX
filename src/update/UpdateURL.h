@@ -21,9 +21,9 @@
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266httpUpdate.h>
 #elif ARDUINO_ARCH_ESP32
-#include <Update.h>
+#include <WiFi.h>
+#include <WiFiClient.h>
 #include <HTTPUpdate.h>
-#include <HTTPClient.h>
 #endif
 
 #include "ParseURL.h"
