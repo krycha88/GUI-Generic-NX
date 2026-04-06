@@ -24,8 +24,10 @@ class EspWebServerAuth : public EspWebServer {
   static void getBetaHandlerAuth();
   static void postHandlerAuth();
   static void postBetaHandlerAuth();
+  static void logoutHandler();
   static void getFaviconAuth();
-  static void getUpdateHandlerAuth();
+  static void getLogoutHandlerAuth();
+  static void postLogoutHandlerAuth();
 
   char username[32] = "admin";
   char password[64] = "supla";

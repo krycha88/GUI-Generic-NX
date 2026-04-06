@@ -75,7 +75,7 @@ void EspWebServerAuth::getHandlerAuth() {
   if (instance && instance->htmlGenerator) {
     Supla::EspSender sender(instance->getServerPtr());
     instance->notifyClientConnected();
-    instance->htmlGenerator->sendPage(&sender, instance->dataSaved);
+    instance->htmlGenerator->sendPage(&sender, instance->dataSaved, true);
 
     instance->dataSaved = false;
   }
@@ -100,7 +100,6 @@ void EspWebServerAuth::postHandlerAuth() {
 
   if (instance->handlePost()) {
     instance->getServerPtr()->sendHeader("Location", "/", true);
-
     instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
   }
 }
@@ -111,8 +110,31 @@ void EspWebServerAuth::postBetaHandlerAuth() {
 
   if (instance->handlePost(true)) {
     instance->getServerPtr()->sendHeader("Location", "/beta", true);
-
     instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
+  }
+}
+
+void EspWebServerAuth::getLogoutHandlerAuth() {
+  if (!instance->checkAuth())
+    return;
+
+  auto nativeServer = instance->getServerPtr();
+
+  nativeServer->sendHeader("WWW-Authenticate", "Basic realm=\"Login Required\"");
+
+  nativeServer->send(401, "text/plain", "Logged out");
+}
+
+void EspWebServerAuth::postLogoutHandlerAuth() {
+  if (!instance->checkAuth())
+    return;
+
+  if (instance->handlePost()) {
+    auto nativeServer = instance->getServerPtr();
+
+    nativeServer->sendHeader("WWW-Authenticate", "Basic realm=\"Login Required\"");
+
+    nativeServer->send(401, "text/plain", "Logged out");
   }
 }
 
@@ -126,7 +148,6 @@ void EspWebServerAuth::getFaviconAuth() {
 
   svr->setContentLength(CONTENT_LENGTH_UNKNOWN);
   svr->send(200, "image/x-icon", "");
-
   svr->sendContent((const char *)(Supla::favico), sizeof(Supla::favico));
 }
 
@@ -144,7 +165,8 @@ void EspWebServerAuth::start() {
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);
   srv->on("/", HTTP_POST, postHandlerAuth);
   srv->on("/beta", HTTP_POST, postBetaHandlerAuth);
-
+  srv->on("/logout", HTTP_GET, getLogoutHandlerAuth);
+  srv->on("/logout", HTTP_POST, postLogoutHandlerAuth);
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);
 
   srv->onNotFound([this]() {

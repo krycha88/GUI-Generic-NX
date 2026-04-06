@@ -78,7 +78,7 @@ int UpdateURL::update() {
 
   Serial.println("ESP32 OTA start...");
 
-  auto ret = httpUpdate.update(client, host.c_str(), port, path.c_str());
+  auto ret = httpUpdate.update(client, host, port, path);
 
 #endif
 

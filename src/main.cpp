@@ -85,7 +85,7 @@ void setup() {
   authServer.addPage("/update", updateServer);
 
   auto *auth = new Supla::Html::AuthParameters;
-  authServer.addPage("/auth", auth);
+  authServer.addPage("/setup", auth);
 
   loadChannels();
 
