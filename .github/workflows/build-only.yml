@@ -1,0 +1,45 @@
+name: Build SuplaDeviceGUI CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        env:
+          - ESP8266
+          - ESP32
+          - ESP32C3
+          - ESP32S2
+          - ESP32S3
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install platformio
+
+      - name: Build ${{ matrix.env }}
+        run: |
+          echo "Building firmware for ${{ matrix.env }}..."
+          case "${{ matrix.env }}" in
+            ESP8266) pio run -e SuplaDevice_ESP8266 ;;
+            ESP32)   pio run -e SuplaDevice_ESP32 ;;
+            ESP32C3) pio run -e SuplaDevice_ESP32C3 ;;
+            ESP32S2) pio run -e SuplaDevice_ESP32S2 ;;
+            ESP32S3) pio run -e SuplaDevice_ESP32S3 ;;
+          esac
+
+      - name: Build status
+        run: echo "✅ Build for ${{ matrix.env }} finished successfully!"
