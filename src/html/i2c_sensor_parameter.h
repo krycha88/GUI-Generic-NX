@@ -2,7 +2,7 @@
 
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
-#include "device_config.h"
+#include "../device/device_config.h"
 
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_OLED)
   #define SUPLA_I2C

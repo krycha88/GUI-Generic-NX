@@ -5,7 +5,7 @@
 #include <HardwareSerial.h>
 
 #include "device_config.h"
-#include "i2c_sensor_parameter.h"
+#include "html/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
 
 class ChannelManager {

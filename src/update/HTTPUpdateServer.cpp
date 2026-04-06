@@ -2,7 +2,7 @@
 #include "UpdateURL.h"
 #include "UpdateBuilder.h"
 #include "SuplaUpdateCommon.h"
-#include "../web_message.h"
+#include "../html/web_message.h"
 
 #include <supla/network/html_element.h>
 #include <SuplaDevice.h>
