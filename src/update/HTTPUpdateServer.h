@@ -8,7 +8,7 @@ namespace Supla {
 class WebSender;
 }
 
-#define HOST_BUILDER "http://gui-generic-builder.supla.io/"
+#define HOST_BUILDER "http://gui-generic-builder-dev.supla.io/"
 
 namespace Supla {
 namespace Html {
