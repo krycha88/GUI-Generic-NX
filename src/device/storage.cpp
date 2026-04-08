@@ -7,23 +7,17 @@ void loadChannels() {
   if (!cfg)
     return;
 
-  // ===== GPIO channels =====
   cfg->getUInt8("ch_count", &channelCount);
   if (channelCount > MAX_CHANNELS)
     channelCount = MAX_CHANNELS;
 
-  cfg->getBlob("channels", reinterpret_cast<char *>(channels), sizeof(ChannelConfig) * channelCount);
+  cfg->getBlob("channels", reinterpret_cast<char *>(channels), sizeof(ChannelConfig) * MAX_CHANNELS);
 
-  // przygotuj runtime
-  // runtimeChannels.clear();
-  // runtimeChannels.resize(channelCount);
-
-  // ===== I2C sensors =====
   cfg->getUInt8("i2c_count", &i2cSensorCount);
-  // if (i2cSensorCount > MAX_I2C_SENSORS)
-  //   i2cSensorCount = MAX_I2C_SENSORS;
+  if (i2cSensorCount > MAX_I2C_SENSORS)
+    i2cSensorCount = MAX_I2C_SENSORS;
 
-  cfg->getBlob("i2c_sensors", reinterpret_cast<char *>(i2cSensors), sizeof(I2CSensorConfig) * i2cSensorCount);
+  cfg->getBlob("i2c_sensors", reinterpret_cast<char *>(i2cSensors), sizeof(I2CSensorConfig) * MAX_I2C_SENSORS);
 }
 
 void saveChannels() {
@@ -31,15 +25,11 @@ void saveChannels() {
   if (!cfg)
     return;
 
-  // ===== GPIO channels =====
   cfg->setUInt8("ch_count", channelCount);
+  cfg->setBlob("channels", reinterpret_cast<const char *>(channels), sizeof(ChannelConfig) * MAX_CHANNELS);
 
-  cfg->setBlob("channels", reinterpret_cast<const char *>(channels), sizeof(ChannelConfig) * channelCount);
-
-  // ===== I2C sensors =====
-  // cfg->setUInt8("i2c_count", i2cSensorCount);
-
-  cfg->setBlob("i2c_sensors", reinterpret_cast<const char *>(i2cSensors), sizeof(I2CSensorConfig) * i2cSensorCount);
+  cfg->setUInt8("i2c_count", i2cSensorCount);
+  cfg->setBlob("i2c_sensors", reinterpret_cast<const char *>(i2cSensors), sizeof(I2CSensorConfig) * MAX_I2C_SENSORS);
 
   cfg->saveWithDelay(5000);
 }

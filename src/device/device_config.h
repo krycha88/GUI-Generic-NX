@@ -94,7 +94,11 @@ struct GpioFunction {
 
 // ===================== GLOBALNE ZMIENNE =====================
 
+#ifdef ESP8266
 #define MAX_CHANNELS 16
+#else
+#define MAX_CHANNELS 32
+#endif
 
 extern ChannelConfig channels[MAX_CHANNELS];
 extern uint8_t channelCount;

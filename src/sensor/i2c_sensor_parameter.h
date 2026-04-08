@@ -5,9 +5,8 @@
 #include "../device/device_config.h"
 
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_OLED)
-  #define SUPLA_I2C
+#define SUPLA_I2C
 #endif
-
 
 // ======================================================================
 //   ENUM – TYLKO WŁĄCZONE CZUJNIKI
@@ -46,7 +45,11 @@ struct I2CSensorConfig {
   uint8_t suplaChannelNumber;
 };
 
+#ifdef ESP8266
 #define MAX_I2C_SENSORS 8
+#else
+#define MAX_I2C_SENSORS 16
+#endif
 
 extern I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
 extern uint8_t i2cSensorCount;
