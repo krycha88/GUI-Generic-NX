@@ -10,7 +10,7 @@ class CustomHtmlElement : public HtmlElement {
   explicit CustomHtmlElement(HtmlSection section = HTML_SECTION_FORM);
   virtual ~CustomHtmlElement();
 
-  virtual void sendCustom(Supla::WebSender *sender) = 0;
+  virtual void sendCustom(Supla::WebSender *sender);
   virtual bool customHandleResponse(const char *key, const char *value);
 };
 
