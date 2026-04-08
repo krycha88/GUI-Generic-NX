@@ -1,9 +1,12 @@
 #include "esp_web_server_auth.h"
 
+#include "update/HTTPUpdateServer.h"
+#include "custom_html_element.h"
+#include "../html/custom_html_generator.h"
+
 #include <supla/log_wrapper.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
-#include "update/HTTPUpdateServer.h"
 
 using namespace Supla;
 
@@ -22,9 +25,13 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
 
     Supla::EspSender sender(getServerPtr());
 
-    customGenerator->sendPageBegin(&sender);
+    if (customGenerator) {
+      customGenerator->sendPageBegin(&sender);
+    }
     element->sendCustom(&sender);
-    customGenerator->sendPageEnd(&sender);
+    if (customGenerator) {
+      customGenerator->sendPageEnd(&sender);
+    }
   });
 
   srv->on(url, HTTP_POST, [this, element, url]() {
@@ -32,7 +39,6 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
       return;
 
     auto srvPtr = getServerPtr();
-
     for (uint8_t i = 0; i < srvPtr->args(); i++) {
       element->handleResponse(srvPtr->argName(i).c_str(), srvPtr->arg(i).c_str());
     }
