@@ -1,0 +1,1208 @@
+#ifdef SUPLA_OLED
+#include "oled.h"
+
+#ifdef ARDUINO_ARCH_ESP8266
+#include <ESP8266WiFi.h>
+#else
+#include <WiFi.h>
+#endif
+
+#include <SSD1306Wire.h>
+#include <SH1106Wire.h>
+
+#ifdef SUPLA_THERMOSTAT
+#include <supla/control/hvac_base.h>
+#include "../control/ThermostatGUI.h"
+#endif
+
+#include <SuplaDevice.h>
+#include <supla/clock/clock.h>
+#include <supla/sensor/therm_hygro_press_meter.h>
+#include <supla/sensor/distance.h>
+
+#include "../device/device_utils.h"
+
+#define BUF_SIZE 16
+#define S_ERROR  "-1"
+
+OledConfig oledConfig;
+
+OLEDDisplay* SuplaOled::display = nullptr;
+OLEDDisplayUi* SuplaOled::ui = nullptr;
+FrameCallback SuplaOled::frames[MAX_FRAMES] = {nullptr};
+oledStruct SuplaOled::oled[MAX_FRAMES] = {};
+uint8_t SuplaOled::frameCount = 0;
+int SuplaOled::oledType = 0;
+
+void SuplaOled::formatValue(double value, double notAvailable, uint8_t precision, char* buf, size_t len) {
+  if (value == notAvailable) {
+    strncpy(buf, S_ERROR, len);
+    buf[len - 1] = '\0';
+    return;
+  }
+
+  snprintf(buf, len, "%.*f", precision, value);
+}
+
+void SuplaOled::getTempString(double v, char* buf, size_t len) {
+  formatValue(v, TEMPERATURE_NOT_AVAILABLE, 1, buf, len);
+}
+
+void SuplaOled::getHumidityString(double v, char* buf, size_t len) {
+  formatValue(v, HUMIDITY_NOT_AVAILABLE, 1, buf, len);
+}
+
+void SuplaOled::getPressureString(double v, char* buf, size_t len) {
+  formatValue(v, PRESSURE_NOT_AVAILABLE, 0, buf, len);
+}
+
+void SuplaOled::getDistanceString(double v, char* buf, size_t len) {
+  formatValue(v, DISTANCE_NOT_AVAILABLE, 2, buf, len);
+}
+
+int SuplaOled::getWidthUnit(OLEDDisplay* display, const char* value) {
+  int width = display->getStringWidth(value);
+
+  if (strcmp(value, S_ERROR) == 0)
+    return (display->getWidth() / 2) + (width / 4);
+
+  return (display->getWidth() / 2) + (width / 2);
+}
+
+int SuplaOled::getWidthValue(OLEDDisplay* display, const char* value) {
+  int width = display->getStringWidth(value);
+
+  if (strcmp(value, S_ERROR) == 0)
+    return (display->getWidth() / 2) - (width / 5);
+
+  return (display->getWidth() / 2) - (width / 2);
+}
+
+int SuplaOled::getQuality() {
+  if (WiFi.status() != WL_CONNECTED)
+    return -1;
+
+  int dBm = WiFi.RSSI();
+
+  if (dBm <= -100)
+    return 0;
+  if (dBm >= -50)
+    return 100;
+
+  return 2 * (dBm + 100);
+}
+
+void SuplaOled::displayUiSignal(OLEDDisplay* display) {
+  int x = display->getWidth() - 17;
+  int y = 0;
+  int value = getQuality();
+
+  display->setColor(BLACK);
+  display->fillRect(x, y, 46, 16);
+  display->setColor(WHITE);
+  if (value == -1) {
+    display->setFont(ArialMT_Win1250_Plain_10);
+    display->drawString(x + 1, y, "x");
+  }
+  else {
+    if (value > 0)
+      display->fillRect(x, y + 6, 3, 4);
+
+    if (value >= 25)
+      display->fillRect(x + 4, y + 4, 3, 6);
+
+    if (value >= 50)
+      display->fillRect(x + 8, y + 2, 3, 8);
+
+    if (value >= 75)
+      display->fillRect(x + 12, y, 3, 10);
+  }
+}
+
+void SuplaOled::msOverlay(OLEDDisplay* display, OLEDDisplayUiState* state) {
+  displayUiSuplaClock(display);
+  displayUiSignal(display);
+  displayRelay(display, state);
+}
+
+void SuplaOled::displayUiSuplaStatus(OLEDDisplay* display) {
+  if (!display)
+    return;
+
+  int x = 0;
+  int y = display->getHeight() / 3;
+  display->clear();
+
+  // opcjonalnie możesz wyświetlić signal
+  displayUiSignal(display);
+
+  display->setFont(ArialMT_Win1250_Plain_10);
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+  display->setColor(WHITE);
+
+  // Pobranie statusu SUPLA
+  if (SuplaDevice.prepareLastStateLog()) {
+    bool firstElement = true;
+    char buf[128];  // bufor na wyświetlany status
+    buf[0] = 0;
+
+    while (char* lastState = SuplaDevice.getLastStateLog()) {
+      if (!firstElement) {
+        strlcat(buf, ", ", sizeof(buf));
+      }
+      firstElement = false;
+      strlcat(buf, lastState, sizeof(buf));
+    }
+
+    display->drawStringMaxWidth(x, y, display->getWidth(), buf);
+  }
+
+  display->display();
+}
+
+void SuplaOled::displayUiSuplaClock(OLEDDisplay* display) {
+  if (display->getWidth() > 64) {
+    char clockBuff[6];
+    auto suplaClock = SuplaDevice.getClock();
+
+    if (suplaClock->isReady()) {
+      sprintf_P(clockBuff, PSTR("%02d:%02d"), suplaClock->getHour(), suplaClock->getMin());
+
+      display->setColor(WHITE);
+      display->setFont(ArialMT_Plain_10);
+      display->setTextAlignment(TEXT_ALIGN_LEFT);
+
+      display->drawString(0, display->getHeight() - 10, clockBuff);
+    }
+  }
+}
+
+void SuplaOled::displayConfigMode(OLEDDisplay* display) {
+  if (!display)
+    return;
+
+  display->clear();
+  display->setFont(ArialMT_Win1250_Plain_10);
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+  display->setColor(WHITE);
+
+  // --- Ostatni status SUPLA ---
+  char* lastState = nullptr;
+  if (SuplaDevice.prepareLastStateLog()) {
+    while (char* state = SuplaDevice.getLastStateLog()) {
+      lastState = state;  // zachowujemy tylko ostatni element
+    }
+  }
+
+  // Wyświetlenie statusu na samej górze
+  if (lastState) {
+    display->drawStringMaxWidth(0, 0, display->getWidth(), lastState);
+  }
+
+  // --- AP i IP trochę wyżej od dołu ---
+  int fontHeight = 13;                                                 // wysokość czcionki
+  int offsetFromBottom = 30;                                           // px od dolnej krawędzi
+  int yBottom = display->getHeight() - offsetFromBottom - fontHeight;  // AP
+
+  display->drawString(0, yBottom, WiFi.softAPSSID());
+  display->drawString(0, yBottom + fontHeight, "192.168.4.1");  // IP poniżej AP
+
+  display->display();
+}
+
+void SuplaOled::displayUiBlank(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  // display->drawXbm(10, 17, supla_logo_width, supla_logo_height, supla_logo_bits);
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+  display->setFont(ArialMT_Win1250_Plain_16);
+  display->drawString(10, display->getHeight() / 2, F("SUPLA"));
+}
+
+void SuplaOled::displayUiGeneral(
+    OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, double value, const char* unit, const uint8_t* xbm) {
+  char buf[16];
+  snprintf(buf, sizeof(buf), "%.1f", value);
+  displayUiGeneral(display, state, x, y, buf, unit, xbm);
+}
+
+void SuplaOled::displayUiGeneral(
+    OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, const char* value, const char* unit, const uint8_t* xbm) {
+  display->setColor(WHITE);
+
+  if (xbm != nullptr && display->getWidth() > 64) {
+    int drawHeightIcon = display->getHeight() / 2 - 10;
+    display->drawXbm(x, y + drawHeightIcon, 32, 32, xbm);
+  }
+
+  char full[32];
+
+  if (unit && unit[0] != '\0') {
+    snprintf(full, sizeof(full), "%s %s", value, unit);
+  }
+  else {
+    strncpy(full, value, sizeof(full));
+    full[sizeof(full) - 1] = 0;
+  }
+
+  if (oled[state->currentFrame].name[0] != '\0') {
+    display->setFont(ArialMT_Win1250_Plain_10);
+    display->drawString(getWidthValue(display, oled[state->currentFrame].name), display->getHeight() / 2 - 12, oled[state->currentFrame].name);
+  }
+
+  display->setFont(ArialMT_Win1250_Plain_24);
+  display->setTextAlignment(TEXT_ALIGN_CENTER);
+
+  int centerX = x + (display->getWidth() / 2);
+
+  display->drawString(centerX, y + display->getHeight() / 2 - 2, full);
+}
+
+void SuplaOled::displayUiThreeValues(
+    OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, double value1, double value2, double value3, const char* unit) {
+  display->setColor(WHITE);
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+
+  char buf1[BUF_SIZE], buf2[BUF_SIZE], buf3[BUF_SIZE];
+  snprintf(buf1, BUF_SIZE, (abs(value1) >= 100) ? "%.0f" : "%.1f", value1);
+  snprintf(buf2, BUF_SIZE, (abs(value2) >= 100) ? "%.0f" : "%.1f", value2);
+  snprintf(buf3, BUF_SIZE, (abs(value3) >= 100) ? "%.0f" : "%.1f", value3);
+
+  //   String name = ConfigManager->get(KEY_NAME_SENSOR)->getElement(state->currentFrame);
+  //   if (!name.isEmpty()) {
+  //     display->setFont(ArialMT_Win1250_Plain_10);
+  //     int16_t nameWidth = getWidthValue(display, name);
+  //     display->drawString(x + nameWidth, y + display->getHeight() / 2 - 16, name);
+  //   }
+
+  display->setFont(ArialMT_Win1250_Plain_16);
+
+  int16_t screenWidth = display->getWidth();
+  int16_t value1Width = display->getStringWidth(buf1);
+  int16_t value2Width = display->getStringWidth(buf2);
+  int16_t value3Width = display->getStringWidth(buf3);
+
+  int16_t totalValuesWidth = value1Width + value2Width + value3Width;
+  int16_t remainingSpace = screenWidth - totalValuesWidth;
+  int16_t gap = remainingSpace / 4;
+
+  int16_t xOffset = x + (screenWidth - totalValuesWidth - (gap * 2)) / 2;
+  int16_t verticalOffset = y + display->getHeight() / 2;
+
+  display->drawString(xOffset, verticalOffset, buf1);
+  xOffset += value1Width + gap;
+  display->drawString(xOffset, verticalOffset, buf2);
+  xOffset += value2Width + gap;
+  display->drawString(xOffset, verticalOffset, buf3);
+
+  if (unit && unit[0] != '\0') {
+    int16_t unitWidth = display->getStringWidth(unit);
+    int16_t unitOffset = screenWidth - unitWidth - 5;
+    display->drawString(unitOffset, verticalOffset, unit);
+  }
+}
+
+void SuplaOled::displayRelay(OLEDDisplay* display, OLEDDisplayUiState* state) {
+  uint8_t relayIndex = 0;
+  size_t maxIterations = 8;
+  char buf[4];
+
+  display->setFont(ArialMT_Win1250_Plain_10);
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+
+  for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
+    if (auto channel = element->getChannel()) {
+      if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY) {
+        bool isOn = channel->getValueBool();
+
+        int posX = relayIndex * 15;
+
+        snprintf(buf, sizeof(buf), "%d", relayIndex + 1);
+
+        if (isOn) {
+          display->setColor(WHITE);
+          display->fillRect(posX, 1, 10, 10);
+
+          display->setColor(BLACK);
+          display->drawString(posX + 2, 0, buf);
+        }
+        else {
+          display->setColor(WHITE);
+          display->drawRect(posX, 1, 10, 10);
+          display->drawString(posX + 2, 0, buf);
+        }
+
+        relayIndex++;
+        if (relayIndex >= maxIterations)
+          break;
+      }
+    }
+  }
+
+  display->setColor(WHITE);
+}
+
+void SuplaOled::displayTemperature(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
+
+  char buf[BUF_SIZE];
+  getTempString(channel->getValueDouble(), buf, sizeof(buf));
+
+  displayUiGeneral(display, state, x, y, buf, "°C", temp_bits);
+}
+
+void SuplaOled::displayDoubleHumidity(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
+
+  if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
+    char buf[BUF_SIZE];
+    getHumidityString(channel->getValueDoubleSecond(), buf, sizeof(buf));
+
+    displayUiGeneral(display, state, x, y, buf, "%", humidity_bits);
+  }
+}
+
+void SuplaOled::displayPressure(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
+
+  if (!channel)
+    return;
+
+  char buf[BUF_SIZE];
+  getPressureString(channel->getValueDouble(), buf, sizeof(buf));
+
+  displayUiGeneral(display, state, x, y, buf, "hPa", pressure_bits);
+}
+
+void SuplaOled::displayDistance(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
+  if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_DISTANCESENSOR) {
+    char buf[BUF_SIZE];
+    getDistanceString(channel->getValueDouble(), buf, sizeof(buf));
+    displayUiGeneral(display, state, x, y, buf, "m", distance_bits);
+  }
+}
+
+void SuplaOled::displayGeneral(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount)
+    return;
+
+  if (channel) {
+    if (oled[state->currentFrame].forSecondaryValue) {
+      displayUiGeneral(display, state, x, y, channel->getValueDoubleSecond());
+    }
+    else {
+      displayUiGeneral(display, state, x, y, channel->getValueDouble());
+    }
+  }
+}
+
+bool SuplaOled::readElectricityMeterValues(OLEDDisplay* display,
+                                           OLEDDisplayUiState* state,
+                                           int16_t& x,
+                                           int16_t& y,
+                                           TSuplaChannelExtendedValue*& extValue,
+                                           TElectricityMeter_ExtendedValue_V3*& emValue,
+                                           _supla_int_t& flags) {
+  auto channel = oled[state->currentFrame].channel;
+  if (state->currentFrame >= frameCount) {
+    return false;
+  }
+
+  if (!channel) {
+    displayUiGeneral(display, state, x, y, "Channel error");
+    return false;
+  }
+
+  extValue = channel->getExtValue();
+  if (extValue == nullptr) {
+    displayUiGeneral(display, state, x, y, "Ext value error");
+    return false;
+  }
+
+  emValue = reinterpret_cast<TElectricityMeter_ExtendedValue_V3*>(extValue->value);
+  if (emValue == nullptr || emValue->m_count < 1) {
+    displayUiGeneral(display, state, x, y, "Data error");
+    return false;
+  }
+
+  flags = channel->getFlags();
+  return true;
+}
+
+void SuplaOled::displayEnergyVoltage(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  TSuplaChannelExtendedValue* extValue;
+  TElectricityMeter_ExtendedValue_V3* emValue;
+  _supla_int_t flags;
+
+  if (!readElectricityMeterValues(display, state, x, y, extValue, emValue, flags)) {
+    return;
+  }
+
+  char buf[BUF_SIZE];
+
+  if (flags & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)) {
+    double voltage = emValue->m[0].voltage[0] / 100.0;
+    snprintf(buf, sizeof(buf), "%.0f", voltage);
+    displayUiGeneral(display, state, x, y, buf, "V");
+  }
+  else {
+    if (oledType == OLED_SSD1306_0_66) {
+      double avg = (emValue->m[0].voltage[0] + emValue->m[0].voltage[1] + emValue->m[0].voltage[2]) / 3.0 / 100.0;
+
+      snprintf(buf, sizeof(buf), "%.0f", avg);
+      displayUiGeneral(display, state, x, y, buf, "V");
+    }
+    else {
+      double v1 = emValue->m[0].voltage[0] / 100.0;
+      double v2 = emValue->m[0].voltage[1] / 100.0;
+      double v3 = emValue->m[0].voltage[2] / 100.0;
+
+      displayUiThreeValues(display, state, x, y, v1, v2, v3, "");
+    }
+  }
+}
+
+void SuplaOled::displayEnergyCurrent(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  TSuplaChannelExtendedValue* extValue;
+  TElectricityMeter_ExtendedValue_V3* emValue;
+  _supla_int_t flags;
+
+  if (!readElectricityMeterValues(display, state, x, y, extValue, emValue, flags)) {
+    return;
+  }
+
+  char buf[BUF_SIZE];
+
+  if (flags & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)) {
+    double current = emValue->m[0].current[0] / 1000.0;
+    snprintf(buf, sizeof(buf), "%.1f", current);
+    displayUiGeneral(display, state, x, y, buf, "A");
+  }
+  else {
+    if (oledType == OLED_SSD1306_0_66) {
+      double sum = (emValue->m[0].current[0] + emValue->m[0].current[1] + emValue->m[0].current[2]) / 1000.0;
+
+      snprintf(buf, sizeof(buf), "%.1f", sum);
+      displayUiGeneral(display, state, x, y, buf, "A");
+    }
+    else {
+      double c1 = emValue->m[0].current[0] / 1000.0;
+      double c2 = emValue->m[0].current[1] / 1000.0;
+      double c3 = emValue->m[0].current[2] / 1000.0;
+
+      displayUiThreeValues(display, state, x, y, c1, c2, c3, "");
+    }
+  }
+}
+
+void SuplaOled::displayEnergyPowerActive(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  TSuplaChannelExtendedValue* extValue;
+  TElectricityMeter_ExtendedValue_V3* emValue;
+  _supla_int_t flags;
+
+  if (!readElectricityMeterValues(display, state, x, y, extValue, emValue, flags)) {
+    return;
+  }
+
+  char buf[BUF_SIZE];
+
+  if (flags & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)) {
+    double power = emValue->m[0].power_active[0] / 100000.0;
+    snprintf(buf, sizeof(buf), "%.1f", power);
+    displayUiGeneral(display, state, x, y, buf, "W");
+  }
+  else {
+    if (oledType == OLED_SSD1306_0_66) {
+      double sum = (emValue->m[0].power_active[0] + emValue->m[0].power_active[1] + emValue->m[0].power_active[2]) / 100000.0;
+
+      snprintf(buf, sizeof(buf), "%.1f", sum);
+      displayUiGeneral(display, state, x, y, buf, "W");
+    }
+    else {
+      double p1 = emValue->m[0].power_active[0] / 100000.0;
+      double p2 = emValue->m[0].power_active[1] / 100000.0;
+      double p3 = emValue->m[0].power_active[2] / 100000.0;
+
+      displayUiThreeValues(display, state, x, y, p1, p2, p3, "");
+    }
+  }
+}
+
+void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  //   uint8_t mainThermometr = 0;
+  //   uint8_t auxThermometr = 0;
+  //   uint8_t thermostatIndex = oled[state->currentFrame].nrRelay;
+  //   uint8_t channelSensor = oled[state->currentFrame].channelSensor;
+  //   int8_t shiftWhenAddedRelay = 0;
+  //   int centerYPosition = y + display->getHeight() / 2 - 8;
+
+  // #if defined(SUPLA_RELAY) || defined(SUPLA_ROLLERSHUTTER)
+  //   if (getCountActiveThermostat() < Supla::GUI::relay.size()) {
+  //     shiftWhenAddedRelay = 12;
+  //   }
+  // #endif
+
+  //   auto channel = getChanelByChannelNumber(channelSensor);
+
+  //   if (channel && thermostatIndex >= 0) {
+  //     mainThermometr = ConfigManager->get(KEY_THERMOSTAT_MAIN_THERMOMETER_CHANNEL)->getElement(thermostatIndex).toInt();
+  //     auxThermometr = ConfigManager->get(KEY_THERMOSTAT_AUX_THERMOMETER_CHANNEL)->getElement(thermostatIndex).toInt();
+
+  //     auto channelMainThermometr = getChanelByChannelNumber(mainThermometr);
+  //     double mainTemperature = getTemperatureFromChannelThermometr(channelMainThermometr);
+
+  //     double setpointTemperature = 0;
+  //     uint8_t thermostatType = ConfigManager->get(KEY_THERMOSTAT_TYPE)->getElement(thermostatIndex).toInt();
+  //     if (thermostatType == Supla::GUI::THERMOSTAT_COOL) {
+  //       setpointTemperature = channel->getHvacSetpointTemperatureCool() / 100.0;
+  //     }
+  //     else {
+  //       setpointTemperature = channel->getHvacSetpointTemperatureHeat() / 100.0;
+  //     }
+
+  //     display->setColor(WHITE);
+  //     display->setTextAlignment(TEXT_ALIGN_LEFT);
+
+  //     if (auxThermometr != channelSensor) {
+  //       auto channelAuxThermometr = getChanelByChannelNumber(auxThermometr);
+  //       double auxTemperature = getTemperatureFromChannelThermometr(channelAuxThermometr);
+
+  //       display->setFont(ArialMT_Win1250_Plain_24);
+  //       display->drawString(x + 15, centerYPosition, getTempString(mainTemperature));
+  //       display->drawString((x + 14) + display->getWidth() / 2, centerYPosition, getTempString(auxTemperature));
+  //     }
+  //     else {
+  //       display->setFont(ArialMT_Win1250_Plain_24);
+  //       display->drawString(x + getWidthValue(display, getTempString(mainTemperature)) - 6, centerYPosition,
+  //                           getTempString(mainTemperature) + S_CELSIUS);
+  //     }
+
+  //     if (channel->getHvacMode() != SUPLA_HVAC_MODE_OFF) {
+  //       if (channel->getHvacIsOnBool()) {
+  //         display->setColor(WHITE);
+  //         int16_t x0 = 0, y0 = 10;
+  //         int16_t x1 = 10, y1 = 10;
+  //         int16_t x2 = 5, y2 = 5;
+
+  //         if (thermostatType == Supla::GUI::THERMOSTAT_COOL) {
+  //           y0 = 0;
+  //           y1 = 0;
+  //         }
+
+  //         y0 += shiftWhenAddedRelay + 13;
+  //         y1 += shiftWhenAddedRelay + 13;
+  //         y2 += shiftWhenAddedRelay + 13;
+
+  //         display->fillTriangle(x0, y0, x1, y1, x2, y2);
+  //       }
+
+  //       if (channel->isHvacFlagWeeklySchedule()) {
+  //         display->setFont(ArialMT_Plain_10);
+  //         display->drawString(display->getWidth() / 2 + 20, 0 + shiftWhenAddedRelay, String("P"));
+  //       }
+  //       else {
+  //         display->setFont(ArialMT_Plain_10);
+  //         display->drawString(display->getWidth() / 2 + 20, 0 + shiftWhenAddedRelay, String("M"));
+  //       }
+
+  //       display->setFont(ArialMT_Win1250_Plain_10);
+  //       display->drawString(display->getWidth() - 47, display->getHeight() - 10, String("set"));
+
+  //       display->setFont(ArialMT_Plain_16);
+  //       display->drawString(display->getWidth() - 30, display->getHeight() - 15, getTempString(setpointTemperature).c_str());
+  //     }
+
+  //     String name = ConfigManager->get(KEY_NAME_SENSOR)->getElement(state->currentFrame);
+  //     if (!name.isEmpty()) {
+  //       display->setFont(ArialMT_Win1250_Plain_10);
+  //       display->drawString(0, 0 + shiftWhenAddedRelay, name);
+  //     }
+  //   }
+}
+
+SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPin), scl(sclPin) {
+  Serial.println("SuplaOled::onInit START");
+
+  // Reset
+  frameCount = 0;
+  display = nullptr;
+  oledType = 0;
+}
+
+void SuplaOled::onInit() {
+  if (sda == -1 || scl == -1) {
+    Serial.println("SDA/SCL not defined, OLED disabled");
+    return;
+  }
+
+  Serial.print("Using SDA pin: ");
+  Serial.println(sda);
+  Serial.print("Using SCL pin: ");
+  Serial.println(scl);
+
+  // Wybór magistrali I2C
+  HW_I2C i2cBus = I2C_ONE;
+
+  switch (oledConfig.type) {
+    case OLED_SSD1306_0_96:
+      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
+      oledType = OLED_SSD1306_0_96;
+      break;
+    case OLED_SH1106_1_3:
+      display = new SH1106Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
+      oledType = OLED_SH1106_1_3;
+      break;
+    case OLED_SSD1306_0_66:
+      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_64_48, i2cBus);
+      oledType = OLED_SSD1306_0_66;
+      break;
+    default:
+      Serial.println("Unsupported OLED type");
+      return;
+  }
+
+  Serial.print("OLED: ");
+  Serial.println((oledType == OLED_SH1106_1_3) ? "SH1106 1.3\"" : "SSD1306");
+
+  // Dodanie zegara
+  SuplaDevice.addClock(new Supla::Clock);
+
+  // Overlays
+  overlays[0] = {msOverlay};
+
+  int maxFrames = DeviceUtils::getCountSensorChannels() + DeviceUtils::getCountActiveThermostat();
+  if (maxFrames == 0)
+    maxFrames = 1;
+
+  ui = new OLEDDisplayUi(display);
+
+  ui->setFrames(frames, frameCount);
+
+  // Add overlays
+  ui->setOverlays(overlays, overlaysCount);
+
+  uint8_t nrRelay = 0;
+
+  // Iteracja po wszystkich elementach
+  for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
+    if (auto channel = element->getChannel()) {
+      // --- tryb z termostatami ---
+      if (DeviceUtils::getCountActiveThermostat() != 0) {
+        if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY)
+          nrRelay++;
+
+        if (channel->getChannelType() == SUPLA_CHANNELTYPE_HVAC) {
+          uint8_t idx = frameCount;
+          frames[idx] = SuplaOled::displayThermostat;
+          oled[idx].channelSensor = channel->getChannelNumber();
+          oled[idx].channel = channel;
+          oled[idx].nrRelay = nrRelay;
+          nrRelay++;
+          frameCount++;
+        }
+      }
+      // --- tryb tylko sensory ---
+      else {
+        uint8_t idx = frameCount;
+        switch (channel->getChannelType()) {
+          case SUPLA_CHANNELTYPE_THERMOMETER:
+            frames[idx] = SuplaOled::displayTemperature;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
+            frames[idx] = SuplaOled::displayTemperature;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+
+            idx = frameCount;
+            frames[idx] = SuplaOled::displayDoubleHumidity;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          case SUPLA_CHANNELTYPE_HUMIDITYSENSOR:
+            frames[idx] = SuplaOled::displayGeneral;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            oled[idx].forSecondaryValue = true;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          case SUPLA_CHANNELTYPE_DISTANCESENSOR:
+            frames[idx] = SuplaOled::displayDistance;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            oled[idx].forSecondaryValue = false;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          case SUPLA_CHANNELTYPE_ELECTRICITY_METER:
+            frames[idx] = SuplaOled::displayEnergyVoltage;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+
+            idx = frameCount;
+            frames[idx] = SuplaOled::displayEnergyCurrent;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+
+            idx = frameCount;
+            frames[idx] = SuplaOled::displayEnergyPowerActive;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          case SUPLA_CHANNELTYPE_PRESSURESENSOR:
+            frames[idx] = SuplaOled::displayPressure;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
+            frames[idx] = SuplaOled::displayGeneral;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            oled[idx].forSecondaryValue = false;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+            break;
+
+          default:
+            break;
+        }
+
+        // Secondary channel
+        if (auto secondary = element->getSecondaryChannel()) {
+          if (secondary->getChannelType() == SUPLA_CHANNELTYPE_PRESSURESENSOR) {
+            idx = frameCount;
+            frames[idx] = SuplaOled::displayPressure;
+            oled[idx].channelSensor = secondary->getChannelNumber();
+            oled[idx].channel = secondary;
+            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
+            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            frameCount++;
+          }
+        }
+      }
+    }
+  }
+  // Brak kanałów → pusty ekran
+  if (frameCount == 0) {
+    frames[0] = SuplaOled::displayUiBlank;
+    frameCount = 1;
+  }
+  // Animacje
+  setupAnimate();
+
+  ui->setTargetFPS(60);
+  ui->setFrameAnimation(SLIDE_LEFT);
+  ui->setFrames(frames, frameCount);
+  ui->setOverlays(overlays, overlaysCount);
+  ui->init();
+
+  if (oledConfig.brightness != 0) {
+    display->setBrightness(255);
+    timeLastChangeOled = millis();
+  }
+  else {
+    display->setBrightness(oledConfig.brightness * 255);
+  }
+  display->flipScreenVertically();
+  display->setFontTableLookupFunction(&utf8win1250);
+
+  Serial.println("SuplaOled::onInit END");
+}
+
+void SuplaOled::iterateAlways() {
+  // tryb konfiguracji
+  int currentStatus = SuplaDevice.getCurrentStatus();
+  if (currentStatus == STATUS_CONFIG_MODE) {
+    displayConfigMode(display);
+    return;
+  }
+
+  // odczyt z konfiguracji OLED
+  int backlightTime = oledConfig.backlightTime;  // w sekundach
+  int screenTime = oledConfig.screenTime;        // w sekundach
+
+  // automatyczne wyłączanie podświetlenia
+  if ((currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_NETWORK_DISCONNECTED || currentStatus == STATUS_INITIALIZED ||
+       currentStatus == STATUS_REGISTER_IN_PROGRESS) &&
+      backlightTime != 0) {
+    if (millis() - timeLastChangeOled > (unsigned long)(backlightTime * 1000) && this->isDisplayEnabled()) {
+      this->enableDisplay(false);
+    }
+
+    // automatyczna zmiana ramek
+    if (screenTime > 0 && getFrameCount() > 1) {
+      ui->enableAutoTransition();
+      ui->setTimePerFrame(screenTime * 1000);
+    }
+    else {
+      ui->disableAutoTransition();
+    }
+
+    // aktualizacja UI
+    int remainingTimeBudget = ui->update();
+    if (remainingTimeBudget > 0) {
+      delay(remainingTimeBudget);
+    }
+  }
+  else {
+    displayUiSuplaStatus(display);
+  }
+}
+
+void SuplaOled::setupAnimate() {
+  if (getFrameCount() == 1) {
+    ui->disableAllIndicators();
+    ui->disableAutoTransition();
+  }
+  else if (getFrameCount() <= 6) {
+    ui->setIndicatorPosition(BOTTOM);
+    ui->setIndicatorDirection(LEFT_RIGHT);
+
+    // if (ConfigManager->get(KEY_OLED_ANIMATION)->getValueInt() > 0) {
+    //   ui->enableAutoTransition();
+    //   ui->setTimePerFrame(ConfigManager->get(KEY_OLED_ANIMATION)->getValueInt() * 1000);
+    // }
+    // else {
+    ui->disableAutoTransition();
+    ui->setTimePerTransition(250);
+    // }
+  }
+  else {
+    ui->disableAllIndicators();
+  }
+}
+
+void SuplaOled::handleAction(int event, int action) {
+  if (action == OLED_NEXT_FRAME) {
+    ui->nextFrame();
+  }
+}
+
+void SuplaOled::enableDisplay(bool isOn) {
+  // if (!oledON && isOn && ConfigESP->getBrightnessLevelOLED() != 100) {
+  display->setBrightness(255);
+  // }
+
+  if (isOn) {
+    ui->disableAutoTransition();
+  }
+  else {
+    int brightnessLevel = 100;  //= ConfigManager->get(KEY_OLED_BACK_LIGHT)->getValueInt();
+
+    // if (brightnessLevel != 100) {
+    display->setBrightness((brightnessLevel / 100.0) * 255);
+    // }
+  }
+
+  oledON = isOn;
+  timeLastChangeOled = millis();
+}
+
+namespace Supla {
+namespace Html {
+OledParameter::OledParameter() {
+  initOledConfig();
+  onLoadState();
+}
+
+void OledParameter::send(Supla::WebSender* sender) {
+  sender->send("</div>");
+  sender->send("<div id=\"oledSection\" style=\"display:none;\">");
+  sender->send("<div class=\"box\">");
+
+  sender->send("<h3>OLED</h3>");
+
+  char name[32];
+  char value[8];
+
+  // Typ OLED
+  sender->send("<div class=\"form-field\">");
+  sender->sendLabelFor("oled_type", "Display type");
+
+  sender->send("<select name=\"oled_type\">");
+
+  sender->send("<option value=\"1\"");
+  if (oledConfig.type == OLED_SSD1306_0_96)
+    sender->send(" selected");
+  sender->send(">SSD1306 0.96</option>");
+
+  sender->send("<option value=\"2\"");
+  if (oledConfig.type == OLED_SH1106_1_3)
+    sender->send(" selected");
+  sender->send(">SH1106 1.3</option>");
+
+  sender->send("<option value=\"3\"");
+  if (oledConfig.type == OLED_SSD1306_0_66)
+    sender->send(" selected");
+  sender->send(">SSD1306 0.66</option>");
+
+  sender->send("</select>");
+  sender->send("</div>");
+
+  // Backlight time
+  sender->send("<div class=\"form-field\">");
+  sender->sendLabelFor("oled_backlight", "Backlight time (s)");
+
+  snprintf(value, sizeof(value), "%u", oledConfig.backlightTime);
+
+  sender->send("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_backlight\" value=\"");
+  sender->send(value);
+  sender->send("\">");
+  sender->send("</div>");
+
+  // Screen time
+  sender->send("<div class=\"form-field\">");
+  sender->sendLabelFor("oled_screen_time", "Screen time (s)");
+
+  snprintf(value, sizeof(value), "%u", oledConfig.screenTime);
+
+  sender->send("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_screen_time\" value=\"");
+  sender->send(value);
+  sender->send("\">");
+  sender->send("</div>");
+
+  // Brightness
+  sender->send("<div class=\"form-field\">");
+  sender->sendLabelFor("oled_brightness", "Brightness");
+
+  snprintf(value, sizeof(value), "%u", oledConfig.brightness);
+
+  sender->send("<input type=\"number\" min=\"0\" max=\"255\" name=\"oled_brightness\" value=\"");
+  sender->send(value);
+  sender->send("\">");
+  sender->send("</div>");
+
+  sender->send("<h3>OLED Screens</h3>");
+
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    sender->send("<div class=\"form-field\">");
+
+    snprintf(name, sizeof(name), "oled_text_%u", i);
+    char label[32];
+    snprintf(label, sizeof(label), "Screen %u", i + 1);
+    sender->sendLabelFor(name, label);
+
+    sender->send("<input type=\"text\" name=\"");
+    sender->send(name);
+    sender->send("\" value=\"");
+    sender->send(oledConfig.text[i]);
+    sender->send("\">");
+
+    sender->send("</div>");
+  }
+
+  sender->send("</div>");
+  sender->send("</div>");
+  sender->send("<div>");
+}
+
+bool OledParameter::handleResponse(const char* key, const char* value) {
+  if (strcmp(key, "oled_type") == 0) {
+    oledConfig.type = atoi(value);
+    return true;
+  }
+
+  if (strcmp(key, "oled_backlight") == 0) {
+    oledConfig.backlightTime = atoi(value);
+    onSaveState();
+    return true;
+  }
+
+  if (strcmp(key, "oled_screen_time") == 0) {
+    oledConfig.screenTime = atoi(value);
+    onSaveState();
+    return true;
+  }
+
+  if (strcmp(key, "oled_brightness") == 0) {
+    oledConfig.brightness = atoi(value);
+    onSaveState();
+    return true;
+  }
+
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    char name[32];
+    snprintf(name, sizeof(name), "oled_text_%u", i);
+
+    if (strcmp(key, name) == 0) {
+      strncpy(oledConfig.text[i], value, TEXT_BUF_SIZE);
+      oledConfig.text[i][TEXT_BUF_SIZE - 1] = 0;
+      onSaveState();
+      return true;
+    }
+  }
+
+  return false;
+}
+
+void OledParameter::onSaveState() {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg)
+    return;
+
+  int32_t size = sizeof(oledConfig);
+
+  cfg->setInt32("oled_cfg_size", size);
+  cfg->setBlob("oled_cfg", reinterpret_cast<const char*>(&oledConfig), size);
+
+  cfg->saveWithDelay(5000);
+}
+
+void OledParameter::onLoadState() {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg)
+    return;
+
+  int32_t size = 0;
+  cfg->getInt32("oled_cfg_size", &size);
+
+  if (size != sizeof(oledConfig) || !cfg->getBlob("oled_cfg", reinterpret_cast<char*>(&oledConfig), sizeof(oledConfig))) {
+    // defaults
+    oledConfig.type = OLED_SH1106_1_3;
+    oledConfig.brightness = 255;
+
+    for (int i = 0; i < OLED_MAX_FRAMES; i++) oledConfig.text[i][0] = 0;
+  }
+}
+
+void OledParameter::initOledConfig() {
+  oledConfig.type = OLED_SH1106_1_3;
+  oledConfig.brightness = OLED_DEFAULT_BRIGHTNESS;
+  oledConfig.backlightTime = OLED_DEFAULT_BACKLIGHT;
+  oledConfig.screenTime = OLED_DEFAULT_SCREEN_TIME;
+
+  // wyzerowanie tekstów
+  for (int i = 0; i < OLED_MAX_FRAMES; i++) {
+    oledConfig.text[i][0] = '\0';
+  }
+}
+
+}  // namespace Html
+}  // namespace Supla
+// In ESP8266 Arduino core v2.3.0 missing bsearch: https://github.com/esp8266/Arduino/issues/2314
+// Part of GNU C Library
+void* gnu_c_bsearch(const void* key, const void* base, size_t nmemb, size_t size, int (*compar)(const void*, const void*)) {
+  size_t l, u, idx;
+  const void* p;
+  int comparison;
+
+  l = 0;
+  u = nmemb;
+  while (l < u) {
+    idx = (l + u) / 2;
+
+    p = (void*)(((const char*)base) + (idx * size));
+    comparison = (*compar)(key, p);
+    if (comparison < 0)
+      u = idx;
+    else if (comparison > 0)
+      l = idx + 1;
+    else
+      return (void*)p;
+  }
+
+  return NULL;
+}
+
+// compare function for bsearch
+int charset_table_cmp(const void* p_key, const void* p_item) {
+  const uint16_t key = *(uint16_t*)p_key;
+  const uint16_t item = (*((char*)p_item)) << 8 | *(((char*)p_item) + 1);
+
+  if (key < item)
+    return -1;
+  else if (key == item)
+    return 0;
+  else
+    return 1;
+}
+
+// convert utf-8 character to windows-1250
+// if utf-8 char continue with next byte, returns 0, otherwise windows-1250 char
+// for unconvertable char returns 0
+char utf8win1250(const uint8_t ch) {
+  static uint16_t uChar;
+  static uint8_t len;
+  char* found;
+
+  if ((ch & 0x80) == 0x00) {
+    uChar = len = 0;
+    return ch;
+  }
+  else if ((ch & 0xE0) == 0xC0) {
+    uChar = ch & 0x1F;
+    len = 1;
+    return 0;
+  }
+  else if ((ch & 0xF0) == 0xE0) {
+    uChar = ch & 0x0F;
+    len = 2;
+    return 0;
+  }
+  else if ((ch & 0xF8) == 0xF0) {
+    uChar = ch & 0x07;
+    len = 3;
+    return 0;
+  }
+  else if ((ch & 0xC0) == 0x80 && len > 0) {
+    uChar = (uChar << 6) | (ch & 0x7F);
+    len--;
+    if (len > 0)
+      return 0;
+  }
+  else {
+    uChar = len = 0;
+    return 0;
+  }
+
+  found = (char*)gnu_c_bsearch(&uChar, utf8_win1250_table + 1, utf8_win1250_table[0], 3 * sizeof(char), charset_table_cmp);
+
+  if (found != NULL) {
+    uChar = len = 0;
+    return *(found + 2);  // return win1250 char at 3rd position;
+  }
+
+  return 0;
+}
+
+#endif
