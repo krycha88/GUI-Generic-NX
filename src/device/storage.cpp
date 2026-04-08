@@ -1,5 +1,5 @@
 #include "storage.h"
-#include "sensor/i2c_sensor_parameter.h"
+#include "../sensor/i2c_sensor_parameter.h"
 #include "device_config.h"
 
 void loadChannels() {
