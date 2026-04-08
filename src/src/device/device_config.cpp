@@ -6,9 +6,6 @@
 
 // ===================== DEFINICJE GLOBALNE =====================
 
-ChannelConfig channels[MAX_CHANNELS];
-uint8_t channelCount = 0;
-
 GpioFunction gpioFunctions[] = {
 
     {"None", CHANNEL_NONE, BASE_NONE, -1, false, false},
@@ -88,8 +85,8 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
     uint8_t candidate = base + offset;
 
     bool used = false;
-    for (uint8_t i = 0; i < channelCount; i++) {
-      if (channels[i].suplaChannelNumber == candidate) {
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      if (config.channels[i].suplaChannelNumber == candidate) {
         used = true;
         break;
       }
@@ -108,8 +105,8 @@ uint8_t assignGroupedSuplaChannel(int group, SuplaBase base) {
 
   uint8_t candidate = base + (group - 1);
 
-  for (uint8_t i = 0; i < channelCount; i++) {
-    auto &c = channels[i];
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    auto &c = config.channels[i];
 
     auto *f = getFunctionByIndex(c.functionId);
     if (!f)
@@ -136,8 +133,8 @@ GpioFunction *getFunctionByType(ChannelType type) {
 }
 
 int getChannelGpio(ChannelType type, int group) {
-    for (size_t i = 0; i < channelCount; i++) {
-        const auto &c = channels[i];
+    for (size_t i = 0; i < config.channelCount; i++) {
+        const auto &c = config.channels[i];
 
         if (c.gpio < 0)
             continue;

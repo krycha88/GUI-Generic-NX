@@ -14,8 +14,8 @@ ButtonParameter::ButtonParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
 void ButtonParameter::send(Supla::WebSender *sender) {
   bool anyButton = false;
 
-  for (uint8_t i = 0; i < channelCount; i++) {
-    if (channels[i].type == CHANNEL_BUTTON || channels[i].type == CHANNEL_BUTTON_INVERTED) {
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED) {
       anyButton = true;
       break;
     }
@@ -32,8 +32,8 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     auto &g = gpioList[i];
     int selectedFunction = -1;
 
-    for (uint8_t i = 0; i < channelCount; i++) {
-      auto &ch = channels[i];
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      auto &ch = config.channels[i];
       if (ch.gpio == g.gpio) {
         selectedFunction = ch.functionId;
         break;
@@ -66,9 +66,9 @@ void ButtonParameter::send(Supla::WebSender *sender) {
       sender->send(">");
 
       uint8_t selectedButtonType = 0;
-      for (uint8_t i = 0; i < channelCount; i++) {
-        if (channels[i].gpio == g.gpio) {
-          selectedButtonType = channels[i].buttonType;
+      for (uint8_t i = 0; i < config.channelCount; i++) {
+        if (config.channels[i].gpio == g.gpio) {
+          selectedButtonType = config.channels[i].buttonType;
           break;
         }
       }
@@ -105,16 +105,16 @@ bool ButtonParameter::handleResponse(const char *key, const char *value) {
   int gpio = atoi(key + 7);
   int btnType = atoi(value);
 
-  for (uint8_t i = 0; i < channelCount; i++) {
-    if (channels[i].gpio == gpio) {
-      if (channels[i].type == CHANNEL_BUTTON || channels[i].type == CHANNEL_BUTTON_INVERTED) {
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    if (config.channels[i].gpio == gpio) {
+      if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED) {
         if (btnType <= 3)
-          channels[i].buttonType = btnType;
+          config.channels[i].buttonType = btnType;
         else
-          channels[i].buttonType = 0;
+          config.channels[i].buttonType = 0;
 
         saveChannels();
-        Serial.printf("Button type GPIO %d -> %d\n", gpio, channels[i].buttonType);
+        Serial.printf("Button type GPIO %d -> %d\n", gpio, config.channels[i].buttonType);
       }
 
       return true;

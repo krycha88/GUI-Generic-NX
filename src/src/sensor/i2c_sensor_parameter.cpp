@@ -1,11 +1,9 @@
 #include "i2c_sensor_parameter.h"
+#include "../device/device_config.h"
 
 // ======================================================================
 //   TYLKO WŁĄCZONE SENSORY TRAFIAJĄ DO LISTY
 // ======================================================================
-
-I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
-uint8_t i2cSensorCount = MAX_I2C_SENSORS;
 
 const I2CSensorDesc i2cSensorList[] = {
 
@@ -39,9 +37,9 @@ I2CSensorParameter::I2CSensorParameter() : Supla::HtmlElement(HTML_SECTION_FORM)
 }
 
 bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
-  for (uint8_t i = 0; i < i2cSensorCount; i++) {
-    if (i2cSensors[i].type == t)
-      return i2cSensors[i].enabled;
+  for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+    if (config.i2cSensors[i].type == t)
+      return config.i2cSensors[i].enabled;
   }
   return false;
 }
@@ -62,8 +60,8 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
     int16_t suplaCh = -1;
     bool enabled = false;
 
-    for (uint8_t i = 0; i < i2cSensorCount; i++) {
-      auto &cfg = i2cSensors[i];
+    for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+      auto &cfg = config.i2cSensors[i];
       if (cfg.type == d.type && cfg.type != I2C_SENSOR_NONE) {
         suplaCh = cfg.suplaChannelNumber;
         enabled = cfg.enabled;
@@ -115,19 +113,19 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   const I2CSensorDesc &desc = i2cSensorList[listIdx];
   bool enabled = (atoi(value) != 0);
 
-  for (uint8_t i = 0; i < i2cSensorCount; i++) {
-    if (i2cSensors[i].type == desc.type) {
-      i2cSensors[i].enabled = enabled;
+  for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+    if (config.i2cSensors[i].type == desc.type) {
+      config.i2cSensors[i].enabled = enabled;
       return true;
     }
   }
 
   if (enabled) {
-    for (uint8_t i = 0; i < i2cSensorCount; i++) {
-      if (i2cSensors[i].type == I2C_SENSOR_NONE || !i2cSensors[i].enabled) {
-        i2cSensors[i].type = desc.type;
-        i2cSensors[i].enabled = true;
-        i2cSensors[i].suplaChannelNumber = findLowestFreeSuplaChannel(desc.base);
+    for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+      if (config.i2cSensors[i].type == I2C_SENSOR_NONE || !config.i2cSensors[i].enabled) {
+        config.i2cSensors[i].type = desc.type;
+        config.i2cSensors[i].enabled = true;
+        config.i2cSensors[i].suplaChannelNumber = findLowestFreeSuplaChannel(desc.base);
         return true;
       }
     }

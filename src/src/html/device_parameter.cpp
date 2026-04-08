@@ -66,8 +66,8 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     // int type = -1;
 
     // szukanie aktualnej konfiguracji
-    for (uint8_t i = 0; i < channelCount; i++) {
-      auto& ch = channels[i];
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      auto& ch = config.channels[i];
       if (ch.gpio == g.gpio) {
         selectedFunc = ch.functionId;
         selectedNumber = ch.group;
@@ -171,19 +171,19 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     int16_t gpio = atoi(key + 3);
     int16_t number = atoi(value);
 
-    for (uint8_t i = 0; i < channelCount; i++) {
-      if (channels[i].gpio == gpio) {
-        channels[i].group = number;
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      if (config.channels[i].gpio == gpio) {
+        config.channels[i].group = number;
 
         // jeśli funkcja grupowana → przelicz SUPLA
-        auto* f = getFunctionByIndex(channels[i].functionId);
+        auto* f = getFunctionByIndex(config.channels[i].functionId);
         if (f && f->grouped) {
-          channels[i].suplaChannelNumber = assignGroupedSuplaChannel(number, f->base);
+          config.channels[i].suplaChannelNumber = assignGroupedSuplaChannel(number, f->base);
         }
 
         saveChannels();
 
-        Serial.printf("[GROUP] GPIO=%d group=%d supla=%d\n", gpio, number, channels[i].suplaChannelNumber);
+        Serial.printf("[GROUP] GPIO=%d group=%d supla=%d\n", gpio, number, config.channels[i].suplaChannelNumber);
         return true;
       }
     }
@@ -196,16 +196,16 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   // ================= NONE → USUWANIE =================
   if (funcIndex == -1) {
-    for (uint8_t i = 0; i < channelCount; i++) {
-      if (channels[i].gpio == gpio) {
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      if (config.channels[i].gpio == gpio) {
         // przesunięcie tablicy w lewo
-        for (uint8_t j = i; j < channelCount - 1; j++) {
-          channels[j] = channels[j + 1];
+        for (uint8_t j = i; j < config.channelCount - 1; j++) {
+          config.channels[j] = config.channels[j + 1];
         }
 
-        channelCount--;
-        channels[channelCount].suplaChannelNumber = 0xFF;
-        channels[channelCount].gpio = -1;
+        config.channelCount--;
+        config.channels[config.channelCount].suplaChannelNumber = 0xFF;
+        config.channels[config.channelCount].gpio = -1;
         saveChannels();
 
         Serial.printf("[REMOVE] GPIO=%d removed\n", gpio);
@@ -223,60 +223,60 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
 
   // ================= AKTUALIZACJA ISTNIEJĄCEGO =================
-  for (uint8_t i = 0; i < channelCount; i++) {
-    if (channels[i].gpio == gpio) {
-      auto* oldFunc = getFunctionByIndex(channels[i].functionId);
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    if (config.channels[i].gpio == gpio) {
+      auto* oldFunc = getFunctionByIndex(config.channels[i].functionId);
 
       // aktualizacja typu
-      channels[i].type = func->type;
-      channels[i].functionId = func->functionId;
+      config.channels[i].type = func->type;
+      config.channels[i].functionId = func->functionId;
 
       if (func->grouped) {
         // grupowane → zawsze liczymy od grupy
-        channels[i].suplaChannelNumber = assignGroupedSuplaChannel(channels[i].group, func->base);
+        config.channels[i].suplaChannelNumber = assignGroupedSuplaChannel(config.channels[i].group, func->base);
       }
       else {
         // 🔥 NIEGRUPOWANE
 
         if (!oldFunc) {
           // safety fallback
-          channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+          config.channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
         }
         else if (oldFunc->base != func->base) {
           // zmiana typu (np. RELAY → BUTTON)
-          channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+          config.channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
         }
         // jeśli base ten sam → NIC NIE RÓB (zachowaj kanał)
       }
 
       saveChannels();
 
-      Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, channels[i].group, channels[i].suplaChannelNumber);
+      Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, config.channels[i].group, config.channels[i].suplaChannelNumber);
       return true;
     }
   }
 
   // ================= DODANIE NOWEGO =================
-  if (channelCount >= MAX_CHANNELS)
+  if (config.channelCount >= MAX_CHANNELS)
     return false;
 
-  channels[channelCount].gpio = gpio;
-  channels[channelCount].type = func->type;
-  channels[channelCount].functionId = func->functionId;
-  channels[channelCount].group = 1;  // domyślna grupa
-  channels[channelCount].buttonType = 0;
+  config.channels[config.channelCount].gpio = gpio;
+  config.channels[config.channelCount].type = func->type;
+  config.channels[config.channelCount].functionId = func->functionId;
+  config.channels[config.channelCount].group = 1;  // domyślna grupa
+  config.channels[config.channelCount].buttonType = 0;
 
   if (func->grouped) {
-    channels[channelCount].suplaChannelNumber = assignGroupedSuplaChannel(1, func->base);
+    config.channels[config.channelCount].suplaChannelNumber = assignGroupedSuplaChannel(1, func->base);
   }
   else {
-    channels[channelCount].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+    config.channels[config.channelCount].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
   }
 
-  Serial.printf("[NEW] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, channels[channelCount].group,
-                channels[channelCount].suplaChannelNumber);
+  Serial.printf("[NEW] GPIO=%d type=%d group=%d supla=%d\n", gpio, func->type, config.channels[config.channelCount].group,
+                config.channels[config.channelCount].suplaChannelNumber);
 
-  channelCount++;
+  config.channelCount++;
   saveChannels();
 
   return true;

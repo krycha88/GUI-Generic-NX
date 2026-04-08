@@ -89,7 +89,7 @@ void setup() {
 
   loadChannels();
 
-  cm.processAllChannels(channels, channelCount);
+  cm.processAllChannels(config.channels, config.channelCount);
   cm.initializeAll();
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);

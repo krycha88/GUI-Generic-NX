@@ -10,7 +10,7 @@
 
 void ChannelManager::processAllChannels(const ChannelConfig channels[], int count) {
   for (int i = 0; i < count; i++) {
-    const auto &c = channels[i];
+    const auto &c = config.channels[i];
     if (c.gpio < 0)
       continue;
 
@@ -458,8 +458,8 @@ void ChannelManager::initI2C() {
 
   Wire.begin(sdaPin, sclPin);
 
-  for (uint8_t i = 0; i < i2cSensorCount; i++) {
-    auto &cfg = i2cSensors[i];
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
+    auto &cfg = config.i2cSensors[i];
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;

@@ -158,7 +158,7 @@ void TemplateParameter::applyTemplateToChannels(String board) {
 #endif
 
   // ---------------- RESET ----------------
-  channelCount = 0;
+  config.channelCount = 0;
   tplGroupCount = 0;
 
   // ---------------- LOOP ----------------
@@ -180,7 +180,7 @@ void TemplateParameter::applyTemplateToChannels(String board) {
       continue;
     }
 
-    if (channelCount >= MAX_CHANNELS)
+    if (config.channelCount >= MAX_CHANNELS)
       break;
 
     // ---------------- GROUP ----------------
@@ -190,28 +190,28 @@ void TemplateParameter::applyTemplateToChannels(String board) {
     }
 
     // ---------------- CREATE CHANNEL ----------------
-    channels[channelCount].gpio = gpio;
-    channels[channelCount].type = func->type;
-    channels[channelCount].functionId = func->functionId;
-    channels[channelCount].group = group;
-    channels[channelCount].buttonType = 0;
+    config.channels[config.channelCount].gpio = gpio;
+    config.channels[config.channelCount].type = func->type;
+    config.channels[config.channelCount].functionId = func->functionId;
+    config.channels[config.channelCount].group = group;
+    config.channels[config.channelCount].buttonType = 0;
 
     // ---------------- SUPLA CHANNEL ----------------
     if (func->grouped) {
-      channels[channelCount].suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
+      config.channels[config.channelCount].suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
     }
     else {
-      channels[channelCount].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+      config.channels[config.channelCount].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
     }
 
-    Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, func->type, group, channels[channelCount].suplaChannelNumber);
+    Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, func->type, group, config.channels[config.channelCount].suplaChannelNumber);
 
-    channelCount++;
+    config.channelCount++;
   }
 
   saveChannels();
 
-  Serial.printf("[TPL] DONE, channels=%d groups=%d\n", channelCount, tplGroupCount);
+  Serial.printf("[TPL] DONE, channels=%d groups=%d\n", config.channelCount, tplGroupCount);
 }
 
 int TemplateParameter::convertOldToNew(int oldId) {

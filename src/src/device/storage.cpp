@@ -2,22 +2,22 @@
 #include "../sensor/i2c_sensor_parameter.h"
 #include "device_config.h"
 
+ConfigData config;
+
 void loadChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;
 
-  cfg->getUInt8("ch_count", &channelCount);
-  if (channelCount > MAX_CHANNELS)
-    channelCount = MAX_CHANNELS;
+  if (!cfg->getBlob("cfg", reinterpret_cast<char *>(&config), sizeof(ConfigData))) {
+    memset(&config, 0, sizeof(ConfigData));
+  }
 
-  cfg->getBlob("channels", reinterpret_cast<char *>(channels), sizeof(ChannelConfig) * MAX_CHANNELS);
+  if (config.channelCount > MAX_CHANNELS)
+    config.channelCount = MAX_CHANNELS;
 
-  cfg->getUInt8("i2c_count", &i2cSensorCount);
-  if (i2cSensorCount > MAX_I2C_SENSORS)
-    i2cSensorCount = MAX_I2C_SENSORS;
-
-  cfg->getBlob("i2c_sensors", reinterpret_cast<char *>(i2cSensors), sizeof(I2CSensorConfig) * MAX_I2C_SENSORS);
+  if (config.i2cSensorCount > MAX_I2C_SENSORS)
+    config.i2cSensorCount = MAX_I2C_SENSORS;
 }
 
 void saveChannels() {
@@ -25,22 +25,18 @@ void saveChannels() {
   if (!cfg)
     return;
 
-  cfg->setUInt8("ch_count", channelCount);
-  cfg->setBlob("channels", reinterpret_cast<const char *>(channels), sizeof(ChannelConfig) * MAX_CHANNELS);
-
-  cfg->setUInt8("i2c_count", i2cSensorCount);
-  cfg->setBlob("i2c_sensors", reinterpret_cast<const char *>(i2cSensors), sizeof(I2CSensorConfig) * MAX_I2C_SENSORS);
+  cfg->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(ConfigData));
 
   cfg->saveWithDelay(5000);
 }
 
 void cleanupChannels() {
-  for (uint8_t i = 0; i < channelCount;) {
-    if (channels[i].type == CHANNEL_NONE) {
-      for (uint8_t j = i; j < channelCount - 1; j++) {
-        channels[j] = channels[j + 1];
+  for (uint8_t i = 0; i < config.channelCount;) {
+    if (config.channels[i].type == CHANNEL_NONE) {
+      for (uint8_t j = i; j < config.channelCount - 1; j++) {
+        config.channels[j] = config.channels[j + 1];
       }
-      channelCount--;
+      config.channelCount--;
     }
     else {
       i++;
