@@ -1,5 +1,6 @@
 #pragma once
 
+#include <Embedded_Template_Library.h>
 #include <etl/map.h>
 
 #include <HardwareSerial.h>
