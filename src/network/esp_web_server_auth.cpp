@@ -1,8 +1,9 @@
 #include "esp_web_server_auth.h"
+#include "../html/custom_html_generator.h"
+
 #include <supla/log_wrapper.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
-#include "html/custom_html_generator.h"
 #include "update/HTTPUpdateServer.h"
 
 using namespace Supla;

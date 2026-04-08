@@ -1,10 +1,9 @@
+#include "auth_parameters.h"
 
 #include <string.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
-
-#include "auth_parameters.h"
 
 namespace Supla {
 namespace Html {

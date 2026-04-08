@@ -19,6 +19,7 @@
 #include <supla/clock/clock.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include <supla/sensor/distance.h>
+
 #include "../device/device_utils.h"
 
 #define BUF_SIZE 16

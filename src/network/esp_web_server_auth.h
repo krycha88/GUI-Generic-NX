@@ -1,7 +1,7 @@
 #pragma once
 
-#include "supla/network/esp_web_server.h"
-#include "html/custom_html_generator.h"
+#include <supla/network/esp_web_server.h>
+#include "../html/custom_html_generator.h"
 #include "network/custom_html_element.h"
 
 namespace Supla {

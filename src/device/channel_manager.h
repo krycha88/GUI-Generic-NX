@@ -1,13 +1,12 @@
 #pragma once
+#include "device_config.h"
+#include "channel_manager_config.h"
+#include "../sensor/i2c_sensor_parameter.h"
 
 #include <Embedded_Template_Library.h>
 #include <etl/map.h>
 
 #include <HardwareSerial.h>
-
-#include "device_config.h"
-#include "../sensor/i2c_sensor_parameter.h"
-#include "channel_manager_config.h"
 
 class ChannelManager {
  public:

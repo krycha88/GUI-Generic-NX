@@ -1,8 +1,9 @@
 
+#include "template_board.h"
+
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
-#include "template_board.h"
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
