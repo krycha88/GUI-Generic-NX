@@ -3,7 +3,7 @@
 #include "channel_manager_config.h"
 #include "../sensor/i2c_sensor_parameter.h"
 
-#include <Embedded_Template_Library.h>
+//#include <Embedded_Template_Library.h>
 #include <etl/map.h>
 
 #include <HardwareSerial.h>

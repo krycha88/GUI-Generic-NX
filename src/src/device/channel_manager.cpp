@@ -168,11 +168,12 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
     new Supla::Device::StatusLed(c.gpio, invert);
     return;
   }
-
+#ifdef SUPLA_RELAY
   if (relays.count(c.group)) {
     relays[c.group].ledGpio = c.gpio;
     relays[c.group].ledInverted = invert;
   }
+#endif
 }
 
 // ======================================================================

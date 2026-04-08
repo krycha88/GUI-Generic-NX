@@ -1,8 +1,8 @@
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
-#include "html/web_message.h"
-#include "html/device_parameter.h"
+#include "web_message.h"
+#include "device_parameter.h"
 
 namespace Supla {
 namespace Html {

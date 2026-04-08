@@ -19,22 +19,22 @@
 #include <supla/protocol/supla_srpc.h>
 #include <supla/actions.h>
 
-#include "device/storage.h"
-#include "device/device_utils.h"
-#include "template/template_board.h"
-#include "device/channel_manager.h"
+#include "src/device/storage.h"
+#include "src/device/device_utils.h"
+#include "src/template/template_board.h"
+#include "src/device/channel_manager.h"
 
-#include "html/device_parameter.h"
-#include "html/button_parameter.h"
-#include "html/firmware_update_parameter.h"
-#include "html/free_memory_display.h"
-#include "update/HTTPUpdateServer.h"
-#include "html/auth_parameters.h"
-#include "html/custom_html_generator.h"
+#include "src/html/device_parameter.h"
+#include "src/html/button_parameter.h"
+#include "src/html/firmware_update_parameter.h"
+#include "src/html/free_memory_display.h"
+#include "src/update/HTTPUpdateServer.h"
+#include "src/html/auth_parameters.h"
+#include "src/html/custom_html_generator.h"
 
-#include "sensor/i2c_sensor_parameter.h"
-#include "display/oled.h"
-#include "network/esp_web_server_auth.h"
+#include "src/sensor/i2c_sensor_parameter.h"
+#include "src/display/oled.h"
+#include "src/network/esp_web_server_auth.h"
 
 Supla::ESPWifi wifi;
 Supla::LittleFsConfig configSupla;
