@@ -1,6 +1,6 @@
 #pragma once
 #include <Arduino.h>
-#include "network/custom_html_element.h"
+#include "../network/custom_html_element.h"
 #include <supla/network/web_sender.h>
 #include <supla/network/esp_web_server.h>
 
