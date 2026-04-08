@@ -4,7 +4,6 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 
-
 namespace Supla {
 namespace Html {
 
@@ -14,6 +13,7 @@ ButtonParameter::ButtonParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
 void ButtonParameter::send(Supla::WebSender *sender) {
   bool anyButton = false;
 
+  // Sprawdzamy, czy w konfiguracji są jakieś przyciski
   for (uint8_t i = 0; i < config.channelCount; i++) {
     if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED) {
       anyButton = true;
@@ -30,27 +30,21 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
   for (size_t i = 0; i < gpioListSize; i++) {
     auto &g = gpioList[i];
-    int selectedFunction = -1;
 
-    for (uint8_t i = 0; i < config.channelCount; i++) {
-      auto &ch = config.channels[i];
-      if (ch.gpio == g.gpio) {
-        selectedFunction = ch.functionId;
-        break;
-      }
-    }
-
+    // Szukamy typ kanału w konfiguracji dla tego GPIO
     ChannelType selectedType = CHANNEL_NONE;
+    uint8_t selectedButtonType = 0;
 
-    for (int i = 0; i < gpioFunctionsCount; i++) {
-      auto &f = gpioFunctions[i];
-
-      if (f.functionId == selectedFunction) {
-        selectedType = f.type;
+    for (uint8_t j = 0; j < config.channelCount; j++) {
+      auto &ch = config.channels[j];
+      if (ch.gpio == g.gpio) {
+        selectedType = ch.type;
+        selectedButtonType = ch.buttonType;
         break;
       }
     }
 
+    // Interesują nas tylko przyciski
     if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED) {
       char name[20];
       snprintf(name, sizeof(name), "btnType%d", g.gpio);
@@ -65,30 +59,22 @@ void ButtonParameter::send(Supla::WebSender *sender) {
       sender->sendNameAndId(name);
       sender->send(">");
 
-      uint8_t selectedButtonType = 0;
-      for (uint8_t i = 0; i < config.channelCount; i++) {
-        if (config.channels[i].gpio == g.gpio) {
-          selectedButtonType = config.channels[i].buttonType;
-          break;
-        }
-      }
-
       const char *names[] = {
           "Monostable",
           "Bistable",
           "Motion sensor",
       };
 
-      for (uint8_t i = 0; i < (sizeof(names) / sizeof(names[0])); i++) {
+      for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
         sender->send("<option value=\"");
-        sender->send(String(i).c_str());
+        sender->send(String(k).c_str());
         sender->send("\"");
 
-        if (i == selectedButtonType)
+        if (k == selectedButtonType)
           sender->send(" selected");
 
         sender->send(">");
-        sender->send(names[i]);
+        sender->send(names[k]);
         sender->send("</option>");
       }
 

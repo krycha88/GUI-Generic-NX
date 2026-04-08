@@ -69,7 +69,7 @@ enum SuplaBase : uint8_t
   BASE_UNSUPPORTED = 124
 };
 
-enum I2CSensorType
+enum I2CSensorType : uint8_t
 {
   I2C_SENSOR_NONE = 0,
   I2C_SENSOR_BMP180,
@@ -83,7 +83,6 @@ enum I2CSensorType
 struct ChannelConfig {
   int8_t gpio;
   ChannelType type;
-  int functionId;
   uint8_t group;
   uint8_t buttonType;
   uint8_t suplaChannelNumber;
@@ -99,7 +98,6 @@ struct GpioFunction {
   const char *name;
   ChannelType type;
   SuplaBase base;
-  int functionId;
   bool hasNumber;
   bool grouped;
 };

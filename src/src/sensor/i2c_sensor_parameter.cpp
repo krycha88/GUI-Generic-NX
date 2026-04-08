@@ -37,7 +37,7 @@ I2CSensorParameter::I2CSensorParameter() : Supla::HtmlElement(HTML_SECTION_FORM)
 }
 
 bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
-  for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == t)
       return config.i2cSensors[i].enabled;
   }
@@ -60,7 +60,7 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
     int16_t suplaCh = -1;
     bool enabled = false;
 
-    for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+    for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
       auto &cfg = config.i2cSensors[i];
       if (cfg.type == d.type && cfg.type != I2C_SENSOR_NONE) {
         suplaCh = cfg.suplaChannelNumber;
@@ -113,7 +113,7 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   const I2CSensorDesc &desc = i2cSensorList[listIdx];
   bool enabled = (atoi(value) != 0);
 
-  for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == desc.type) {
       config.i2cSensors[i].enabled = enabled;
       return true;
@@ -121,7 +121,7 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   }
 
   if (enabled) {
-    for (uint8_t i = 0; i < config.i2cSensorCount; i++) {
+    for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
       if (config.i2cSensors[i].type == I2C_SENSOR_NONE || !config.i2cSensors[i].enabled) {
         config.i2cSensors[i].type = desc.type;
         config.i2cSensors[i].enabled = true;

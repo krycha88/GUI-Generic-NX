@@ -192,7 +192,6 @@ void TemplateParameter::applyTemplateToChannels(String board) {
     // ---------------- CREATE CHANNEL ----------------
     config.channels[config.channelCount].gpio = gpio;
     config.channels[config.channelCount].type = func->type;
-    config.channels[config.channelCount].functionId = func->functionId;
     config.channels[config.channelCount].group = group;
     config.channels[config.channelCount].buttonType = 0;
 
