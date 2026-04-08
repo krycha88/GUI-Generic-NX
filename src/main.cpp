@@ -1,5 +1,7 @@
 #include <SuplaDevice.h>
 
+#include <etl/map.h>
+
 #include <supla/network/esp_web_server.h>
 #include <supla/network/html/wifi_parameters.h>
 #include <supla/network/html/i2cscanner.h>
