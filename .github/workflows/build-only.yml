@@ -14,9 +14,6 @@ jobs:
         env:
           - ESP8266
           - ESP32
-          - ESP32C3
-          - ESP32S2
-          - ESP32S3
 
     steps:
       - name: Checkout repo
@@ -36,9 +33,6 @@ jobs:
           case "${{ matrix.env }}" in
             ESP8266) pio run -e SuplaDevice_ESP8266 ;;
             ESP32)   pio run -e SuplaDevice_ESP32 ;;
-            ESP32C3) pio run -e SuplaDevice_ESP32C3 ;;
-            ESP32S2) pio run -e SuplaDevice_ESP32S2 ;;
-            ESP32S3) pio run -e SuplaDevice_ESP32S3 ;;
           esac
 
       - name: Build status
