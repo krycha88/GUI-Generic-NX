@@ -340,7 +340,7 @@
 		},
 		"SUPLA_THERMOSTAT": {
 			"name": "Termostat",
-			"desc": "",
+			"desc": "Umożliwia sterowanie temperaturą przy użyciu czujnika temperatury oraz elementu wykonawczego (np. przekaźnika).",
 			"defOn": false,
 			"new": true,
 			"depOpt": [
@@ -349,19 +349,19 @@
 			],
 			"en": {
 				"name": "Thermostat",
-				"desc": ""
+				"desc": "Allows temperature control using a temperature sensor and an actuator (e.g. relay)."
 			},
 			"es": {
 				"name": "Termostato",
-				"desc": ""
+				"desc": "Permite el control de temperatura utilizando un sensor de temperatura y un actuador (por ejemplo, relé)."
 			},
 			"de": {
 				"name": "Thermostat",
-				"desc": ""
+				"desc": "Ermöglicht die Temperaturregelung mithilfe eines Temperatursensors und eines Aktors (z.B. Relais)."
 			},
 			"fr": {
 				"name": "Thermostat",
-				"desc": ""
+				"desc": "Permet le contrôle de la température à l'aide d'un capteur de température et d'un actionneur (par exemple relais)."
 			}
 		},
 		"SUPLA_ROLLERSHUTTER": {
@@ -704,6 +704,27 @@
 			"fr": {
 				"name": "Capteur BMP280",
 				"desc": "Paramètres de l´appareil->I2C. Il permet la prise en charge des capteurs BMP280."
+			}
+		},
+		"SUPLA_BMP180": {
+			"name": "Sensor BMP180",
+			"desc": "Ustawienia urządzenia->I2C. Umożliwia obsługę sensorów ciśnienia atmosferycznego BMP180.",
+			"defOn": false,
+			"en": {
+				"name": "BMP180 sensor",
+				"desc": "Device settings->I2C. Supports BMP180 atmospheric pressure sensors."
+			},
+			"es": {
+				"name": "Sensor BMP180",
+				"desc": "Configuración del dispositivo->I2C. Soporta sensores de presión atmosférica BMP180."
+			},
+			"de": {
+				"name": "BMP180 Sensor",
+				"desc": "Geräteeinstellungen->I2C. Unterstützt BMP180 Luftdrucksensoren."
+			},
+			"fr": {
+				"name": "Capteur BMP180",
+				"desc": "Paramètres de l'appareil->I2C. Prend en charge les capteurs de pression atmosphérique BMP180."
 			}
 		},
 		"SUPLA_SHT3x": {
@@ -1115,6 +1136,27 @@
 			"fr": {
 				"name": "Compteur d´énergie PZEM V3",
 				"desc": "Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie PZEM V3."
+			}
+		},
+		"SUPLA_PZEM": {
+			"name": "Pomiar energii PZEM",
+			"desc": "Umożliwia obsługę mierników energii PZEM-004T, PZEM-016 oraz kompatybilnych.",
+			"defOn": false,
+			"en": {
+				"name": "PZEM energy meter",
+				"desc": "Supports PZEM-004T, PZEM-016 and compatible energy meters."
+			},
+			"es": {
+				"name": "Medidor de energía PZEM",
+				"desc": "Soporta medidores de energía PZEM-004T, PZEM-016 y compatibles."
+			},
+			"de": {
+				"name": "PZEM Energiemesser",
+				"desc": "Unterstützt PZEM-004T, PZEM-016 und kompatible Energiemesser."
+			},
+			"fr": {
+				"name": "Compteur d'énergie PZEM",
+				"desc": "Prend en charge les compteurs d'énergie PZEM-004T, PZEM-016 et compatibles."
 			}
 		},
 		"SUPLA_CSE7766": {
