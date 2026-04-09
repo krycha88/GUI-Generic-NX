@@ -6,7 +6,6 @@
 #include "../device/storage.h"
 
 #include <Arduino.h>
-#include <ArduinoJson.h>
 
 namespace Supla {
 namespace Html {
@@ -148,26 +147,30 @@ int TemplateParameter::getFunctionIndexFromEnum(int id) {
 }
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
-  StaticJsonDocument<512> doc;
-  auto error = deserializeJson(doc, board);
-  if (error) {
-    Serial.print(F("[TPL] JSON parse error: "));
-    Serial.println(error.f_str());
+  const char *gpioStart = strstr(board, "\"GPIO\":[");
+  if (!gpioStart) {
+    Serial.println(F("[TPL] GPIO array not found"));
     return;
   }
 
-  JsonArray GPIO = doc["GPIO"].as<JsonArray>();
-  if (!GPIO || GPIO.size() == 0) {
-    Serial.println(F("[TPL] JSON GPIO array missing or empty"));
-    return;
-  }
+  gpioStart += 8;  // skip "GPIO":[
 
   // -------- OLD TEMPLATE DETECTION --------
   bool oldVersion = false;
 #ifdef ARDUINO_ARCH_ESP8266
-  if (GPIO.size() == 13) {
-    oldVersion = true;
-    Serial.println(F("[TPL] OLD VERSION detected"));
+  {
+    int count = 1;
+    const char *tmp = gpioStart;
+    while (*tmp && *tmp != ']') {
+      if (*tmp == ',')
+        count++;
+      tmp++;
+    }
+
+    if (count == 13) {
+      oldVersion = true;
+      Serial.println(F("[TPL] OLD VERSION detected"));
+    }
   }
 #endif
 
@@ -175,9 +178,11 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   cleanupChannelsAndI2C();
 
   // -------- LOOP --------
-  for (size_t i = 0; i < GPIO.size() && config.channelCount < MAX_CHANNELS; i++) {
-    int gpioJSON = GPIO[i].as<int>();
-    int gpio = getGPIO(i);
+  uint8_t index = 0;
+
+  while (*gpioStart && *gpioStart != ']' && config.channelCount < MAX_CHANNELS) {
+    int gpioJSON = atoi(gpioStart);
+    int gpio = getGPIO(index);
 
 #ifdef ARDUINO_ARCH_ESP8266
     if (oldVersion) {
@@ -185,36 +190,43 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     }
 #endif
 
-    if (gpioJSON == NewNone || gpioJSON == NewUsers)
-      continue;
+    if (gpioJSON != NewNone && gpioJSON != NewUsers) {
+      GpioFunction *func = mapTemplateToFunction(gpioJSON);
+      if (!func) {
+        Serial.printf("[TPL] Unmapped GPIO JSON=%d (slot=%d)\n", gpioJSON, index);
+      }
+      else {
+        uint8_t group = getFunctionIndexFromEnum(gpioJSON);
 
-    GpioFunction *func = mapTemplateToFunction(gpioJSON);
-    if (!func) {
-      Serial.printf("[TPL] Unmapped GPIO JSON=%d (slot=%d)\n", gpioJSON, i);
-      continue;
+        ChannelConfig &ch = config.channels[config.channelCount];
+        ch.gpio = gpio;
+        ch.type = func->type;
+        ch.group = group;
+        ch.buttonType = 0;
+
+        if (func->grouped) {
+          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
+        }
+        else {
+          ch.suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+        }
+
+        Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
+
+        config.channelCount++;
+      }
     }
 
-    uint8_t group = getFunctionIndexFromEnum(gpioJSON);
+    gpioStart = strchr(gpioStart, ',');
+    if (!gpioStart)
+      break;
 
-    ChannelConfig &ch = config.channels[config.channelCount];
-    ch.gpio = gpio;
-    ch.type = func->type;
-    ch.group = group;
-    ch.buttonType = 0;
-
-    if (func->grouped) {
-      ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
-    }
-    else {
-      ch.suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
-    }
-
-    Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
-
-    config.channelCount++;
+    gpioStart++;
+    index++;
   }
 
   saveChannels();
+
   Serial.printf("[TPL] DONE, channels=%d\n", config.channelCount);
 }
 
@@ -397,7 +409,7 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>");
 
   sender->send("</textarea>");
-  //sender->send("</div>");  // box
+  // sender->send("</div>");  // box
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)
