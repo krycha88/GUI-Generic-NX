@@ -14,7 +14,7 @@ class AuthParameters : public CustomHtmlElement {
   AuthParameters();
   virtual ~AuthParameters();
 
-  void send(Supla::WebSender *sender) override;
+  //void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
 };
