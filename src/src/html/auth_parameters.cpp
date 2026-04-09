@@ -15,12 +15,12 @@ AuthParameters::AuthParameters() : CustomHtmlElement(HTML_SECTION_BUTTON_BEFORE)
 AuthParameters::~AuthParameters() {
 }
 
-// void AuthParameters::send(Supla::WebSender *sender) {
-//   // sender->send(
-//   //     "<button type=\"button\" onclick=\"location.href='/auth';\">"
-//   //     "USER AUTH"
-//   //     "</button>");
-// }
+void AuthParameters::send(Supla::WebSender *sender) {
+  sender->send(
+      "<button type=\"button\" onclick=\"location.href='/auth';\">"
+      "USER AUTH"
+      "</button>");
+}
 
 void AuthParameters::sendCustom(Supla::WebSender *sender) {
   auto cfg = Supla::Storage::ConfigInstance();

@@ -9,6 +9,7 @@
 // ======================================================================
 
 void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t count) {
+  (void)channels;
   for (uint8_t i = 0; i < count; i++) {
     const auto &c = config.channels[i];
     if (c.gpio < 0)
