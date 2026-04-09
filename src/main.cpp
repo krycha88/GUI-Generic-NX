@@ -53,9 +53,9 @@ void setup() {
   // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
 
-  new Supla::Html::DeviceParameter;
-
   new Supla::Html::WifiParameters;
+
+  new Supla::Html::DeviceParameter;
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonMulticlickParameters;

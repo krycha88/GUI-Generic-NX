@@ -7,7 +7,7 @@
 namespace Supla {
 namespace Html {
 
-DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_NETWORK) {
+DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
 }
 
 void DeviceParameter::send(Supla::WebSender* sender) {
@@ -39,7 +39,6 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "if(oled && oledSec){"
       "oledSec.style.display = oled.checked ? 'block':'none';"
       "}"
-
       "}"
 
       // --- init + onchange ---

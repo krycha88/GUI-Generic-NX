@@ -16,10 +16,10 @@ AuthParameters::~AuthParameters() {
 }
 
 void AuthParameters::send(Supla::WebSender *sender) {
-  sender->send(
-      "<button type=\"button\" onclick=\"location.href='/auth';\">"
-      "USER AUTH"
-      "</button>");
+  // sender->send(
+  //     "<button type=\"button\" onclick=\"location.href='/auth';\">"
+  //     "USER AUTH"
+  //     "</button>");
 }
 
 void AuthParameters::sendCustom(Supla::WebSender *sender) {

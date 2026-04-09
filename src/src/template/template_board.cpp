@@ -376,6 +376,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
+  sender->send("</div>");
   sender->send("<div class=\"box\">");
   sender->send("<h3>Template Tasmota</h3>");
 
@@ -396,7 +397,7 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>");
 
   sender->send("</textarea>");
-  // sender->send("</div>"); // box
+  //sender->send("</div>");  // box
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)
