@@ -105,6 +105,8 @@ int UpdateBuilder::check() {
                 result = BUILDER_UPDATE_READY;
                 break;
               case 3:
+                result = BUILDER_UPDATE_FAILED;
+                break;
               case 4:
                 result = BUILDER_UPDATE_FAILED;
                 break;
