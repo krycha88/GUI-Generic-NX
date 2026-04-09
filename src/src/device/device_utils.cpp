@@ -83,8 +83,8 @@ uint8_t getCountActiveThermostat() {
   return activeThermostatOled;
 }
 
-int getCountChannels() {
-  int count = 0;
+uint8_t getCountChannels() {
+  uint8_t count = 0;
   for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
     if (element->getChannel())
       count++;

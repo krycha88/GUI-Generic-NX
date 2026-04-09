@@ -64,10 +64,9 @@ void ButtonParameter::send(Supla::WebSender *sender) {
           "Bistable",
           "Motion sensor",
       };
-
       for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
         sender->send("<option value=\"");
-        sender->send(String(k).c_str());
+        sender->send(k);
         sender->send("\"");
 
         if (k == selectedButtonType)

@@ -86,6 +86,10 @@ enum FunctionNew
   NewButton2,
   NewButton3,
   NewButton4,
+  NewButton5,
+  NewButton6,
+  NewButton7,
+  NewButton8,
   NewBinary1 = 50,
   NewBinary2,
   NewBinary3,
@@ -165,28 +169,19 @@ enum FunctionNew
   NewUsers = 1
 };
 
-struct TemplateGroup {
-  int gpioJSON;
-  int group;
-};
-
 namespace Supla {
 namespace Html {
 class TemplateParameter : public Supla::HtmlElement {
  public:
   TemplateParameter();
-  int getOrCreateTemplateGroup(int gpioJSON);
+  int getOrCreateTemplateGroup(int base, int gpioJSON);
+  int getFunctionIndexFromEnum(int id);
   uint8_t getGPIO(uint8_t gpio);
   GpioFunction *mapTemplateToFunction(int id);
-  void applyTemplateToChannels(String board);
+  void applyTemplateToChannels(const char *board);
   int convertOldToNew(int oldId);
   void send(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
-
- private:
-  TemplateGroup tplGroups[32];
-  TemplateGroup tplGroupsStorage[64];
-  uint8_t tplGroupCount;
 };
 
 }  // namespace Html

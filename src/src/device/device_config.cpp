@@ -89,7 +89,7 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   return 0xFF;
 }
 
-uint8_t assignGroupedSuplaChannel(int group, SuplaBase base) {
+uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
 
@@ -118,7 +118,7 @@ GpioFunction *getFunctionByType(ChannelType type) {
   return nullptr;
 }
 
-int getChannelGpio(ChannelType type, int group) {
+uint8_t getChannelGpio(ChannelType type, uint8_t group) {
   for (size_t i = 0; i < config.channelCount; i++) {
     const auto &c = config.channels[i];
 

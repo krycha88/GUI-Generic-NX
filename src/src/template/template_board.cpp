@@ -13,18 +13,6 @@ namespace Html {
 TemplateParameter::TemplateParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
 }
 
-int TemplateParameter::getOrCreateTemplateGroup(int groupKey) {
-  for (uint8_t i = 0; i < tplGroupCount; i++) {
-    if (tplGroups[i].gpioJSON == groupKey) {
-      return tplGroups[i].group;
-    }
-  }
-
-  int newGroup = tplGroupCount + 1;
-  tplGroups[tplGroupCount++] = {groupKey, newGroup};
-  return newGroup;
-}
-
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 #ifdef ARDUINO_ARCH_ESP8266
   if (gpio == 6 || gpio == 7)
@@ -130,87 +118,104 @@ GpioFunction *TemplateParameter::mapTemplateToFunction(int id) {
   return nullptr;
 }
 
-void TemplateParameter::applyTemplateToChannels(String board) {
-  DynamicJsonDocument doc(1024);
-  auto error = deserializeJson(doc, board);
+int TemplateParameter::getFunctionIndexFromEnum(int id) {
+  if (id >= NewRelay1 && id <= NewRelay8)
+    return id - NewRelay1 + 1;
 
+  if (id >= NewRelay1i && id <= NewRelay8i)
+    return id - NewRelay1i + 1;
+
+  if (id >= NewButton1 && id <= NewButton8)
+    return id - NewButton1 + 1;
+
+  if (id >= NewButton1n && id <= NewButton4n)
+    return id - NewButton1n + 1;
+
+  if (id >= NewSwitch1 && id <= NewSwitch8)
+    return id - NewSwitch1 + 1;
+
+  if (id >= NewSwitch1n && id <= NewSwitch7n)
+    return id - NewSwitch1n + 1;
+
+  if (id >= NewLed1 && id <= NewLed4)
+    return id - NewLed1 + 1;
+
+  if (id >= NewLed1i && id <= NewLed4i)
+    return id - NewLed1i + 1;
+
+  // SINGLE / FALLBACK
+  return 1;
+}
+
+void TemplateParameter::applyTemplateToChannels(const char *board) {
+  StaticJsonDocument<512> doc;
+  auto error = deserializeJson(doc, board);
   if (error) {
-    Serial.print("[TPL] JSON parse error: ");
+    Serial.print(F("[TPL] JSON parse error: "));
     Serial.println(error.f_str());
     return;
   }
 
-  JsonArray GPIO = doc["GPIO"];
-  if (GPIO.isNull() || GPIO.size() == 0) {
-    Serial.println("[TPL] JSON GPIO array missing or empty");
+  JsonArray GPIO = doc["GPIO"].as<JsonArray>();
+  if (!GPIO || GPIO.size() == 0) {
+    Serial.println(F("[TPL] JSON GPIO array missing or empty"));
     return;
   }
 
-  // ---------------- DETECT OLD TEMPLATE ----------------
+  // -------- OLD TEMPLATE DETECTION --------
   bool oldVersion = false;
-
 #ifdef ARDUINO_ARCH_ESP8266
-  // Stare ESP8266 templates Tasmoty mają zawsze 13 elementów
   if (GPIO.size() == 13) {
     oldVersion = true;
-    Serial.println("[TPL] OLD VERSION detected");
+    Serial.println(F("[TPL] OLD VERSION detected"));
   }
 #endif
 
-  // ---------------- RESET ----------------
-  config.channelCount = 0;
-  tplGroupCount = 0;
+  // -------- RESET --------
+  cleanupChannelsAndI2C();
 
-  // ---------------- LOOP ----------------
-  for (size_t i = 0; i < GPIO.size(); i++) {
+  // -------- LOOP --------
+  for (size_t i = 0; i < GPIO.size() && config.channelCount < MAX_CHANNELS; i++) {
     int gpioJSON = GPIO[i].as<int>();
-    int gpio = getGPIO(i);  // mapowanie indeksu GPIO
+    int gpio = getGPIO(i);
 
-    // -------- CONVERT OLD → NEW --------
 #ifdef ARDUINO_ARCH_ESP8266
     if (oldVersion) {
-      gpioJSON = convertOldToNew(gpioJSON);  // <<< KLUCZOWE
+      gpioJSON = convertOldToNew(gpioJSON);
     }
 #endif
 
-    // -------- MAP ONLY NEW VALUES --------
+    if (gpioJSON == NewNone || gpioJSON == NewUsers)
+      continue;
+
     GpioFunction *func = mapTemplateToFunction(gpioJSON);
     if (!func) {
-      Serial.printf("[TPL] Unmapped GPIO JSON=%d (raw slot=%d)\n", gpioJSON, i);
+      Serial.printf("[TPL] Unmapped GPIO JSON=%d (slot=%d)\n", gpioJSON, i);
       continue;
     }
 
-    if (config.channelCount >= MAX_CHANNELS)
-      break;
+    uint8_t group = getFunctionIndexFromEnum(gpioJSON);
 
-    // ---------------- GROUP ----------------
-    int group = 1;
+    ChannelConfig &ch = config.channels[config.channelCount];
+    ch.gpio = gpio;
+    ch.type = func->type;
+    ch.group = group;
+    ch.buttonType = 0;
+
     if (func->grouped) {
-      group = getOrCreateTemplateGroup(gpioJSON);
-    }
-
-    // ---------------- CREATE CHANNEL ----------------
-    config.channels[config.channelCount].gpio = gpio;
-    config.channels[config.channelCount].type = func->type;
-    config.channels[config.channelCount].group = group;
-    config.channels[config.channelCount].buttonType = 0;
-
-    // ---------------- SUPLA CHANNEL ----------------
-    if (func->grouped) {
-      config.channels[config.channelCount].suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
+      ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
     }
     else {
-      config.channels[config.channelCount].suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+      ch.suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
     }
 
-    Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, func->type, group, config.channels[config.channelCount].suplaChannelNumber);
+    Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
 
     config.channelCount++;
   }
 
   saveChannels();
-
-  Serial.printf("[TPL] DONE, channels=%d groups=%d\n", config.channelCount, tplGroupCount);
+  Serial.printf("[TPL] DONE, channels=%d\n", config.channelCount);
 }
 
 int TemplateParameter::convertOldToNew(int oldId) {
@@ -398,11 +403,10 @@ bool TemplateParameter::handleResponse(const char *key, const char *value) {
     return false;
 
   if (!value || strlen(value) == 0)
-    return true;  // nic nie robimy, puste
+    return true;
 
   Serial.printf("[TEMPLATE] Applying channels template:\n%s\n", value);
 
-  // Tutaj wywołujesz swoją funkcję do mapowania JSON/text → kanały
   applyTemplateToChannels(value);
 
   return true;

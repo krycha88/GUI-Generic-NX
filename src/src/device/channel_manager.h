@@ -31,12 +31,12 @@ class ChannelManager {
 #endif
 
 #ifdef SUPLA_I2C
-  int sdaPin = -1;
-  int sclPin = -1;
+  int8_t sdaPin = -1;
+  int8_t sclPin = -1;
 #endif
 
  public:
-  void processAllChannels(const ChannelConfig channels[], int count);
+  void processAllChannels(const ChannelConfig channels[], uint8_t count);
   void initializeAll();
 
  private:

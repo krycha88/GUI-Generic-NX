@@ -32,7 +32,7 @@ OLEDDisplayUi* SuplaOled::ui = nullptr;
 FrameCallback SuplaOled::frames[MAX_FRAMES] = {nullptr};
 oledStruct SuplaOled::oled[MAX_FRAMES] = {};
 uint8_t SuplaOled::frameCount = 0;
-int SuplaOled::oledType = 0;
+uint8_t SuplaOled::oledType = 0;
 
 void SuplaOled::formatValue(double value, double notAvailable, uint8_t precision, char* buf, size_t len) {
   if (value == notAvailable) {

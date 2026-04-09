@@ -1,6 +1,5 @@
 #include "custom_html_generator.h"
 #include "web_message.h"
-#include <string.h>
 
 namespace Supla {
 

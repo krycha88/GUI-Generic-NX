@@ -46,7 +46,7 @@ void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
 
-  // cleanupChannels();
+  // cleanupChannelsAndI2C();
 
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);

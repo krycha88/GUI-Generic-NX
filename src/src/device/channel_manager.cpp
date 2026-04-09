@@ -8,8 +8,8 @@
 //   1. PROCESS CHANNELS
 // ======================================================================
 
-void ChannelManager::processAllChannels(const ChannelConfig channels[], int count) {
-  for (int i = 0; i < count; i++) {
+void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t count) {
+  for (uint8_t i = 0; i < count; i++) {
     const auto &c = config.channels[i];
     if (c.gpio < 0)
       continue;
@@ -466,7 +466,7 @@ void ChannelManager::initI2C() {
 
     const I2CSensorDesc *desc = nullptr;
 
-    for (int j = 0; j < i2cSensorListCount; j++) {
+    for (uint8_t j = 0; j < i2cSensorListCount; j++) {
       const auto &d = i2cSensorList[j];
       if (d.type == cfg.type) {
         desc = &d;

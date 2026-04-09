@@ -1,9 +1,10 @@
 #include "auth_parameters.h"
 
-#include <string.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
+
+#include <cstring>
 
 namespace Supla {
 namespace Html {
@@ -72,11 +73,11 @@ bool AuthParameters::handleResponse(const char *key, const char *value) {
     return false;
   }
 
-  if (strcmp(key, "auth_user") == 0) {
+  if (!strcmp(key, "auth_user")) {
     cfg->setString(Supla::AuthUserTag, value);
     return true;
   }
-  else if (strcmp(key, "auth_pass") == 0) {
+  else if (!strcmp(key, "auth_pass")) {
     if (strlen(value) > 0) {
       cfg->setString(Supla::AuthPasswordTag, value);
     }

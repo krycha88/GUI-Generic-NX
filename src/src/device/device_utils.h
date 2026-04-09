@@ -10,6 +10,6 @@ void setupWiFiStability();
 // --- Supla / Sensors ---
 uint8_t getCountSensorChannels();
 uint8_t getCountActiveThermostat();
-int getCountChannels();
+uint8_t getCountChannels();
 
 }  // namespace DeviceUtils

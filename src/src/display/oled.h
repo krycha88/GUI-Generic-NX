@@ -79,10 +79,10 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   static oledStruct oled[MAX_FRAMES];
 
   static uint8_t frameCount;
-  static int oledType;
+  static uint8_t oledType;
 
   OverlayCallback overlays[1];
-  int overlaysCount = 1;
+  uint8_t overlaysCount = 1;
 
   uint8_t oledFrameCount = OLED_MAX_FRAMES;
 

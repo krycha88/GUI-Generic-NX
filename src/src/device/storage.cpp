@@ -30,19 +30,18 @@ void saveChannels() {
   cfg->saveWithDelay(5000);
 }
 
-void cleanupChannels() {
-  for (uint8_t i = 0; i < config.channelCount;) {
-    if (config.channels[i].type == CHANNEL_NONE) {
-      for (uint8_t j = i; j < config.channelCount - 1; j++) {
-        config.channels[j] = config.channels[j + 1];
-      }
-      config.channelCount--;
-    }
-    else {
-      i++;
-    }
+void cleanupChannelsAndI2C() {
+  // --- Kanały ---
+  for (uint8_t i = 0; i < MAX_CHANNELS; i++) {
+    config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
   }
-  saveChannels();
+  config.channelCount = 0;
+
+  // --- I2C Sensory ---
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
+    config.i2cSensors[i] = {I2C_SENSOR_NONE, false, 0};
+  }
+  config.i2cSensorCount = 0;
 }
 
 int32_t cfgGetInt32(const char *key, int32_t def, int32_t minVal, int32_t maxVal) {

@@ -139,7 +139,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 
     sender->send("\">");
 
-    for (uint8_t n = 1; n <= 5; n++) {
+    for (uint8_t n = 1; n <= 10; n++) {
       char buf[4];
       snprintf(buf, sizeof(buf), "%d", n);
 
@@ -165,24 +165,25 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 }
 
 bool DeviceParameter::handleResponse(const char* key, const char* value) {
+  // ==========================================================
+  // GRUPY (key zaczyna się od "num")
+  // ==========================================================
   if (strncmp(key, "num", 3) == 0) {
     int16_t gpio = atoi(key + 3);
     int16_t number = atoi(value);
 
     for (uint8_t i = 0; i < config.channelCount; i++) {
-      if (config.channels[i].gpio == gpio) {
-        config.channels[i].group = number;
+      auto& ch = config.channels[i];
+      if (ch.gpio == gpio) {
+        ch.group = number;
 
-        // jeśli funkcja grupowana → przelicz SUPLA
-        auto* f = getFunctionByType(config.channels[i].type);
+        auto* f = getFunctionByType(ch.type);
         if (f && f->grouped) {
-          config.channels[i].suplaChannelNumber = assignGroupedSuplaChannel(number, f->base);
+          ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f->base);
         }
 
         saveChannels();
-
-        Serial.printf("[GROUP] GPIO=%d group=%d supla=%d\n", gpio, number, config.channels[i].suplaChannelNumber);
-
+        Serial.printf("[GROUP] GPIO=%d group=%d supla=%d\n", gpio, number, ch.suplaChannelNumber);
         return true;
       }
     }
@@ -200,22 +201,22 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   ChannelType funcType = static_cast<ChannelType>(atoi(value));
 
   // ==========================================================
-  // NONE → USUWANIE KANAŁU
+  // USUWANIE KANAŁU (CHANNEL_NONE)
   // ==========================================================
   if (funcType == CHANNEL_NONE) {
     for (uint8_t i = 0; i < config.channelCount; i++) {
-      if (config.channels[i].gpio == gpio) {
-        // przesunięcie tablicy w lewo
+      auto& ch = config.channels[i];
+      if (ch.gpio == gpio) {
         for (uint8_t j = i; j < config.channelCount - 1; j++) {
           config.channels[j] = config.channels[j + 1];
         }
 
+        auto& last = config.channels[config.channelCount - 1];
+        last.gpio = -1;
+        last.suplaChannelNumber = 0xFF;
+
         config.channelCount--;
-        config.channels[config.channelCount].gpio = -1;
-        config.channels[config.channelCount].suplaChannelNumber = 0xFF;
-
         saveChannels();
-
         Serial.printf("[REMOVE] GPIO=%d removed\n", gpio);
         return true;
       }
@@ -236,28 +237,23 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // AKTUALIZACJA ISTNIEJĄCEGO GPIO
   // ==========================================================
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    if (config.channels[i].gpio == gpio) {
-      auto* oldFunc = getFunctionByType(config.channels[i].type);
+    auto& ch = config.channels[i];
+    if (ch.gpio == gpio) {
+      auto* oldFunc = getFunctionByType(ch.type);
 
-      config.channels[i].type = newFunc->type;
+      ch.type = newFunc->type;
 
       if (newFunc->grouped) {
-        // grupowane → zawsze wg grupy
-        config.channels[i].suplaChannelNumber = assignGroupedSuplaChannel(config.channels[i].group, newFunc->base);
+        ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, newFunc->base);
       }
       else {
-        // niegrupowane
         if (!oldFunc || oldFunc->base != newFunc->base) {
-          config.channels[i].suplaChannelNumber = findLowestFreeSuplaChannel(newFunc->base);
+          ch.suplaChannelNumber = findLowestFreeSuplaChannel(newFunc->base);
         }
-        // jeśli base ten sam → zachowaj SUPLA
       }
 
       saveChannels();
-
-      Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, newFunc->type, config.channels[i].group,
-                    config.channels[i].suplaChannelNumber);
-
+      Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;
     }
   }
@@ -269,24 +265,22 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     return false;
   }
 
-  auto& ch = config.channels[config.channelCount];
-
-  ch.gpio = gpio;
-  ch.type = newFunc->type;
-  ch.group = 1;
-  ch.buttonType = 0;
+  auto& newCh = config.channels[config.channelCount];
+  newCh.gpio = gpio;
+  newCh.type = newFunc->type;
+  newCh.group = 1;
+  newCh.buttonType = 0;
 
   if (newFunc->grouped) {
-    ch.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc->base);
+    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc->base);
   }
   else {
-    ch.suplaChannelNumber = findLowestFreeSuplaChannel(newFunc->base);
+    newCh.suplaChannelNumber = findLowestFreeSuplaChannel(newFunc->base);
   }
 
   config.channelCount++;
   saveChannels();
-
-  Serial.printf("[NEW] GPIO=%d type=%d group=%d supla=%d\n", gpio, ch.type, ch.group, ch.suplaChannelNumber);
+  Serial.printf("[NEW] GPIO=%d type=%d group=%d supla=%d\n", gpio, newCh.type, newCh.group, newCh.suplaChannelNumber);
 
   return true;
 }

@@ -47,6 +47,8 @@ void WebMessage::send(Supla::WebSender *sender) {
       "document.body.appendChild(el);"
       "}");
 
+  char buf[8];
+
   for (uint8_t i = 0; i < count; i++) {
     sender->send("setTimeout(function(){");
 
@@ -69,7 +71,9 @@ void WebMessage::send(Supla::WebSender *sender) {
     sender->send("el.style.display='block';");
     sender->send("},");
 
-    sender->send(String(i * 2500).c_str());
+    itoa(i * 2500, buf, 10);
+    sender->send(buf);
+
     sender->send(");");
   }
 
@@ -78,7 +82,9 @@ void WebMessage::send(Supla::WebSender *sender) {
       "el.style.display='none';"
       "},");
 
-  sender->send(String(count * 2500).c_str());
+  itoa(count * 2500, buf, 10);
+  sender->send(buf);
+
   sender->send(");</script>");
 
   count = 0;
