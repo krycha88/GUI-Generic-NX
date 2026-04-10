@@ -266,41 +266,39 @@ void HTTPUpdateServer::successUpdateManualRefresh() {
 #ifdef ARDUINO_ARCH_ESP8266
 
 void HTTPUpdateServer::autoUpdate2Step() {
-#define MAX_HASH     33
 #define MAX_SSID     32
 #define MAX_PASSWORD 64
+#define MAX_HASH     33
+#define MAX_URL      96
 
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;
 
-  char bufSSID[MAX_SSID] = {};
-  char bufPASS[MAX_PASSWORD] = {};
-  char bufHASH[MAX_HASH] = {};
-
   struct {
-    char SSID[MAX_SSID] = "";
-    char PASS[MAX_PASSWORD] = "";
-    char HASH[MAX_HASH] = "";
-    int CFG_LED = -1;
+    char SSID[MAX_SSID];
+    char PASS[MAX_PASSWORD];
+    char HASH[MAX_HASH];
+    char URL[MAX_URL];
+    int CFG_LED;
   } settings;
+
+  memset(&settings, 0, sizeof(settings));
+
+  char bufSSID[MAX_SSID];
+  char bufPASS[MAX_PASSWORD];
 
   cfg->getWiFiSSID(bufSSID);
   cfg->getWiFiPassword(bufPASS);
 
-  strncpy(settings.SSID, bufSSID, MAX_SSID);
-  strncpy(settings.PASS, bufPASS, MAX_PASSWORD);
+  strncpy(settings.SSID, bufSSID, MAX_SSID - 1);
+  strncpy(settings.PASS, bufPASS, MAX_PASSWORD - 1);
 
-  strncpy(bufHASH, _optionsHash, MAX_HASH);
-  strncpy(settings.HASH, bufHASH, MAX_HASH);
-
-  strncpy(settings.HASH, _optionsHash, MAX_HASH);
-
-  // if (ConfigESP->getGpio(FUNCTION_CFG_LED) != OFF_GPIO) {
-  //   settings.CFG_LED = ConfigESP->getGpio(FUNCTION_CFG_LED);
-  // }
+  strncpy(settings.HASH, _optionsHash, MAX_HASH - 1);
+  snprintf(settings.URL, MAX_URL, "%s", HOST_BUILDER);
 
   const unsigned int address = 800;
+
   EEPROM.begin(1024);
   EEPROM.put(address, settings);
   EEPROM.commit();
