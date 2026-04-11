@@ -292,18 +292,18 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
 
   char buf[32];
 
-  sender->send("<p><small>");
+  sender->send("<p style=\"margin:12px 0;\"><small>");
 
   sender->send("Current: ");
-  dtostrf(currentMultiplier, 1, 6, buf);
+  dtostrf(currentMultiplier, 1, 0, buf);
   sender->send(buf);
 
   sender->send(" | Voltage: ");
-  dtostrf(voltageMultiplier, 1, 6, buf);
+  dtostrf(voltageMultiplier, 1, 0, buf);
   sender->send(buf);
 
   sender->send(" | Power: ");
-  dtostrf(powerMultiplier, 1, 6, buf);
+  dtostrf(powerMultiplier, 1, 0, buf);
   sender->send(buf);
 
   sender->send("</small></p>");
