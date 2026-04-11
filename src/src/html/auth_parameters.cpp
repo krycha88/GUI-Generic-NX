@@ -9,13 +9,14 @@
 namespace Supla {
 namespace Html {
 
-AuthParameters::AuthParameters() : CustomHtmlElement(HTML_SECTION_BUTTON_BEFORE) {
+AuthParameters::AuthParameters() : CustomHtmlElement("/setup", HTML_SECTION_BUTTON_BEFORE) {
 }
 
 AuthParameters::~AuthParameters() {
 }
 
 void AuthParameters::send(Supla::WebSender *sender) {
+  (void)(sender);
   // sender->send(
   //     "<button type=\"button\" onclick=\"location.href='/auth';\">"
   //     "USER AUTH"

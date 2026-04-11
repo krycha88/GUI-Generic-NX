@@ -81,14 +81,8 @@ void setup() {
 #endif
 
   // new Supla::Html::FirmwareUpdateParameter;
-  auto *updateServer = new Supla::Html::HTTPUpdateServer(&authServer);
-  authServer.addPage("/update", updateServer);
-
-  auto *auth = new Supla::Html::AuthParameters;
-  authServer.addPage("/setup", auth);
-
-  // auto *hlwCalibration = new Supla::Html::HLWCalibrationParameters;
-  // authServer.addPage("/calibrate", hlwCalibration);
+  new Supla::Html::HTTPUpdateServer(&authServer);
+  new Supla::Html::AuthParameters;
 
   loadChannels();
 

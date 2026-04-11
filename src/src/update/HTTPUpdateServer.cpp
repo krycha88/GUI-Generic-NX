@@ -25,7 +25,7 @@
 namespace Supla {
 namespace Html {
 HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debug)
-    : Supla::CustomHtmlElement(HTML_SECTION_BUTTON_AFTER), _server(server), _serial_output(serial_debug) {
+    : Supla::CustomHtmlElement("/update", HTML_SECTION_BUTTON_AFTER), _server(server), _serial_output(serial_debug) {
   auto *nativeServer = _server->getServerPtr();
 
   nativeServer->on(

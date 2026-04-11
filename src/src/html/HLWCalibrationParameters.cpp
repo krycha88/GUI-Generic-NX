@@ -3,7 +3,7 @@
 namespace Supla {
 namespace Html {
 
-HLWCalibrationParameters::HLWCalibrationParameters() : CustomHtmlElement(HTML_SECTION_BUTTON_AFTER) {
+HLWCalibrationParameters::HLWCalibrationParameters() : CustomHtmlElement("aa", HTML_SECTION_BUTTON_AFTER) {
 }
 
 HLWCalibrationParameters::~HLWCalibrationParameters() {

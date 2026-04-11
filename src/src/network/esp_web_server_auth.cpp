@@ -165,6 +165,11 @@ void EspWebServerAuth::start() {
 
   SUPLA_LOG_INFO("Starting local web server (auth)");
 
+  for (size_t i = 0; i < Supla::CustomHtmlElement::count(); ++i) {
+    auto *el = Supla::CustomHtmlElement::elements()[i];
+    addPage(el->getUrl(), el);
+  }
+
   auto srv = getServerPtr();
   srv->on("/", HTTP_GET, getHandlerAuth);
   srv->on("/beta", HTTP_GET, getBetaHandlerAuth);

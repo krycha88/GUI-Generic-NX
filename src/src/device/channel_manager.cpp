@@ -487,7 +487,6 @@ void ChannelManager::initHlw8012() {
 
   if (sensor) {
     sensor->getChannel()->setChannelNumber(hlw.suplaChannel);
-    authServer.addPage("/calibrate", sensor);
   }
 }
 #endif

@@ -22,7 +22,7 @@ namespace Supla {
 namespace Sensor {
 
 HLW_8012::HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupts)
-    : CustomHtmlElement(HTML_SECTION_BUTTON_AFTER),
+    : CustomHtmlElement("/calibrate", HTML_SECTION_BUTTON_AFTER),
       pinCF(pinCF),
       pinCF1(pinCF1),
       pinSEL(pinSEL),
