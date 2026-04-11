@@ -1,6 +1,7 @@
 #include "channel_manager.h"
 #include "../display/oled.h"
 #include "../sensor/i2c_sensor_parameter.h"
+#include "channel_manager_config.h"
 
 #include <HardwareSerial.h>
 
@@ -299,6 +300,10 @@ void ChannelManager::initializeAll() {
   initPzem();
 #endif
 
+#ifdef SUPLA_HLW8012
+  initHlw8012();
+#endif
+
 #ifdef SUPLA_I2C
   initI2C();
 #endif
@@ -480,8 +485,10 @@ void ChannelManager::initHlw8012() {
 
   sensor = new Supla::Sensor::HLW_8012(hlw.cf, hlw.cf1, hlw.sel);
 
-  if (sensor)
+  if (sensor) {
     sensor->getChannel()->setChannelNumber(hlw.suplaChannel);
+    authServer.addPage("/calibrate", sensor);
+  }
 }
 #endif
 

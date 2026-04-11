@@ -16,12 +16,14 @@
 #ifdef SUPLA_HLW8012
 
 #include "HLW_8012.h"
+#include "../html/web_message.h"
 
 namespace Supla {
 namespace Sensor {
 
 HLW_8012::HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupts)
-    : pinCF(pinCF),
+    : CustomHtmlElement(HTML_SECTION_BUTTON_AFTER),
+      pinCF(pinCF),
       pinCF1(pinCF1),
       pinSEL(pinSEL),
       useInterrupts(useInterrupts),
@@ -197,56 +199,188 @@ void IRAM_ATTR HLW_8012::hjl01_cf_interrupt() {
   sensor->cf_interrupt();
 }
 
-void HLW_8012::calibrate(float calibPower, float calibVoltage) {
+bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
   sensor->resetMultipliers();
 
-  unsigned long timeout1 = millis();
-  while ((millis() - timeout1) < 10000) {
-    delay(20);
-  }
+  bool valid = false;
+  float activePower = 0;
+  float voltage = 0;
+  float current = 0;
 
-  bool valid;
-
-  float activePower = sensor->getActivePower(valid);
-  if (valid) {
-    Serial.print(F("[HLW] Active Power (W)    : "));
-    Serial.println(activePower);
-  }
-
-  float voltage = sensor->getVoltage(valid);
-  if (valid) {
-    Serial.print(F("[HLW] Voltage (V)         : "));
-    Serial.println(voltage);
-  }
-
-  float current = sensor->getCurrent(valid);
-  if (valid) {
-    Serial.print(F("[HLW] Current (A)         : "));
-    Serial.println(current);
-  }
-
-  sensor->expectedActivePower(calibPower);
-  sensor->expectedVoltage(calibVoltage);
-  sensor->expectedCurrent(calibPower / calibVoltage);
-
-  unsigned long timeout2 = millis();
-  while ((millis() - timeout2) < 2000) {
+  // krótkie okno stabilizacji
+  unsigned long start = millis();
+  while (millis() - start < 2000) {
     delay(10);
+    yield();
+  }
+
+  // kilka prób
+  for (uint8_t i = 0; i < 10; i++) {
+    activePower = sensor->getActivePower(valid);
+    voltage = sensor->getVoltage(valid);
+    current = sensor->getCurrent(valid);
+
+    if (valid && activePower > 0 && voltage > 0)
+      break;
+
+    delay(50);
+    yield();
+  }
+
+  if (!valid) {
+    Serial.println(F("[HLW] Calibration failed - invalid readings"));
+    return false;
+  }
+
+  Serial.print(F("[HLW] Active Power (W): "));
+  Serial.println(activePower);
+
+  Serial.print(F("[HLW] Voltage (V): "));
+  Serial.println(voltage);
+
+  Serial.print(F("[HLW] Current (A): "));
+  Serial.println(current);
+
+  // ustawienie referencji
+  if (calibPower > 0)
+    sensor->expectedActivePower(calibPower);
+
+  if (calibVoltage > 0)
+    sensor->expectedVoltage(calibVoltage);
+
+  if (calibPower > 0 && calibVoltage > 0)
+    sensor->expectedCurrent(calibPower / calibVoltage);
+
+  // stabilizacja
+  start = millis();
+  while (millis() - start < 1000) {
+    delay(10);
+    yield();
   }
 
   currentMultiplier = sensor->getCurrentMultiplier();
   voltageMultiplier = sensor->getVoltageMultiplier();
   powerMultiplier = sensor->getPowerMultiplier();
 
-  Serial.print(F("[HLW] New current multiplier : "));
+  Serial.println(F("[HLW] New multipliers:"));
+  Serial.print(F("Current: "));
   Serial.println(currentMultiplier);
-  Serial.print(F("[HLW] New voltage multiplier : "));
+  Serial.print(F("Voltage: "));
   Serial.println(voltageMultiplier);
-  Serial.print(F("[HLW] New power multiplier   : "));
+  Serial.print(F("Power  : "));
   Serial.println(powerMultiplier);
 
   Supla::Storage::ScheduleSave(1000);
-  delay(0);
+
+  return true;
+}
+
+void HLW_8012::send(Supla::WebSender *sender) {
+  sender->send(
+      "<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
+      "CALIBRATE ENERGY"
+      "</button>");
+}
+
+void HLW_8012::sendCustom(Supla::WebSender *sender) {
+  sender->send("<div class=\"box\">");
+  sender->send("<h3>HLW8012 / BL0937 calibration</h3>");
+
+  sender->send("<p>Connect stable load (e.g. 60W / 100W / 1000W) before calibration</p>");
+
+  // ===== CURRENT VALUES =====
+
+  char buf[32];
+
+  sender->send("<p><small>");
+
+  sender->send("Current: ");
+  dtostrf(currentMultiplier, 1, 6, buf);
+  sender->send(buf);
+
+  sender->send(" | Voltage: ");
+  dtostrf(voltageMultiplier, 1, 6, buf);
+  sender->send(buf);
+
+  sender->send(" | Power: ");
+  dtostrf(powerMultiplier, 1, 6, buf);
+  sender->send(buf);
+
+  sender->send("</small></p>");
+
+  // ===== FORM =====
+
+  sender->send("<form method='POST' action='/calibrate'>");
+
+  // POWER
+  sender->send("<div class=\"form-field\">");
+  const char pKey[] = "hlw_power";
+  sender->sendLabelFor(pKey, "Reference power (W)");
+  sender->send("<input type='number' min='1' ");
+  sender->sendNameAndId(pKey);
+  sender->send(" required>");
+  sender->send("</div>");
+
+  // VOLTAGE
+  sender->send("<div class=\"form-field\">");
+  const char vKey[] = "hlw_voltage";
+  sender->sendLabelFor(vKey, "Reference voltage (V)");
+  sender->send("<input type='number' min='100' ");
+  sender->sendNameAndId(vKey);
+  sender->send(" value='230' required>");
+  sender->send("</div>");
+
+  sender->send(
+      "<button type='submit' name='hlw_apply' value='1' "
+      "class='btn btn-primary'>"
+      "Calibrate"
+      "</button>");
+
+  sender->send("</form>");
+  sender->send("</div>");
+}
+
+bool HLW_8012::handleResponse(const char *key, const char *value) {
+  static float power = 0;
+  static float voltage = 0;
+
+  if (!strcmp(key, "hlw_power")) {
+    power = atof(value);
+
+    if (power > 0)
+      WebMessage::info("Reference power set");
+
+    return true;
+  }
+
+  if (!strcmp(key, "hlw_voltage")) {
+    voltage = atof(value);
+
+    if (voltage > 0)
+      WebMessage::info("Reference voltage set");
+
+    return true;
+  }
+
+  if (!strcmp(key, "hlw_apply")) {
+    if (power <= 0 || voltage <= 0) {
+      WebMessage::error("Invalid calibration values");
+      return true;
+    }
+
+    WebMessage::info("Starting calibration...");
+
+    if (!calibrate(power, voltage)) {
+      WebMessage::error("Calibration failed");
+    }
+    else {
+      WebMessage::success("Calibration completed");
+    }
+
+    return true;
+  }
+
+  return false;
 }
 
 HLW8012 *HLW_8012::sensor = nullptr;

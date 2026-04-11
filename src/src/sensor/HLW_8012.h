@@ -23,11 +23,12 @@
 #include <HLW8012.h>
 #include <supla/sensor/one_phase_electricity_meter.h>
 #include <supla/storage/storage.h>
+#include "../network/custom_html_element.h"
 
 namespace Supla {
 namespace Sensor {
 
-class HLW_8012 : public OnePhaseElectricityMeter {
+class HLW_8012 : public OnePhaseElectricityMeter, public CustomHtmlElement {
  public:
   HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupts = true);
 
@@ -51,7 +52,11 @@ class HLW_8012 : public OnePhaseElectricityMeter {
 
   static IRAM_ATTR void hjl01_cf1_interrupt();
   static IRAM_ATTR void hjl01_cf_interrupt();
-  void calibrate(float calibPower, float calibVoltage);
+  bool calibrate(float calibPower, float calibVoltage);
+
+  void send(Supla::WebSender *sender) override;
+  void sendCustom(Supla::WebSender *sender) override;
+  bool handleResponse(const char *key, const char *value) override;
 
  protected:
   static HLW8012 *sensor;

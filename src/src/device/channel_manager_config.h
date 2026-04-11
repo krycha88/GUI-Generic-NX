@@ -54,6 +54,8 @@
 #include "src/sensor/HLW_8012.h"
 #endif
 
+#include "../network/esp_web_server_auth.h"
+
 // ======================================================================
 //   RELAY ENTRY
 // ======================================================================
@@ -143,3 +145,5 @@ struct Hlw8012Entry {
   int8_t suplaChannel = -1;
 };
 #endif
+
+extern Supla::EspWebServerAuth authServer;

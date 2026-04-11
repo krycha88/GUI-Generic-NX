@@ -28,6 +28,7 @@
 #include "src/update/HTTPUpdateServer.h"
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
+#include "src/html/HLWCalibrationParameters.h"
 
 #include "src/sensor/i2c_sensor_parameter.h"
 #include "src/display/oled.h"
@@ -85,6 +86,9 @@ void setup() {
 
   auto *auth = new Supla::Html::AuthParameters;
   authServer.addPage("/setup", auth);
+
+  // auto *hlwCalibration = new Supla::Html::HLWCalibrationParameters;
+  // authServer.addPage("/calibrate", hlwCalibration);
 
   loadChannels();
 
