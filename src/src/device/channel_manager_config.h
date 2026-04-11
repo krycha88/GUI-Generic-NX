@@ -50,6 +50,10 @@
 #include <supla/sensor/PzemV3.h>
 #endif
 
+#ifdef SUPLA_HLW8012
+#include "src/sensor/HLW_8012.h"
+#endif
+
 // ======================================================================
 //   RELAY ENTRY
 // ======================================================================
@@ -127,6 +131,15 @@ struct PzemEntry {
   int8_t rx = -1;
   int8_t tx = -1;
   uint8_t addr = 0xF8;
+  int8_t suplaChannel = -1;
+};
+#endif
+
+#ifdef SUPLA_HLW8012
+struct Hlw8012Entry {
+  int8_t cf = -1;
+  int8_t cf1 = -1;
+  int8_t sel = -1;
   int8_t suplaChannel = -1;
 };
 #endif

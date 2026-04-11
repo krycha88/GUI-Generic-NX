@@ -66,6 +66,14 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
+#ifdef SUPLA_HLW8012
+      case CHANNEL_POWER_CF:
+      case CHANNEL_POWER_CF1:
+      case CHANNEL_POWER_SEL:
+        processHlw8012(c);
+        break;
+#endif
+
 #ifdef SUPLA_DS18B20
       case CHANNEL_DS18X20:
         processDs18(c);
@@ -248,6 +256,21 @@ void ChannelManager::processPzem(const ChannelConfig &c) {
 
   if (c.type == CHANNEL_PZEM_TX)
     pzem.tx = c.gpio;
+}
+#endif
+
+#ifdef SUPLA_HLW8012
+void ChannelManager::processHlw8012(const ChannelConfig &c) {
+  hlw.suplaChannel = c.suplaChannelNumber;
+
+  if (c.type == CHANNEL_POWER_CF)
+    hlw.cf = c.gpio;
+
+  if (c.type == CHANNEL_POWER_CF1)
+    hlw.cf1 = c.gpio;
+
+  if (c.type == CHANNEL_POWER_SEL)
+    hlw.sel = c.gpio;
 }
 #endif
 
@@ -445,6 +468,20 @@ void ChannelManager::initPzem() {
 
   if (sensor)
     sensor->getChannel()->setChannelNumber(pzem.suplaChannel);
+}
+#endif
+
+#ifdef SUPLA_HLW8012
+void ChannelManager::initHlw8012() {
+  if (hlw.cf < 0 || hlw.cf1 < 0)
+    return;
+
+  Supla::Sensor::HLW_8012 *sensor = nullptr;
+
+  sensor = new Supla::Sensor::HLW_8012(hlw.cf, hlw.cf1, hlw.sel);
+
+  if (sensor)
+    sensor->getChannel()->setChannelNumber(hlw.suplaChannel);
 }
 #endif
 

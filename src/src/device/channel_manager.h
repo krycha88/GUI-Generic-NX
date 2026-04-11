@@ -30,6 +30,10 @@ class ChannelManager {
   PzemEntry pzem;
 #endif
 
+#ifdef SUPLA_HLW8012
+  Hlw8012Entry hlw;
+#endif
+
 #ifdef SUPLA_I2C
   int8_t sdaPin = -1;
   int8_t sclPin = -1;
@@ -74,6 +78,10 @@ class ChannelManager {
   void processPzem(const ChannelConfig &c);
 #endif
 
+#ifdef SUPLA_HLW8012
+  void processHlw8012(const ChannelConfig &c);
+#endif
+
   // ==========================
   //      INIT FUNCTIONS
   // ==========================
@@ -96,6 +104,10 @@ class ChannelManager {
 
 #ifdef SUPLA_PZEM
   void initPzem();
+#endif
+
+#ifdef SUPLA_HLW8012
+  void initHlw8012();
 #endif
 
 #ifdef SUPLA_I2C

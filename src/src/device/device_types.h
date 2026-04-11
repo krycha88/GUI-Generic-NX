@@ -40,6 +40,10 @@ enum ChannelType : uint8_t
   CHANNEL_PZEM_TX,
   CHANNEL_PZEM_RX,
 
+  CHANNEL_POWER_CF,
+  CHANNEL_POWER_CF1,
+  CHANNEL_POWER_SEL,
+
   CHANNEL_UNSUPPORTED
 };
 
@@ -103,9 +107,9 @@ struct GpioFunction {
 };
 
 #ifdef ESP8266
-#define MAX_CHANNELS 16
+#define MAX_CHANNELS    16
 #define MAX_I2C_SENSORS 8
 #else
-#define MAX_CHANNELS 32
+#define MAX_CHANNELS    32
 #define MAX_I2C_SENSORS 16
 #endif

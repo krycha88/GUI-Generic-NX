@@ -1097,24 +1097,24 @@
 	},
 	"ENERGY_METER": {
 		"SUPLA_HLW8012": {
-			"name": "Licznik energii HLW8012, BL0937",
-			"desc": "Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii HLW8012, BL0937.",
+			"name": "Licznik energii HLW8012 / BL0937",
+			"desc": "Ustawienia urządzenia -> Inne. Włącza obsługę układów pomiaru energii HLW8012 / BL0937 oraz kompatybilnych klonów (BL0936, CSE7759, CSE7759B).",
 			"defOn": false,
 			"en": {
-				"name": "Energy meter HLW8012, BL0937",
-				"desc": "Device settings->Other. It enables the operation of the energy meter HLW8012, BL0937."
+			"name": "Energy meter HLW8012 / BL0937",
+			"desc": "Device settings -> Other. Enables support for HLW8012 / BL0937 energy metering IC and compatible clones (BL0936, CSE7759, CSE7759B)."
 			},
 			"es": {
-				"name": "Contador de energía HLW8012, BL0937",
-				"desc": "Configuración del dispositivo->Otro. Permite el funcionamiento del contador de energía HLW8012, BL0937."
+			"name": "Medidor de energía HLW8012 / BL0937",
+			"desc": "Configuración del dispositivo -> Otro. Habilita soporte para HLW8012 / BL0937 y clones compatibles (BL0936, CSE7759, CSE7759B)."
 			},
 			"de": {
-				"name": "Energiezähler HLW8012, BL0937",
-				"desc": "Geräteeinstellungen->Andere. Es ermöglicht den Betrieb des Energiezählers HLW8012, BL0937."
+			"name": "Energiezähler HLW8012 / BL0937",
+			"desc": "Geräteeinstellungen -> Andere. Aktiviert die Unterstützung für HLW8012 / BL0937 sowie kompatible Klone (BL0936, CSE7759, CSE7759B)."
 			},
 			"fr": {
-				"name": "Compteur d´énergie HLW8012, BL0937",
-				"desc": "Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie HLW8012, BL0937."
+			"name": "Compteur d’énergie HLW8012 / BL0937",
+			"desc": "Paramètres de l’appareil -> Autre. Active la prise en charge de HLW8012 / BL0937 et des clones compatibles (BL0936, CSE7759, CSE7759B)."
 			}
 		},
 		"SUPLA_PZEM_V_3": {

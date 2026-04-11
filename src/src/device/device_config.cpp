@@ -62,6 +62,11 @@ GpioFunction gpioFunctions[] = {
     {"Shutter Button Up", CHANNEL_ROLLER_SHUTTER_BUTTON_UP, BASE_BUTTON, true, false},
     {"Shutter Button Down", CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN, BASE_BUTTON, true, false},
 #endif
+#ifdef SUPLA_HLW8012
+    {"Power CF", CHANNEL_POWER_CF, BASE_ELECTRICITY_METER, false, false},
+    {"Power CF1", CHANNEL_POWER_CF1, BASE_ELECTRICITY_METER, false, false},
+    {"Power SEL", CHANNEL_POWER_SEL, BASE_ELECTRICITY_METER, false, false},
+#endif
 };
 
 const uint8_t gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);

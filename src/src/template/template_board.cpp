@@ -112,6 +112,16 @@ GpioFunction *TemplateParameter::mapTemplateToFunction(int id) {
     case NewI2CSDA:
     case NewI2CSDA2:
       return getFunctionByType(CHANNEL_I2C_SDA);
+
+    case NewHLW8012CF:
+    case NewBL0937CF:
+      return getFunctionByType(CHANNEL_POWER_CF);
+
+    case NewHLWBLCF1:
+      return getFunctionByType(CHANNEL_POWER_CF1);
+
+    case NewHLWBLSELi:
+      return getFunctionByType(CHANNEL_POWER_SEL);
   }
 
   return nullptr;

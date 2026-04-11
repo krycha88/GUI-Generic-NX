@@ -55,6 +55,7 @@ void setup() {
 
   new Supla::Html::WifiParameters;
 
+  new Supla::Html::ProtocolParameters;
   new Supla::Html::DeviceParameter;
 
 #ifdef SUPLA_BUTTON
@@ -67,8 +68,6 @@ void setup() {
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonParameter;
 #endif
-
-  new Supla::Html::ProtocolParameters;
 
 #ifdef SUPLA_I2C
   new Supla::Html::I2CSensorParameter;
