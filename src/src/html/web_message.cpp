@@ -1,8 +1,17 @@
 #include "web_message.h"
 
+static constexpr uint16_t DISPLAY_TIME = 2000;
+
 uint8_t WebMessage::count = 0;
 uint8_t WebMessage::types[WEB_MESSAGE_MAX];
 const char *WebMessage::messages[WEB_MESSAGE_MAX];
+
+enum
+{
+  TYPE_SUCCESS = 1,
+  TYPE_ERROR,
+  TYPE_INFO
+};
 
 void WebMessage::push(uint8_t type, const char *msg) {
   if (count >= WEB_MESSAGE_MAX)
@@ -14,15 +23,15 @@ void WebMessage::push(uint8_t type, const char *msg) {
 }
 
 void WebMessage::success(const char *msg) {
-  push(1, msg);
+  push(TYPE_SUCCESS, msg);
 }
 
 void WebMessage::error(const char *msg) {
-  push(2, msg);
+  push(TYPE_ERROR, msg);
 }
 
 void WebMessage::info(const char *msg) {
-  push(3, msg);
+  push(TYPE_INFO, msg);
 }
 
 void WebMessage::send(Supla::WebSender *sender) {
@@ -57,21 +66,22 @@ void WebMessage::send(Supla::WebSender *sender) {
     sender->send("';");
 
     switch (types[i]) {
-      case 1:
+      case TYPE_SUCCESS:
         sender->send("el.style.background='#2ecc71';");
         break;
-      case 2:
+
+      case TYPE_ERROR:
         sender->send("el.style.background='#e74c3c';");
         break;
+
       default:
         sender->send("el.style.background='#3498db';");
         break;
     }
 
-    sender->send("el.style.display='block';");
-    sender->send("},");
+    sender->send("el.style.display='block';},");
 
-    itoa(i * 2500, buf, 10);
+    utoa(i * DISPLAY_TIME, buf, 10);
     sender->send(buf);
 
     sender->send(");");
@@ -82,7 +92,7 @@ void WebMessage::send(Supla::WebSender *sender) {
       "el.style.display='none';"
       "},");
 
-  itoa(count * 2500, buf, 10);
+  utoa(count * DISPLAY_TIME, buf, 10);
   sender->send(buf);
 
   sender->send(");</script>");
