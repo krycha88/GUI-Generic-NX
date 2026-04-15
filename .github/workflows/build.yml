@@ -21,6 +21,7 @@ jobs:
         env:
           - ESP8266
           - ESP32
+          - ESP32_SINGLE_CORE
           - ESP32C3
           - ESP32S2
           - ESP32S3
@@ -42,6 +43,7 @@ jobs:
           case "${{ matrix.env }}" in
             ESP8266) pio run -e SuplaDevice_ESP8266 ;;
             ESP32)   pio run -e SuplaDevice_ESP32 ;;
+            ESP32_SINGLE_CORE)   pio run -e SuplaDevice_ESP32_SINGLE_CORE ;;
             ESP32C3) pio run -e SuplaDevice_ESP32C3 ;;
             ESP32S2) pio run -e SuplaDevice_ESP32S2 ;;
             ESP32S3) pio run -e SuplaDevice_ESP32S3 ;;
@@ -53,6 +55,7 @@ jobs:
           case "${{ matrix.env }}" in
             ESP8266) cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/SuplaDevice_ESP8266.bin ;;
             ESP32)   cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin ;;
+            ESP32_SINGLE_CORE)   cp .pio/build/SuplaDevice_ESP32_SINGLE_CORE/firmware.bin release/SuplaDevice_ESP32_SINGLE_CORE.bin ;;
             ESP32C3) cp .pio/build/SuplaDevice_ESP32C3/firmware.bin release/SuplaDevice_ESP32C3.bin ;;
             ESP32S2) cp .pio/build/SuplaDevice_ESP32S2/firmware.bin release/SuplaDevice_ESP32S2.bin ;;
             ESP32S3) cp .pio/build/SuplaDevice_ESP32S3/firmware.bin release/SuplaDevice_ESP32S3.bin ;;
