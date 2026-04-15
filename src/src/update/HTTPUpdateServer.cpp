@@ -3,6 +3,7 @@
 #include "UpdateBuilder.h"
 #include "SuplaUpdateCommon.h"
 #include "../html/web_message.h"
+#include "../device/device_config.h"
 
 #include <supla/network/html_element.h>
 #include <SuplaDevice.h>
@@ -269,40 +270,56 @@ void HTTPUpdateServer::autoUpdate2Step() {
 #define MAX_SSID     32
 #define MAX_PASSWORD 64
 #define MAX_HASH     33
-#define MAX_URL      96
+#define MAX_URL      64
 
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;
 
-  struct {
+  struct __attribute__((packed)) Settings {
     char SSID[MAX_SSID];
     char PASS[MAX_PASSWORD];
     char HASH[MAX_HASH];
     char URL[MAX_URL];
-    int CFG_LED;
+    int8_t CFG_LED;
   } settings;
 
   memset(&settings, 0, sizeof(settings));
 
-  char bufSSID[MAX_SSID];
-  char bufPASS[MAX_PASSWORD];
+  char bufSSID[MAX_SSID] = {0};
+  char bufPASS[MAX_PASSWORD] = {0};
 
   cfg->getWiFiSSID(bufSSID);
   cfg->getWiFiPassword(bufPASS);
 
   strncpy(settings.SSID, bufSSID, MAX_SSID - 1);
   strncpy(settings.PASS, bufPASS, MAX_PASSWORD - 1);
-
   strncpy(settings.HASH, _optionsHash, MAX_HASH - 1);
+
   snprintf(settings.URL, MAX_URL, "%s", HOST_BUILDER);
+
+  settings.CFG_LED = getChannelGpio(CHANNEL_LED, 1);
+
+  if (settings.CFG_LED < 0) {
+    settings.CFG_LED = getChannelGpio(CHANNEL_LED_INVERTED, 1);
+  }
+
+  Serial.println(F("=== EEPROM DEBUG ==="));
+  Serial.printf("SSID: %s\n", settings.SSID);
+  Serial.printf("URL : %s\n", settings.URL);
+  Serial.printf("SIZE: %d\n", sizeof(settings));
 
   const unsigned int address = 800;
 
   EEPROM.begin(1024);
   EEPROM.put(address, settings);
-  EEPROM.commit();
-  EEPROM.end();
+
+  if (!EEPROM.commit()) {
+    Serial.println(F("EEPROM commit FAILED"));
+    return;
+  }
+
+  Serial.println(F("EEPROM saved OK"));
 
   Serial.println(F("Starting 2-step OTA update"));
 
@@ -315,7 +332,6 @@ void HTTPUpdateServer::autoUpdate2Step() {
 
   switch (update.update()) {
     case HTTP_UPDATE_FAILED:
-
       Serial.printf_P(PSTR("HTTP_UPDATE_FAILD Error (%d): %s\n"), ESPhttpUpdate.getLastError(), ESPhttpUpdate.getLastErrorString().c_str());
 
       if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
@@ -328,13 +344,11 @@ void HTTPUpdateServer::autoUpdate2Step() {
       break;
 
     case HTTP_UPDATE_NO_UPDATES:
-
       Serial.println(F("No updates"));
       WebMessage::info("No updates available");
       break;
 
     case HTTP_UPDATE_OK:
-
       Serial.println(F("2-step uploader installed"));
       WebMessage::success("2-step updater installed. Rebooting...");
 
@@ -342,7 +356,6 @@ void HTTPUpdateServer::autoUpdate2Step() {
       break;
   }
 }
-
 #endif
 
 const char *HTTPUpdateServer::getUpdateBuilderUrl() {

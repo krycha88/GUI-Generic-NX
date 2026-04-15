@@ -176,7 +176,6 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
 
   if (c.group == 1) {
     new Supla::Device::StatusLed(c.gpio, invert);
-    return;
   }
 #ifdef SUPLA_RELAY
   if (relays.count(c.group)) {

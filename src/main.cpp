@@ -7,6 +7,7 @@
 #include <supla/network/esp_wifi.h>
 #include <supla/device/status_led.h>
 #include <supla/storage/littlefs_config.h>
+#include <supla/storage/eeprom.h>
 #include <supla/network/html/device_info.h>
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
@@ -34,14 +35,19 @@
 #include "src/display/oled.h"
 #include "src/network/esp_web_server_auth.h"
 
+#define STORAGE_OFFSET 0
+#define LOOP_INTERVAL  16
+uint32_t last_loop = 0;
+
 Supla::ESPWifi wifi;
+
 Supla::LittleFsConfig configSupla;
+//Supla::Eeprom eeprom(STORAGE_OFFSET);
+
 Supla::CustomHtmlGenerator customHtmlGenerator;
 Supla::EspWebServerAuth authServer(&customHtmlGenerator);
-ChannelManager cm;
 
-uint32_t last_loop = 0;
-#define LOOP_INTERVAL 16
+ChannelManager cm;
 
 void setup() {
   Serial.begin(115200);
