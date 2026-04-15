@@ -1,12 +1,5 @@
 #pragma once
 
-#include "../device/device_config.h"
-#include "../device/gpio_board_profiles.h"
-
-#include <Arduino.h>
-#include <supla/network/html_element.h>
-#include <supla/network/web_sender.h>
-
 enum FunctionOld
 {
   None = 0,
@@ -168,21 +161,3 @@ enum FunctionNew
   NewEthMDIO = 5600,
   NewUsers = 1
 };
-
-namespace Supla {
-namespace Html {
-class TemplateParameter : public Supla::HtmlElement {
- public:
-  TemplateParameter();
-  int getOrCreateTemplateGroup(int base, int gpioJSON);
-  int getFunctionIndexFromEnum(int id);
-  uint8_t getGPIO(uint8_t gpio);
-  GpioFunction *mapTemplateToFunction(int id);
-  void applyTemplateToChannels(const char *board);
-  int convertOldToNew(int oldId);
-  void send(Supla::WebSender *sender) override;
-  bool handleResponse(const char *key, const char *value) override;
-};
-
-}  // namespace Html
-}  // namespace Supla
