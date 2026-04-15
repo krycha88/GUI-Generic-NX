@@ -166,8 +166,8 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   gpioStart += 8;  // skip "GPIO":[
 
   // -------- OLD TEMPLATE DETECTION --------
-  bool oldVersion = false;
 #ifdef ARDUINO_ARCH_ESP8266
+  bool oldVersion = false;
   {
     int count = 1;
     const char *tmp = gpioStart;

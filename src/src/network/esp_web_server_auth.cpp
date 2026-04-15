@@ -61,7 +61,7 @@ void EspWebServerAuth::setAuth(const char *user, const char *pass) {
 }
 
 bool EspWebServerAuth::checkAuth() {
-  if (!username || !password)
+  if (username[0] == '\0' || password[0] == '\0')
     return true;
 
   auto srv = getServerPtr();
