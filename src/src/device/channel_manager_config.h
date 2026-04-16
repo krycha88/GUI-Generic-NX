@@ -58,6 +58,10 @@
 #include "src/sensor/CSE_7766.h"
 #endif
 
+#ifdef SUPLA_LIMIT_SWITCH
+#include "supla/sensor/binary.h"
+#endif
+
 #include "../network/esp_web_server_auth.h"
 
 // ======================================================================
@@ -71,6 +75,7 @@ struct RelayEntry {
 
   int8_t relayGpio = -1;
   int8_t ledGpio = -1;
+  bool inverted = false;
   bool ledInverted = false;
 };
 #endif

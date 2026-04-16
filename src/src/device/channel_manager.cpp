@@ -21,6 +21,8 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #ifdef SUPLA_BUTTON
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_INVERTED:
+      case CHANNEL_BUTTON_NOPULLUP:
+      case CHANNEL_BUTTON_INVERTED_NOPULLUP:
         processButton(c);
         break;
 #endif
@@ -36,6 +38,15 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_LED:
       case CHANNEL_LED_INVERTED:
         processLedStatus(c);
+        break;
+#endif
+
+#ifdef SUPLA_LIMIT_SWITCH
+      case CHANNEL_BINARY_SENSOR:
+      case CHANNEL_BINARY_SENSOR_INVERTED:
+      case CHANNEL_BINARY_SENSOR_NOPULLUP:
+      case CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP:
+        processBinarySensor(c);
         break;
 #endif
 
@@ -119,6 +130,8 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
   RelayEntry e;
   e.index = c.group;
   e.relayGpio = c.gpio;
+  e.inverted = (c.type == CHANNEL_RELAY_INVERTED);
+
   relays[c.suplaChannelNumber] = e;
 }
 #endif
@@ -128,18 +141,47 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_BUTTON
-void ChannelManager::processButton(const ChannelConfig &c) {
-  bool invert = (c.type == CHANNEL_BUTTON_INVERTED);
+    {"Button", CHANNEL_BUTTON, BASE_BUTTON, true, false},
+    {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
+    {"Button (no pullup)", CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
+    {"Button (inverted, no pullup)", CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
+#endif
 
-  auto *btn = new Supla::Control::Button(c.gpio, true, !invert);
-  btn->configureAsConfigButton(&SuplaDevice);
-  btn->dontUseOnLoadConfig();
-  btn->repeatOnHoldEvery(35);
+#ifdef SUPLA_LIMIT_SWITCH
+void ChannelManager::processBinarySensor(const ChannelConfig &c) {
 
-  auto *at = new Supla::Control::ActionTrigger();
-  at->getChannel()->setChannelNumber(c.suplaChannelNumber);
+  bool pullup = true;
+  bool invert = false;
 
-  buttons[c.suplaChannelNumber] = {c.group, btn, at};
+  switch (c.type) {
+    case CHANNEL_BINARY_SENSOR:
+      pullup = true;
+      invert = false;
+      break;
+
+    case CHANNEL_BINARY_SENSOR_INVERTED:
+      pullup = true;
+      invert = true;
+      break;
+
+    case CHANNEL_BINARY_SENSOR_NOPULLUP:
+      pullup = false;
+      invert = false;
+      break;
+
+    case CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP:
+      pullup = false;
+      invert = true;
+      break;
+
+    default:
+      break;
+  }
+
+  auto binary = new Supla::Sensor::Binary(c.gpio, pullup, invert);
+
+  binary->setFilteringTimeMs(200, false);
+  binary->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
 #endif
 
@@ -327,19 +369,21 @@ void ChannelManager::initializeAll() {
 
 #ifdef SUPLA_RELAY
 void ChannelManager::initRelays() {
-  for (auto &kv : relays) {
-    auto &R = kv.second;
+  for (auto &entry : relays) {
+    auto &relayEntry = entry.second;
 
-    auto *relay = new Supla::Control::Relay(R.relayGpio, true);
+    bool highIsOn = !relayEntry.inverted;
+
+    auto *relay = new Supla::Control::Relay(relayEntry.relayGpio, highIsOn);
     relay->keepTurnOnDuration();
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
-    relay->getChannel()->setChannelNumber(kv.first);
+    relay->getChannel()->setChannelNumber(entry.first);
 
-    R.ptr = relay;
+    relayEntry.ptr = relay;
 
-    if (R.ledGpio != -1)
-      new Supla::Control::PinStatusLed(R.relayGpio, R.ledGpio, R.ledInverted);
+    if (relayEntry.ledGpio != -1)
+      new Supla::Control::PinStatusLed(relayEntry.relayGpio, relayEntry.ledGpio, relayEntry.ledInverted);
   }
 }
 #endif

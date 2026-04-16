@@ -17,6 +17,8 @@ GpioFunction gpioFunctions[] = {
 #ifdef SUPLA_BUTTON
     {"Button", CHANNEL_BUTTON, BASE_BUTTON, true, false},
     {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
+    {"Button (no pullup)", CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
+    {"Button (inverted, no pullup)", CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
 #endif
 
 #ifdef SUPLA_RELAY
@@ -39,7 +41,7 @@ GpioFunction gpioFunctions[] = {
 
 #ifdef SUPLA_I2C
     {"I2C SCL", CHANNEL_I2C_SCL, BASE_NONE, false, false},
-    {"I2C SDA", CHANNEL_I2C_SCL, BASE_NONE, false, false},
+    {"I2C SDA", CHANNEL_I2C_SDA, BASE_NONE, false, false},
 #endif
 
 #ifdef SUPLA_RGBW
@@ -70,6 +72,13 @@ GpioFunction gpioFunctions[] = {
 #ifdef SUPLA_CSE7766
     //{"CSE TX", CHANNEL_CSE7766_TX, BASE_ELECTRICITY_METER, false, false},
     {"CSE7766 RX", CHANNEL_CSE7766_RX, BASE_ELECTRICITY_METER, false, false},
+#endif
+
+#ifdef SUPLA_LIMIT_SWITCH
+    {"Binary Sensor", CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (inverted)", CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (no pullup)", CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (inverted, no pullup)", CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
 #endif
 };
 

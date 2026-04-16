@@ -56,6 +56,10 @@ class ChannelManager {
   void processButton(const ChannelConfig &c);
 #endif
 
+#ifdef SUPLA_LIMIT_SWITCH
+  void processBinarySensor(const ChannelConfig &c);
+#endif
+
 #ifdef SUPLA_RGBW
   void processLed(const ChannelConfig &c);
 #endif
