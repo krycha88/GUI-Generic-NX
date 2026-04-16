@@ -1,10 +1,10 @@
 #include "web_message.h"
 
-static constexpr uint16_t DISPLAY_TIME = 2000;
+static constexpr uint16_t DISPLAY_TIME = 2500;
 
 uint8_t WebMessage::count = 0;
 uint8_t WebMessage::types[WEB_MESSAGE_MAX];
-const char *WebMessage::messages[WEB_MESSAGE_MAX];
+char WebMessage::messages[WEB_MESSAGE_MAX][WEB_MESSAGE_LEN];
 
 enum
 {
@@ -17,9 +17,12 @@ void WebMessage::push(uint8_t type, const char *msg) {
   if (count >= WEB_MESSAGE_MAX)
     return;
 
+
   types[count] = type;
-  messages[count] = msg;
+  strlcpy(messages[count], msg, sizeof(messages[count]));
+
   count++;
+
 }
 
 void WebMessage::success(const char *msg) {

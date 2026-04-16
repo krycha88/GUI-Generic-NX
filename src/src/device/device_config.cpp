@@ -67,6 +67,10 @@ GpioFunction gpioFunctions[] = {
     {"Power CF1", CHANNEL_POWER_CF1, BASE_ELECTRICITY_METER, false, false},
     {"Power SEL", CHANNEL_POWER_SEL, BASE_ELECTRICITY_METER, false, false},
 #endif
+#ifdef SUPLA_CSE7766
+    //{"CSE TX", CHANNEL_CSE7766_TX, BASE_ELECTRICITY_METER, false, false},
+    {"CSE7766 RX", CHANNEL_CSE7766_RX, BASE_ELECTRICITY_METER, false, false},
+#endif
 };
 
 const uint8_t gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);

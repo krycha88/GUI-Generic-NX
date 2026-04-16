@@ -92,4 +92,44 @@ uint8_t getCountChannels() {
   return count;
 }
 
+HardwareSerial &getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg) {
+#if defined(ARDUINO_ARCH_ESP32)
+
+  // ESP32 → zawsze używamy UART1 (Serial1)
+  Serial1.end();
+  Serial1.begin(baud, cfg, rxPin, txPin);  // TX = -1 → RX‑only
+  return Serial1;
+
+#elif defined(ARDUINO_ARCH_ESP8266)
+  (void)txPin;
+  // ESP8266:
+  // UART0 (Serial) → jedyny odbierający
+  Serial.end();
+
+  // Jeśli RX = 13 → używamy swap() (RX=GPIO13, TX=GPIO15)
+  if (rxPin == 13) {
+    Serial.swap();
+  }
+  else {
+    // normalny RX0 (GPIO3), brak swap
+    // jeśli user poda inny pin to i tak UART0 tylko tam działa
+  }
+
+  // tryb RX‑only, jeśli nie ma TX
+#if defined(SERIAL_FULL) && defined(SERIAL_RX_ONLY)
+  Serial.begin(baud, static_cast<SerialConfig>(cfg), (txPin < 0) ? SERIAL_RX_ONLY : SERIAL_FULL);
+#else
+  Serial.begin(baud, static_cast<SerialConfig>(cfg));
+#endif
+
+  return Serial;
+
+#else
+  // fallback dla innych MCU – po prostu Serial
+  Serial.end();
+  Serial.begin(baud, static_cast<SerialConfig>(cfg));
+  return Serial;
+#endif
+}
+
 }  // namespace DeviceUtils

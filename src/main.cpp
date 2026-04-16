@@ -35,14 +35,17 @@
 #include "src/display/oled.h"
 #include "src/network/esp_web_server_auth.h"
 
-#define STORAGE_OFFSET 0
-#define LOOP_INTERVAL  16
+#define LOOP_INTERVAL 16
 uint32_t last_loop = 0;
 
 Supla::ESPWifi wifi;
-
 Supla::LittleFsConfig configSupla;
-//Supla::Eeprom eeprom(STORAGE_OFFSET);
+
+#define SAVE_PERIOD_NORMAL 5000  // 5 sekund
+#define SAVE_PERIOD_METER  600000  // 10 minut
+#define STORAGE_OFFSET     0
+
+Supla::Eeprom eeprom(STORAGE_OFFSET);
 
 Supla::CustomHtmlGenerator customHtmlGenerator;
 Supla::EspWebServerAuth authServer(&customHtmlGenerator);
@@ -52,6 +55,13 @@ ChannelManager cm;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
+  uint32_t savePeriod = SAVE_PERIOD_NORMAL;
+
+#if defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B)
+  savePeriod = SAVE_PERIOD_METER;
+#else
+  eeprom.setStateSavePeriod(savePeriod);
+#endif
 
   // cleanupChannelsAndI2C();
 

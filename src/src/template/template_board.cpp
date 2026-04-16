@@ -4,6 +4,7 @@
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
+#include "../html/web_message.h"
 
 #include <Arduino.h>
 
@@ -122,6 +123,9 @@ GpioFunction *TemplateParameter::mapTemplateToFunction(int id) {
 
     case NewHLWBLSELi:
       return getFunctionByType(CHANNEL_POWER_SEL);
+
+    case NewCSE7766Rx:
+      return getFunctionByType(CHANNEL_CSE7766_RX);
   }
 
   return nullptr;
@@ -157,41 +161,49 @@ int TemplateParameter::getFunctionIndexFromEnum(int id) {
 }
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+  // -------- FIND GPIO ARRAY --------
   const char *gpioStart = strstr(board, "\"GPIO\":[");
   if (!gpioStart) {
     Serial.println(F("[TPL] GPIO array not found"));
+    WebMessage::info("No supported functions found");
     return;
   }
 
-  gpioStart += 8;  // skip "GPIO":[
+  gpioStart += 8;  // skip '"GPIO":['
 
-  // -------- OLD TEMPLATE DETECTION --------
 #ifdef ARDUINO_ARCH_ESP8266
+  // -------- OLD TEMPLATE DETECTION --------
   bool oldVersion = false;
   {
     int count = 1;
     const char *tmp = gpioStart;
+
     while (*tmp && *tmp != ']') {
-      if (*tmp == ',')
+      if (*tmp == ',') {
         count++;
+      }
       tmp++;
     }
 
     if (count == 13) {
       oldVersion = true;
-      Serial.println(F("[TPL] OLD VERSION detected"));
+      Serial.println(F("[TPL] Old template version detected"));
     }
   }
 #endif
 
-  // -------- RESET --------
+  // -------- RESET CONFIG --------
   cleanupChannelsAndI2C();
 
-  // -------- LOOP --------
   uint8_t index = 0;
+  char unsupportedList[128] = {0};
+  bool unsupportedFound = false;
 
+  // -------- PARSE GPIO LIST --------
   while (*gpioStart && *gpioStart != ']' && config.channelCount < MAX_CHANNELS) {
-    int gpioJSON = atoi(gpioStart);
+    char *endPtr = nullptr;
+    int gpioJSON = strtol(gpioStart, &endPtr, 10);
+
     int gpio = getGPIO(index);
 
 #ifdef ARDUINO_ARCH_ESP8266
@@ -202,8 +214,21 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
     if (gpioJSON != NewNone && gpioJSON != NewUsers) {
       GpioFunction *func = mapTemplateToFunction(gpioJSON);
+
       if (!func) {
-        Serial.printf("[TPL] Unmapped GPIO JSON=%d (slot=%d)\n", gpioJSON, index);
+        Serial.printf("[TPL] Unsupported GPIO JSON=%d (slot=%u)\n", gpioJSON, index);
+
+        char tmp[8];
+        snprintf(tmp, sizeof(tmp), "%d", gpioJSON);
+
+        if (strlen(unsupportedList) + strlen(tmp) + 2 < sizeof(unsupportedList)) {
+          if (unsupportedFound) {
+            strlcat(unsupportedList, ", ", sizeof(unsupportedList));
+          }
+          strlcat(unsupportedList, tmp, sizeof(unsupportedList));
+        }
+
+        unsupportedFound = true;
       }
       else {
         uint8_t group = getFunctionIndexFromEnum(gpioJSON);
@@ -221,23 +246,34 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           ch.suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
         }
 
-        Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%d SUPLA=%d\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
+        Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
 
         config.channelCount++;
       }
     }
 
+    // move to next element
     gpioStart = strchr(gpioStart, ',');
-    if (!gpioStart)
+    if (!gpioStart) {
       break;
-
-    gpioStart++;
+    }
+    gpioStart++;  // skip comma
     index++;
   }
 
   saveChannels();
 
-  Serial.printf("[TPL] DONE, channels=%d\n", config.channelCount);
+  // -------- UI MESSAGE --------
+  if (unsupportedFound) {
+    char msg[160];
+    snprintf(msg, sizeof(msg), "Unsupported template functions: %s", unsupportedList);
+    WebMessage::info(msg);
+  }
+  else {
+    WebMessage::success("Template applied");
+  }
+
+  Serial.printf("[TPL] DONE, channels=%u\n", config.channelCount);
 }
 
 int TemplateParameter::convertOldToNew(int oldId) {

@@ -54,6 +54,10 @@
 #include "src/sensor/HLW_8012.h"
 #endif
 
+#ifdef SUPLA_CSE7766
+#include "src/sensor/CSE_7766.h"
+#endif
+
 #include "../network/esp_web_server_auth.h"
 
 // ======================================================================

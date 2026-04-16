@@ -11,7 +11,7 @@
 // ======================================================================
 //   STRUKTURY OPISUJĄCE CZUJNIKI
 // ======================================================================
-
+#ifdef SUPLA_I2C
 struct I2CSensorDesc {
   I2CSensorType type;
   uint8_t address;
@@ -40,3 +40,4 @@ class I2CSensorParameter : public Supla::HtmlElement {
 
 }  // namespace Html
 }  // namespace Supla
+#endif

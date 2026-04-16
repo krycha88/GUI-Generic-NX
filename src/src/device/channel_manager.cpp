@@ -2,6 +2,7 @@
 #include "../display/oled.h"
 #include "../sensor/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
+#include "device_utils.h"
 
 #include <HardwareSerial.h>
 
@@ -75,6 +76,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
+#ifdef SUPLA_CSE7766
+      case CHANNEL_CSE7766_RX:
+        processCse7766(c);
+        break;
+#endif
+
 #ifdef SUPLA_DS18B20
       case CHANNEL_DS18X20:
         processDs18(c);
@@ -97,7 +104,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
-      case CHANNEL_UNSUPPORTED:
+      default:
         break;
     }
   }
@@ -274,6 +281,16 @@ void ChannelManager::processHlw8012(const ChannelConfig &c) {
 }
 #endif
 
+#ifdef SUPLA_CSE7766
+void ChannelManager::processCse7766(const ChannelConfig &c) {
+  HardwareSerial &uart = DeviceUtils::getHardwareSerial(c.gpio, -1, CSE7766_BAUDRATE);
+
+  auto *sensor = new Supla::Sensor::CSE_7766(uart);
+
+  sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+}
+#endif
+
 // ======================================================================
 //   INITIALIZATION
 // ======================================================================
@@ -308,10 +325,6 @@ void ChannelManager::initializeAll() {
 #endif
 }
 
-// ======================================================================
-//   INIT RELAYS
-// ======================================================================
-
 #ifdef SUPLA_RELAY
 void ChannelManager::initRelays() {
   for (auto &kv : relays) {
@@ -330,10 +343,6 @@ void ChannelManager::initRelays() {
   }
 }
 #endif
-
-// ======================================================================
-//   INIT LEDS / RGB
-// ======================================================================
 
 #ifdef SUPLA_RGBW
 void ChannelManager::initLeds() {
@@ -362,10 +371,6 @@ void ChannelManager::initLeds() {
   }
 }
 #endif
-
-// ======================================================================
-//   INIT BUTTONS
-// ======================================================================
 
 #ifdef SUPLA_BUTTON
 void ChannelManager::initButtons() {
@@ -415,10 +420,6 @@ void ChannelManager::initButtons() {
 }
 #endif  // SUPLA_BUTTON
 
-// ======================================================================
-//   INIT ROLLER SHUTTER
-// ======================================================================
-
 #ifdef SUPLA_ROLLERSHUTTER
 void ChannelManager::initRollers() {
   for (auto &kv : rollers) {
@@ -452,10 +453,6 @@ void ChannelManager::initRollers() {
 }
 #endif
 
-// ======================================================================
-//   INIT PZEM
-// ======================================================================
-
 #ifdef SUPLA_PZEM
 void ChannelManager::initPzem() {
   if (pzem.rx < 0 || pzem.tx < 0)
@@ -464,7 +461,7 @@ void ChannelManager::initPzem() {
   Supla::Sensor::PZEMv3 *sensor = nullptr;
 
 #if defined(ESP32)
-  auto &serial = getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
+  auto &serial = DeviceUtils::getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
   sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
 #else
   sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
@@ -489,10 +486,6 @@ void ChannelManager::initHlw8012() {
   }
 }
 #endif
-
-// ======================================================================
-//   INIT I2C — (BMP180 / BMP280 / BME280 / OLED)
-// ======================================================================
 
 #ifdef SUPLA_I2C
 void ChannelManager::initI2C() {
@@ -556,47 +549,3 @@ void ChannelManager::initI2C() {
   }
 }
 #endif
-
-// ======================================================================
-//   HARDWARE SERIAL (ESP32 / ESP8266)
-// ======================================================================
-
-HardwareSerial &ChannelManager::getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg) {
-#if defined(ARDUINO_ARCH_ESP32)
-
-  // --- ESP32 / S2 / S3 / C3 ---
-  Serial1.end();
-  Serial1.begin(baud, cfg, rxPin, txPin);
-  return Serial1;
-
-#elif defined(ARDUINO_ARCH_ESP8266)
-
-  // --- ESP8266 ---
-  Serial.end();
-
-  bool doSwap = false;
-
-  if (rxPin == 13 || txPin == 15) {
-    doSwap = true;
-  }
-
-  if (doSwap) {
-    Serial.swap();  // RX=13 TX=15
-  }
-
-#if defined(SERIAL_FULL) && defined(SERIAL_RX_ONLY)
-  Serial.begin(baud, static_cast<SerialConfig>(cfg), (txPin < 0) ? SERIAL_RX_ONLY : SERIAL_FULL);
-#else
-  Serial.begin(baud, static_cast<SerialConfig>(cfg));
-#endif
-
-  return Serial;
-
-#else
-
-  Serial.end();
-  Serial.begin(baud);
-  return Serial;
-
-#endif
-}

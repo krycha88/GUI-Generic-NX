@@ -9,6 +9,7 @@ class WebSender;
 }  // namespace Supla
 
 #define WEB_MESSAGE_MAX 5
+#define WEB_MESSAGE_LEN 64
 
 class WebMessage {
  public:
@@ -23,5 +24,6 @@ class WebMessage {
 
   static uint8_t count;
   static uint8_t types[WEB_MESSAGE_MAX];
-  static const char *messages[WEB_MESSAGE_MAX];
+
+  static char messages[WEB_MESSAGE_MAX][WEB_MESSAGE_LEN];
 };

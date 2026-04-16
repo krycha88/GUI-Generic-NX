@@ -82,6 +82,10 @@ class ChannelManager {
   void processHlw8012(const ChannelConfig &c);
 #endif
 
+#ifdef SUPLA_CSE7766
+  void processCse7766(const ChannelConfig &c);
+#endif
+
   // ==========================
   //      INIT FUNCTIONS
   // ==========================
@@ -113,9 +117,4 @@ class ChannelManager {
 #ifdef SUPLA_I2C
   void initI2C();
 #endif
-
-  // ==========================
-  //      SERIAL
-  // ==========================
-  HardwareSerial &getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg);
 };

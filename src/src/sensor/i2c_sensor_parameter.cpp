@@ -4,7 +4,7 @@
 // ======================================================================
 //   TYLKO WŁĄCZONE SENSORY TRAFIAJĄ DO LISTY
 // ======================================================================
-
+#ifdef SUPLA_I2C
 const I2CSensorDesc i2cSensorList[] = {
 
 #ifdef SUPLA_BMP280
@@ -136,3 +136,4 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
 
 }  // namespace Html
 }  // namespace Supla
+#endif
