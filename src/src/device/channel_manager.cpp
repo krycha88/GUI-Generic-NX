@@ -141,7 +141,6 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_BUTTON
-#ifdef SUPLA_BUTTON
 void ChannelManager::processButton(const ChannelConfig &c) {
   bool pullup = true;
   bool activeLow = true;  // ESP default: przycisk active LOW
