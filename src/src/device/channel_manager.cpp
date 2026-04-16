@@ -141,47 +141,83 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_BUTTON
-    {"Button", CHANNEL_BUTTON, BASE_BUTTON, true, false},
-    {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
-    {"Button (no pullup)", CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
-    {"Button (inverted, no pullup)", CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
+#ifdef SUPLA_BUTTON
+void ChannelManager::processButton(const ChannelConfig &c) {
+  bool pullup = true;
+  bool activeLow = true;  // ESP default: przycisk active LOW
+
+  switch (c.type) {
+    case CHANNEL_BUTTON:
+      pullup = true;
+      activeLow = true;
+      break;
+
+    case CHANNEL_BUTTON_INVERTED:
+      pullup = true;
+      activeLow = false;
+      break;
+
+    case CHANNEL_BUTTON_NOPULLUP:
+      pullup = false;
+      activeLow = true;
+      break;
+
+    case CHANNEL_BUTTON_INVERTED_NOPULLUP:
+      pullup = false;
+      activeLow = false;
+      break;
+
+    default:
+      return;
+  }
+
+  auto *btn = new Supla::Control::Button(c.gpio, pullup, activeLow);
+
+  btn->configureAsConfigButton(&SuplaDevice);
+  btn->dontUseOnLoadConfig();
+  btn->repeatOnHoldEvery(35);
+
+  auto *at = new Supla::Control::ActionTrigger();
+  at->getChannel()->setChannelNumber(c.suplaChannelNumber);
+
+  buttons[c.suplaChannelNumber] = {c.group, btn, at};
+}
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH
 void ChannelManager::processBinarySensor(const ChannelConfig &c) {
-
   bool pullup = true;
-  bool invert = false;
+  bool activeLow = true;
 
   switch (c.type) {
     case CHANNEL_BINARY_SENSOR:
       pullup = true;
-      invert = false;
+      activeLow = true;
       break;
 
     case CHANNEL_BINARY_SENSOR_INVERTED:
       pullup = true;
-      invert = true;
+      activeLow = false;
       break;
 
     case CHANNEL_BINARY_SENSOR_NOPULLUP:
       pullup = false;
-      invert = false;
+      activeLow = true;
       break;
 
     case CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP:
       pullup = false;
-      invert = true;
+      activeLow = false;
       break;
 
     default:
       break;
   }
 
-  auto binary = new Supla::Sensor::Binary(c.gpio, pullup, invert);
+  auto *sensor = new Supla::Sensor::Binary(c.gpio, pullup, activeLow);
 
-  binary->setFilteringTimeMs(200, false);
-  binary->getChannel()->setChannelNumber(c.suplaChannelNumber);
+  sensor->setFilteringTimeMs(200, false);
+  sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
 #endif
 

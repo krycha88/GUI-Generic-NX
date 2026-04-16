@@ -15,16 +15,14 @@ GpioFunction gpioFunctions[] = {
 #endif
 
 #ifdef SUPLA_BUTTON
-    {"Button", CHANNEL_BUTTON, BASE_BUTTON, true, false},
-    {"Button (inverted)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
-    {"Button (no pullup)", CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
-    {"Button (inverted, no pullup)", CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
+    {"Button (active high)", CHANNEL_BUTTON, BASE_BUTTON, true, false},
+    {"Button (active low)", CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
+    {"Button (active high, no pullup)", CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
+    {"Button (active low, no pullup)", CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
 #endif
 
-#ifdef SUPLA_RELAY
-    {"LED", CHANNEL_LED, BASE_LED, true, false},
-    {"LED (inverted)", CHANNEL_LED_INVERTED, BASE_LED, true, false},
-#endif
+    {"LED (active HIGH)", CHANNEL_LED, BASE_LED, true, false},
+    {"LED (active LOW)", CHANNEL_LED_INVERTED, BASE_LED, true, false},
 
 #ifdef SUPLA_DS18B20
     {"DS18x20", CHANNEL_DS18X20, BASE_DS18X20, false, false},
@@ -75,10 +73,10 @@ GpioFunction gpioFunctions[] = {
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH
-    {"Binary Sensor", CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
-    {"Binary Sensor (inverted)", CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
-    {"Binary Sensor (no pullup)", CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
-    {"Binary Sensor (inverted, no pullup)", CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (active LOW)", CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (active HIGH)", CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (active LOW, no pull-up)", CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
+    {"Binary Sensor (active HIGH, no pull-up)", CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
 #endif
 };
 
