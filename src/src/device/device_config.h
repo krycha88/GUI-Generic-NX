@@ -5,16 +5,13 @@
 #include "device_types.h"
 
 // ===================== GLOBALNE ZMIENNE =====================
-
-#pragma pack(push, 1)
-struct ConfigData {
+struct __attribute__((packed)) ConfigData {
   uint8_t channelCount;
   ChannelConfig channels[MAX_CHANNELS];
 
   uint8_t i2cSensorCount;
   I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
 };
-#pragma pack(pop)
 
 extern ConfigData config;
 

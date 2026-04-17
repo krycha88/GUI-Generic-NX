@@ -98,7 +98,7 @@ enum I2CSensorType : uint8_t
 
 // ===================== STRUKTURY =====================
 
-struct ChannelConfig {
+struct __attribute__((packed)) ChannelConfig {
   int8_t gpio;
   ChannelType type;
   uint8_t group;
@@ -106,7 +106,7 @@ struct ChannelConfig {
   uint8_t suplaChannelNumber;
 };
 
-struct I2CSensorConfig {
+struct __attribute__((packed)) I2CSensorConfig {
   I2CSensorType type;
   bool enabled;
   uint8_t suplaChannelNumber;
