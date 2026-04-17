@@ -7,6 +7,7 @@
 #include <supla/log_wrapper.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
+#include <SuplaDevice.h>
 
 using namespace Supla;
 
@@ -61,6 +62,9 @@ void EspWebServerAuth::setAuth(const char *user, const char *pass) {
 }
 
 bool EspWebServerAuth::checkAuth() {
+  if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE)
+    return true;
+
   if (username[0] == '\0' || password[0] == '\0')
     return true;
 

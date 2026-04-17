@@ -127,12 +127,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_RELAY
 void ChannelManager::processRelay(const ChannelConfig &c) {
-  RelayEntry e;
-  e.index = c.group;
-  e.relayGpio = c.gpio;
-  e.inverted = (c.type == CHANNEL_RELAY_INVERTED);
-
-  relays[c.suplaChannelNumber] = e;
+  RelayEntry relayEntry;
+  relayEntry.index = c.group;
+  relayEntry.relayGpio = c.gpio;
+  relayEntry.activeLow = (c.type == CHANNEL_RELAY);
+  
+  relays[c.suplaChannelNumber] = relayEntry;
 }
 #endif
 
@@ -406,8 +406,8 @@ void ChannelManager::initializeAll() {
 void ChannelManager::initRelays() {
   for (auto &entry : relays) {
     auto &relayEntry = entry.second;
-
-    bool highIsOn = !relayEntry.inverted;
+    
+    bool highIsOn = !relayEntry.activeLow;
 
     auto *relay = new Supla::Control::Relay(relayEntry.relayGpio, highIsOn);
     relay->keepTurnOnDuration();

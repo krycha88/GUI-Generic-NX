@@ -75,7 +75,7 @@ struct RelayEntry {
 
   int8_t relayGpio = -1;
   int8_t ledGpio = -1;
-  bool inverted = false;
+  bool activeLow = false;
   bool ledInverted = false;
 };
 #endif
