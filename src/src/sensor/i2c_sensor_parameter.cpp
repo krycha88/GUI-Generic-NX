@@ -1,5 +1,6 @@
 #include "i2c_sensor_parameter.h"
 #include "../device/device_config.h"
+#include "../device/storage.h"
 
 // ======================================================================
 //   TYLKO WŁĄCZONE SENSORY TRAFIAJĄ DO LISTY
@@ -17,6 +18,10 @@ const I2CSensorDesc i2cSensorList[] = {
 
 #ifdef SUPLA_BME280
     {I2C_SENSOR_BME280, 0x60, "BME280", BASE_TEMP_HUMID_PRESS},
+#endif
+
+#ifdef SUPLA_BH1750
+    {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP},
 #endif
 
 #ifdef SUPLA_OLED
@@ -116,6 +121,7 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == desc.type) {
       config.i2cSensors[i].enabled = enabled;
+      saveChannels();
       return true;
     }
   }
@@ -126,6 +132,7 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
         config.i2cSensors[i].type = desc.type;
         config.i2cSensors[i].enabled = true;
         config.i2cSensors[i].suplaChannelNumber = findLowestFreeSuplaChannel(desc.base);
+        saveChannels();
         return true;
       }
     }

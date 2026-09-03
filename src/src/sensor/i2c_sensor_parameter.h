@@ -4,7 +4,7 @@
 #include <supla/network/web_sender.h>
 #include "../device/device_types.h"
 
-#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_OLED)
+#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED)
 #define SUPLA_I2C
 #endif
 

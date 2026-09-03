@@ -617,12 +617,22 @@ void ChannelManager::initI2C() {
       } break;
 #endif
 
+#ifdef SUPLA_BH1750
+      case I2C_SENSOR_BH1750: {
+        auto *s = new Supla::Sensor::Bh1750(desc->address);
+        s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      } break;
+#endif
+
 #ifdef SUPLA_OLED
       case I2C_OLED:
         new SuplaOled(sdaPin, sclPin);
         break;
 #endif
       case I2C_SENSOR_NONE:
+        break;
+
+      default:
         break;
     }
   }
