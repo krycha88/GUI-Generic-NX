@@ -72,7 +72,7 @@ void setup() {
 
   new Supla::Html::WifiParameters;
 
-  new Supla::Html::ProtocolParameters;
+  //new Supla::Html::ProtocolParameters;
   new Supla::Html::DeviceParameter;
 
 #ifdef SUPLA_BUTTON
@@ -86,6 +86,12 @@ void setup() {
   new Supla::Html::ButtonParameter;
 #endif
 
+#ifdef SUPLA_I2C
+  new Supla::Html::I2CSensorParameter;
+#endif
+
+  new Supla::Html::TemplateParameter;
+  
 #ifdef SUPLA_OLED
   new Supla::Html::OledParameter;
 #endif
@@ -98,12 +104,6 @@ void setup() {
 
   cm.processAllChannels(config.channels, config.channelCount);
   cm.initializeAll();
-
-#ifdef SUPLA_I2C
-  new Supla::Html::I2CSensorParameter;
-#endif
-
-  new Supla::Html::TemplateParameter;
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
   wifi.setSSLEnabled(false);

@@ -617,6 +617,26 @@ void ChannelManager::initHvacs() {
 }
 #endif
 
+#ifdef SUPLA_BUTTON
+Supla::Control::Button *ChannelManager::getButtonByChannelNumber(uint8_t channelNumber) const {
+  for (const auto &entry : buttons) {
+    if (entry.first == channelNumber)
+      return entry.second.btn;
+  }
+  return nullptr;
+}
+#endif
+
+#ifdef SUPLA_HVAC
+Supla::Control::HvacBase *ChannelManager::getHvacByChannelNumber(uint8_t channelNumber) const {
+  for (const auto &entry : hvacs) {
+    if (entry.first == channelNumber)
+      return entry.second.ptr;
+  }
+  return nullptr;
+}
+#endif
+
 #ifdef SUPLA_PZEM
 void ChannelManager::initPzem() {
   if (pzem.rx < 0 || pzem.tx < 0)

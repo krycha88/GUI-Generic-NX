@@ -15,12 +15,22 @@
 #include "../control/ThermostatGUI.h"
 #endif
 
+#ifdef SUPLA_HVAC
+#include <supla/actions.h>
+#include <supla/control/button.h>
+#include <supla/events.h>
+#endif
+
 #include <SuplaDevice.h>
 #include <supla/clock/clock.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include <supla/sensor/distance.h>
 
+#include "../device/device_config.h"
 #include "../device/device_utils.h"
+#include "../device/channel_manager.h"
+
+extern ChannelManager cm;
 
 #define BUF_SIZE 16
 #define S_ERROR  "-1"
@@ -211,6 +221,9 @@ void SuplaOled::displayConfigMode(OLEDDisplay* display) {
 }
 
 void SuplaOled::displayUiBlank(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  (void)state;
+  (void)x;
+  (void)y;
   // display->drawXbm(10, 17, supla_logo_width, supla_logo_height, supla_logo_bits);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
   display->setFont(ArialMT_Win1250_Plain_16);
@@ -258,6 +271,7 @@ void SuplaOled::displayUiGeneral(
 
 void SuplaOled::displayUiThreeValues(
     OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, double value1, double value2, double value3, const char* unit) {
+  (void)state;
   display->setColor(WHITE);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
 
@@ -301,6 +315,7 @@ void SuplaOled::displayUiThreeValues(
 }
 
 void SuplaOled::displayRelay(OLEDDisplay* display, OLEDDisplayUiState* state) {
+  (void)state;
   uint8_t relayIndex = 0;
   size_t maxIterations = 8;
   char buf[4];
@@ -536,97 +551,149 @@ void SuplaOled::displayEnergyPowerActive(OLEDDisplay* display, OLEDDisplayUiStat
   }
 }
 
-void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
-  //   uint8_t mainThermometr = 0;
-  //   uint8_t auxThermometr = 0;
-  //   uint8_t thermostatIndex = oled[state->currentFrame].nrRelay;
-  //   uint8_t channelSensor = oled[state->currentFrame].channelSensor;
-  //   int8_t shiftWhenAddedRelay = 0;
-  //   int centerYPosition = y + display->getHeight() / 2 - 8;
+#ifdef SUPLA_HVAC
+Supla::Control::HvacBase* SuplaOled::getActiveThermostat() {
+  if (!ui || frameCount == 0)
+    return nullptr;
 
-  // #if defined(SUPLA_RELAY) || defined(SUPLA_ROLLERSHUTTER)
-  //   if (getCountActiveThermostat() < Supla::GUI::relay.size()) {
-  //     shiftWhenAddedRelay = 12;
-  //   }
-  // #endif
+  const uint8_t frame = ui->getUiState()->currentFrame;
+  if (frame >= frameCount)
+    return nullptr;
 
-  //   auto channel = getChanelByChannelNumber(channelSensor);
-
-  //   if (channel && thermostatIndex >= 0) {
-  //     mainThermometr = ConfigManager->get(KEY_THERMOSTAT_MAIN_THERMOMETER_CHANNEL)->getElement(thermostatIndex).toInt();
-  //     auxThermometr = ConfigManager->get(KEY_THERMOSTAT_AUX_THERMOMETER_CHANNEL)->getElement(thermostatIndex).toInt();
-
-  //     auto channelMainThermometr = getChanelByChannelNumber(mainThermometr);
-  //     double mainTemperature = getTemperatureFromChannelThermometr(channelMainThermometr);
-
-  //     double setpointTemperature = 0;
-  //     uint8_t thermostatType = ConfigManager->get(KEY_THERMOSTAT_TYPE)->getElement(thermostatIndex).toInt();
-  //     if (thermostatType == Supla::GUI::THERMOSTAT_COOL) {
-  //       setpointTemperature = channel->getHvacSetpointTemperatureCool() / 100.0;
-  //     }
-  //     else {
-  //       setpointTemperature = channel->getHvacSetpointTemperatureHeat() / 100.0;
-  //     }
-
-  //     display->setColor(WHITE);
-  //     display->setTextAlignment(TEXT_ALIGN_LEFT);
-
-  //     if (auxThermometr != channelSensor) {
-  //       auto channelAuxThermometr = getChanelByChannelNumber(auxThermometr);
-  //       double auxTemperature = getTemperatureFromChannelThermometr(channelAuxThermometr);
-
-  //       display->setFont(ArialMT_Win1250_Plain_24);
-  //       display->drawString(x + 15, centerYPosition, getTempString(mainTemperature));
-  //       display->drawString((x + 14) + display->getWidth() / 2, centerYPosition, getTempString(auxTemperature));
-  //     }
-  //     else {
-  //       display->setFont(ArialMT_Win1250_Plain_24);
-  //       display->drawString(x + getWidthValue(display, getTempString(mainTemperature)) - 6, centerYPosition,
-  //                           getTempString(mainTemperature) + S_CELSIUS);
-  //     }
-
-  //     if (channel->getHvacMode() != SUPLA_HVAC_MODE_OFF) {
-  //       if (channel->getHvacIsOnBool()) {
-  //         display->setColor(WHITE);
-  //         int16_t x0 = 0, y0 = 10;
-  //         int16_t x1 = 10, y1 = 10;
-  //         int16_t x2 = 5, y2 = 5;
-
-  //         if (thermostatType == Supla::GUI::THERMOSTAT_COOL) {
-  //           y0 = 0;
-  //           y1 = 0;
-  //         }
-
-  //         y0 += shiftWhenAddedRelay + 13;
-  //         y1 += shiftWhenAddedRelay + 13;
-  //         y2 += shiftWhenAddedRelay + 13;
-
-  //         display->fillTriangle(x0, y0, x1, y1, x2, y2);
-  //       }
-
-  //       if (channel->isHvacFlagWeeklySchedule()) {
-  //         display->setFont(ArialMT_Plain_10);
-  //         display->drawString(display->getWidth() / 2 + 20, 0 + shiftWhenAddedRelay, String("P"));
-  //       }
-  //       else {
-  //         display->setFont(ArialMT_Plain_10);
-  //         display->drawString(display->getWidth() / 2 + 20, 0 + shiftWhenAddedRelay, String("M"));
-  //       }
-
-  //       display->setFont(ArialMT_Win1250_Plain_10);
-  //       display->drawString(display->getWidth() - 47, display->getHeight() - 10, String("set"));
-
-  //       display->setFont(ArialMT_Plain_16);
-  //       display->drawString(display->getWidth() - 30, display->getHeight() - 15, getTempString(setpointTemperature).c_str());
-  //     }
-
-  //     String name = ConfigManager->get(KEY_NAME_SENSOR)->getElement(state->currentFrame);
-  //     if (!name.isEmpty()) {
-  //       display->setFont(ArialMT_Win1250_Plain_10);
-  //       display->drawString(0, 0 + shiftWhenAddedRelay, name);
-  //     }
-  //   }
+  return oled[frame].hvac;
 }
+
+void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  auto hvac = oled[state->currentFrame].hvac;
+  if (!hvac)
+    return;
+
+  auto channel = hvac->getChannel();
+  if (!channel)
+    return;
+
+  char current[BUF_SIZE];
+  char setpoint[BUF_SIZE];
+
+  const int mode = channel->getHvacMode();
+
+  // --- Temperatura zadana ---
+  const int16_t setpointValue = mode == SUPLA_HVAC_MODE_COOL ? channel->getHvacSetpointTemperatureCool() : channel->getHvacSetpointTemperatureHeat();
+
+  // --- Temperatura aktualna ---
+  double currentValue = TEMPERATURE_NOT_AVAILABLE;
+  const int16_t thermometerChannel = hvac->getMainThermometerChannelNo();
+
+  for (auto element = Supla::Element::begin(); element; element = element->next()) {
+    auto sensor = element->getChannel();
+
+    if (sensor && sensor->getChannelNumber() == thermometerChannel) {
+      currentValue = sensor->getValueDouble();
+      break;
+    }
+  }
+
+  getTempString(currentValue, current, sizeof(current));
+
+  if (setpointValue == INT16_MIN) {
+    strncpy(setpoint, S_ERROR, sizeof(setpoint));
+    setpoint[sizeof(setpoint) - 1] = '\0';
+  }
+  else {
+    snprintf(setpoint, sizeof(setpoint), "%.1f", setpointValue * 0.01f);
+  }
+
+  const int16_t width = display->getWidth();
+  const int16_t height = display->getHeight();
+
+  // ============================================================
+  // NAGŁÓWEK
+  // ============================================================
+
+  display->setColor(WHITE);
+  display->setTextAlignment(TEXT_ALIGN_CENTER);
+  display->setFont(ArialMT_Win1250_Plain_10);
+
+  display->drawString(x + width / 2, y + 1, channel->getHvacModeCstr());
+
+  // ============================================================
+  // SYGNALIZACJA PRACY
+  // ============================================================
+
+  if (mode != SUPLA_HVAC_MODE_OFF && channel->getHvacIsOnBool()) {
+    const int16_t tx = x + 5;
+    const int16_t ty = y + 7;
+
+    if (mode == SUPLA_HVAC_MODE_COOL) {
+      // ▼ COOL
+      display->fillTriangle(tx, ty, tx + 10, ty, tx + 5, ty + 5);
+    }
+    else {
+      // ▲ HEAT
+      display->fillTriangle(tx, ty + 5, tx + 10, ty + 5, tx + 5, ty);
+    }
+  }
+
+  // ============================================================
+  // P / M
+  // ============================================================
+
+  if (mode != SUPLA_HVAC_MODE_OFF) {
+    display->setFont(ArialMT_Win1250_Plain_10);
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(display->getWidth() - 35, y + 1, channel->isHvacFlagWeeklySchedule() ? "P" : "M");
+  }
+
+  // ============================================================
+  // TEMPERATURY
+  // ============================================================
+
+  display->setTextAlignment(TEXT_ALIGN_CENTER);
+  display->setFont(ArialMT_Win1250_Plain_24);
+
+  display->drawString(x + width / 4, y + height / 2 - 8, current);
+
+  display->drawString(x + (width * 3) / 4, y + height / 2 - 8, setpoint);
+
+  // ============================================================
+  // SET
+  // ============================================================
+
+  display->setFont(ArialMT_Win1250_Plain_10);
+
+  display->drawString(x + (width * 3) / 4, y + height - 10, "set");
+}
+
+void SuplaOled::bindThermostatButtons() {
+#ifdef SUPLA_BUTTON
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    if (config.channels[i].type != CHANNEL_BUTTON && config.channels[i].type != CHANNEL_BUTTON_INVERTED)
+      continue;
+
+    auto button = cm.getButtonByChannelNumber(config.channels[i].suplaChannelNumber);
+    if (!button)
+      continue;
+
+    uint8_t group = config.channels[i].group;
+
+    switch (group) {
+      case 1:
+        button->addAction(Supla::DECREASE_TEMPERATURE, this, Supla::CONDITIONAL_ON_PRESS);
+        break;
+      case 2:
+        button->addAction(Supla::INCREASE_TEMPERATURE, this, Supla::CONDITIONAL_ON_PRESS);
+        break;
+      case 3:
+        button->addAction(Supla::TOGGLE, this, Supla::CONDITIONAL_ON_RELEASE);
+        button->addAction(Supla::TOGGLE_MANUAL_WEEKLY_SCHEDULE_MODES, this, Supla::ON_HOLD_RELEASE);
+        break;
+      default:
+        break;
+    }
+  }
+#endif
+}
+#endif
 
 SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPin), scl(sclPin) {
   Serial.println("SuplaOled::onInit START");
@@ -704,6 +771,9 @@ void SuplaOled::onInit() {
           frames[idx] = SuplaOled::displayThermostat;
           oled[idx].channelSensor = channel->getChannelNumber();
           oled[idx].channel = channel;
+#ifdef SUPLA_HVAC
+          oled[idx].hvac = cm.getHvacByChannelNumber(channel->getChannelNumber());
+#endif
           oled[idx].nrRelay = nrRelay;
           nrRelay++;
           frameCount++;
@@ -822,6 +892,11 @@ void SuplaOled::onInit() {
       }
     }
   }
+
+#ifdef SUPLA_HVAC
+  bindThermostatButtons();
+#endif
+
   // Brak kanałów → pusty ekran
   if (frameCount == 0) {
     frames[0] = SuplaOled::displayUiBlank;
@@ -834,6 +909,14 @@ void SuplaOled::onInit() {
   ui->setFrameAnimation(SLIDE_LEFT);
   ui->setFrames(frames, frameCount);
   ui->setOverlays(overlays, overlaysCount);
+
+  Serial.println("OLED UI prepared; display buffer initialization deferred");
+}
+
+void SuplaOled::initializeDisplay() {
+  if (uiInitialized || !ui || !display)
+    return;
+
   ui->init();
 
   if (oledConfig.brightness != 0) {
@@ -845,6 +928,7 @@ void SuplaOled::onInit() {
   }
   display->flipScreenVertically();
   display->setFontTableLookupFunction(&utf8win1250);
+  uiInitialized = true;
 
   Serial.println("SuplaOled::onInit END");
 }
@@ -852,6 +936,15 @@ void SuplaOled::onInit() {
 void SuplaOled::iterateAlways() {
   // tryb konfiguracji
   int currentStatus = SuplaDevice.getCurrentStatus();
+  if (!uiInitialized) {
+    if (currentStatus != STATUS_REGISTERED_AND_READY)
+      return;
+
+    initializeDisplay();
+    if (!uiInitialized)
+      return;
+  }
+
   if (currentStatus == STATUS_CONFIG_MODE) {
     displayConfigMode(display);
     return;
@@ -913,9 +1006,28 @@ void SuplaOled::setupAnimate() {
 }
 
 void SuplaOled::handleAction(int event, int action) {
+  (void)event;
   if (action == OLED_NEXT_FRAME) {
-    ui->nextFrame();
+    if (ui)
+      ui->nextFrame();
+    return;
   }
+
+#ifdef SUPLA_HVAC
+  auto hvac = getActiveThermostat();
+  if (hvac) {
+    switch (action) {
+      case Supla::DECREASE_TEMPERATURE:
+      case Supla::INCREASE_TEMPERATURE:
+      case Supla::TOGGLE:
+      case Supla::TOGGLE_MANUAL_WEEKLY_SCHEDULE_MODES:
+        hvac->handleAction(0, action);
+        break;
+      default:
+        break;
+    }
+  }
+#endif
 }
 
 void SuplaOled::enableDisplay(bool isOn) {
@@ -1080,10 +1192,17 @@ void OledParameter::onSaveState() {
   if (!cfg)
     return;
 
-  int32_t size = sizeof(oledConfig);
+  cfg->setInt32("oled_cfg_version", 1);
+  cfg->setUInt8("oled_type", oledConfig.type);
+  cfg->setInt32("oled_backlight", oledConfig.backlightTime);
+  cfg->setInt32("oled_screen_time", oledConfig.screenTime);
+  cfg->setUInt8("oled_brightness", oledConfig.brightness);
 
-  cfg->setInt32("oled_cfg_size", size);
-  cfg->setBlob("oled_cfg", reinterpret_cast<const char*>(&oledConfig), size);
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    char key[20];
+    snprintf(key, sizeof(key), "oled_text_%u", i);
+    cfg->setString(key, oledConfig.text[i]);
+  }
 
   cfg->saveWithDelay(5000);
 }
@@ -1093,10 +1212,25 @@ void OledParameter::onLoadState() {
   if (!cfg)
     return;
 
-  int32_t size = 0;
-  cfg->getInt32("oled_cfg_size", &size);
+  int32_t version = 0;
+  bool loaded = cfg->getInt32("oled_cfg_version", &version) && version == 1;
 
-  if (size != sizeof(oledConfig) || !cfg->getBlob("oled_cfg", reinterpret_cast<char*>(&oledConfig), sizeof(oledConfig))) {
+  if (loaded) {
+    int32_t value = 0;
+    cfg->getUInt8("oled_type", &oledConfig.type);
+    if (cfg->getInt32("oled_backlight", &value))
+      oledConfig.backlightTime = static_cast<uint16_t>(value);
+    if (cfg->getInt32("oled_screen_time", &value))
+      oledConfig.screenTime = static_cast<uint16_t>(value);
+    cfg->getUInt8("oled_brightness", &oledConfig.brightness);
+
+    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+      char key[20];
+      snprintf(key, sizeof(key), "oled_text_%u", i);
+      cfg->getString(key, oledConfig.text[i], TEXT_BUF_SIZE);
+    }
+  }
+  else if (!cfg->getBlob("oled_cfg", reinterpret_cast<char*>(&oledConfig), sizeof(oledConfig))) {
     // defaults
     oledConfig.type = OLED_SH1106_1_3;
     oledConfig.brightness = 255;

@@ -434,6 +434,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
+ // sender->send("</div>");
   sender->send("<div class=\"box\">");
   sender->send("<h3>Template Tasmota</h3>");
 

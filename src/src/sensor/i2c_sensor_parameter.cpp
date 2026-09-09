@@ -52,7 +52,8 @@ bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
 void I2CSensorParameter::send(Supla::WebSender *sender) {
   sender->send("</div>");  // zamknięcie poprzedniej sekcji
 
-  sender->send("<div id=\"i2cSection\" class=\"box\" style=\"display:none;\">");
+  sender->send("<div id=\"i2cSection\" style=\"display:none;\">");
+  sender->send("<div class=\"box\">");
   sender->send("<h3>I2C Sensors</h3>");
 
   for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
@@ -102,7 +103,8 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
     sender->send("</div>");
   }
 
-  sender->send("</div>");  // #i2cSection / .box
+  sender->send("</div>");  // .box
+  sender->send("</div>");  // #i2cSection
 }
 
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {

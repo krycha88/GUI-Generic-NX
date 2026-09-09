@@ -13,48 +13,86 @@ DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_PROTOCOL) {
 void DeviceParameter::send(Supla::WebSender* sender) {
   sender->send("<style>.box .form-field:first-of-type { border-top: 0; }</style>");
   sender->send("<div class=\"box\">");
-  sender->send(
-      "<script>"
-      "function updateUI(){"
+sender->send(
+    "<script>"
+    "function updateUI(){"
 
-      // --- NUM ---
-      "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-      "var id = s.id.replace('func','');"
-      "var n = document.getElementById('num'+id);"
-      "if(n){"
-      "n.style.display = s.options[s.selectedIndex].dataset.hasnum==='1' ? 'inline-block':'none';"
-      "}"
-      "});"
+    // --- NUM ---
+    "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
+    "var id=s.id.replace('func','');"
+    "var n=document.getElementById('num'+id);"
+    "if(n){"
+    "n.style.display=s.options[s.selectedIndex].dataset.hasnum==='1'?'inline-block':'none';"
+    "}"
+    "});"
 
-      // --- I2C ---
-      "var showI2C = Array.from(document.querySelectorAll('select[id^=\"func\"]'))"
-      ".some(s => s.value==='13' || s.value==='14');"
+    // --- I2C ---
+    "var showI2C=Array.from(document.querySelectorAll('select[id^=\"func\"]'))"
+    ".some(function(s){"
+    "var o=s.options[s.selectedIndex];"
+    "return o&&(o.textContent.trim()==='I2C SCL'||o.textContent.trim()==='I2C SDA');"
+    "});"
 
-      "var sec = document.getElementById('i2cSection');"
-      "if(sec){ sec.style.display = showI2C ? 'block':'none'; }"
+    "var sec=document.getElementById('i2cSection');"
+    "if(sec){"
+    "sec.style.display=showI2C?'block':'none';"
+    "}"
 
-      // --- OLED ---
-      "var oled = document.querySelector('input[name=\"i2c_3\"][type=\"checkbox\"]');"
-      "var oledSec = document.getElementById('oledSection');"
-      "if(oled && oledSec){"
-      "oledSec.style.display = oled.checked ? 'block':'none';"
-      "}"
-      "}"
+    // --- OLED ---
+    "var oled=null;"
+    "var oledSec=document.getElementById('oledSection');"
 
-      // --- init + onchange ---
-      "document.addEventListener('DOMContentLoaded', function(){"
-      "updateUI();"
+    "var oledLabel=Array.from(document.querySelectorAll('#i2cSection label'))"
+    ".find(function(label){"
+    "return label.textContent.trim().toUpperCase()==='OLED';"
+    "});"
 
-      "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-      "s.addEventListener('change', updateUI);"
-      "});"
+    "if(oledLabel){"
+    "var oledName=oledLabel.getAttribute('for');"
+    "if(oledName){"
+    "oled=document.querySelector('input[type=\"checkbox\"][name=\"'+oledName+'\"]');"
+    "}"
+    "}"
 
-      "var oled = document.querySelector('input[name=\"i2c_3\"][type=\"checkbox\"]');"
-      "if(oled){ oled.addEventListener('change', updateUI); }"
+    "if(oled&&oledSec){"
+    "oledSec.style.display=oled.checked?'block':'none';"
+    "}"
 
-      "});"
+    "}"
 
-      "</script>");
+    // --- init ---
+    "function initUI(){"
+    "updateUI();"
+
+    "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
+    "s.removeEventListener('change',updateUI);"
+    "s.addEventListener('change',updateUI);"
+    "});"
+
+    // --- OLED onchange ---
+    "var oledLabel=Array.from(document.querySelectorAll('#i2cSection label'))"
+    ".find(function(label){"
+    "return label.textContent.trim().toUpperCase()==='OLED';"
+    "});"
+
+    "if(oledLabel){"
+    "var oledName=oledLabel.getAttribute('for');"
+    "var oled=document.querySelector('input[type=\"checkbox\"][name=\"'+oledName+'\"]');"
+    "if(oled){"
+    "oled.removeEventListener('change',updateUI);"
+    "oled.addEventListener('change',updateUI);"
+    "}"
+    "}"
+
+    "}"
+
+    "if(document.readyState==='loading'){"
+    "document.addEventListener('DOMContentLoaded',initUI);"
+    "}else{"
+    "initUI();"
+    "}"
+
+    "</script>");
   sender->send("<h3>GPIO Functions</h3>");
 
   for (size_t i = 0; i < gpioListSize; i++) {

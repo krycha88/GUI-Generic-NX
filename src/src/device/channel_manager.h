@@ -47,6 +47,14 @@ class ChannelManager {
   void processAllChannels(const ChannelConfig channels[], uint8_t count);
   void initializeAll();
 
+#ifdef SUPLA_BUTTON
+  Supla::Control::Button *getButtonByChannelNumber(uint8_t channelNumber) const;
+#endif
+
+#ifdef SUPLA_HVAC
+  Supla::Control::HvacBase *getHvacByChannelNumber(uint8_t channelNumber) const;
+#endif
+
  private:
   // ==========================
   //      PROCESS FUNCTIONS

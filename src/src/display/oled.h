@@ -16,6 +16,10 @@
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
 
+#ifdef SUPLA_HVAC
+#include <supla/control/hvac_base.h>
+#endif
+
 #define OLED_MAX_FRAMES 8
 #define TEXT_BUF_SIZE   32
 
@@ -48,6 +52,9 @@ struct OledConfig {
 
 struct oledStruct {
   Supla::Channel* channel;
+#ifdef SUPLA_HVAC
+  Supla::Control::HvacBase* hvac = nullptr;
+#endif
   uint8_t channelSensor;
   bool forSecondaryValue = false;
   uint8_t nrRelay = 0;
@@ -70,6 +77,7 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
 
  private:
   void setupAnimate();
+  void initializeDisplay();
 
  private:
   static OLEDDisplay* display;
@@ -125,8 +133,13 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   static void displayEnergyVoltage(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
   static void displayEnergyCurrent(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
   static void displayEnergyPowerActive(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
+#ifdef SUPLA_HVAC
   static void displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
+  static Supla::Control::HvacBase* getActiveThermostat();
+  void bindThermostatButtons();
+#endif
   bool oledON = true;
+  bool uiInitialized = false;
 
   unsigned long timeLastChangeOled = 0;
 
