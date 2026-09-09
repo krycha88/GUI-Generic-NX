@@ -29,6 +29,11 @@
 #include <supla/sensor/multi_ds_handler.h>
 #endif
 
+#ifdef SUPLA_HVAC
+#include <supla/control/hvac_base.h>
+#include <supla/control/internal_pin_output.h>
+#endif
+
 #ifdef SUPLA_DHT22
 #include <supla/sensor/DHT.h>
 #endif
@@ -156,6 +161,14 @@ struct Hlw8012Entry {
   int8_t cf1 = -1;
   int8_t sel = -1;
   int8_t suplaChannel = -1;
+};
+#endif
+
+#ifdef SUPLA_HVAC
+struct HvacEntry {
+  int8_t outputGpio = -1;
+  int8_t thermometerChannel = -1;
+  Supla::Control::HvacBase *ptr = nullptr;
 };
 #endif
 

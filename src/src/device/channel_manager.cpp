@@ -6,6 +6,10 @@
 
 #include <HardwareSerial.h>
 
+#ifdef SUPLA_HVAC
+#include <supla/network/html/hvac_parameters.h>
+#endif
+
 // ======================================================================
 //   1. PROCESS CHANNELS
 // ======================================================================
@@ -102,6 +106,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #ifdef SUPLA_DHT22
       case CHANNEL_DHT22:
         processDht(c);
+        break;
+#endif
+
+#ifdef SUPLA_HVAC
+      case CHANNEL_HVAC:
+        processHvac(c);
         break;
 #endif
 
@@ -317,6 +327,52 @@ void ChannelManager::processDs18(const ChannelConfig &c) {
 #endif
 
 // ======================================================================
+//   HVAC
+// ======================================================================
+
+#ifdef SUPLA_HVAC
+void ChannelManager::processHvac(const ChannelConfig &c) {
+  auto &entry = hvacs[c.suplaChannelNumber];
+  entry.outputGpio = c.gpio;
+  entry.thermometerChannel = findFirstThermometerChannel();
+}
+
+int16_t ChannelManager::findFirstThermometerChannel() const {
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+#ifdef SUPLA_DS18B20
+    if (config.channels[i].type == CHANNEL_DS18X20)
+      return config.channels[i].suplaChannelNumber;
+#endif
+#ifdef SUPLA_DHT22
+    if (config.channels[i].type == CHANNEL_DHT22)
+      return config.channels[i].suplaChannelNumber;
+#endif
+  }
+
+#ifdef SUPLA_I2C
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
+    const auto &sensor = config.i2cSensors[i];
+    if (!sensor.enabled)
+      continue;
+
+    switch (sensor.type) {
+#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280)
+      case I2C_SENSOR_BMP180:
+      case I2C_SENSOR_BMP280:
+      case I2C_SENSOR_BME280:
+        return sensor.suplaChannelNumber;
+#endif
+      default:
+        break;
+    }
+  }
+#endif
+
+  return -1;
+}
+#endif
+
+// ======================================================================
 //   DHT
 // ======================================================================
 
@@ -387,6 +443,10 @@ void ChannelManager::initializeAll() {
 
 #ifdef SUPLA_ROLLERSHUTTER
   initRollers();
+#endif
+
+#ifdef SUPLA_HVAC
+  initHvacs();
 #endif
 
 #ifdef SUPLA_PZEM
@@ -528,6 +588,31 @@ void ChannelManager::initRollers() {
       atDown->attach(btnDown);
       btnDown->addAction(Supla::CLOSE_OR_STOP, ptr, Supla::ON_PRESS);
     }
+  }
+}
+#endif
+
+#ifdef SUPLA_HVAC
+void ChannelManager::initHvacs() {
+  for (auto &entry : hvacs) {
+    auto &hvacConfig = entry.second;
+    if (hvacConfig.outputGpio < 0)
+      continue;
+
+    auto *output = new Supla::Control::InternalPinOutput(hvacConfig.outputGpio);
+    auto *hvac = new Supla::Control::HvacBase(output);
+    hvac->getChannel()->setChannelNumber(entry.first);
+    hvac->setHeatingAndCoolingSupported(true);
+    hvac->setTemperatureRoomMin(500);
+    hvac->setTemperatureRoomMax(3500);
+    hvac->setTemperatureHisteresis(40);
+    hvac->setTemperatureComfort(2100);
+
+    if (hvacConfig.thermometerChannel >= 0)
+      hvac->setMainThermometerChannelNo(hvacConfig.thermometerChannel);
+
+    new Supla::Html::HvacParameters(hvac);
+    hvacConfig.ptr = hvac;
   }
 }
 #endif

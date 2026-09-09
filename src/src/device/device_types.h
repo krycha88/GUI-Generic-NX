@@ -25,6 +25,7 @@ enum ChannelType : uint8_t
 
   CHANNEL_DS18X20,
   CHANNEL_DHT22,
+  CHANNEL_HVAC,
 
   CHANNEL_I2C_SCL,
   CHANNEL_I2C_SDA,

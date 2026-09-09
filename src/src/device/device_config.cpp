@@ -32,6 +32,10 @@ GpioFunction gpioFunctions[] = {
     {"DHT22", CHANNEL_DHT22, BASE_TEMP_HUMID, true, false},
 #endif
 
+#ifdef SUPLA_HVAC
+  {"HVAC thermostat output", CHANNEL_HVAC, BASE_THERMOSTAT, true, false},
+#endif
+
 #ifdef SUPLA_PZEM
     {"PZEM TX", CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, false, true},
     {"PZEM RX", CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, false, true},

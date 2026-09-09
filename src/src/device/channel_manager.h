@@ -26,6 +26,10 @@ class ChannelManager {
   etl::map<uint8_t, RollerShutterEntry, 8> rollers;
 #endif
 
+#ifdef SUPLA_HVAC
+  etl::map<uint8_t, HvacEntry, 4> hvacs;
+#endif
+
 #ifdef SUPLA_PZEM
   PzemEntry pzem;
 #endif
@@ -74,6 +78,11 @@ class ChannelManager {
   void processDs18(const ChannelConfig &c);
 #endif
 
+#ifdef SUPLA_HVAC
+  void processHvac(const ChannelConfig &c);
+  int16_t findFirstThermometerChannel() const;
+#endif
+
 #ifdef SUPLA_DHT22
   void processDht(const ChannelConfig &c);
 #endif
@@ -108,6 +117,10 @@ class ChannelManager {
 
 #ifdef SUPLA_ROLLERSHUTTER
   void initRollers();
+#endif
+
+#ifdef SUPLA_HVAC
+  void initHvacs();
 #endif
 
 #ifdef SUPLA_PZEM
