@@ -4,30 +4,30 @@
 #include "../sensor/i2c_sensor_parameter.h"
 
 #include <Embedded_Template_Library.h>
-#include <etl/map.h>
+#include <etl/flat_map.h>
 
 #include <HardwareSerial.h>
 
 class ChannelManager {
  public:
 #ifdef SUPLA_RELAY
-  etl::map<uint8_t, RelayEntry, 16> relays;
+  etl::flat_map<uint8_t, RelayEntry, 16> relays;
 #endif
 
 #ifdef SUPLA_RGBW
-  etl::map<uint8_t, LedEntry, 16> leds;
+  etl::flat_map<uint8_t, LedEntry, 16> leds;
 #endif
 
 #ifdef SUPLA_BUTTON
-  etl::map<uint8_t, ButtonEntry, 16> buttons;
+  etl::flat_map<uint8_t, ButtonEntry, 16> buttons;
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER
-  etl::map<uint8_t, RollerShutterEntry, 8> rollers;
+  etl::flat_map<uint8_t, RollerShutterEntry, 8> rollers;
 #endif
 
 #ifdef SUPLA_HVAC
-  etl::map<uint8_t, HvacEntry, 4> hvacs;
+  etl::flat_map<uint8_t, HvacEntry, 4> hvacs;
 #endif
 
 #ifdef SUPLA_PZEM

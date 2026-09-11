@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "firmware_update_parameter.h"
 #include <supla/network/esp_web_server.h>
 
@@ -21,10 +22,10 @@ FirmwareUpdateParameter::FirmwareUpdateParameter() : HtmlElement(HTML_SECTION_FO
 }
 
 void FirmwareUpdateParameter::send(Supla::WebSender* sender) {
-  sender->send("</div>");
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>OTA Update</h3>");
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>OTA Update</h3>"));
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
 
   IPAddress ip = (WiFi.getMode() & WIFI_AP) ? WiFi.softAPIP() : WiFi.localIP();
 
@@ -44,9 +45,9 @@ void FirmwareUpdateParameter::send(Supla::WebSender* sender) {
 
   sender->send(iframe);
 
-  sender->send("</div>");
-  sender->send("</div>");
-  sender->send("<div>");
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div>"));
 }
 
 }  // namespace Html

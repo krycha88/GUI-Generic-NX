@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "button_parameter.h"
 
 #include "../device/gpio_board_profiles.h"
@@ -24,12 +25,12 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   if (!anyButton)
     return;
 
-  sender->send("</div>");
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>Button Parameters</h3>");
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>Button Parameters</h3>"));
 
   for (size_t i = 0; i < gpioListSize; i++) {
-    auto &g = gpioList[i];
+    const auto g = getGpioInfo(i);
 
     // Szukamy typ kanału w konfiguracji dla tego GPIO
     ChannelType selectedType = CHANNEL_NONE;
@@ -49,15 +50,15 @@ void ButtonParameter::send(Supla::WebSender *sender) {
       char name[20];
       snprintf(name, sizeof(name), "btnType%d", g.gpio);
 
-      sender->send("<div class=\"form-field\">");
+      Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
 
       char labelBuf[50];
       snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d type", g.gpio);
       sender->sendLabelFor(name, labelBuf);
 
-      sender->send("<select");
+      Supla::sendFlash(sender, PSTR("<select"));
       sender->sendNameAndId(name);
-      sender->send(">");
+      Supla::sendFlash(sender, PSTR(">"));
 
       const char *names[] = {
           "Monostable",
@@ -65,20 +66,20 @@ void ButtonParameter::send(Supla::WebSender *sender) {
           "Motion sensor",
       };
       for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
-        sender->send("<option value=\"");
+        Supla::sendFlash(sender, PSTR("<option value=\""));
         sender->send(k);
-        sender->send("\"");
+        Supla::sendFlash(sender, PSTR("\""));
 
         if (k == selectedButtonType)
-          sender->send(" selected");
+          Supla::sendFlash(sender, PSTR(" selected"));
 
-        sender->send(">");
+        Supla::sendFlash(sender, PSTR(">"));
         sender->send(names[k]);
-        sender->send("</option>");
+        Supla::sendFlash(sender, PSTR("</option>"));
       }
 
-      sender->send("</select>");
-      sender->send("</div>");
+      Supla::sendFlash(sender, PSTR("</select>"));
+      Supla::sendFlash(sender, PSTR("</div>"));
     }
   }
 }

@@ -32,6 +32,10 @@ class UpdateURL {
  public:
   UpdateURL(const char* url);
 
+  ~UpdateURL() { delete parseURL; }
+  UpdateURL(const UpdateURL&) = delete;
+  UpdateURL& operator=(const UpdateURL&) = delete;
+
   int update();
 
  private:

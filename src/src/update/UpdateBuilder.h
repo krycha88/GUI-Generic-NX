@@ -36,6 +36,10 @@ enum UpdateBuilderResult
 class UpdateBuilder {
  public:
   UpdateBuilder(const char* url);
+  ~UpdateBuilder() { delete parseURL; }
+  UpdateBuilder(const UpdateBuilder&) = delete;
+  UpdateBuilder& operator=(const UpdateBuilder&) = delete;
+
   int check();
 
  private:

@@ -178,7 +178,7 @@ class TemplateParameter : public Supla::HtmlElement {
   int getOrCreateTemplateGroup(int base, int gpioJSON);
   int getFunctionIndexFromEnum(int id);
   uint8_t getGPIO(uint8_t gpio);
-  GpioFunction *mapTemplateToFunction(int id);
+  GpioFunction mapTemplateToFunction(int id);
   void applyTemplateToChannels(const char *board);
   int convertOldToNew(int oldId);
   void send(Supla::WebSender *sender) override;

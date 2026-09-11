@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "auth_parameters.h"
 
 #include <supla/network/web_sender.h>
@@ -29,43 +30,43 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
     return;
   }
 
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>User authentication</h3>");
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>User authentication</h3>"));
 
-  sender->send("<form method='POST' action='/'>");
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/'>"));
 
   char buf[128] = {};
 
   // ===== LOGIN =====
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char loginKey[] = "auth_user";
   sender->sendLabelFor(loginKey, "User name");
-  sender->send("<input ");
+  Supla::sendFlash(sender, PSTR("<input "));
   sender->sendNameAndId(loginKey);
 
   if (cfg->getString(Supla::AuthUserTag, buf, sizeof(buf))) {
-    sender->send(" value=\"");
+    Supla::sendFlash(sender, PSTR(" value=\""));
     sender->send(buf);
-    sender->send("\"");
+    Supla::sendFlash(sender, PSTR("\""));
   }
 
-  sender->send(">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR(">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // ===== PASSWORD =====
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char passKey[] = "auth_pass";
   sender->sendLabelFor(passKey, "Password");
-  sender->send("<input type=\"password\" ");
+  Supla::sendFlash(sender, PSTR("<input type=\"password\" "));
   sender->sendNameAndId(passKey);
-  sender->send(">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR(">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // ===== SAVE BUTTON =====
-  sender->send("</div>");
-  sender->send("<button type='submit'>Save</button>");
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<button type='submit'>Save</button>"));
 
-  sender->send("</form>");
+  Supla::sendFlash(sender, PSTR("</form>"));
 }
 
 bool AuthParameters::handleResponse(const char *key, const char *value) {

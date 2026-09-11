@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #ifdef SUPLA_OLED
 #include "oled.h"
 
@@ -256,9 +257,11 @@ void SuplaOled::displayUiGeneral(
     full[sizeof(full) - 1] = 0;
   }
 
-  if (oled[state->currentFrame].name[0] != '\0') {
+  const uint8_t frame = state->currentFrame;
+  const char* name = (frame < OLED_MAX_FRAMES && oled[frame].hasName) ? oledConfig.text[frame] : "";
+  if (name[0] != '\0') {
     display->setFont(ArialMT_Win1250_Plain_10);
-    display->drawString(getWidthValue(display, oled[state->currentFrame].name), display->getHeight() / 2 - 12, oled[state->currentFrame].name);
+    display->drawString(getWidthValue(display, name), display->getHeight() / 2 - 12, name);
   }
 
   display->setFont(ArialMT_Win1250_Plain_24);
@@ -768,6 +771,7 @@ void SuplaOled::onInit() {
 
         if (channel->getChannelType() == SUPLA_CHANNELTYPE_HVAC) {
           uint8_t idx = frameCount;
+          if (idx >= MAX_FRAMES) break;
           frames[idx] = SuplaOled::displayThermostat;
           oled[idx].channelSensor = channel->getChannelNumber();
           oled[idx].channel = channel;
@@ -782,13 +786,13 @@ void SuplaOled::onInit() {
       // --- tryb tylko sensory ---
       else {
         uint8_t idx = frameCount;
+        if (idx >= MAX_FRAMES) break;
         switch (channel->getChannelType()) {
           case SUPLA_CHANNELTYPE_THERMOMETER:
             frames[idx] = SuplaOled::displayTemperature;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -796,16 +800,16 @@ void SuplaOled::onInit() {
             frames[idx] = SuplaOled::displayTemperature;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
 
             idx = frameCount;
+
+            if (idx >= MAX_FRAMES) break;
             frames[idx] = SuplaOled::displayDoubleHumidity;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -814,8 +818,7 @@ void SuplaOled::onInit() {
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
             oled[idx].forSecondaryValue = true;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -824,8 +827,7 @@ void SuplaOled::onInit() {
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
             oled[idx].forSecondaryValue = false;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -833,24 +835,25 @@ void SuplaOled::onInit() {
             frames[idx] = SuplaOled::displayEnergyVoltage;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
 
             idx = frameCount;
+
+            if (idx >= MAX_FRAMES) break;
             frames[idx] = SuplaOled::displayEnergyCurrent;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
 
             idx = frameCount;
+
+            if (idx >= MAX_FRAMES) break;
             frames[idx] = SuplaOled::displayEnergyPowerActive;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -858,8 +861,7 @@ void SuplaOled::onInit() {
             frames[idx] = SuplaOled::displayPressure;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -868,8 +870,7 @@ void SuplaOled::onInit() {
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
             oled[idx].forSecondaryValue = false;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
             break;
 
@@ -881,11 +882,11 @@ void SuplaOled::onInit() {
         if (auto secondary = element->getSecondaryChannel()) {
           if (secondary->getChannelType() == SUPLA_CHANNELTYPE_PRESSURESENSOR) {
             idx = frameCount;
+            if (idx >= MAX_FRAMES) break;
             frames[idx] = SuplaOled::displayPressure;
             oled[idx].channelSensor = secondary->getChannelNumber();
             oled[idx].channel = secondary;
-            strncpy(oled[idx].name, oledConfig.text[idx], TEXT_BUF_SIZE);
-            oled[idx].name[TEXT_BUF_SIZE - 1] = '\0';
+            oled[idx].hasName = idx < OLED_MAX_FRAMES;
             frameCount++;
           }
         }
@@ -1058,94 +1059,100 @@ OledParameter::OledParameter() {
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
-  sender->send("</div>");
-  sender->send("<div id=\"oledSection\" style=\"display:none;\">");
-  sender->send("<div class=\"box\">");
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div id=\"oledSection\" style=\"display:none;\">"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
 
-  sender->send("<h3>OLED</h3>");
+  Supla::sendFlash(sender, PSTR("<h3>OLED</h3>"));
 
   char name[32];
   char value[8];
 
   // Typ OLED
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   sender->sendLabelFor("oled_type", "Display type");
 
-  sender->send("<select name=\"oled_type\">");
+  Supla::sendFlash(sender, PSTR("<select name=\"oled_type\">"));
 
-  sender->send("<option value=\"1\"");
+  Supla::sendFlash(sender, PSTR("<option value=\"1\""));
   if (oledConfig.type == OLED_SSD1306_0_96)
-    sender->send(" selected");
-  sender->send(">SSD1306 0.96</option>");
+    Supla::sendFlash(sender, PSTR(" selected"));
+  Supla::sendFlash(sender, PSTR(">SSD1306 0.96</option>"));
 
-  sender->send("<option value=\"2\"");
+  Supla::sendFlash(sender, PSTR("<option value=\"2\""));
   if (oledConfig.type == OLED_SH1106_1_3)
-    sender->send(" selected");
-  sender->send(">SH1106 1.3</option>");
+    Supla::sendFlash(sender, PSTR(" selected"));
+  Supla::sendFlash(sender, PSTR(">SH1106 1.3</option>"));
 
-  sender->send("<option value=\"3\"");
+  Supla::sendFlash(sender, PSTR("<option value=\"3\""));
   if (oledConfig.type == OLED_SSD1306_0_66)
-    sender->send(" selected");
-  sender->send(">SSD1306 0.66</option>");
+    Supla::sendFlash(sender, PSTR(" selected"));
+  Supla::sendFlash(sender, PSTR(">SSD1306 0.66</option>"));
 
-  sender->send("</select>");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("</select>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // Backlight time
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   sender->sendLabelFor("oled_backlight", "Backlight time (s)");
 
   snprintf(value, sizeof(value), "%u", oledConfig.backlightTime);
 
-  sender->send("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_backlight\" value=\"");
+  Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_backlight\" value=\""));
   sender->send(value);
-  sender->send("\">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("\">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // Screen time
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   sender->sendLabelFor("oled_screen_time", "Screen time (s)");
 
   snprintf(value, sizeof(value), "%u", oledConfig.screenTime);
 
-  sender->send("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_screen_time\" value=\"");
+  Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_screen_time\" value=\""));
   sender->send(value);
-  sender->send("\">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("\">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // Brightness
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   sender->sendLabelFor("oled_brightness", "Brightness");
 
   snprintf(value, sizeof(value), "%u", oledConfig.brightness);
 
-  sender->send("<input type=\"number\" min=\"0\" max=\"255\" name=\"oled_brightness\" value=\"");
+  Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"0\" max=\"255\" name=\"oled_brightness\" value=\""));
   sender->send(value);
-  sender->send("\">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("\">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
-  sender->send("<h3>OLED Screens</h3>");
+  Supla::sendFlash(sender, PSTR("<h3>OLED Screens</h3>"));
 
   for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
-    sender->send("<div class=\"form-field\">");
+    Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
 
     snprintf(name, sizeof(name), "oled_text_%u", i);
     char label[32];
     snprintf(label, sizeof(label), "Screen %u", i + 1);
     sender->sendLabelFor(name, label);
 
-    sender->send("<input type=\"text\" name=\"");
+    Supla::sendFlash(sender, PSTR("<input type=\"text\" name=\""));
     sender->send(name);
-    sender->send("\" value=\"");
-    sender->send(oledConfig.text[i]);
-    sender->send("\">");
+    Supla::sendFlash(sender, PSTR("\" value=\""));
+    // Keep boot-time names on the display; show pending names in the form.
+    char text[TEXT_BUF_SIZE] = {};
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (!cfg || !cfg->getString(name, text, sizeof(text))) {
+      strlcpy(text, oledConfig.text[i], sizeof(text));
+    }
+    sender->send(text);
+    Supla::sendFlash(sender, PSTR("\">"));
 
-    sender->send("</div>");
+    Supla::sendFlash(sender, PSTR("</div>"));
   }
 
-  sender->send("</div>");
-  sender->send("</div>");
-  sender->send("<div>");
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div>"));
 }
 
 bool OledParameter::handleResponse(const char* key, const char* value) {
@@ -1177,8 +1184,11 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     snprintf(name, sizeof(name), "oled_text_%u", i);
 
     if (strcmp(key, name) == 0) {
-      strncpy(oledConfig.text[i], value, TEXT_BUF_SIZE);
-      oledConfig.text[i][TEXT_BUF_SIZE - 1] = 0;
+      auto cfg = Supla::Storage::ConfigInstance();
+      if (!cfg) return false;
+      char text[TEXT_BUF_SIZE];
+      strlcpy(text, value, sizeof(text));
+      cfg->setString(name, text);
       onSaveState();
       return true;
     }
@@ -1198,11 +1208,6 @@ void OledParameter::onSaveState() {
   cfg->setInt32("oled_screen_time", oledConfig.screenTime);
   cfg->setUInt8("oled_brightness", oledConfig.brightness);
 
-  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
-    char key[20];
-    snprintf(key, sizeof(key), "oled_text_%u", i);
-    cfg->setString(key, oledConfig.text[i]);
-  }
 
   cfg->saveWithDelay(5000);
 }
@@ -1236,6 +1241,18 @@ void OledParameter::onLoadState() {
     oledConfig.brightness = 255;
 
     for (int i = 0; i < OLED_MAX_FRAMES; i++) oledConfig.text[i][0] = 0;
+  }
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; ++i) {
+    oledConfig.text[i][TEXT_BUF_SIZE - 1] = '\0';
+  }
+  if (!loaded) {
+    // Preserve legacy names before switching to independently saved text keys.
+    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+      char key[20];
+      snprintf(key, sizeof(key), "oled_text_%u", i);
+      cfg->setString(key, oledConfig.text[i]);
+    }
+    onSaveState();
   }
 }
 

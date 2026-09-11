@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 /*
   Copyright (C) krycha88
 
@@ -276,68 +277,66 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
 }
 
 void HLW_8012::send(Supla::WebSender *sender) {
-  sender->send(
-      "<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
+  Supla::sendFlash(sender, PSTR("<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
       "CALIBRATE ENERGY"
-      "</button>");
+      "</button>"));
 }
 
 void HLW_8012::sendCustom(Supla::WebSender *sender) {
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>HLW8012 / BL0937 calibration</h3>");
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>HLW8012 / BL0937 calibration</h3>"));
 
-  sender->send("<p>Connect stable load (e.g. 60W / 100W / 1000W) before calibration</p>");
+  Supla::sendFlash(sender, PSTR("<p>Connect stable load (e.g. 60W / 100W / 1000W) before calibration</p>"));
 
   // ===== CURRENT VALUES =====
 
   char buf[32];
 
-  sender->send("<p style=\"margin:12px 0;\"><small>");
+  Supla::sendFlash(sender, PSTR("<p style=\"margin:12px 0;\"><small>"));
 
-  sender->send("Current: ");
+  Supla::sendFlash(sender, PSTR("Current: "));
   dtostrf(currentMultiplier, 1, 0, buf);
   sender->send(buf);
 
-  sender->send(" | Voltage: ");
+  Supla::sendFlash(sender, PSTR(" | Voltage: "));
   dtostrf(voltageMultiplier, 1, 0, buf);
   sender->send(buf);
 
-  sender->send(" | Power: ");
+  Supla::sendFlash(sender, PSTR(" | Power: "));
   dtostrf(powerMultiplier, 1, 0, buf);
   sender->send(buf);
 
-  sender->send("</small></p>");
+  Supla::sendFlash(sender, PSTR("</small></p>"));
 
   // ===== FORM =====
 
-  sender->send("<form method='POST' action='/calibrate'>");
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/calibrate'>"));
 
   // POWER
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char pKey[] = "hlw_power";
   sender->sendLabelFor(pKey, "Reference power (W)");
-  sender->send("<input type='number' min='1' ");
+  Supla::sendFlash(sender, PSTR("<input type='number' min='1' "));
   sender->sendNameAndId(pKey);
-  sender->send(" required>");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR(" required>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // VOLTAGE
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char vKey[] = "hlw_voltage";
   sender->sendLabelFor(vKey, "Reference voltage (V)");
-  sender->send("<input type='number' min='100' ");
+  Supla::sendFlash(sender, PSTR("<input type='number' min='100' "));
   sender->sendNameAndId(vKey);
-  sender->send(" value='230' required>");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR(" value='230' required>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
-  sender->send(
-      "<button type='submit' name='hlw_apply' value='1' "
+  Supla::sendFlash(sender, PSTR("<button type='submit' name='hlw_apply' value='1' "
       "class='btn btn-primary'>"
       "Calibrate"
-      "</button>");
+      "</button>"));
 
-  sender->send("</form>");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("</form>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 }
 
 bool HLW_8012::handleResponse(const char *key, const char *value) {

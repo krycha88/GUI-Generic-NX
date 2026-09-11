@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "HTTPUpdateServer.h"
 #include "UpdateURL.h"
 #include "UpdateBuilder.h"
@@ -46,18 +47,17 @@ HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debu
  *  HTML – strona OTA
  * ============================================================ */
 void HTTPUpdateServer::send(Supla::WebSender *sender) {
-  sender->send(
-      "<button type=\"button\" onclick=\"location.href='/update';\">"
+  Supla::sendFlash(sender, PSTR("<button type=\"button\" onclick=\"location.href='/update';\">"
       "UPDATE"
-      "</button>");
+      "</button>"));
 }
 
 void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
   if (!sender)
     return;
 
-  sender->send("<div class='box'>");
-  sender->send("<h3>Firmware update</h3>");
+  Supla::sendFlash(sender, PSTR("<div class='box'>"));
+  Supla::sendFlash(sender, PSTR("<h3>Firmware update</h3>"));
 
 #ifdef ARDUINO_ARCH_ESP8266
 
@@ -74,10 +74,9 @@ void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
 #endif
 
 #ifdef OPTIONS_HASH
-  sender->send("<h4>Online update</h4>");
+  Supla::sendFlash(sender, PSTR("<h4>Online update</h4>"));
 
-  sender->send(
-      "<form method='POST'>"
+  Supla::sendFlash(sender, PSTR("<form method='POST'>"
       "<div class='update-buttons'>"
       "<button formaction='/ota/check' type='submit'>"
       "🔍 Check update"
@@ -86,22 +85,21 @@ void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
       "⬆ Update firmware"
       "</button>"
       "</div>"
-      "</form>");
+      "</form>"));
 #endif
 
-  sender->send("</br>");
+  Supla::sendFlash(sender, PSTR("</br>"));
 
-  sender->send("<h4>Manual update</h4>");
-  sender->send(
-      "<form class='update-file' "
+  Supla::sendFlash(sender, PSTR("<h4>Manual update</h4>"));
+  Supla::sendFlash(sender, PSTR("<form class='update-file' "
       "method='POST' "
       "action='/update' "
       "enctype='multipart/form-data'>"
       "<input type='file' name='update' required><br>"
       "<button type='submit'>📤 Upload firmware</button>"
-      "</form>");
+      "</form>"));
 
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("</div>"));
 }
 /* ============================================================
  *  OTA przez URL
@@ -264,7 +262,7 @@ void HTTPUpdateServer::successUpdateManualRefresh() {
   nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
 }
 
-#ifdef ARDUINO_ARCH_ESP8266
+#if defined(ARDUINO_ARCH_ESP8266) && defined(OPTIONS_HASH)
 
 void HTTPUpdateServer::autoUpdate2Step() {
 #define MAX_SSID     32
@@ -358,6 +356,7 @@ void HTTPUpdateServer::autoUpdate2Step() {
 }
 #endif
 
+#ifdef OPTIONS_HASH
 const char *HTTPUpdateServer::getUpdateBuilderUrl() {
 #ifdef BUILDER_TEST
   snprintf(_urlBuffer, sizeof(_urlBuffer), "%stest.php?firmware=%s", HOST_BUILDER, _optionsHash);
@@ -366,5 +365,6 @@ const char *HTTPUpdateServer::getUpdateBuilderUrl() {
 #endif
   return _urlBuffer;
 }
+#endif  // OPTIONS_HASH
 }  // namespace Html
 }  // namespace Supla

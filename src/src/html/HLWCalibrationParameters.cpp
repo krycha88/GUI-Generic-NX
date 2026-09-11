@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "HLWCalibrationParameters.h"
 
 namespace Supla {
@@ -10,43 +11,42 @@ HLWCalibrationParameters::~HLWCalibrationParameters() {
 }
 
 void HLWCalibrationParameters::send(Supla::WebSender *sender) {
-  sender->send(
-      "<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
+  Supla::sendFlash(sender, PSTR("<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
       "CALIBRATE ENERGY"
-      "</button>");
+      "</button>"));
 }
 
 void HLWCalibrationParameters::sendCustom(Supla::WebSender *sender) {
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>HLW8012 / BL0937 calibration</h3>");
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>HLW8012 / BL0937 calibration</h3>"));
 
-  sender->send("<form method='POST' action='/'>");
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/'>"));
 
   char buf[32] = {};
 
   // ===== POWER =====
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char pKey[] = "hlw_power";
   sender->sendLabelFor(pKey, "Reference power (W)");
-  sender->send("<input type='number' ");
+  Supla::sendFlash(sender, PSTR("<input type='number' "));
   sender->sendNameAndId(pKey);
-  sender->send(">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR(">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // ===== VOLTAGE =====
-  sender->send("<div class=\"form-field\">");
+  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char vKey[] = "hlw_voltage";
   sender->sendLabelFor(vKey, "Reference voltage (V)");
-  sender->send("<input type='number' ");
+  Supla::sendFlash(sender, PSTR("<input type='number' "));
   sender->sendNameAndId(vKey);
-  sender->send(">");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR(">"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   // ===== BUTTON =====
-  sender->send("<button type='submit'>Calibrate</button>");
+  Supla::sendFlash(sender, PSTR("<button type='submit'>Calibrate</button>"));
 
-  sender->send("</form>");
-  sender->send("</div>");
+  Supla::sendFlash(sender, PSTR("</form>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
 }
 
 bool HLWCalibrationParameters::handleResponse(const char *key, const char *value) {

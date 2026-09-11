@@ -58,7 +58,7 @@ struct oledStruct {
   uint8_t channelSensor;
   bool forSecondaryValue = false;
   uint8_t nrRelay = 0;
-  char name[TEXT_BUF_SIZE];
+  bool hasName = false;
 };
 
 extern OledConfig oledConfig;

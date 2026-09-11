@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "i2c_sensor_parameter.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
@@ -50,11 +51,11 @@ bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
 }
 
 void I2CSensorParameter::send(Supla::WebSender *sender) {
-  sender->send("</div>");  // zamknięcie poprzedniej sekcji
+  Supla::sendFlash(sender, PSTR("</div>"));  // zamknięcie poprzedniej sekcji
 
-  sender->send("<div id=\"i2cSection\" style=\"display:none;\">");
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>I2C Sensors</h3>");
+  Supla::sendFlash(sender, PSTR("<div id=\"i2cSection\" style=\"display:none;\">"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>I2C Sensors</h3>"));
 
   for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
     const auto &d = i2cSensorList[idx];
@@ -86,25 +87,25 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
       snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
     }
 
-    sender->send("<div class=\"form-field\">");
+    Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
     sender->sendLabelFor(name, label);
 
-    sender->send("<input type=\"hidden\" name=\"");
+    Supla::sendFlash(sender, PSTR("<input type=\"hidden\" name=\""));
     sender->send(name);
-    sender->send("\" value=\"0\">");
+    Supla::sendFlash(sender, PSTR("\" value=\"0\">"));
 
-    sender->send("<input type=\"checkbox\" name=\"");
+    Supla::sendFlash(sender, PSTR("<input type=\"checkbox\" name=\""));
     sender->send(name);
-    sender->send("\" value=\"1\"");
+    Supla::sendFlash(sender, PSTR("\" value=\"1\""));
     if (enabled)
-      sender->send(" checked");
-    sender->send(">");
+      Supla::sendFlash(sender, PSTR(" checked"));
+    Supla::sendFlash(sender, PSTR(">"));
 
-    sender->send("</div>");
+    Supla::sendFlash(sender, PSTR("</div>"));
   }
 
-  sender->send("</div>");  // .box
-  sender->send("</div>");  // #i2cSection
+  Supla::sendFlash(sender, PSTR("</div>"));  // .box
+  Supla::sendFlash(sender, PSTR("</div>"));  // #i2cSection
 }
 
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {

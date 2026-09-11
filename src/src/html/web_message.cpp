@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 #include "web_message.h"
 
 static constexpr uint16_t DISPLAY_TIME = 2500;
@@ -41,8 +42,7 @@ void WebMessage::send(Supla::WebSender *sender) {
   if (!count)
     return;
 
-  sender->send(
-      "<script>"
+  Supla::sendFlash(sender, PSTR("<script>"
       "var el=document.getElementById('saveMsg');"
       "if(!el){"
       "el=document.createElement('div');"
@@ -57,48 +57,47 @@ void WebMessage::send(Supla::WebSender *sender) {
       "el.style.boxShadow='0 2px 8px rgba(0,0,0,0.2)';"
       "el.style.zIndex='9999';"
       "document.body.appendChild(el);"
-      "}");
+      "}"));
 
   char buf[8];
 
   for (uint8_t i = 0; i < count; i++) {
-    sender->send("setTimeout(function(){");
+    Supla::sendFlash(sender, PSTR("setTimeout(function(){"));
 
-    sender->send("el.innerText='");
+    Supla::sendFlash(sender, PSTR("el.innerText='"));
     sender->send(messages[i]);
-    sender->send("';");
+    Supla::sendFlash(sender, PSTR("';"));
 
     switch (types[i]) {
       case TYPE_SUCCESS:
-        sender->send("el.style.background='#2ecc71';");
+        Supla::sendFlash(sender, PSTR("el.style.background='#2ecc71';"));
         break;
 
       case TYPE_ERROR:
-        sender->send("el.style.background='#e74c3c';");
+        Supla::sendFlash(sender, PSTR("el.style.background='#e74c3c';"));
         break;
 
       default:
-        sender->send("el.style.background='#3498db';");
+        Supla::sendFlash(sender, PSTR("el.style.background='#3498db';"));
         break;
     }
 
-    sender->send("el.style.display='block';},");
+    Supla::sendFlash(sender, PSTR("el.style.display='block';},"));
 
     utoa(i * DISPLAY_TIME, buf, 10);
     sender->send(buf);
 
-    sender->send(");");
+    Supla::sendFlash(sender, PSTR(");"));
   }
 
-  sender->send(
-      "setTimeout(function(){"
+  Supla::sendFlash(sender, PSTR("setTimeout(function(){"
       "el.style.display='none';"
-      "},");
+      "},"));
 
   utoa(count * DISPLAY_TIME, buf, 10);
   sender->send(buf);
 
-  sender->send(");</script>");
+  Supla::sendFlash(sender, PSTR(");</script>"));
 
   count = 0;
 }

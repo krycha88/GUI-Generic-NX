@@ -7,5 +7,6 @@ typedef struct {
   const char *label;
 } GpioInfo;
 
-extern const GpioInfo gpioList[];  
+// Returned string pointers refer to Flash; use Supla::sendFlash to render them.
+GpioInfo getGpioInfo(size_t index);
 extern const size_t gpioListSize;

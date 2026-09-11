@@ -1,3 +1,4 @@
+#include "../network/flash_web.h"
 
 #include "template_board.h"
 
@@ -39,7 +40,7 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
   return gpio;
 }
 
-GpioFunction *TemplateParameter::mapTemplateToFunction(int id) {
+GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
   switch (id) {
     case NewRelay1:
     case NewRelay2:
@@ -128,7 +129,7 @@ GpioFunction *TemplateParameter::mapTemplateToFunction(int id) {
       return getFunctionByType(CHANNEL_CSE7766_RX);
   }
 
-  return nullptr;
+  return {};
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
@@ -213,9 +214,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
     if (gpioJSON != NewNone && gpioJSON != NewUsers) {
-      GpioFunction *func = mapTemplateToFunction(gpioJSON);
+      GpioFunction func = mapTemplateToFunction(gpioJSON);
 
-      if (!func) {
+      if (!func.name) {
         Serial.printf("[TPL] Unsupported GPIO JSON=%d (slot=%u)\n", gpioJSON, index);
 
         char tmp[8];
@@ -235,15 +236,15 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
         ChannelConfig &ch = config.channels[config.channelCount];
         ch.gpio = gpio;
-        ch.type = func->type;
+        ch.type = func.type;
         ch.group = group;
         ch.buttonType = 0;
 
-        if (func->grouped) {
-          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func->base);
+        if (func.grouped) {
+          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base);
         }
         else {
-          ch.suplaChannelNumber = findLowestFreeSuplaChannel(func->base);
+          ch.suplaChannelNumber = findLowestFreeSuplaChannel(func.base);
         }
 
         Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
@@ -434,27 +435,25 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
- // sender->send("</div>");
-  sender->send("<div class=\"box\">");
-  sender->send("<h3>Template Tasmota</h3>");
+ // Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>Template Tasmota</h3>"));
 
-  sender->send(
-      "<p style='margin:4px 0 8px 0;'>Templates list: "
+  Supla::sendFlash(sender, PSTR("<p style='margin:4px 0 8px 0;'>Templates list: "
       "<a href=\"https://templates.blakadder.com/\" "
       "target=\"_blank\" "
       "style=\"color:#007bff; text-decoration:underline;\">"
       "https://templates.blakadder.com/"
-      "</a></p>");
+      "</a></p>"));
 
-  sender->send(
-      "<textarea "
+  Supla::sendFlash(sender, PSTR("<textarea "
       "id=\"applyTemplateToChannels\" "
       "name=\"applyTemplateToChannels\" "
       "rows=\"6\" "
       "style=\"width:100%; font-family:monospace;\" "
-      "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>");
+      "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 
-  sender->send("</textarea>");
+  Supla::sendFlash(sender, PSTR("</textarea>"));
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)

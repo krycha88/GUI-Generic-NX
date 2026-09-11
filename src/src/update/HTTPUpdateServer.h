@@ -29,6 +29,7 @@ class HTTPUpdateServer : public Supla::CustomHtmlElement {
   Supla::EspWebServer *_server;
   bool _serial_output = false;
 
+#ifdef OPTIONS_HASH
   const char *getUpdateBuilderUrl();
   char _urlBuffer[128];
   char _optionsHash[33];
@@ -37,6 +38,8 @@ class HTTPUpdateServer : public Supla::CustomHtmlElement {
   void autoUpdate2Step();
   //   void setUpdaterError();
 #endif
+
+#endif  // OPTIONS_HASH
 
   void updateManual();
 };
