@@ -4,3 +4,4 @@
 # PlatformIO
 .pio/
 /managed_components
+*.SuplaDevice_ESP32_SINGLE_CORE
