@@ -1,0 +1,18 @@
+#pragma once
+
+#ifdef SUPLA_LAN_W5500
+#define SUPLA_LAN_CS 5
+#define SUPLA_LAN_IRQ 4
+#define SUPLA_LAN_RST -1
+#define SUPLA_LAN_SCK 18
+#define SUPLA_LAN_MISO 19
+#define SUPLA_LAN_MOSI 23
+#endif
+
+#ifdef SUPLA_LAN_LAN8720
+#define SUPLA_LAN_PHY_ADDR 0
+#define SUPLA_LAN_MDC 23
+#define SUPLA_LAN_MDIO 18
+#define SUPLA_LAN_POWER -1
+#define SUPLA_LAN_CLK_MODE ETH_CLOCK_GPIO0_IN
+#endif

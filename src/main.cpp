@@ -5,11 +5,33 @@
 #include <supla/network/html/i2cscanner.h>
 #include <supla/network/html/button_multiclick_parameters.h>
 #include <supla/network/esp_wifi.h>
+#include "src/network/lan_config.h"
+#if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_LAN8720)
+#error "Select only one LAN module"
+#endif
+#if defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720)
+#ifndef ARDUINO_ARCH_ESP32
+#error "SUPLA LAN requires ESP32"
+#else
+#include <supla/network/html/ethernet_parameters.h>
+#ifdef SUPLA_LAN_W5500
+#include <supla/network/esp32ethspi.h>
+#else
+#ifndef CONFIG_IDF_TARGET_ESP32
+#error "LAN8720 requires classic ESP32 with RMII support"
+#else
+#include <supla/network/esp32eth.h>
+#endif
+#endif
+#endif
+#endif
 #include <supla/device/status_led.h>
 #include <supla/storage/littlefs_config.h>
 #include <supla/storage/eeprom.h>
 #include <supla/network/html/device_info.h>
+#ifdef ESP32
 #include <supla/network/html/protocol_parameters.h>
+#endif
 #include <supla/network/html/status_led_parameters.h>
 #include <supla/network/html/button_update.h>
 #include <supla/network/html/button_type_parameters.h>
@@ -39,6 +61,16 @@
 uint32_t last_loop = 0;
 
 Supla::ESPWifi wifi;
+#if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
+Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1,
+                         SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST,
+                         SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO,
+                         SUPLA_LAN_MOSI);
+#elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
+Supla::ESPETH ethernet(ETH_PHY_LAN8720, SUPLA_LAN_PHY_ADDR,
+                      SUPLA_LAN_MDC, SUPLA_LAN_MDIO, SUPLA_LAN_POWER,
+                      SUPLA_LAN_CLK_MODE);
+#endif
 Supla::LittleFsConfig configSupla;
 
 #define SAVE_PERIOD_NORMAL 5000  // 5 sekund
@@ -67,12 +99,17 @@ void setup() {
 
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
-  // new Supla::Html::I2Cscanner;
+ // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
 
   new Supla::Html::WifiParameters;
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+  new Supla::Html::EthernetParameters;
+#endif
 
-  //new Supla::Html::ProtocolParameters;
+#ifdef ESP32
+  new Supla::Html::ProtocolParameters;
+#endif
   new Supla::Html::DeviceParameter;
 
 #ifdef SUPLA_BUTTON
@@ -106,7 +143,9 @@ void setup() {
   cm.initializeAll();
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
+#ifdef ARDUINO_ARCH_ESP8266
   wifi.setSSLEnabled(false);
+#endif
 
   SuplaDevice.setSwVersion(BUILD_VERSION);
   SuplaDevice.begin();

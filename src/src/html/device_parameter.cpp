@@ -4,9 +4,41 @@
 #include "../device/storage.h"
 #include "web_message.h"
 #include "device_parameter.h"
+#include "../network/lan_config.h"
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
+#include <ETH.h>
+#endif
 
 namespace Supla {
 namespace Html {
+
+static const char* lanPinFunction(int gpio) {
+  if (gpio < 0) {
+    return nullptr;
+  }
+#if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
+  if (gpio == SUPLA_LAN_CS) return "LAN W5500 CS";
+  if (gpio == SUPLA_LAN_IRQ) return "LAN W5500 IRQ";
+  if (gpio == SUPLA_LAN_RST) return "LAN W5500 RST";
+  if (gpio == SUPLA_LAN_SCK) return "LAN W5500 SCK";
+  if (gpio == SUPLA_LAN_MISO) return "LAN W5500 MISO";
+  if (gpio == SUPLA_LAN_MOSI) return "LAN W5500 MOSI";
+#elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
+  if (gpio == SUPLA_LAN_MDC) return "LAN LAN8720 MDC";
+  if (gpio == SUPLA_LAN_MDIO) return "LAN LAN8720 MDIO";
+  if (gpio == SUPLA_LAN_POWER) return "LAN LAN8720 POWER";
+  const int clockPin = SUPLA_LAN_CLK_MODE == ETH_CLOCK_GPIO16_OUT ? 16 :
+                       SUPLA_LAN_CLK_MODE == ETH_CLOCK_GPIO17_OUT ? 17 : 0;
+  if (gpio == clockPin) return "LAN LAN8720 REF_CLK";
+  if (gpio == 19) return "LAN LAN8720 TXD0";
+  if (gpio == 22) return "LAN LAN8720 TXD1";
+  if (gpio == 21) return "LAN LAN8720 TX_EN";
+  if (gpio == 25) return "LAN LAN8720 RXD0";
+  if (gpio == 26) return "LAN LAN8720 RXD1";
+  if (gpio == 27) return "LAN LAN8720 CRS_DV";
+#endif
+  return nullptr;
+}
 
 DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_PROTOCOL) {
 }
@@ -97,6 +129,23 @@ Supla::sendFlash(sender, PSTR("<script>"
 
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);
+
+    const char* lanFunction = lanPinFunction(g.gpio);
+    if (lanFunction) {
+      Supla::sendFlash(sender, PSTR("<div class=\"form-field\"><label>"));
+      Supla::sendFlash(sender, g.label);
+      Supla::sendFlash(sender, PSTR("</label><select disabled aria-label=\"LAN pin\"><option selected>"));
+      sender->send(lanFunction);
+      Supla::sendFlash(sender, PSTR("</option></select>"));
+      for (uint8_t j = 0; j < config.channelCount; j++) {
+        if (config.channels[j].gpio == g.gpio && config.channels[j].type != CHANNEL_NONE) {
+          Supla::sendFlash(sender, PSTR("<span>Conflict: saved function uses this LAN pin.</span>"));
+          break;
+        }
+      }
+      Supla::sendFlash(sender, PSTR("</div>"));
+      continue;
+    }
 
     ChannelType selectedType = CHANNEL_NONE;
     uint8_t selectedNumber = 1;
@@ -206,6 +255,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // ==========================================================
   if (strncmp(key, "num", 3) == 0) {
     int16_t gpio = atoi(key + 3);
+    if (lanPinFunction(gpio)) {
+      WebMessage::error("GPIO reserved for LAN");
+      return true;
+    }
     int16_t number = atoi(value);
 
     for (uint8_t i = 0; i < config.channelCount; i++) {
@@ -235,6 +288,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = atoi(key);
   ChannelType funcType = static_cast<ChannelType>(atoi(value));
+  if (lanPinFunction(gpio) && funcType != CHANNEL_NONE) {
+    WebMessage::error("GPIO reserved for LAN");
+    return true;
+  }
 
   // ==========================================================
   // USUWANIE KANAŁU (CHANNEL_NONE)

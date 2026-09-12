@@ -1,6 +1,28 @@
 {
 	"version": "6.1.0",
 	"Opis struktury": {
+		"flagi techniczne build_flags": {
+			"-Wall": "Podstawowy zestaw ostrzeżeń kompilatora.",
+			"-Wextra": "Dodatkowe ostrzeżenia kompilatora.",
+			"BUILD_VERSION": "Tekst wersji firmware przekazywany do SuplaDevice.setSwVersion().",
+			"OPTIONS_HASH": "Tekstowy identyfikator zestawu opcji dla środowisk HashBuilder.",
+			"NDEBUG": "Wyłączenie standardowych asercji assert.",
+			"FP_IN_IROM": "Flaga konfiguracji pamięci programu ESP8266; ustawienie techniczne frameworka.",
+			"BEARSSL_SSL_BASIC": "Podstawowy wariant SSL BearSSL dla ESP8266.",
+			"PIO_FRAMEWORK_ARDUINO_ESPRESSIF_SDK22x_190703": "Wybór wariantu SDK ESP8266 2.2.x z 2019-07-03.",
+			"PIO_FRAMEWORK_ARDUINO_LWIP2_HIGHER_BANDWIDTH_LOW_FLASH": "Wybór wariantu lwIP2 ESP8266 Higher Bandwidth / Low Flash.",
+			"VTABLES_IN_FLASH": "Przechowywanie tablic metod wirtualnych ESP8266 w pamięci Flash.",
+			"PSTR_ALIGN": "Wyrównanie danych PSTR; w platformio.ini wartość 1.",
+			"MIMETYPE_MINIMAL": "Minimalny zestaw typów MIME dla serwera WWW ESP8266.",
+			"ATOMIC_FS_UPDATE": "Obsługa atomowej aktualizacji systemu plików ESP8266.",
+			"CORE_DEBUG_LEVEL": "Poziom logowania rdzenia ESP32; 0 wyłącza logi rdzenia.",
+			"BOARD_HAS_PSRAM": "Deklaracja obecności PSRAM; musi odpowiadać użytej płytce.",
+			"ARDUINO_USB_CDC_ON_BOOT": "USB CDC przy starcie; w platformio.ini wartość 0.",
+			"CONFIG_FREERTOS_UNICORE": "Konfiguracja jednego rdzenia FreeRTOS; wartość 1 w środowisku SINGLE_CORE.",
+			"ARDUINO_RUNNING_CORE": "Wybór rdzenia Arduino; wartość 0 w środowisku SINGLE_CORE.",
+			"CONFIG_ARDUINO_RUNNING_CORE": "Konfiguracyjny wybór rdzenia Arduino; wartość 0 w środowisku SINGLE_CORE.",
+			"CONFIG_ARDUINO_EVENT_RUNNING_CORE": "Wybór rdzenia zadania zdarzeń Arduino; wartość 0 w środowisku SINGLE_CORE."
+		},
 		"SEKCJA": {
 			"SUPLA_OPTION": {
 				"name": "Polska nazwa opcji",
@@ -44,6 +66,30 @@
 		"dla SUPLA_OPTION": "Identyfikatory opcji rozpoczynające się w GUI Generic od SUPLA_"
 	},
 	"BASIC": {
+		"SUPLA_LAN_W5500": {
+			"name": "LAN W5500 (SPI, ESP32)",
+			"desc": "Ethernet W5500 przez SPI2_HOST na ESP32, z zachowaniem Wi-Fi. Wystarczy flaga SUPLA_LAN_W5500. Przypisania w src/src/network/lan_config.h: CS=5, IRQ=4, RST=-1, SCK=18, MISO=19, MOSI=23. Formularz SuplaDevice udostępnia DHCP i statyczne ustawienia IPv4. Piny LAN w GUI są tylko do odczytu.",
+			"alertOn": "Tylko ESP32. Podłącz moduł zgodnie z przypisaniami w lan_config.h; RST=-1 oznacza brak sterowania resetem.",
+			"defOn": false,
+			"depRel": ["SUPLA_LAN_LAN8720"],
+			"en": {
+				"name": "LAN W5500 (SPI, ESP32)",
+				"desc": "W5500 Ethernet over SPI2_HOST on ESP32, retaining Wi-Fi. Only SUPLA_LAN_W5500 is required. Pin assignments in src/src/network/lan_config.h: CS=5, IRQ=4, RST=-1, SCK=18, MISO=19, MOSI=23. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.",
+				"alertOn": "ESP32 only. Wire the module according to lan_config.h; RST=-1 disables reset control."
+			}
+		},
+		"SUPLA_LAN_LAN8720": {
+			"name": "LAN LAN8720 (RMII, ESP32)",
+			"desc": "Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Wystarczy flaga SUPLA_LAN_LAN8720. Konfiguracja w src/src/network/lan_config.h: adres PHY=0, MDC=23, MDIO=18, POWER=-1, zewnętrzny zegar 50 MHz na GPIO0. RMII zajmuje też GPIO19, 21, 22, 25, 26, 27. Formularz SuplaDevice udostępnia DHCP i statyczne ustawienia IPv4. Piny LAN w GUI są tylko do odczytu.",
+			"alertOn": "Wymaga klasycznego ESP32 z RMII i połączeń zgodnych z lan_config.h. Nie obsługuje ESP8266, C3, S2 ani S3. POWER=-1 oznacza brak sterowania zasilaniem.",
+			"defOn": false,
+			"depRel": ["SUPLA_LAN_W5500"],
+			"en": {
+				"name": "LAN LAN8720 (RMII, ESP32)",
+				"desc": "LAN8720 Ethernet on classic ESP32 with RMII, retaining Wi-Fi. Only SUPLA_LAN_LAN8720 is required. Configuration in src/src/network/lan_config.h: PHY address=0, MDC=23, MDIO=18, POWER=-1, external 50 MHz clock on GPIO0. RMII also reserves GPIO19, 21, 22, 25, 26 and 27. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.",
+				"alertOn": "Requires classic ESP32 with RMII and wiring matching lan_config.h. ESP8266, C3, S2 and S3 are unsupported. POWER=-1 disables power control."
+			}
+		},
 		"SUPLA_CONFIG": {
 			"name": "Konfiguracja (LED, Config)",
 			"desc": "Ustawienia urządzenia->Konfiguracja. Umożliwia skonfigurowanie LEDa statusowego i przycisku przełączającego moduł w tryb konfiguracji.",
@@ -255,6 +301,15 @@
 		}
 	},
 	"CONTROL": {
+		"SUPLA_HVAC": {
+			"name": "Ogrzewanie i chłodzenie (HVAC)",
+			"desc": "Włącza obsługę HVAC do sterowania ogrzewaniem i chłodzeniem. Funkcje i GPIO konfiguruje się w GUI urządzenia.",
+			"defOn": true,
+			"en": {
+				"name": "Heating and cooling (HVAC)",
+				"desc": "Enables HVAC for heating and cooling control. Configure functions and GPIOs in the device GUI."
+			}
+		},
 		"SUPLA_RELAY": {
 			"name": "Przekaźniki",
 			"desc": "Ustawienia urządzenia->Przekaźniki. Umożliwia obsługę przekaźników.",
@@ -664,6 +719,15 @@
 		}
 	},
 	"I2C": {
+		"SUPLA_BH1750": {
+			"name": "BH1750 — natężenie oświetlenia",
+			"desc": "Włącza czujnik natężenia oświetlenia BH1750 na magistrali I2C. W GUI należy przypisać piny SDA i SCL.",
+			"defOn": false,
+			"en": {
+				"name": "BH1750 — illuminance",
+				"desc": "Enables the BH1750 I2C illuminance sensor. Assign SDA and SCL pins in the GUI."
+			}
+		},
 		"SUPLA_BME280": {
 			"name": "Sensor BME280",
 			"desc": "Ustawienia urządzenia->I2C. Umożliwia obsługę sensorów BME280.",
