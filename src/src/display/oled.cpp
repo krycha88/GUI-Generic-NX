@@ -56,6 +56,10 @@ void SuplaOled::formatValue(double value, double notAvailable, uint8_t precision
 }
 
 void SuplaOled::getTempString(double v, char* buf, size_t len) {
+  if (v == TEMPERATURE_NOT_AVAILABLE) {
+    snprintf(buf, len, "--.-");
+    return;
+  }
   formatValue(v, TEMPERATURE_NOT_AVAILABLE, 1, buf, len);
 }
 
@@ -133,6 +137,13 @@ void SuplaOled::displayUiSignal(OLEDDisplay* display) {
 void SuplaOled::msOverlay(OLEDDisplay* display, OLEDDisplayUiState* state) {
   displayUiSuplaClock(display);
   displayUiSignal(display);
+#ifdef SUPLA_HVAC
+  if (state->currentFrame < frameCount && display->getWidth() >= 128 && display->getHeight() >= 64) {
+    auto hvac = oled[state->currentFrame].hvac;
+    if (hvac && hvac->getAuxThermometerChannelNo() >= 0)
+      return;
+  }
+#endif
   displayRelay(display, state);
 }
 
@@ -242,11 +253,6 @@ void SuplaOled::displayUiGeneral(
     OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, const char* value, const char* unit, const uint8_t* xbm) {
   display->setColor(WHITE);
 
-  if (xbm != nullptr && display->getWidth() > 64) {
-    int drawHeightIcon = display->getHeight() / 2 - 10;
-    display->drawXbm(x, y + drawHeightIcon, 32, 32, xbm);
-  }
-
   char full[32];
 
   if (unit && unit[0] != '\0') {
@@ -259,17 +265,27 @@ void SuplaOled::displayUiGeneral(
 
   const uint8_t frame = state->currentFrame;
   const char* name = (frame < OLED_MAX_FRAMES && oled[frame].hasName) ? oledConfig.text[frame] : "";
+  const int16_t width = display->getWidth();
+  const int16_t height = display->getHeight();
+  const uint8_t* font = ArialMT_Win1250_Plain_24;
+  display->setFont(font);
+  const int16_t textWidth = display->getStringWidth(full, strlen(full));
+  const bool showIcon = xbm != nullptr && width > 64 && textWidth + 36 <= width;
+  const int16_t iconSpace = showIcon ? 36 : 0;
+  const int16_t fontHeight = pgm_read_byte(font + 1);
+  const int16_t blockHeight = showIcon && fontHeight < 32 ? 32 : fontHeight;
+  const int16_t blockX = x + (width - iconSpace - textWidth) / 2;
+  const int16_t blockY = y + (height - blockHeight) / 2 + (name[0] ? 5 : 0);
+
+  if (showIcon)
+    display->drawXbm(blockX, blockY + (blockHeight - 32) / 2, 32, 32, xbm);
+
+  display->setTextAlignment(TEXT_ALIGN_CENTER);
+  display->drawString(blockX + iconSpace + textWidth / 2, blockY + (blockHeight - fontHeight) / 2, full);
   if (name[0] != '\0') {
     display->setFont(ArialMT_Win1250_Plain_10);
-    display->drawString(getWidthValue(display, name), display->getHeight() / 2 - 12, name);
+    display->drawString(x + width / 2, blockY - 13, name);
   }
-
-  display->setFont(ArialMT_Win1250_Plain_24);
-  display->setTextAlignment(TEXT_ALIGN_CENTER);
-
-  int centerX = x + (display->getWidth() / 2);
-
-  display->drawString(centerX, y + display->getHeight() / 2 - 2, full);
 }
 
 void SuplaOled::displayUiThreeValues(
@@ -567,6 +583,8 @@ Supla::Control::HvacBase* SuplaOled::getActiveThermostat() {
 }
 
 void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  if (state->currentFrame >= frameCount)
+    return;
   auto hvac = oled[state->currentFrame].hvac;
   if (!hvac)
     return;
@@ -585,21 +603,27 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
 
   // --- Temperatura aktualna ---
   double currentValue = TEMPERATURE_NOT_AVAILABLE;
+  double auxiliaryValue = TEMPERATURE_NOT_AVAILABLE;
   const int16_t thermometerChannel = hvac->getMainThermometerChannelNo();
+  const int16_t auxiliaryChannel = hvac->getAuxThermometerChannelNo();
+  const bool showAuxiliary = display->getWidth() >= 128 && display->getHeight() >= 64 && auxiliaryChannel >= 0;
 
   for (auto element = Supla::Element::begin(); element; element = element->next()) {
-    auto sensor = element->getChannel();
-
-    if (sensor && sensor->getChannelNumber() == thermometerChannel) {
-      currentValue = sensor->getValueDouble();
-      break;
+    Supla::Channel* sensors[] = {element->getChannel(), element->getSecondaryChannel()};
+    for (auto sensor : sensors) {
+      if (!sensor)
+        continue;
+      if (sensor->getChannelNumber() == thermometerChannel)
+        currentValue = sensor->getValueDouble();
+      if (showAuxiliary && sensor->getChannelNumber() == auxiliaryChannel)
+        auxiliaryValue = sensor->getValueDouble();
     }
   }
 
   getTempString(currentValue, current, sizeof(current));
 
   if (setpointValue == INT16_MIN) {
-    strncpy(setpoint, S_ERROR, sizeof(setpoint));
+    strncpy(setpoint, "--.-", sizeof(setpoint));
     setpoint[sizeof(setpoint) - 1] = '\0';
   }
   else {
@@ -617,7 +641,10 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
   display->setTextAlignment(TEXT_ALIGN_CENTER);
   display->setFont(ArialMT_Win1250_Plain_10);
 
-  display->drawString(x + width / 2, y + 1, channel->getHvacModeCstr());
+  const int16_t modeY = showAuxiliary ? y : y + 1;
+  if (showAuxiliary)
+    state->isIndicatorDrawn = false;
+  display->drawString(x + width / 2, modeY, channel->getHvacModeCstr());
 
   // ============================================================
   // SYGNALIZACJA PRACY
@@ -625,7 +652,7 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
 
   if (mode != SUPLA_HVAC_MODE_OFF && channel->getHvacIsOnBool()) {
     const int16_t tx = x + 5;
-    const int16_t ty = y + 7;
+    const int16_t ty = showAuxiliary ? modeY + 6 : y + 7;
 
     if (mode == SUPLA_HVAC_MODE_COOL) {
       // ▼ COOL
@@ -644,7 +671,7 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
   if (mode != SUPLA_HVAC_MODE_OFF) {
     display->setFont(ArialMT_Win1250_Plain_10);
     display->setTextAlignment(TEXT_ALIGN_LEFT);
-    display->drawString(display->getWidth() - 35, y + 1, channel->isHvacFlagWeeklySchedule() ? "P" : "M");
+    display->drawString(x + width - 35, modeY, channel->isHvacFlagWeeklySchedule() ? "P" : "M");
   }
 
   // ============================================================
@@ -652,11 +679,13 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
   // ============================================================
 
   display->setTextAlignment(TEXT_ALIGN_CENTER);
-  display->setFont(ArialMT_Win1250_Plain_24);
+  display->setFont((width <= 64) ? ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_24);
+  const int16_t temperatureHeight = pgm_read_byte(((width <= 64) ? ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_24) + 1);
+  const int16_t temperatureY = showAuxiliary ? y + 12 : y + (height - temperatureHeight) / 2;
 
-  display->drawString(x + width / 4, y + height / 2 - 8, current);
+  display->drawString(x + width / 4, temperatureY, current);
 
-  display->drawString(x + (width * 3) / 4, y + height / 2 - 8, setpoint);
+  display->drawString(x + (width * 3) / 4, temperatureY, setpoint);
 
   // ============================================================
   // SET
@@ -664,7 +693,19 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
 
   display->setFont(ArialMT_Win1250_Plain_10);
 
-  display->drawString(x + (width * 3) / 4, y + height - 10, "set");
+  if (showAuxiliary) {
+    char auxiliary[BUF_SIZE];
+    char line[32];
+    getTempString(auxiliaryValue, auxiliary, sizeof(auxiliary));
+    display->drawString(x + width / 4, y + 37, "now");
+    display->drawString(x + (width * 3) / 4, y + 37, "set");
+    snprintf(line, sizeof(line), "Aux: %s\xC2\xB0" "C", auxiliary);
+    display->setTextAlignment(TEXT_ALIGN_RIGHT);
+    display->drawString(x + width - 2, y + 50, line);
+  }
+  else {
+    display->drawString(x + (width * 3) / 4, y + height - 10, "set");
+  }
 }
 
 void SuplaOled::bindThermostatButtons() {
@@ -761,137 +802,162 @@ void SuplaOled::onInit() {
 
   uint8_t nrRelay = 0;
 
-  // Iteracja po wszystkich elementach
-  for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
-    if (auto channel = element->getChannel()) {
-      // --- tryb z termostatami ---
-      if (DeviceUtils::getCountActiveThermostat() != 0) {
-        if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY)
-          nrRelay++;
+  uint8_t thermostatFrames = 0;
+  for (uint8_t pass = 0; pass < 2; ++pass) {
+    for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
+      if (auto channel = element->getChannel()) {
+        // --- tryb z termostatami ---
+        if (pass == 0) {
+#ifdef SUPLA_HVAC
+          if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY)
+            nrRelay++;
 
-        if (channel->getChannelType() == SUPLA_CHANNELTYPE_HVAC) {
+          if (channel->getChannelType() == SUPLA_CHANNELTYPE_HVAC) {
+            uint8_t idx = frameCount;
+            if (idx >= MAX_FRAMES) break;
+            frames[idx] = SuplaOled::displayThermostat;
+            oled[idx].channelSensor = channel->getChannelNumber();
+            oled[idx].channel = channel;
+            oled[idx].hvac = cm.getHvacByChannelNumber(channel->getChannelNumber());
+            if (!oled[idx].hvac)
+              continue;
+            oled[idx].nrRelay = nrRelay;
+            nrRelay++;
+            frameCount++;
+          }
+#endif
+        }
+        // --- tryb tylko sensory ---
+        else {
+          const auto type = channel->getChannelType();
+          if (thermostatFrames != 0 && type != SUPLA_CHANNELTYPE_THERMOMETER && type != SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR)
+            continue;
+#ifdef SUPLA_HVAC
+          bool temperatureOnHvac = false;
+          for (uint8_t i = 0; i < thermostatFrames; ++i) {
+            const auto hvac = oled[i].hvac;
+            if (hvac && (channel->getChannelNumber() == hvac->getMainThermometerChannelNo() ||
+                         (oledType != OLED_SSD1306_0_66 && channel->getChannelNumber() == hvac->getAuxThermometerChannelNo()))) {
+              temperatureOnHvac = true;
+              break;
+            }
+          }
+          if (temperatureOnHvac)
+            continue;
+#endif
           uint8_t idx = frameCount;
           if (idx >= MAX_FRAMES) break;
-          frames[idx] = SuplaOled::displayThermostat;
-          oled[idx].channelSensor = channel->getChannelNumber();
-          oled[idx].channel = channel;
-#ifdef SUPLA_HVAC
-          oled[idx].hvac = cm.getHvacByChannelNumber(channel->getChannelNumber());
-#endif
-          oled[idx].nrRelay = nrRelay;
-          nrRelay++;
-          frameCount++;
-        }
-      }
-      // --- tryb tylko sensory ---
-      else {
-        uint8_t idx = frameCount;
-        if (idx >= MAX_FRAMES) break;
-        switch (channel->getChannelType()) {
-          case SUPLA_CHANNELTYPE_THERMOMETER:
-            frames[idx] = SuplaOled::displayTemperature;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+          switch (channel->getChannelType()) {
+            case SUPLA_CHANNELTYPE_THERMOMETER:
+              frames[idx] = SuplaOled::displayTemperature;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-          case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
-            frames[idx] = SuplaOled::displayTemperature;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
+            case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
+              frames[idx] = SuplaOled::displayTemperature;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
 
-            idx = frameCount;
+              if (thermostatFrames != 0)
+                break;
 
-            if (idx >= MAX_FRAMES) break;
-            frames[idx] = SuplaOled::displayDoubleHumidity;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+              idx = frameCount;
 
-          case SUPLA_CHANNELTYPE_HUMIDITYSENSOR:
-            frames[idx] = SuplaOled::displayGeneral;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].forSecondaryValue = true;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+              if (idx >= MAX_FRAMES) break;
+              frames[idx] = SuplaOled::displayDoubleHumidity;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-          case SUPLA_CHANNELTYPE_DISTANCESENSOR:
-            frames[idx] = SuplaOled::displayDistance;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].forSecondaryValue = false;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+            case SUPLA_CHANNELTYPE_HUMIDITYSENSOR:
+              frames[idx] = SuplaOled::displayGeneral;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].forSecondaryValue = true;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-          case SUPLA_CHANNELTYPE_ELECTRICITY_METER:
-            frames[idx] = SuplaOled::displayEnergyVoltage;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
+            case SUPLA_CHANNELTYPE_DISTANCESENSOR:
+              frames[idx] = SuplaOled::displayDistance;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].forSecondaryValue = false;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-            idx = frameCount;
+            case SUPLA_CHANNELTYPE_ELECTRICITY_METER:
+              frames[idx] = SuplaOled::displayEnergyVoltage;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
 
-            if (idx >= MAX_FRAMES) break;
-            frames[idx] = SuplaOled::displayEnergyCurrent;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
+              idx = frameCount;
 
-            idx = frameCount;
+              if (idx >= MAX_FRAMES) break;
+              frames[idx] = SuplaOled::displayEnergyCurrent;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
 
-            if (idx >= MAX_FRAMES) break;
-            frames[idx] = SuplaOled::displayEnergyPowerActive;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+              idx = frameCount;
 
-          case SUPLA_CHANNELTYPE_PRESSURESENSOR:
-            frames[idx] = SuplaOled::displayPressure;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+              if (idx >= MAX_FRAMES) break;
+              frames[idx] = SuplaOled::displayEnergyPowerActive;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-          case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
-            frames[idx] = SuplaOled::displayGeneral;
-            oled[idx].channelSensor = channel->getChannelNumber();
-            oled[idx].channel = channel;
-            oled[idx].forSecondaryValue = false;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
-            break;
+            case SUPLA_CHANNELTYPE_PRESSURESENSOR:
+              frames[idx] = SuplaOled::displayPressure;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-          default:
-            break;
-        }
+            case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
+              frames[idx] = SuplaOled::displayGeneral;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].forSecondaryValue = false;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+              break;
 
-        // Secondary channel
-        if (auto secondary = element->getSecondaryChannel()) {
-          if (secondary->getChannelType() == SUPLA_CHANNELTYPE_PRESSURESENSOR) {
-            idx = frameCount;
-            if (idx >= MAX_FRAMES) break;
-            frames[idx] = SuplaOled::displayPressure;
-            oled[idx].channelSensor = secondary->getChannelNumber();
-            oled[idx].channel = secondary;
-            oled[idx].hasName = idx < OLED_MAX_FRAMES;
-            frameCount++;
+            default:
+              break;
+          }
+
+          // Secondary channel
+          if (auto secondary = element->getSecondaryChannel()) {
+            if (secondary->getChannelType() == SUPLA_CHANNELTYPE_PRESSURESENSOR) {
+              idx = frameCount;
+              if (idx >= MAX_FRAMES) break;
+              frames[idx] = SuplaOled::displayPressure;
+              oled[idx].channelSensor = secondary->getChannelNumber();
+              oled[idx].channel = secondary;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
+            }
           }
         }
       }
     }
+    if (pass == 0)
+      thermostatFrames = frameCount;
   }
 
 #ifdef SUPLA_HVAC
