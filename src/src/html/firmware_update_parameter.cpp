@@ -1,4 +1,5 @@
 #include "../network/flash_web.h"
+#include "../network/esp_web_server_auth.h"
 #include "firmware_update_parameter.h"
 #include <supla/network/esp_web_server.h>
 
@@ -12,13 +13,13 @@ HTTPUpdateServer httpUpdater;
 ESP8266HTTPUpdateServer httpUpdater;
 #endif
 
-extern Supla::EspWebServer suplaServer;
+extern Supla::EspWebServerAuth authServer;
 
 namespace Supla {
 namespace Html {
 
 FirmwareUpdateParameter::FirmwareUpdateParameter() : HtmlElement(HTML_SECTION_FORM) {
-  httpUpdater.setup(suplaServer.getServerPtr(), "/update");
+  httpUpdater.setup(authServer.getServerPtr(), "/update");
 }
 
 void FirmwareUpdateParameter::send(Supla::WebSender* sender) {

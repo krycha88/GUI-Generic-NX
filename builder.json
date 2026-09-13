@@ -526,11 +526,11 @@
 		},
 		"SUPLA_DIRECT_LINKS": {
 			"name": "Linki bezpośrednie",
-			"desc": "Umożliwia obsługę linków bezpośrednich.",
+			"desc": "Ustawienia urządzenia -> Direct Links. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS.",
 			"defOn": false,
 			"en": {
 				"name": "Direct links",
-				"desc": "Enables support for direct links."
+				"desc": "Device settings -> Direct Links. Enables periodic retrieval of measurement data from HTTP and HTTPS addresses."
 			},
 			"es": {
 				"name": "Enlaces directos",

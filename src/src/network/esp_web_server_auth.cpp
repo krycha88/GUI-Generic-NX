@@ -43,6 +43,7 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
     for (uint8_t i = 0; i < srvPtr->args(); i++) {
       element->handleResponse(srvPtr->argName(i).c_str(), srvPtr->arg(i).c_str());
     }
+    element->onProcessingEnd();
 
     srvPtr->sendHeader("Location", url);
     srvPtr->send(303);

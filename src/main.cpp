@@ -54,6 +54,9 @@
 #include "src/html/HLWCalibrationParameters.h"
 
 #include "src/sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_DIRECT_LINKS
+#include "src/sensor/direct_links.h"
+#endif
 #include "src/display/oled.h"
 #include "src/network/esp_web_server_auth.h"
 
@@ -62,14 +65,9 @@ uint32_t last_loop = 0;
 
 Supla::ESPWifi wifi;
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
-Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1,
-                         SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST,
-                         SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO,
-                         SUPLA_LAN_MOSI);
+Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST, SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO, SUPLA_LAN_MOSI);
 #elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
-Supla::ESPETH ethernet(ETH_PHY_LAN8720, SUPLA_LAN_PHY_ADDR,
-                      SUPLA_LAN_MDC, SUPLA_LAN_MDIO, SUPLA_LAN_POWER,
-                      SUPLA_LAN_CLK_MODE);
+Supla::ESPETH ethernet(ETH_PHY_LAN8720, SUPLA_LAN_PHY_ADDR, SUPLA_LAN_MDC, SUPLA_LAN_MDIO, SUPLA_LAN_POWER, SUPLA_LAN_CLK_MODE);
 #endif
 Supla::LittleFsConfig configSupla;
 
@@ -99,7 +97,7 @@ void setup() {
 
   // HTML www component
   new Supla::Html::DeviceInfo(&SuplaDevice);
- // new Supla::Html::I2Cscanner;
+  // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
 
   new Supla::Html::WifiParameters;
@@ -109,8 +107,8 @@ void setup() {
 
 #ifdef ESP32
   new Supla::Html::ProtocolParameters;
-#endif
   new Supla::Html::DeviceParameter;
+#endif
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonMulticlickParameters;
@@ -126,14 +124,13 @@ void setup() {
 #ifdef SUPLA_I2C
   new Supla::Html::I2CSensorParameter;
 #endif
-  
+
 #ifdef SUPLA_OLED
   new Supla::Html::OledParameter;
 #endif
 
   new Supla::Html::TemplateParameter;
-  
-  // new Supla::Html::FirmwareUpdateParameter;
+  new Supla::Html::FirmwareUpdateParameter;
   new Supla::Html::HTTPUpdateServer(&authServer);
   new Supla::Html::AuthParameters;
 
@@ -141,6 +138,9 @@ void setup() {
 
   cm.processAllChannels(config.channels, config.channelCount);
   cm.initializeAll();
+#ifdef SUPLA_DIRECT_LINKS
+  setupDirectLinks();
+#endif
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
 #ifdef ARDUINO_ARCH_ESP8266
@@ -166,11 +166,11 @@ void loop() {
     delay(1);
   }
 
-  static bool LOCAL_WEB_SERVER = false;
-  if (!LOCAL_WEB_SERVER) {
-    if (Supla::Network::IsReady()) {
-      LOCAL_WEB_SERVER = true;
-      SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
-    }
-  }
+  // static bool LOCAL_WEB_SERVER = false;
+  // if (!LOCAL_WEB_SERVER) {
+  //   if (Supla::Network::IsReady()) {
+  //     LOCAL_WEB_SERVER = true;
+  //     SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
+  //   }
+  // }
 }
