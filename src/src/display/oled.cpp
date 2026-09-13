@@ -1125,7 +1125,6 @@ OledParameter::OledParameter() {
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
-  Supla::sendFlash(sender, PSTR("</div>"));
   Supla::sendFlash(sender, PSTR("<div id=\"oledSection\" style=\"display:none;\">"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
 

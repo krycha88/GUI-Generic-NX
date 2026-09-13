@@ -133,6 +133,8 @@ void setup() {
   new Supla::Html::OledParameter;
 #endif
 
+  new Supla::Html::TemplateParameter;
+  
   // new Supla::Html::FirmwareUpdateParameter;
   new Supla::Html::HTTPUpdateServer(&authServer);
   new Supla::Html::AuthParameters;

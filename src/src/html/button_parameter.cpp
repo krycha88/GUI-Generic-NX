@@ -80,7 +80,6 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
       Supla::sendFlash(sender, PSTR("</select>"));
       Supla::sendFlash(sender, PSTR("</div>"));
-      Supla::sendFlash(sender, PSTR("</div>"));
     }
   }
 }
