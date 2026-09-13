@@ -79,13 +79,12 @@
 
 #ifdef SUPLA_RELAY
 struct RelayEntry {
-  uint8_t index;
   Supla::Control::Relay *ptr;
-
   int8_t relayGpio = -1;
   int8_t ledGpio = -1;
   bool activeLow = false;
   bool ledInverted = false;
+  uint8_t index;
 };
 #endif
 
@@ -166,9 +165,9 @@ struct Hlw8012Entry {
 
 #ifdef SUPLA_HVAC
 struct HvacEntry {
+  Supla::Control::HvacBase *ptr = nullptr;
   int8_t outputGpio = -1;
   int8_t thermometerChannel = -1;
-  Supla::Control::HvacBase *ptr = nullptr;
 };
 #endif
 

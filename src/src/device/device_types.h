@@ -125,7 +125,13 @@ struct GpioFunction {
 #ifdef ESP8266
 #define MAX_CHANNELS    16
 #define MAX_I2C_SENSORS 8
+#define MAX_RELAY_CHANNELS 8
+#define MAX_BUTTON_CHANNELS 8
+#define MAX_HVAC_CHANNELS 2
 #else
 #define MAX_CHANNELS    32
 #define MAX_I2C_SENSORS 16
+#define MAX_RELAY_CHANNELS 16
+#define MAX_BUTTON_CHANNELS 16
+#define MAX_HVAC_CHANNELS 4
 #endif

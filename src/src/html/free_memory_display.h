@@ -24,6 +24,18 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
     snprintf(buffer, sizeof(buffer), " %u bytes", freeHeap);
     sender->send(buffer);
 
+#if defined(ARDUINO_ARCH_ESP8266)
+    sender->send("<br>Largest Free Block:");
+    snprintf(buffer, sizeof(buffer), " %u bytes",
+             static_cast<unsigned int>(ESP.getMaxFreeBlockSize()));
+    sender->send(buffer);
+
+    sender->send("<br>Heap Fragmentation:");
+    snprintf(buffer, sizeof(buffer), " %u%%",
+             static_cast<unsigned int>(ESP.getHeapFragmentation()));
+    sender->send(buffer);
+#endif
+
 #if defined(ESP32)
     // Dodatkowo można wyświetlić DRAM/PSRAM jeśli ESP32
     uint32_t dram = heap_caps_get_free_size(MALLOC_CAP_DEFAULT);

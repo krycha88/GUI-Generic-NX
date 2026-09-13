@@ -40,6 +40,44 @@ static const char* lanPinFunction(int gpio) {
   return nullptr;
 }
 
+static bool sameChannelFamily(ChannelType first, ChannelType second) {
+  const bool firstRelay = first == CHANNEL_RELAY || first == CHANNEL_RELAY_INVERTED;
+  const bool secondRelay = second == CHANNEL_RELAY || second == CHANNEL_RELAY_INVERTED;
+  if (firstRelay || secondRelay)
+    return firstRelay && secondRelay;
+
+  const bool firstButton = first == CHANNEL_BUTTON ||
+                           first == CHANNEL_BUTTON_INVERTED ||
+                           first == CHANNEL_BUTTON_NOPULLUP ||
+                           first == CHANNEL_BUTTON_INVERTED_NOPULLUP;
+  const bool secondButton = second == CHANNEL_BUTTON ||
+                            second == CHANNEL_BUTTON_INVERTED ||
+                            second == CHANNEL_BUTTON_NOPULLUP ||
+                            second == CHANNEL_BUTTON_INVERTED_NOPULLUP;
+  if (firstButton || secondButton)
+    return firstButton && secondButton;
+
+  return (first == CHANNEL_HVAC) == (second == CHANNEL_HVAC);
+}
+
+static bool hasChannelCapacity(ChannelType type) {
+  uint8_t count = 0;
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    const ChannelType current = config.channels[i].type;
+    if (sameChannelFamily(current, type))
+      count++;
+  }
+
+  if (type == CHANNEL_RELAY || type == CHANNEL_RELAY_INVERTED)
+    return count < MAX_RELAY_CHANNELS;
+  if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED ||
+      type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP)
+    return count < MAX_BUTTON_CHANNELS;
+  if (type == CHANNEL_HVAC)
+    return count < MAX_HVAC_CHANNELS;
+  return true;
+}
+
 DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_PROTOCOL) {
 }
 
@@ -334,6 +372,11 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     if (ch.gpio == gpio) {
       auto oldFunc = getFunctionByType(ch.type);
 
+      if (!sameChannelFamily(ch.type, newFunc.type) &&
+          !hasChannelCapacity(newFunc.type)) {
+        return false;
+      }
+
       ch.type = newFunc.type;
 
       if (newFunc.grouped) {
@@ -355,6 +398,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // DODANIE NOWEGO GPIO
   // ==========================================================
   if (config.channelCount >= MAX_CHANNELS) {
+    return false;
+  }
+
+  if (!hasChannelCapacity(newFunc.type)) {
     return false;
   }
 

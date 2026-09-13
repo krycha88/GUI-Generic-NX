@@ -11,7 +11,7 @@
 class ChannelManager {
  public:
 #ifdef SUPLA_RELAY
-  etl::flat_map<uint8_t, RelayEntry, 16> relays;
+  etl::flat_map<uint8_t, RelayEntry, MAX_RELAY_CHANNELS> relays;
 #endif
 
 #ifdef SUPLA_RGBW
@@ -19,7 +19,7 @@ class ChannelManager {
 #endif
 
 #ifdef SUPLA_BUTTON
-  etl::flat_map<uint8_t, ButtonEntry, 16> buttons;
+  etl::flat_map<uint8_t, ButtonEntry, MAX_BUTTON_CHANNELS> buttons;
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER
@@ -27,7 +27,7 @@ class ChannelManager {
 #endif
 
 #ifdef SUPLA_HVAC
-  etl::flat_map<uint8_t, HvacEntry, 4> hvacs;
+  etl::flat_map<uint8_t, HvacEntry, MAX_HVAC_CHANNELS> hvacs;
 #endif
 
 #ifdef SUPLA_PZEM
