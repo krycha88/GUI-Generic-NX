@@ -454,7 +454,11 @@ class Page : public Supla::CustomHtmlElement {
 };
 
 void Page::sendCustom(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<div class='box'><h3>Direct Link Sensors</h3>"
+  Supla::sendFlash(sender, PSTR("<style>"
+      ".d{display:flex;gap:8px;margin:8px 0}.d label{width:190px}"
+      ".d input,.d select{flex:1;min-width:0}"
+      "@media(max-width:520px){.d{display:block}.d input,.d select{width:100%}}"
+      "</style><div class='box'><h3>Direct Link Sensors</h3>"
       "<p>Changes require saving and restarting the device. An empty URL removes the entry.</p>"));
 #ifdef ARDUINO_ARCH_ESP8266
   Supla::sendFlash(sender, PSTR("<p>HTTPS: server certificates are not verified. Use HTTP only on a trusted network.</p></div>"));
@@ -471,11 +475,13 @@ void Page::sendCustom(Supla::WebSender *sender) {
     sender->send(label);
     Supla::sendFlash(sender, PSTR("</h3><form method='POST' action='/direct-links'>"));
     snprintf(key, sizeof(key), "dl%u_url", i);
+    Supla::sendFlash(sender, PSTR("<div class='d'>"));
     sender->sendLabelFor(key, "Direct Link");
     sender->voidTag("input").attr("type", "url").attr("name", key).attr("id", key)
         .attr("maxlength", 255).attr("value", s.url).attr("autocomplete", "off");
-    Supla::sendFlash(sender, PSTR("<br>"));
+    Supla::sendFlash(sender, PSTR("</div>"));
     snprintf(key, sizeof(key), "dl%u_type", i);
+    Supla::sendFlash(sender, PSTR("<div class='d'>"));
     sender->sendLabelFor(key, "Measurement type");
     Supla::sendFlash(sender, PSTR("<select "));
     sender->sendNameAndId(key);
@@ -487,20 +493,22 @@ void Page::sendCustom(Supla::WebSender *sender) {
     sender->sendSelectItem(Meter3, "Three-phase energy meter", s.type == Meter3);
     sender->sendSelectItem(Distance, "Distance", s.type == Distance);
     sender->sendSelectItem(Depth, "Depth", s.type == Depth);
-    Supla::sendFlash(sender, PSTR("</select><br>"));
+    Supla::sendFlash(sender, PSTR("</select></div>"));
     snprintf(key, sizeof(key), "dl%u_interval", i);
+    Supla::sendFlash(sender, PSTR("<div class='d'>"));
     sender->sendLabelFor(key, "Read interval (seconds)");
     sender->voidTag("input").attr("type", "number").attr("name", key).attr("id", key)
         .attr("min", 15).attr("max", 3600).attr("value", s.interval).attrIf("required", true);
-    Supla::sendFlash(sender, PSTR("<br>"));
+    Supla::sendFlash(sender, PSTR("</div>"));
     snprintf(key, sizeof(key), "dl%u_enabled", i);
+    Supla::sendFlash(sender, PSTR("<div class='d'>"));
     sender->sendLabelFor(key, "State");
     Supla::sendFlash(sender, PSTR("<select "));
     sender->sendNameAndId(key);
     Supla::sendFlash(sender, PSTR(">"));
     sender->sendSelectItem(0, "Disabled", !s.enabled);
     sender->sendSelectItem(1, "Enabled", s.enabled);
-    Supla::sendFlash(sender, PSTR("</select><br><p>Status: "));
+    Supla::sendFlash(sender, PSTR("</select></div><p>Status: "));
     sender->send(restartRequired ? "Restart required" : slots[i].status);
     if (slots[i].succeeded) {
       snprintf(label, sizeof(label), " / last successful reading: %lu s ago",

@@ -105,7 +105,7 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
   }
 
   Supla::sendFlash(sender, PSTR("</div>"));  // .box
-  Supla::sendFlash(sender, PSTR("</div>"));  // #i2cSection
+ // Supla::sendFlash(sender, PSTR("</div>"));  // #i2cSection
 }
 
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {

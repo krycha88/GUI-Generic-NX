@@ -699,7 +699,10 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
     getTempString(auxiliaryValue, auxiliary, sizeof(auxiliary));
     display->drawString(x + width / 4, y + 37, "now");
     display->drawString(x + (width * 3) / 4, y + 37, "set");
-    snprintf(line, sizeof(line), "Aux: %s\xC2\xB0" "C", auxiliary);
+    snprintf(line, sizeof(line),
+             "Aux: %s\xC2\xB0"
+             "C",
+             auxiliary);
     display->setTextAlignment(TEXT_ALIGN_RIGHT);
     display->drawString(x + width - 2, y + 50, line);
   }
@@ -814,7 +817,8 @@ void SuplaOled::onInit() {
 
           if (channel->getChannelType() == SUPLA_CHANNELTYPE_HVAC) {
             uint8_t idx = frameCount;
-            if (idx >= MAX_FRAMES) break;
+            if (idx >= MAX_FRAMES)
+              break;
             frames[idx] = SuplaOled::displayThermostat;
             oled[idx].channelSensor = channel->getChannelNumber();
             oled[idx].channel = channel;
@@ -846,7 +850,8 @@ void SuplaOled::onInit() {
             continue;
 #endif
           uint8_t idx = frameCount;
-          if (idx >= MAX_FRAMES) break;
+          if (idx >= MAX_FRAMES)
+            break;
           switch (channel->getChannelType()) {
             case SUPLA_CHANNELTYPE_THERMOMETER:
               frames[idx] = SuplaOled::displayTemperature;
@@ -868,7 +873,8 @@ void SuplaOled::onInit() {
 
               idx = frameCount;
 
-              if (idx >= MAX_FRAMES) break;
+              if (idx >= MAX_FRAMES)
+                break;
               frames[idx] = SuplaOled::displayDoubleHumidity;
               oled[idx].channelSensor = channel->getChannelNumber();
               oled[idx].channel = channel;
@@ -903,7 +909,8 @@ void SuplaOled::onInit() {
 
               idx = frameCount;
 
-              if (idx >= MAX_FRAMES) break;
+              if (idx >= MAX_FRAMES)
+                break;
               frames[idx] = SuplaOled::displayEnergyCurrent;
               oled[idx].channelSensor = channel->getChannelNumber();
               oled[idx].channel = channel;
@@ -912,7 +919,8 @@ void SuplaOled::onInit() {
 
               idx = frameCount;
 
-              if (idx >= MAX_FRAMES) break;
+              if (idx >= MAX_FRAMES)
+                break;
               frames[idx] = SuplaOled::displayEnergyPowerActive;
               oled[idx].channelSensor = channel->getChannelNumber();
               oled[idx].channel = channel;
@@ -945,7 +953,8 @@ void SuplaOled::onInit() {
           if (auto secondary = element->getSecondaryChannel()) {
             if (secondary->getChannelType() == SUPLA_CHANNELTYPE_PRESSURESENSOR) {
               idx = frameCount;
-              if (idx >= MAX_FRAMES) break;
+              if (idx >= MAX_FRAMES)
+                break;
               frames[idx] = SuplaOled::displayPressure;
               oled[idx].channelSensor = secondary->getChannelNumber();
               oled[idx].channel = secondary;
@@ -1127,7 +1136,6 @@ OledParameter::OledParameter() {
 void OledParameter::send(Supla::WebSender* sender) {
   Supla::sendFlash(sender, PSTR("</div><div id=\"oledSection\" style=\"display:none;\">"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-
   Supla::sendFlash(sender, PSTR("<h3>OLED</h3>"));
 
   char name[32];
@@ -1216,8 +1224,7 @@ void OledParameter::send(Supla::WebSender* sender) {
   }
 
   Supla::sendFlash(sender, PSTR("</div>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-  Supla::sendFlash(sender, PSTR("<div>"));
+  // Supla::sendFlash(sender, PSTR("</div>"));
 }
 
 bool OledParameter::handleResponse(const char* key, const char* value) {
@@ -1250,7 +1257,8 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 
     if (strcmp(key, name) == 0) {
       auto cfg = Supla::Storage::ConfigInstance();
-      if (!cfg) return false;
+      if (!cfg)
+        return false;
       char text[TEXT_BUF_SIZE];
       strlcpy(text, value, sizeof(text));
       cfg->setString(name, text);
@@ -1272,7 +1280,6 @@ void OledParameter::onSaveState() {
   cfg->setInt32("oled_backlight", oledConfig.backlightTime);
   cfg->setInt32("oled_screen_time", oledConfig.screenTime);
   cfg->setUInt8("oled_brightness", oledConfig.brightness);
-
 
   cfg->saveWithDelay(5000);
 }
