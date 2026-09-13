@@ -107,8 +107,9 @@ void setup() {
 
 #ifdef ESP32
   new Supla::Html::ProtocolParameters;
-  new Supla::Html::DeviceParameter;
 #endif
+
+  new Supla::Html::DeviceParameter;
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonMulticlickParameters;
@@ -130,7 +131,7 @@ void setup() {
 #endif
 
   new Supla::Html::TemplateParameter;
-  new Supla::Html::FirmwareUpdateParameter;
+  // new Supla::Html::FirmwareUpdateParameter;
   new Supla::Html::HTTPUpdateServer(&authServer);
   new Supla::Html::AuthParameters;
 

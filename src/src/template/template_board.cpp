@@ -11,7 +11,7 @@
 
 namespace Supla {
 namespace Html {
-TemplateParameter::TemplateParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
+TemplateParameter::TemplateParameter() : Supla::CustomHtmlElement("/template", HTML_SECTION_BUTTON_AFTER) {
 }
 
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
@@ -435,7 +435,10 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
- // Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/template'\">Template Tasmota</button>"));
+}
+
+void TemplateParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<h3>Template Tasmota</h3>"));
 
@@ -446,6 +449,8 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "https://templates.blakadder.com/"
       "</a></p>"));
 
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/template'>"));
+
   Supla::sendFlash(sender, PSTR("<textarea "
       "id=\"applyTemplateToChannels\" "
       "name=\"applyTemplateToChannels\" "
@@ -454,6 +459,7 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 
   Supla::sendFlash(sender, PSTR("</textarea>"));
+  Supla::sendFlash(sender, PSTR("<br><button type='submit'>Apply template</button></form></div>"));
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)

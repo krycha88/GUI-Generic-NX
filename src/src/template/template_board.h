@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
+#include "../network/custom_html_element.h"
 
 // enum FunctionOld
 // {
@@ -172,7 +173,7 @@
 
 namespace Supla {
 namespace Html {
-class TemplateParameter : public Supla::HtmlElement {
+class TemplateParameter : public Supla::CustomHtmlElement {
  public:
   TemplateParameter();
   int getOrCreateTemplateGroup(int base, int gpioJSON);
@@ -182,6 +183,7 @@ class TemplateParameter : public Supla::HtmlElement {
   void applyTemplateToChannels(const char *board);
   int convertOldToNew(int oldId);
   void send(Supla::WebSender *sender) override;
+  void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
 };
 
