@@ -9,10 +9,10 @@
 static const char gpioFunctionsText0[] PROGMEM = "None";
 static const char gpioFunctionsText1[] PROGMEM = "Relay";
 static const char gpioFunctionsText2[] PROGMEM = "Relay, active HIGH";
-static const char gpioFunctionsText3[] PROGMEM = "Button";
-static const char gpioFunctionsText4[] PROGMEM = "Button, active HIGH";
-static const char gpioFunctionsText5[] PROGMEM = "Button, no pull-up";
-static const char gpioFunctionsText6[] PROGMEM = "Button, active HIGH, no pull-up";
+static const char gpioFunctionsText3[] PROGMEM = "Button, active LOW, internal pull-up";
+static const char gpioFunctionsText4[] PROGMEM = "Button, active HIGH, internal pull-up";
+static const char gpioFunctionsText5[] PROGMEM = "Button, active LOW, no internal pull-up";
+static const char gpioFunctionsText6[] PROGMEM = "Button, active HIGH, no internal pull-up";
 static const char gpioFunctionsText7[] PROGMEM = "LED";
 static const char gpioFunctionsText8[] PROGMEM = "LED, active HIGH";
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
