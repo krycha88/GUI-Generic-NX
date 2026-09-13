@@ -4,6 +4,9 @@
 #ifndef ARDUINO_ARCH_ESP8266
 #include "direct_links_ca.h"
 #endif
+#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED)
+#include "../display/oled.h"
+#endif
 #include "../network/custom_html_element.h"
 #include "../network/flash_web.h"
 #include "../html/web_message.h"
@@ -136,6 +139,9 @@ class Manager : public Supla::Element {
  public:
   void iterateAlways() override;
   void stop() {
+#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED) && defined(SUPLA_DIRECT_LINKS)
+    SuplaOled::setTlsPaused(false);
+#endif
     if (client) client->stop();
     client = nullptr;
     delete secure;
@@ -185,6 +191,9 @@ void Manager::begin(uint8_t slot) {
                  static_cast<unsigned long>(time(nullptr)));
   client = &plain;
   if (address.tls) {
+#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED) && defined(SUPLA_DIRECT_LINKS)
+    SuplaOled::setTlsPaused(true);
+#endif
 #ifdef ARDUINO_ARCH_ESP8266
     SUPLA_LOG_INFO("DirectLinks[%u]: before TLS heap=%lu maxBlock=%lu", slot + 1,
                    static_cast<unsigned long>(ESP.getFreeHeap()),

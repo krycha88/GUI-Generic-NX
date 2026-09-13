@@ -74,6 +74,9 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   void iterateAlways() override;
   void handleAction(int event, int action) override;
   void enableDisplay(bool isOn);
+#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_DIRECT_LINKS)
+  static void setTlsPaused(bool paused);
+#endif
 
  private:
   void setupAnimate();
@@ -1813,7 +1816,7 @@ const uint8_t ArialMT_Win1250_Plain_24[] PROGMEM = {
 
 char utf8win1250(const uint8_t ch);
 
-const char utf8_win1250_table[] = {
+const char utf8_win1250_table[] PROGMEM = {
     0x7A,  // length of table
 
     // format: 0xaa, 0xbb, 0xcc

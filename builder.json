@@ -118,28 +118,57 @@
 		},
 		"SUPLA_OTA": {
 			"name": "Aktualizacja przez WWW",
-			"desc": "Narzędzia->Aktualizacja. Umożliwia wgrywanie nowszego firmware przez stronę WWW modułu.",
+			"desc": "Umożliwia wgrywanie nowszego firmware przez stronę WWW modułu.",
 			"alertOff": "Wyłączenie tej opcji uniemożliwi aktualizację firmware modułu przez przeglądarkę WWW. Konieczna będzie aktualizacja poprzez port szeregowy.",
 			"defOn": true,
 			"en": {
 				"name": "WWW update (OTA)",
-				"desc": "Tools->Update. It allows you to upload newer firmware via the module´s website.",
+				"desc": "It allows you to upload newer firmware via the module´s website.",
 				"alertOff": "Disabling this option will prevent updating the module firmware via the web browser. You will need to upgrade via serial port."
 			},
 			"es": {
 				"name": "Actualización de WWW (OTA)",
-				"desc": "Herramientas-> Actualizar. Le permite cargar firmware más reciente a través del sitio web del módulo.",
+				"desc": "Le permite cargar firmware más reciente a través del sitio web del módulo.",
 				"alertOff": "Deshabilitar esta opción evitará la actualización del firmware del módulo a través del navegador web. Deberá actualizar a través del puerto serie. "
 			},
 			"de": {
 				"name": "WWW-Update (OTA)",
-				"desc": "Extras->Aktualisieren. Ermöglicht das Hochladen neuer Firmware über die Website des Moduls.",
+				"desc": "Ermöglicht das Hochladen neuer Firmware über die Website des Moduls.",
 				"alertOff": "Durch Deaktivieren dieser Option wird verhindert, dass die Modul-Firmware über den Webbrowser aktualisiert wird. Sie müssen ein Upgrade über die serielle Schnittstelle durchführen."
 			},
 			"fr": {
 				"name": "Mise à jour WWW (OTA)",
-				"desc": "Outils->Mettre à jour. Vous permet de télécharger un micrologiciel plus récent via le site Web du module.",
+				"desc": "Vous permet de télécharger un micrologiciel plus récent via le site Web du module.",
 				"alertOff": "La désactivation de cette option empêchera la mise à jour du micrologiciel du module via le navigateur Web. Vous devrez mettre à niveau via le port série."
+			}
+		},
+		"SUPLA_HTTP_UPDATE": {
+			"name": "Aktualizacja przez HTTP",
+			"desc": "Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.",
+			"alertOff": "Wyłączenie tej opcji wyłączy aktualizację firmware przez HTTP.",
+			"defOn": false,
+			"depRel": [
+				"SUPLA_DIRECT_LINKS"
+			],
+			"en": {
+				"name": "HTTP update",
+				"desc": "Enables firmware updates via the module's HTTP endpoint. On ESP8266 this conflicts with Direct Links and is automatically disabled when they are enabled.",
+				"alertOff": "Disabling this option disables firmware updates over HTTP."
+			},
+			"es": {
+				"name": "Actualización por HTTP",
+				"desc": "Permite actualizar el firmware mediante el endpoint HTTP del módulo. En ESP8266, esto entra en conflicto con los enlaces directos y se desactiva automáticamente cuando se habilitan.",
+				"alertOff": "Desactivar esta opción deshabilita la actualización del firmware por HTTP."
+			},
+			"de": {
+				"name": "HTTP-Update",
+				"desc": "Ermöglicht Firmware-Updates über den HTTP-Endpunkt des Moduls. Auf ESP8266 ist dies mit direkten Links nicht kompatibel und wird automatisch deaktiviert, sobald diese aktiviert sind.",
+				"alertOff": "Wenn Sie diese Option deaktivieren, wird das Firmware-Update per HTTP deaktiviert."
+			},
+			"fr": {
+				"name": "Mise à jour HTTP",
+				"desc": "Permet de mettre à jour le firmware via le point de terminaison HTTP du module. Sur ESP8266, cela est en conflit avec les liens directs et est automatiquement désactivé lorsqu'ils sont activés.",
+				"alertOff": "Désactiver cette option désactive la mise à jour du firmware via HTTP."
 			}
 		},
 		"SUPLA_ENABLE_GUI": {
@@ -1521,11 +1550,14 @@
 		},
 		"SUPLA_DIRECT_LINKS": {
 			"name": "Linki bezpośrednie",
-			"desc": "Ustawienia urządzenia -> Linki bezpośrednie. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS.",
+			"desc": "Ustawienia urządzenia -> Linki bezpośrednie. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS. Na ESP8266 wyłącza to automatycznie aktualizację przez HTTP.",
 			"defOn": false,
+			"depRel": [
+				"SUPLA_HTTP_UPDATE"
+			],
 			"en": {
 				"name": "Direct links",
-				"desc": "Device settings -> Direct Links. Enables periodic retrieval of measurement data from HTTP and HTTPS addresses."
+				"desc": "Device settings -> Direct Links. Enables periodic retrieval of measurement data from HTTP and HTTPS addresses. On ESP8266 this automatically disables HTTP update."
 			},
 			"es": {
 				"name": "Enlaces directos",

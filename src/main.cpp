@@ -46,7 +46,9 @@
 #include "src/html/button_parameter.h"
 #include "src/html/firmware_update_parameter.h"
 #include "src/html/free_memory_display.h"
+#ifdef SUPLA_HTTP_UPDATE
 #include "src/update/HTTPUpdateServer.h"
+#endif
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
 #include "src/html/HLWCalibrationParameters.h"
@@ -58,8 +60,8 @@
 #include "src/display/oled.h"
 #include "src/network/esp_web_server_auth.h"
 
-#define LOOP_INTERVAL 16
-uint32_t last_loop = 0;
+// #define LOOP_INTERVAL 16
+// uint32_t last_loop = 0;
 
 Supla::ESPWifi wifi;
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
@@ -127,8 +129,11 @@ void setup() {
 #endif
 
   new Supla::Html::TemplateParameter;
+
+#ifdef SUPLA_HTTP_UPDATE
   // new Supla::Html::FirmwareUpdateParameter;
   new Supla::Html::HTTPUpdateServer(&authServer);
+#endif
   new Supla::Html::AuthParameters;
 
   loadChannels();
@@ -151,17 +156,17 @@ void setup() {
 }
 
 void loop() {
-  uint32_t now = millis();
+  // uint32_t now = millis();
 
-  if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
-    SuplaDevice.iterate();
+  // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
+  SuplaDevice.iterate();
 
-    last_loop += LOOP_INTERVAL;
-    if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
-      last_loop = now;
+  //   last_loop += LOOP_INTERVAL;
+  //   if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
+  //     last_loop = now;
 
-    delay(1);
-  }
+  //   delay(1);
+  // }
 
   static bool LOCAL_WEB_SERVER = false;
   if (!LOCAL_WEB_SERVER) {
