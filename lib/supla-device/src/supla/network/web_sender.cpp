@@ -1,5 +1,20 @@
-// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
-// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ Copyright (C) AC SOFTWARE SP. Z O.O.
+
+ This program is free software; you can redistribute it and/or
+ modify it under the terms of the GNU General Public License
+ as published by the Free Software Foundation; either version 2
+ of the License, or (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+*/
 
 #ifndef ARDUINO_ARCH_AVR
 
@@ -9,7 +24,6 @@
 #include <time.h>
 #include <inttypes.h>
 #include <supla/log_wrapper.h>
-#include <supla/network/web_server.h>
 
 #include "web_sender.h"
 
@@ -144,10 +158,7 @@ void WebSender::labelFor(const char* id, const char* text) {
 void WebSender::textInput(const char* name,
                           const char* id,
                           const char* value,
-                          int maxLength,
-                          const char* listId,
-                          const char* onInput,
-                          const char* onChange) {
+                          int maxLength) {
   auto input = voidTag("input");
   input.attr("type", "text");
   if (maxLength >= 0) {
@@ -161,15 +172,6 @@ void WebSender::textInput(const char* name,
   }
   if (value) {
     input.attr("value", value);
-  }
-  if (listId) {
-    input.attr("list", listId);
-  }
-  if (onInput) {
-    input.attr("oninput", onInput);
-  }
-  if (onChange) {
-    input.attr("onchange", onChange);
   }
   input.finish();
 }
@@ -367,11 +369,21 @@ void WebSender::sendNameAndId(const char *id) {
 }
 
 void WebSender::sendLabelFor(const char *id, const char *label) {
-  send("<label for=\"");
-  sendSafe(id ? id : "");
-  send("\">");
-  sendSafe(label ? label : "");
-  send("</label>");
+  char buf[300];
+  int size = snprintf(buf,
+                      sizeof(buf),
+                      "<label for=\"%s\">%s</label>",
+                      id ? id : "",
+                      label ? label : "");
+  if (size < 0) {
+    SUPLA_LOG_WARNING("WebSender error - snprintf failed");
+    return;
+  }
+  if (static_cast<size_t>(size) > sizeof(buf)) {
+    SUPLA_LOG_WARNING("WebSender error - buffer too small");
+    return;
+  }
+  send(buf);
 }
 
 void WebSender::sendSafe(const char *buf, int size) {
@@ -417,56 +429,30 @@ void WebSender::sendSelectItem(int value,
                                bool selected,
                                bool emptyValue) {
   char buf[100];
+  int size = 0;
   if (emptyValue) {
-    int size = snprintf(buf,
-                        sizeof(buf),
-                        "<option value=\"\" %s>",
-                        selected ? "selected" : "");
-    if (size < 0) {
-      SUPLA_LOG_WARNING("WebSender error - snprintf failed");
-      return;
-    }
-    if (static_cast<size_t>(size) > sizeof(buf)) {
-      SUPLA_LOG_WARNING("WebSender error - buffer too small");
-      return;
-    }
-    send(buf);
+    size = snprintf(buf,
+                    sizeof(buf),
+                    "<option value=\"\" %s>%s</option>",
+                    selected ? "selected" : "",
+                    label);
   } else {
-    int size = snprintf(buf,
-                        sizeof(buf),
-                        "<option value=\"%d\" %s>",
-                        value,
-                        selected ? "selected" : "");
-    if (size < 0) {
-      SUPLA_LOG_WARNING("WebSender error - snprintf failed");
-      return;
-    }
-    if (static_cast<size_t>(size) > sizeof(buf)) {
-      SUPLA_LOG_WARNING("WebSender error - buffer too small");
-      return;
-    }
-    send(buf);
+    size = snprintf(buf,
+                    sizeof(buf),
+                    "<option value=\"%d\" %s>%s</option>",
+                    value,
+                    selected ? "selected" : "",
+                    label);
   }
-  sendSafe(label ? label : "");
-  send("</option>");
-}
-
-void WebSender::sendCsrfField() {
-  auto server = Supla::WebServer::Instance();
-  if (server == nullptr) {
+  if (size < 0) {
+    SUPLA_LOG_WARNING("WebSender error - snprintf failed");
     return;
   }
-
-  const char *token = server->getCsrfToken();
-  if (token == nullptr || token[0] == '\0') {
+  if (static_cast<size_t>(size) > sizeof(buf)) {
+    SUPLA_LOG_WARNING("WebSender error - buffer too small");
     return;
   }
-
-  auto input = voidTag("input");
-  input.attr("type", "hidden");
-  input.attr("name", "csrf");
-  input.attr("value", token);
-  input.finish();
+  send(buf);
 }
 
 void WebSender::sendHidden(bool hidden) {

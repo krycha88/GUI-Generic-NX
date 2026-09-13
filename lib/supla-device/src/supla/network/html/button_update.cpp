@@ -1,9 +1,20 @@
-// SPDX-FileCopyrightText: Petione for AC SOFTWARE SP. Z O.O.
-// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ Copyright (C) Petione for AC SOFTWARE SP. Z O.O.
 
-#if !defined(ARDUINO) && !defined(SUPLA_TEST)
-#error "ButtonUpdate is Arduino-only and intended for debug/DIY usage."
-#endif
+ This program is free software; you can redistribute it and/or
+ modify it under the terms of the GNU General Public License
+ as published by the Free Software Foundation; either version 2
+ of the License, or (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+*/
 
 #ifndef ARDUINO_ARCH_AVR  // Exclude AVR (Arduino Mega)
 
@@ -11,15 +22,11 @@
 
 #include <supla/network/web_sender.h>
 #include <supla/network/esp_web_server.h>
-#include <supla/log_wrapper.h>
 
 using Supla::Html::ButtonUpdate;
 
 ButtonUpdate::ButtonUpdate(Supla::EspWebServer* server)
     : HtmlElement(HTML_SECTION_BUTTON_AFTER), server(server) {
-  SUPLA_LOG_WARNING(
-      "ButtonUpdate: registering unauthenticated OTA endpoint at /update "
-      "(debug/DIY only)");
 #ifdef ARDUINO_ARCH_ESP32
   httpUpdater = new HTTPUpdateServer();
 #else
@@ -36,9 +43,6 @@ ButtonUpdate::~ButtonUpdate() {
 }
 
 void ButtonUpdate::send(Supla::WebSender* sender) {
-  SUPLA_LOG_WARNING(
-      "ButtonUpdate: rendering unauthenticated OTA button "
-      "(debug/DIY only)");
   sender->send(
       ("<button type=\"button\" onclick=\"window.location.href='/update';\">"
        "UPDATE"
@@ -46,3 +50,4 @@ void ButtonUpdate::send(Supla::WebSender* sender) {
 }
 
 #endif  // ARDUINO_ARCH_AVR
+

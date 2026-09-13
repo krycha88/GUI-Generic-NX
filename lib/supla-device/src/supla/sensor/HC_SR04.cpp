@@ -1,5 +1,18 @@
-// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
-// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ Copyright (C) AC SOFTWARE SP. Z O.O.
+
+ This program is free software; you can redistribute it and/or
+ modify it under the terms of the GNU General Public License
+ as published by the Free Software Foundation; either version 2
+ of the License, or (at your option) any later version.
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+*/
 
 #include "HC_SR04.h"
 #include <supla/io.h>
@@ -13,9 +26,8 @@ HC_SR04::HC_SR04(int8_t trigPin,
                  int16_t minIn,
                  int16_t maxIn,
                  int16_t minOut,
-                 int16_t maxOut,
-                 Supla::Io::Base *io)
-    : failCount(0), readouts{}, index(0), io(io) {
+                 int16_t maxOut)
+    : failCount(0), readouts{}, index(0) {
   _trigPin = trigPin;
   _echoPin = echoPin;
   _minIn = minIn;
@@ -25,9 +37,9 @@ HC_SR04::HC_SR04(int8_t trigPin,
 }
 
 void HC_SR04::onInit() {
-  Supla::Io::pinMode(_trigPin, OUTPUT, io);
-  Supla::Io::pinMode(_echoPin, INPUT, io);
-  Supla::Io::digitalWrite(_trigPin, LOW, io);
+  Supla::Io::pinMode(_trigPin, OUTPUT);
+  Supla::Io::pinMode(_echoPin, INPUT);
+  Supla::Io::digitalWrite(_trigPin, LOW);
   delayMicroseconds(2);
 
   channel.setNewValue(getValue());
@@ -36,11 +48,11 @@ void HC_SR04::onInit() {
 
 double HC_SR04::getValue() {
 //  noInterrupts();
-  Supla::Io::digitalWrite(_trigPin, HIGH, io);
+  Supla::Io::digitalWrite(_trigPin, HIGH);
   // increased delay from 10 to 30 to make it work also for JSN-SR20-Y1 sensor
   delayMicroseconds(30);
-  Supla::Io::digitalWrite(_trigPin, LOW, io);
-  uint64_t duration = Supla::Io::pulseIn(_echoPin, HIGH, 60000, io);
+  Supla::Io::digitalWrite(_trigPin, LOW);
+  uint64_t duration = Supla::Io::pulseIn(_echoPin, HIGH, 60000);
 //  interrupts();
   if (duration > 50) {
     index++;

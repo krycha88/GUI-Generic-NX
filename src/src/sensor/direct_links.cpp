@@ -470,7 +470,6 @@ void Page::sendCustom(Supla::WebSender *sender) {
     Supla::sendFlash(sender, PSTR("<div class='box'><h3>"));
     sender->send(label);
     Supla::sendFlash(sender, PSTR("</h3><form method='POST' action='/direct-links'>"));
-    sender->sendCsrfField();
     snprintf(key, sizeof(key), "dl%u_url", i);
     sender->sendLabelFor(key, "Direct Link");
     sender->voidTag("input").attr("type", "url").attr("name", key).attr("id", key)

@@ -1,18 +1,28 @@
-// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
-// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ * Copyright (C) AC SOFTWARE SP. Z O.O
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+ */
 
 #include <config_mock.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <protocol_layer_mock.h>
 #include <simple_time.h>
-#include <clock_stub.h>
 #include <string.h>
-#include <supla/actions.h>
-#include <supla/condition.h>
-#include <supla/condition_getter.h>
 #include <supla/control/hvac_base.h>
-#include <supla/events.h>
 #include <supla/sensor/therm_hygro_meter.h>
 #include <supla/sensor/thermometer.h>
 #include <output_mock.h>
@@ -23,23 +33,6 @@ using ::testing::StrEq;
 using ::testing::Return;
 // using ::testing::Args;
 // using ::testing::ElementsAre;
-
-namespace {
-
-class CountingActionHandler : public Supla::ActionHandler {
- public:
-  void handleAction(int event, int action) override {
-    lastEvent = event;
-    lastAction = action;
-    count++;
-  }
-
-  int count = 0;
-  int lastEvent = -1;
-  int lastAction = -1;
-};
-
-}  // namespace
 
 class HvacTestsF : public ::testing::Test {
  protected:
@@ -176,73 +169,6 @@ TEST_F(HvacTestsF, BasicChannelSetup) {
             SUPLA_BIT_FUNC_HVAC_THERMOSTAT |
                 SUPLA_BIT_FUNC_HVAC_THERMOSTAT_HEAT_COOL |
                 SUPLA_BIT_FUNC_HVAC_THERMOSTAT_DIFFERENTIAL);
-}
-
-TEST_F(HvacTestsF, CountdownTimerRemainingConditionFiresOnThreshold) {
-  OutputSimulatorWithCheck output;
-  EXPECT_CALL(output, setOutputValueCheck(_)).Times(::testing::AnyNumber());
-  ClockStub clock;
-  CountingActionHandler actionCounter;
-  Supla::Control::HvacBase hvac(&output);
-  hvac.setTemperatureRoomMin(500);
-  hvac.setTemperatureRoomMax(5000);
-  hvac.addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
-  hvac.onInit();
-
-  time.advance(1);
-
-  hvac.addAction(Supla::TURN_OFF,
-                 actionCounter,
-                 Supla::ON_COUNTDOWN_TIMER,
-                 OnLessEq(300, CountdownTimerRemainingSec()));
-
-  ASSERT_TRUE(hvac.applyNewRuntimeSettings(
-      SUPLA_HVAC_MODE_HEAT, 2100, INT16_MIN, 301));
-
-  hvac.iterateAlways();
-  EXPECT_EQ(actionCounter.count, 0);
-
-  time.advance(1000);
-  hvac.iterateAlways();
-  EXPECT_EQ(actionCounter.count, 1);
-  EXPECT_EQ(actionCounter.lastEvent, Supla::ON_COUNTDOWN_TIMER);
-  EXPECT_EQ(actionCounter.lastAction, Supla::TURN_OFF);
-
-  time.advance(1000);
-  hvac.iterateAlways();
-  EXPECT_EQ(actionCounter.count, 1);
-}
-
-TEST_F(HvacTestsF, CountdownTimerRemainingEmitsDuringConfigChangeWait) {
-  OutputSimulatorWithCheck output;
-  EXPECT_CALL(output, setOutputValueCheck(_)).Times(::testing::AnyNumber());
-  ClockStub clock;
-  CountingActionHandler actionCounter;
-  Supla::Control::HvacBase hvac(&output);
-  hvac.setTemperatureRoomMin(500);
-  hvac.setTemperatureRoomMax(5000);
-  hvac.addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
-  hvac.onInit();
-
-  time.advance(1);
-
-  hvac.addAction(Supla::TURN_OFF,
-                 actionCounter,
-                 Supla::ON_COUNTDOWN_TIMER,
-                 OnLessEq(5, CountdownTimerRemainingSec()));
-
-  ASSERT_TRUE(hvac.applyNewRuntimeSettings(
-      SUPLA_HVAC_MODE_HEAT, 2100, INT16_MIN, 6));
-  hvac.saveConfig();
-
-  hvac.iterateAlways();
-  EXPECT_EQ(actionCounter.count, 0);
-
-  time.advance(1000);
-  hvac.iterateAlways();
-  EXPECT_EQ(actionCounter.count, 1);
-  EXPECT_EQ(actionCounter.lastEvent, Supla::ON_COUNTDOWN_TIMER);
-  EXPECT_EQ(actionCounter.lastAction, Supla::TURN_OFF);
 }
 
 TEST_F(HvacTestsF, checkDefaultFunctionInitizedByOnInit) {
@@ -2292,79 +2218,6 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_TRUE(hvac.isMasterThermostatSet());
   EXPECT_EQ(hvac.getMasterThermostatChannelNo(), 4);
   hvac.clearChannelConfigChangedFlag();
-}
-
-TEST_F(HvacTestsF, readonlyTemperatureFixesDoNotShortCircuit) {
-  OutputSimulatorWithCheck output;
-  Supla::Control::HvacBase hvac(&output);
-
-  Supla::Sensor::Thermometer t1;
-  Supla::Sensor::ThermHygroMeter t2;
-  EXPECT_CALL(output, setOutputValueCheck(0)).Times(AtLeast(1));
-
-  ASSERT_EQ(hvac.getChannelNumber(), 0);
-  ASSERT_EQ(t1.getChannelNumber(), 1);
-  ASSERT_EQ(t2.getChannelNumber(), 2);
-
-  hvac.setTemperatureRoomMin(500);
-  hvac.setTemperatureRoomMax(5000);
-  hvac.setTemperatureHisteresisMin(20);
-  hvac.setTemperatureHisteresisMax(1000);
-  hvac.setTemperatureHeatCoolOffsetMin(200);
-  hvac.setTemperatureHeatCoolOffsetMax(1000);
-  hvac.setTemperatureAuxMin(500);
-  hvac.setTemperatureAuxMax(7500);
-  hvac.setSubfunction(SUPLA_HVAC_SUBFUNCTION_HEAT);
-
-  TSD_ChannelConfig configFromServer = {};
-  configFromServer.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
-  configFromServer.Func = SUPLA_CHANNELFNC_HVAC_THERMOSTAT;
-
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
-            SUPLA_CONFIG_RESULT_TRUE);
-
-  configFromServer.ConfigSize = sizeof(TChannelConfig_HVAC);
-
-  TChannelConfig_HVAC *hvacConfig =
-      reinterpret_cast<TChannelConfig_HVAC *>(&configFromServer.Config);
-
-  hvacConfig->Subfunction = SUPLA_HVAC_SUBFUNCTION_HEAT;
-  hvacConfig->MainThermometerChannelNo = 1;
-  hvacConfig->AuxThermometerType =
-      SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET;
-  hvacConfig->UsedAlgorithm = SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE;
-
-  Supla::Control::HvacBase::setTemperatureInStruct(
-      &hvacConfig->Temperatures, TEMPERATURE_ECO, 1600);
-  Supla::Control::HvacBase::setTemperatureInStruct(
-      &hvacConfig->Temperatures, TEMPERATURE_COMFORT, 2200);
-
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
-            SUPLA_CONFIG_RESULT_TRUE);
-  hvac.clearChannelConfigChangedFlag();
-
-  hvac.parameterFlags.TemperaturesEcoReadonly = 1;
-  hvac.parameterFlags.TemperaturesComfortReadonly = 1;
-  Supla::Control::HvacBase::setTemperatureInStruct(
-      &hvacConfig->Temperatures, TEMPERATURE_ECO, 1700);
-  Supla::Control::HvacBase::setTemperatureInStruct(
-      &hvacConfig->Temperatures, TEMPERATURE_COMFORT, 2300);
-
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
-            SUPLA_CONFIG_RESULT_TRUE);
-  EXPECT_EQ(hvac.getTemperatureEco(), 1600);
-  EXPECT_EQ(hvac.getTemperatureComfort(), 2200);
-  hvac.clearChannelConfigChangedFlag();
-
-  Supla::Control::HvacBase::setTemperatureInStruct(
-      &hvacConfig->Temperatures, TEMPERATURE_HEAT_COOL_OFFSET_MIN, 300);
-  Supla::Control::HvacBase::setTemperatureInStruct(
-      &hvacConfig->Temperatures, TEMPERATURE_HEAT_COOL_OFFSET_MAX, 1200);
-
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
-            SUPLA_CONFIG_RESULT_TRUE);
-  EXPECT_EQ(hvac.getTemperatureHeatCoolOffsetMin(), 200);
-  EXPECT_EQ(hvac.getTemperatureHeatCoolOffsetMax(), 1000);
 }
 
 TEST_F(HvacTestsF, PumpHeatSourceMasterNotSetCheck) {

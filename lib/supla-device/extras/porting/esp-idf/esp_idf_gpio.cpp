@@ -1,5 +1,18 @@
-// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
-// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+ Copyright (C) AC SOFTWARE SP. Z O.O.
+
+ This program is free software; you can redistribute it and/or
+ modify it under the terms of the GNU General Public License
+ as published by the Free Software Foundation; either version 2
+ of the License, or (at your option) any later version.
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+ You should have received a copy of the GNU General Public License
+ along with this program; if not, write to the Free Software
+ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+*/
 
 #include "esp_idf_gpio.h"
 
@@ -13,52 +26,28 @@
 #error This file is for ESP-IDF platform
 #endif
 
-namespace {
+#ifndef SUPLA_DEVICE_ESP32
+// ESP8266 RTOS SDK doesn't provide some methods, so we add empty implementation
 
-bool gpioSupportsHold(gpio_num_t gpio) {
-#ifdef GPIO_IS_VALID_OUTPUT_GPIO
-  return GPIO_IS_VALID_OUTPUT_GPIO(gpio);
-#elif defined(CONFIG_IDF_TARGET_ESP32)
-  return gpio >= 0 && gpio <= 33;
-#else
+void gpio_hold_en(gpio_num_t gpio) {
   (void)(gpio);
-  return true;
-#endif
 }
 
-bool gpioSupportsPullUp(gpio_num_t gpio) {
-#if defined(CONFIG_IDF_TARGET_ESP32)
-  return gpio < 34 || gpio > 39;
-#else
+void gpio_hold_dis(gpio_num_t gpio) {
   (void)(gpio);
-  return true;
+}
 #endif
-}
-
-void disableGpioHoldIfSupported(gpio_num_t gpio) {
-  if (gpioSupportsHold(gpio)) {
-    gpio_hold_dis(gpio);
-  }
-}
-
-void enableGpioHoldIfSupported(gpio_num_t gpio) {
-  if (gpioSupportsHold(gpio)) {
-    gpio_hold_en(gpio);
-  }
-}
-
-}  // namespace
 
 void pinMode(uint8_t pin, uint8_t mode) {
   SUPLA_LOG_DEBUG(" *** GPIO %d set mode %d", pin, mode);
 
   gpio_config_t cfg = {};
   cfg.pin_bit_mask = (1ULL << pin);
-  gpio_num_t gpio = static_cast<gpio_num_t>(pin);
   switch (mode) {
     case INPUT: {
       cfg.mode = GPIO_MODE_INPUT;
-      disableGpioHoldIfSupported(gpio);
+      gpio_num_t gpio = static_cast<gpio_num_t>(pin);
+      gpio_hold_dis(gpio);
       break;
     }
     case OUTPUT: {
@@ -69,13 +58,9 @@ void pinMode(uint8_t pin, uint8_t mode) {
     }
     case INPUT_PULLUP: {
       cfg.mode = GPIO_MODE_INPUT;
-      if (gpioSupportsPullUp(gpio)) {
-        cfg.pull_up_en = GPIO_PULLUP_ENABLE;
-      } else {
-        SUPLA_LOG_WARNING(
-            "GPIO pinMode: GPIO %d doesn't support internal pull-up", pin);
-      }
-      disableGpioHoldIfSupported(gpio);
+      cfg.pull_up_en = GPIO_PULLUP_ENABLE;
+      gpio_num_t gpio = static_cast<gpio_num_t>(pin);
+      gpio_hold_dis(gpio);
       break;
     }
     default: {
@@ -93,9 +78,9 @@ int digitalRead(uint8_t pin) {
 
 void digitalWrite(uint8_t pin, uint8_t val) {
   gpio_num_t gpio = static_cast<gpio_num_t>(pin);
-  disableGpioHoldIfSupported(gpio);
+  gpio_hold_dis(gpio);
   gpio_set_level(gpio, val);
-  enableGpioHoldIfSupported(gpio);
+  gpio_hold_en(gpio);
 }
 
 void analogWrite(uint8_t pin, int val) {
@@ -128,3 +113,4 @@ void detachInterrupt(uint8_t pin) {
 uint8_t digitalPinToInterrupt(uint8_t pin) {
   return pin;
 }
+

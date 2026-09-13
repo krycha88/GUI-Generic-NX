@@ -1,12 +1,27 @@
-// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
-// SPDX-License-Identifier: GPL-2.0-or-later
+/*
+   Copyright (C) AC SOFTWARE SP. Z O.O
+
+   This program is free software; you can redistribute it and/or
+   modify it under the terms of the GNU General Public License
+   as published by the Free Software Foundation; either version 2
+   of the License, or (at your option) any later version.
+
+   This program is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License
+   along with this program; if not, write to the Free Software
+   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
+*/
 
 #include "cmd_roller_shutter.h"
 
-#include <supla/linux_command.h>
 #include <supla/log_wrapper.h>
 #include <supla/time.h>
 
+#include <cstdio>
 #include <string>
 
 Supla::Control::CmdRollerShutter::CmdRollerShutter(
@@ -17,25 +32,29 @@ Supla::Control::CmdRollerShutter::CmdRollerShutter(
 
 void Supla::Control::CmdRollerShutter::relayUpOn() {
   if (cmdUpOn.length() > 0) {
-    Supla::Linux::executeCommand(cmdUpOn, "CmdRollerShutter.cmd_up_on");
+    auto p = popen(cmdUpOn.c_str(), "r");
+    pclose(p);
   }
 }
 
 void Supla::Control::CmdRollerShutter::relayDownOn() {
   if (cmdDownOn.length() > 0) {
-    Supla::Linux::executeCommand(cmdDownOn, "CmdRollerShutter.cmd_down_on");
+    auto p = popen(cmdDownOn.c_str(), "r");
+    pclose(p);
   }
 }
 
 void Supla::Control::CmdRollerShutter::relayUpOff() {
   if (cmdUpOff.length() > 0) {
-    Supla::Linux::executeCommand(cmdUpOff, "CmdRollerShutter.cmd_up_off");
+    auto p = popen(cmdUpOff.c_str(), "r");
+    pclose(p);
   }
 }
 
 void Supla::Control::CmdRollerShutter::relayDownOff() {
   if (cmdDownOff.length() > 0) {
-    Supla::Linux::executeCommand(cmdDownOff, "CmdRollerShutter.cmd_down_off");
+    auto p = popen(cmdDownOff.c_str(), "r");
+    pclose(p);
   }
 }
 
@@ -63,12 +82,32 @@ void Supla::Control::CmdRollerShutter::iterateAlways() {
   Supla::Control::RollerShutter::iterateAlways();
 
   if (parser && (millis() - lastReadTime > 100)) {
-    if (setOfflineIfSourceDisconnected()) {
+    if (!parser->isSourceConnected()) {
       lastReadTime = millis();
+      channel.setStateOffline();
       return;
     }
     refreshParserSource(false);
     lastReadTime = millis();
-    setChannelStateOnline(!isOffline());
+    if (isOffline()) {
+      channel.setStateOffline();
+    } else {
+      channel.setStateOnline();
+    }
   }
+}
+
+bool Supla::Control::CmdRollerShutter::isOffline() {
+  if (useOfflineOnInvalidState && parser) {
+    if (getStateValue(false) == -1) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void Supla::Control::CmdRollerShutter::setUseOfflineOnInvalidState(
+    bool useOfflineOnInvalidState) {
+  this->useOfflineOnInvalidState = useOfflineOnInvalidState;
+  SUPLA_LOG_INFO("useOfflineOnInvalidState = %d", useOfflineOnInvalidState);
 }
