@@ -29,9 +29,7 @@
 #include <supla/storage/littlefs_config.h>
 #include <supla/storage/eeprom.h>
 #include <supla/network/html/device_info.h>
-#ifdef ESP32
 #include <supla/network/html/protocol_parameters.h>
-#endif
 #include <supla/network/html/status_led_parameters.h>
 #include <supla/network/html/button_update.h>
 #include <supla/network/html/button_type_parameters.h>
@@ -105,9 +103,7 @@ void setup() {
   new Supla::Html::EthernetParameters;
 #endif
 
-#ifdef ESP32
   new Supla::Html::ProtocolParameters;
-#endif
 
   new Supla::Html::DeviceParameter;
 
