@@ -524,27 +524,6 @@
 				"desc": "Active la gestion des notifications pushover."
 			}
 		},
-		"SUPLA_DIRECT_LINKS": {
-			"name": "Linki bezpośrednie",
-			"desc": "Ustawienia urządzenia -> Direct Links. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS.",
-			"defOn": false,
-			"en": {
-				"name": "Direct links",
-				"desc": "Device settings -> Direct Links. Enables periodic retrieval of measurement data from HTTP and HTTPS addresses."
-			},
-			"es": {
-				"name": "Enlaces directos",
-				"desc": "Habilita el soporte para enlaces directos."
-			},
-			"de": {
-				"name": "Direkte Links",
-				"desc": "Geräteeinstellungen->Andere. Aktiviert die Unterstützung für direkte Links."
-			},
-			"fr": {
-				"name": "Liens directs",
-				"desc": "Active la prise en charge des liens directs."
-			}
-		},
 		"SUPLA_RF_BRIDGE": {
 			"name": "Bramka RF 315/433MHz",
 			"desc": "",
@@ -1538,6 +1517,27 @@
 			"fr": {
 				"name": "Compteur d´impulsions",
 				"desc": "Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´impulsions."
+			}
+		},
+		"SUPLA_DIRECT_LINKS": {
+			"name": "Linki bezpośrednie",
+			"desc": "Ustawienia urządzenia -> Linki bezpośrednie. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS.",
+			"defOn": false,
+			"en": {
+				"name": "Direct links",
+				"desc": "Device settings -> Direct Links. Enables periodic retrieval of measurement data from HTTP and HTTPS addresses."
+			},
+			"es": {
+				"name": "Enlaces directos",
+				"desc": "Configuración del dispositivo -> Enlaces directos. Permite la recuperación periódica de datos de medición desde direcciones HTTP y HTTPS."
+			},
+			"de": {
+				"name": "Direkte Links",
+				"desc": "Geräteeinstellungen -> Direkte Links. Ermöglicht den regelmäßigen Abruf von Messdaten von HTTP- und HTTPS-Adressen."
+			},
+			"fr": {
+				"name": "Liens directs",
+				"desc": "Paramètres de l'appareil -> Liens directs. Permet de récupérer périodiquement des données de mesure à partir d'adresses HTTP et HTTPS."
 			}
 		},
 		"SUPLA_DIRECT_LINKS_SENSOR_THERMOMETR": {
