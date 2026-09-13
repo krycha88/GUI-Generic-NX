@@ -2,7 +2,7 @@
 
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
-#include "SuplaTemplateBoard.h"
+#include "../../SuplaTemplateBoard.h"
 
 #include <Arduino.h>
 #include <supla/network/html_element.h>
