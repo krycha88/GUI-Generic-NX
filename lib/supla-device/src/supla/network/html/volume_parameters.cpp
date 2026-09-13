@@ -1,21 +1,7 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
-
+#ifndef ARDUINO_ARCH_AVR
 #include "volume_parameters.h"
 
 #include <string.h>
@@ -45,19 +31,20 @@ void VolumeParameters::send(Supla::WebSender* sender) {
       value = 100;
     }
 
-    // form-field BEGIN
-    sender->send("<div class=\"form-field\">");
-    sender->sendLabelFor(Supla::ConfigTag::VolumeCfgTag,
-                         "Button volume");
-    sender->send(
-        "<input type=\"range\" min=\"0\" max=\"100\" step=\"1\" "
-        "class=\"range-slider\" ");
-    sender->sendNameAndId(Supla::ConfigTag::VolumeCfgTag);
-    sender->send(" value=\"");
-    sender->send(value, 0);
-    sender->send("\">");
-    sender->send("</div>");
-    // form-field END
+      sender->labeledField(
+        Supla::ConfigTag::VolumeCfgTag,
+        "Button volume",
+        [&]() {
+          sender->rangeInput(
+              Supla::ConfigTag::VolumeCfgTag,
+              {
+                  .min = 0,
+                  .max = 100,
+                  .value = value,
+                  .step = 1,
+              },
+              "range-slider");
+        });
   }
 }
 
@@ -91,3 +78,4 @@ bool VolumeParameters::handleResponse(const char* key,
   return false;
 }
 
+#endif  // ARDUINO_ARCH_AVR

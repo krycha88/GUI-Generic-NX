@@ -1,22 +1,10 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #ifndef SRC_SUPLA_NETWORK_ESP_WEB_SERVER_H_
 #define SRC_SUPLA_NETWORK_ESP_WEB_SERVER_H_
 
+#include <supla/network/html_output_buffer.h>
 #include <supla/network/web_sender.h>
 #include <supla/network/web_server.h>
 #if defined(ESP8266)
@@ -32,6 +20,7 @@
 #include <supla/element.h>
 
 namespace Supla {
+
 class EspSender : public Supla::WebSender {
  public:
   explicit EspSender(::ESPWebServer *req);
@@ -39,14 +28,9 @@ class EspSender : public Supla::WebSender {
   void send(const char *, int) override;
 
  protected:
+  static bool flushChunk(void *context, const char *buf, int size);
   ::ESPWebServer *reqHandler;
-  bool error = false;
-
-  static const int BUF_SIZE = 512;
-  static char buffer[BUF_SIZE];
-  static int buf_pos; 
-
-  void flushBuffer();
+  HtmlOutputBuffer outputBuffer;
 };
 
 class EspWebServer : public Supla::WebServer, public Supla::Element {
@@ -59,12 +43,14 @@ class EspWebServer : public Supla::WebServer, public Supla::Element {
 
   bool handlePost(bool beta = false);
   ::ESPWebServer *getServerPtr();
+  char *getSendBufPtr() const;
 
   bool dataSaved = false;
 
  protected:
   ::ESPWebServer server;
   bool started = false;
+  char *sendBuf = nullptr;
 };
 
 };  // namespace Supla

@@ -1,20 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
-
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "light_relay.h"
 
@@ -27,6 +12,19 @@
 namespace Supla {
 namespace Control {
 
+namespace {
+
+Supla::Io::IoPin MakeOutputPin(Supla::Io::Base *io,
+                               int pin,
+                               bool highIsOn) {
+  Supla::Io::IoPin outputPin(pin, io);
+  outputPin.setActiveHigh(highIsOn);
+  outputPin.setMode(OUTPUT);
+  return outputPin;
+}
+
+}  // namespace
+
 #pragma pack(push, 1)
 struct LightRelayStateData {
   uint16_t lifespan;
@@ -34,14 +32,16 @@ struct LightRelayStateData {
 };
 #pragma pack(pop)
 
-LightRelay::LightRelay(int pin, bool highIsOn)
-    : Relay(pin,
-            highIsOn,
+LightRelay::LightRelay(Supla::Io::IoPin outputPin)
+    : Relay(outputPin,
             SUPLA_BIT_FUNC_LIGHTSWITCH | SUPLA_BIT_FUNC_STAIRCASETIMER),
       lifespan(10000),
       turnOnSecondsCumulative(0) {
   channel.setFlag(SUPLA_CHANNEL_FLAG_LIGHTSOURCELIFESPAN_SETTABLE);
 }
+
+LightRelay::LightRelay(int pin, bool highIsOn)
+    : LightRelay(MakeOutputPin(nullptr, pin, highIsOn)) {}
 
 void LightRelay::handleGetChannelState(TDSC_ChannelState *channelState) {
   Supla::Control::Relay::handleGetChannelState(channelState);

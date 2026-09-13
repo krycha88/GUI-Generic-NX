@@ -1,23 +1,11 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+#include "arduino_mock.h"
 
+#include <gmock/gmock.h>
 
 #include "Arduino.h"
-#include <gmock/gmock.h>
-#include "arduino_mock.h"
 
 SerialStub Serial;
 
@@ -46,6 +34,11 @@ void analogWrite(uint8_t pin, int val) {
   DigitalInterface::instance->analogWrite(pin, val);
 }
 
+int analogRead(uint8_t pin) {
+  (void)(pin);
+  return 0;
+}
+
 void digitalWrite(uint8_t pin, uint8_t val) {
   assert(DigitalInterface::instance);
   DigitalInterface::instance->digitalWrite(pin, val);
@@ -61,17 +54,68 @@ void pinMode(uint8_t pin, uint8_t mode) {
   DigitalInterface::instance->pinMode(pin, mode);
 }
 
+void analogWriteResolution(uint8_t pin, uint8_t bits) {
+  assert(DigitalInterface::instance);
+  DigitalInterface::instance->analogWriteResolution(pin, bits);
+}
+
+void analogWriteFrequency(uint8_t pin, uint32_t frequencyHz) {
+  assert(DigitalInterface::instance);
+  DigitalInterface::instance->analogWriteFrequency(pin, frequencyHz);
+}
+
+void analogWriteFreq(uint32_t frequencyHz) {
+  assert(DigitalInterface::instance);
+  DigitalInterface::instance->analogWriteFreq(frequencyHz);
+}
+
+void analogWriteRange(uint32_t range) {
+  assert(DigitalInterface::instance);
+  DigitalInterface::instance->analogWriteRange(range);
+}
+
+unsigned int pulseIn(uint8_t pin, uint8_t val, uint64_t timeoutMicro) {
+  assert(DigitalInterface::instance);
+  return DigitalInterface::instance->pulseIn(pin, val, timeoutMicro);
+}
+
+void attachInterrupt(uint8_t pin, void (*func)(void), int mode) {
+  (void)(pin);
+  (void)(func);
+  (void)(mode);
+}
+
+void detachInterrupt(uint8_t pin) {
+  (void)(pin);
+}
+
+uint8_t digitalPinToInterrupt(uint8_t pin) {
+  return pin;
+}
+
 uint32_t millis() {
   assert(TimeInterface::instance);
   return TimeInterface::instance->millis();
 }
 
-void delay(uint64_t) {}
+void delay(uint64_t) {
+}
 
-long map(long input, long inMin, long inMax, long outMin, long outMax) {
-  long result = (input - inMin) * (outMax - outMin) / (inMax - inMin);
+void delayMicroseconds(uint64_t) {
+}
+
+long map(  // NOLINT
+    long input,  // NOLINT
+    long inMin,  // NOLINT
+    long inMax,  // NOLINT
+    long outMin,  // NOLINT
+    long outMax) {  // NOLINT
+  long result =  // NOLINT
+      (input - inMin) * (outMax - outMin) / (inMax - inMin);
   return result + outMin;
 }
 
-DigitalInterfaceMock::DigitalInterfaceMock() {}
-DigitalInterfaceMock::~DigitalInterfaceMock() {}
+DigitalInterfaceMock::DigitalInterfaceMock() {
+}
+DigitalInterfaceMock::~DigitalInterfaceMock() {
+}

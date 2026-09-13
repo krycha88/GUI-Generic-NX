@@ -1,21 +1,7 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
-
+#ifndef ARDUINO_ARCH_AVR
 #include "screen_delay_parameters.h"
 
 #include <string.h>
@@ -47,19 +33,17 @@ void ScreenDelayParameters::send(Supla::WebSender* sender) {
     if (value > 65535) {
       value = 65535;
     }
-
-    // form-field BEGIN
-    sender->send("<div class=\"form-field\">");
-    sender->sendLabelFor(Supla::ConfigTag::ScreenDelayCfgTag,
-                         "Turn screen off after [sec]");
-    sender->send(
-        "<input type=\"number\" min=\"0\" max=\"65535\" step=\"1\" ");
-    sender->sendNameAndId(Supla::ConfigTag::ScreenDelayCfgTag);
-    sender->send(" value=\"");
-    sender->send(value, 0);
-    sender->send("\">");
-    sender->send("</div>");
-    // form-field END
+    sender->labeledField(Supla::ConfigTag::ScreenDelayCfgTag,
+                         "Turn screen off after [sec]", [&]() {
+                           sender->numberInput(
+                               Supla::ConfigTag::ScreenDelayCfgTag,
+                               Supla::NumericInputSpec{
+                                   .min = 0,
+                                   .max = 65535,
+                                   .value = value,
+                                   .step = 1,
+                               });
+                         });
   }
 }
 
@@ -95,3 +79,4 @@ bool ScreenDelayParameters::handleResponse(const char* key,
   return false;
 }
 
+#endif  // ARDUINO_ARCH_AVR

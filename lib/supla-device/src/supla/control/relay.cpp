@@ -1,18 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /* Relay class
  * This class is used to control any type of relay that can be controlled
@@ -41,26 +28,55 @@ using Supla::Control::Relay;
 
 int16_t Relay::relayStorageSaveDelay = 5000;
 
+namespace {
+
+Supla::Io::IoPin MakeOutputPin(Supla::Io::Base *io,
+                               int pin,
+                               bool highIsOn) {
+  Supla::Io::IoPin outputPin(pin, io);
+  outputPin.setActiveHigh(highIsOn);
+  outputPin.setMode(OUTPUT);
+  return outputPin;
+}
+
+}  // namespace
+
 void Relay::setRelayStorageSaveDelay(int delayMs) {
   relayStorageSaveDelay = delayMs;
+}
+
+Relay::Relay(Supla::Io::IoPin outputPin, _supla_int_t functions)
+    : outputPin(outputPin) {
+  this->outputPin.setMode(OUTPUT);
+  channel.setType(SUPLA_CHANNELTYPE_RELAY);
+  channel.setFlag(SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED);
+  channel.setFlag(SUPLA_CHANNEL_FLAG_RUNTIME_CHANNEL_CONFIG_UPDATE);
+  channel.setFuncList(functions);
+  usedConfigTypes.set(SUPLA_CONFIG_TYPE_DEFAULT);
+}
+
+Relay::Relay(Supla::Io::IoPin outputPin,
+             _supla_int_t functions,
+             Supla::Channel &externalChannel,
+             ElementMode mode)
+    : ChannelElement(externalChannel, mode), outputPin(outputPin) {
+  this->outputPin.setMode(OUTPUT);
+  channel.setType(SUPLA_CHANNELTYPE_RELAY);
+  channel.setFlag(SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED);
+  channel.setFlag(SUPLA_CHANNEL_FLAG_RUNTIME_CHANNEL_CONFIG_UPDATE);
+  channel.setFuncList(functions);
+  usedConfigTypes.set(SUPLA_CONFIG_TYPE_DEFAULT);
 }
 
 Relay::Relay(Supla::Io::Base *io,
              int pin,
              bool highIsOn,
              _supla_int_t functions)
-    : Relay(pin, highIsOn, functions) {
-  this->io = io;
+    : Relay(MakeOutputPin(io, pin, highIsOn), functions) {
 }
 
 Relay::Relay(int pin, bool highIsOn, _supla_int_t functions)
-    : pin(pin),
-      highIsOn(highIsOn) {
-  channel.setType(SUPLA_CHANNELTYPE_RELAY);
-  channel.setFlag(SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED);
-  channel.setFlag(SUPLA_CHANNEL_FLAG_RUNTIME_CHANNEL_CONFIG_UPDATE);
-  channel.setFuncList(functions);
-  usedConfigTypes.set(SUPLA_CONFIG_TYPE_DEFAULT);
+    : Relay(MakeOutputPin(nullptr, pin, highIsOn), functions) {
 }
 
 Relay::~Relay() {
@@ -78,6 +94,13 @@ void Relay::onLoadConfig(SuplaDeviceClass *) {
   if (cfg) {
     loadFunctionFromConfig();
     loadConfigChangeFlag();
+  }
+  loadRelayConfigOnly();
+}
+
+void Relay::loadRelayConfigOnly() {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg) {
     updateRelayHvacAggregator();
 
     if (overcurrentMaxAllowed > 0) {
@@ -225,11 +248,11 @@ Supla::ApplyConfigResult Relay::applyChannelConfig(TSD_ChannelConfig *result,
 }
 
 uint8_t Relay::pinOnValue() {
-  return highIsOn ? HIGH : LOW;
+  return outputPin.isActiveHigh() ? HIGH : LOW;
 }
 
 uint8_t Relay::pinOffValue() {
-  return highIsOn ? LOW : HIGH;
+  return outputPin.isActiveHigh() ? LOW : HIGH;
 }
 
 void Relay::onInit() {
@@ -294,7 +317,7 @@ void Relay::onInit() {
 
   if (!skipInitialStateSetting) {
     uint32_t duration = durationMs;
-    if (!isLastResetSoft()) {
+    if (!isLastResetSoft() || preloadStateOnSoftReset) {
       if (stateOn) {
         turnOn(duration);
       } else {
@@ -304,9 +327,7 @@ void Relay::onInit() {
 
     // pin mode is set after setting pin value in order to
     // avoid problems with LOW trigger relays
-    if (pin >= 0) {
-      Supla::Io::pinMode(channel.getChannelNumber(), pin, OUTPUT, io);
-    }
+    outputPin.pinMode(channel.getChannelNumber());
 
     if (stateOn) {
       turnOn(duration);
@@ -333,6 +354,7 @@ void Relay::iterateAlways() {
   if (durationMs && millis() - durationTimestamp > durationMs) {
     toggle();
   }
+  emitCountdownTimerActionIfNeeded();
 
   if (overcurrentThreshold > 0 && isOn()) {
     if (millis() - overcurrentCheckTimestamp > 500) {
@@ -377,6 +399,39 @@ void Relay::iterateAlways() {
   } else {
     overcurrentCheckTimestamp = 0;
     overcurrentActiveTimestamp = 0;
+  }
+}
+
+bool Relay::getRemainingCountdownTimerSec(uint32_t *remainingSec) const {
+  if (remainingSec) {
+    *remainingSec = 0;
+  }
+  if (!isCountdownTimerFunctionEnabled() || durationMs == 0 ||
+      durationTimestamp == 0) {
+    return false;
+  }
+
+  uint32_t elapsedMs = millis() - durationTimestamp;
+  if (elapsedMs >= durationMs) {
+    return false;
+  }
+
+  uint32_t remainingMs = durationMs - elapsedMs;
+  if (remainingSec) {
+    *remainingSec = (remainingMs + 999) / 1000;
+  }
+  return true;
+}
+
+void Relay::emitCountdownTimerActionIfNeeded() {
+  uint32_t remainingSec = UINT32_MAX;
+  uint32_t currentRemainingSec = 0;
+  if (getRemainingCountdownTimerSec(&currentRemainingSec)) {
+    remainingSec = currentRemainingSec;
+  }
+  if (remainingSec != lastCountdownTimerRemainingSec) {
+    lastCountdownTimerRemainingSec = remainingSec;
+    runAction(Supla::ON_COUNTDOWN_TIMER);
   }
 }
 
@@ -474,9 +529,7 @@ void Relay::turnOn(_supla_int_t duration) {
 
   applyDuration(duration, true);
 
-  if (pin >= 0) {
-    Supla::Io::digitalWrite(channel.getChannelNumber(), pin, pinOnValue(), io);
-  }
+  outputPin.writeActive(channel.getChannelNumber());
 
   channel.setRelayOvercurrentCutOff(false);
   setNewChannelValue(true);
@@ -527,9 +580,7 @@ void Relay::turnOff(_supla_int_t duration) {
 
   applyDuration(duration, false);
 
-  if (pin >= 0) {
-    Supla::Io::digitalWrite(channel.getChannelNumber(), pin, pinOffValue(), io);
-  }
+  outputPin.writeInactive(channel.getChannelNumber());
 
   setNewChannelValue(false);
 
@@ -538,11 +589,7 @@ void Relay::turnOff(_supla_int_t duration) {
 }
 
 bool Relay::isOn() {
-  if (pin >= 0) {
-    return Supla::Io::digitalRead(channel.getChannelNumber(), pin, io) ==
-           pinOnValue();
-  }
-  return false;
+  return outputPin.readActive(channel.getChannelNumber());
 }
 
 void Relay::toggle(_supla_int_t duration) {
@@ -639,12 +686,20 @@ void Relay::onLoadState() {
   uint8_t relayFlags = 0;
   Supla::Storage::ReadState(reinterpret_cast<unsigned char *>(&relayFlags),
                             sizeof(relayFlags));
+  bool restoreOn = relayFlags & RELAY_FLAGS_ON;
+  if (restoreOn &&
+      ((relayFlags & RELAY_FLAGS_IMPULSE_FUNCTION) || isImpulseFunction())) {
+    SUPLA_LOG_INFO(
+        "Relay[%d] ignoring restored ON state for impulse function",
+        channel.getChannelNumber());
+    restoreOn = false;
+  }
   if (stateOnInit < 0) {
     SUPLA_LOG_INFO(
               "Relay[%d] restored relay state: %s",
               channel.getChannelNumber(),
-              (relayFlags & RELAY_FLAGS_ON) ? "ON" : "OFF");
-    if (relayFlags & RELAY_FLAGS_ON) {
+              restoreOn ? "ON" : "OFF");
+    if (restoreOn) {
       stateOnInit = STATE_ON_INIT_RESTORED_ON;
     } else {
       stateOnInit = STATE_ON_INIT_RESTORED_OFF;
@@ -719,6 +774,11 @@ Relay &Relay::setDefaultStateRestore() {
   return *this;
 }
 
+Relay &Relay::setPreloadStateOnSoftReset(bool enabled) {
+  preloadStateOnSoftReset = enabled;
+  return *this;
+}
+
 Relay &Relay::keepTurnOnDuration(bool keep) {
   (void)(keep);
   // empty method left for compatibility
@@ -778,13 +838,12 @@ bool Relay::isImpulseFunction(uint32_t functionToCheck) const {
           functionToCheck == SUPLA_CHANNELFNC_CONTROLLINGTHEGARAGEDOOR);
 }
 
-bool Relay::setAndSaveFunction(uint32_t newFunction) {
+bool Relay::setRuntimeFunction(uint32_t newFunction) {
   auto previousFunction = getChannel()->getDefaultFunction();
   bool wasImpulseFunction = isImpulseFunction();
   bool wasStaircaseFunction = isStaircaseFunction();
 
-  bool functionChanged =
-      Supla::ElementWithChannelActions::setAndSaveFunction(newFunction);
+  bool functionChanged = Supla::Element::setRuntimeFunction(newFunction);
 
   if (wasImpulseFunction != isImpulseFunction()) {
     Supla::Storage::ScheduleSave(relayStorageSaveDelay, 2000);
@@ -820,6 +879,10 @@ bool Relay::setAndSaveFunction(uint32_t newFunction) {
   }
 
   return functionChanged;
+}
+
+bool Relay::setAndSaveFunction(uint32_t newFunction) {
+  return Supla::ElementWithChannelActions::setAndSaveFunction(newFunction);
 }
 
 void Relay::updateTimerValue() {
@@ -1044,6 +1107,10 @@ void Relay::saveConfig() const {
 
 void Relay::purgeConfig() {
   Supla::ChannelElement::purgeConfig();
+  purgeRelayConfigOnly();
+}
+
+void Relay::purgeRelayConfigOnly() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};

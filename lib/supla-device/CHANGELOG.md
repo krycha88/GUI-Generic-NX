@@ -1,5 +1,252 @@
 # CHANGELOG.md
 
+# 26.08 (2026-08-14 security, configuration and platform improvements)
+
+### Breaking changes
+- Remove the ESP8266 RTOS SDK target. ESP8266 support through Arduino and PlatformIO remains available.
+- Remove the `Supla::Io::Base` singleton mode. Custom I/O backends must now be passed explicitly, for example through `IoPin` definitions.
+- Remove `SuplaDevice.setPermanentWebInterface()`. Start the local web interface explicitly from device code.
+- Change the default `ModbusConfigurator` mode from RTU slave to disabled.
+
+### Generic
+- Update the SUPLA protocol from version 28 to 29, including device-sync and new device configuration definitions.
+- Add `RelayRollerShutterPair` for devices that can operate as one roller shutter or two relay channels, including runtime and local web interface function switching and configurable relay defaults.
+- Add `InputActivation` and `ThermalProtection` device configuration support.
+- Add countdown-timer remaining-time conditions for local actions.
+- Add automatic timeout handling to `VirtualBinary`, with an option to disable it.
+- Add configurable static IP settings for ESP32 Ethernet and Ethernet SPI interfaces.
+- Add OTA progress observers and Wi-Fi disconnect status reporting.
+- Add a shared input-noise guard for Wi-Fi transitions and improve AC/DC input filtering during reconnects.
+- Add an Arduino Mega W5500 example.
+
+### Roller Shutter
+- Improve roller shutter and facade blind handling when changing functions or configuration, including runtime GPIO cleanup and safer direction switching.
+- Validate facade blind tilt angles, clear obsolete tilt configuration when changing to a non-tilt function and preserve the not-calibrated state when the position becomes unknown.
+- Fix invalid relay state restoration, channel configuration routing and potential division-by-zero errors in roller shutter modes.
+
+### Relay, HVAC & Binary channels
+- Fix relay impulse-state restoration, HVAC protection priority/auxiliary limits and HVAC change handlers.
+- Fix missing turn events for server-inverted Binary channels and add optional startup synchronization for those events.
+- Add the `AlarmMuted` BinarySensor configuration field and fix invalid `BinaryParsed` state sequences.
+
+### Sensors & Integrations
+- Improve MultiDS / DS18B20 support by separating internal array indexes from `SubDeviceId`, adding an ESP-IDF backend and pairing/conflict observers.
+- Add SHT10 library support with an example and validate the configured Fronius device type.
+- Add SolarEdge support to `sd4linux` and certificate verification for SolarEdge and AQI.ECO connections.
+
+### MQTT, Networking & Web UI
+- Add MQTT broker certificate verification on ESP-IDF and Linux, with custom CA or system-bundle support, detailed TLS/connection errors and a legacy-compatible verification opt-out.
+- Remove unused MQTT discovery and state topics after channel function or function-list changes.
+- Fix Home Assistant device classes, balanced active/reactive energy discovery, MQTT initialization-order handling and an MQTT out-of-bounds write.
+- Improve local Wi-Fi configuration with cyclic scanning, network selection, RSSI/signal quality and warning/error reporting.
+- Add local web interface support for roller shutter/relay function settings, timer turn-on time, privacy mode and safer configuration form handling.
+
+### Security, Storage & Reliability
+- Redact credentials and other sensitive data from logs and improve HTTPS/OTA certificate handling, including protection against unintended HTTP fallback.
+- Add CSRF protection to configuration forms and `SameSite=Lax` cookies on ESP-IDF; login/setup pages remain exempt by default for mobile-app compatibility.
+- Add additional storage metadata, CRC and bounds validation, and fix state-storage writes beyond the configured partition.
+- Fix buffer-boundary, memory-leak and use-after-free issues across OCR, MQTT, OTA, SRPC and related components.
+- Improve SRPC handling of write failures, reconnect backoff and recovery after protocol version errors.
+- Fix configuration-mode/offline-mode transitions and restore local actions correctly after startup.
+- Document Arduino storage limitations and make the insecure `ButtonUpdate` path an explicit opt-in.
+
+### ESP-IDF & Arduino
+- Update the stable ESP-IDF build environment to ESP-IDF 6.0.1 and adapt the ESP-IDF components and examples.
+- Fix ESP8266 Arduino stack corruption after `DeviceConfig`, Arduino Mega compilation issues, PWM scaling on platforms with non-10-bit resolution, lighting output cleanup after function changes and warm/cold output selection.
+
+### Linux / sd4linux
+- Add an HTTP source with a SmartThings washer example, optional `curl` support, compile-time extensions and manufacturer/product configuration.
+- Improve TLS validation and YAML diagnostics, limit HTTP source responses and fix command injection in command-output handling.
+
+### Experimental
+- Add the work-in-progress Suplet subsystem with JSON definitions, cached definitions, instance management, runtime handlers and storage migration. It is not production-ready and remains disabled by default.
+
+# 26.04 (2026-04-02 IoPin & Lighting PWM)
+
+### Breaking changes
+- Rename `setBrightnessLimits` and `setColorBrightnessLimits` to ratio-based variants. Existing code must switch to `setBrightnessRatioLimits` and `setColorBrightnessRatioLimits`.
+
+### Generic
+- Add `Supla::Io::IoPin` as a shared pin description with per-pin backend, direction, pull-up and polarity handling.
+- Add `LedcIo` backend for ESP-IDF PWM with configurable resolution and frequency.
+- Move PWM setup, pin direction and polarity handling into `IoPin` and `Io` backends.
+- Add automatic default PWM function list selection in `LightingPwmLeds` based on the configured output count.
+- Add ratio-based brightness limits for lighting PWM channels.
+- Rename the lighting PWM base to `LightingPwmBase` and add `LightingPwmLeds` as the generic 1-5 output PWM implementation.
+
+### Sensors & Devices
+- Move `Binary` sensor GPIO handling to `IoPin`.
+- Move `ImpulseCounter` GPIO handling to `IoPin`.
+- Move `PinStatusLed`, `BlinkingLed`, `InternalPinOutput`, `Relay`, `LightRelay`, `RollerShutter`, `BistableRelay`, `TrippleButtonRollerShutter`, `Button`, `SimpleButton` and `SequenceButton` to `IoPin`-based constructors.
+
+### LED & UI
+- Refactor `RGBLeds`, `RGBWLeds`, `DimmerLeds` and `LightingPwmLeds` to use `IoPin`-based outputs.
+- Keep legacy RGB / RGBW / Dimmer LED classes as compatibility wrappers.
+- Improve lighting PWM scaling and deduplicate repeated duty writes.
+- Add support for mixed GPIO backends per output, including GPIO expanders.
+
+### Fixes
+- Fix `BlinkingLed` mutex leak.
+- Fix lighting PWM duty scaling for custom backend resolution.
+- Fix lighting PWM initialization so child instances do not reconfigure parent outputs.
+- Fix brightness floor handling for CCT / dimmer lighting combinations.
+
+# 26.03.02 (2026-03-30 HTML helpers and config polish)
+
+### Generic
+- Add `setStartingChannelNumber(int)` to control automatic channel numbering.
+- Add typed `selectInput` variants for integer values.
+- Move HTML generation to helper methods and add more HTML tests.
+- Add device name to the config page title.
+
+### Linux / sd4linux
+- Add `default_function` support for `BinaryParsed`.
+- Improve parsing of numeric values from strings and error reporting in YAML config.
+- Fix online/offline state handling and Yocto build issues in `sd4linux`.
+
+### HTML
+- Introduce the new `WebSender` HTML generation helpers and deprecate the old tag helpers.
+
+# 26.03.01 (2026-03-12 typed parameters and refresh interval)
+
+### Generic
+- Add typed `CustomParameter` support for signed integers and floating point.
+- Add default refresh interval setting to `GeneralPurposeChannelBase`.
+
+### Sensors & Devices
+- Add `DS18B20` support for multiple sensors on a single OneWire bus.
+- Add support for Fronius 3-phase inverters and electricity meters.
+
+### Fixes
+- Add parser and MQTT connection status checks.
+- Fix `setAutomaticResetOnConnectionProblem` behavior.
+- Clean up compilation warnings and Arduino Mega build issues.
+
+# 26.03 (2026-03-02 lighting and BinaryParsed polish)
+
+### Generic
+- Add `default_function` YAML support for `BinaryParsed`.
+- Add `BlinkingLed::setInvert(bool)`.
+- Add default hold-time support in HTML button parameters.
+
+### Lighting
+- Refactor RGB / Dim / CCT brightness handling into the common base class.
+- Fix output state handling when channel function changes.
+
+### ESP-IDF
+- Add MQTT as an ESP-IDF component.
+
+### Fixes
+- Fix `BH1750` zero-light readings.
+- Add retry handling for `SwUpdate`.
+- Update the build for ESP-IDF 6.0 changes.
+
+# 26.02.02 (2026-02-25 PWM frequency controls)
+
+### Lighting
+- Add configurable min / max / step PWM frequency to `RgbCctBase`.
+- Add HTML `PwmFrequencyParameters` support.
+
+### ESP-IDF
+- Add PWM frequency and output inversion configuration to `RgbwPwm`.
+
+### Fixes
+- Swap white channel ordering in temperature calculations.
+- Update the ESP-IDF stable dockerfile to 5.5.3.
+
+# 26.02.01 (2026-02-23 RGBW PWM tweaks)
+
+### ESP-IDF
+- Add option to configure PWM frequency and output inverted state in `RgbwPwm`.
+
+### Fixes
+- Fix a missing variable assignment when dimming to zero in RGBCCT.
+- Update the ESP-IDF stable dockerfile to 5.5.3.
+
+# 26.02 (2026-02-02 RGB/CCT iteration improvements)
+
+### Lighting
+- Improve handling of `start` / `stop iterate` in `RgbCctBase`.
+
+### ESP-IDF
+- Add a dedicated component for RGBW / CCT handling.
+
+# 26.01 (2026-01-20 RGBCCT migration and storage)
+
+### Lighting
+- Add parent instance handling for cascaded `RGBCCT` channels.
+- Add `RgbCctBase` legacy migration methods.
+- Add an option to keep the legacy storage format without migration.
+- Add state storage migration support and `RgbCctBase` migration implementation.
+
+### Generic
+- Add automatic config initialization and `SpiffsStorage` re-init support.
+- Add missing CMake entries and update the README.
+- Add a simple Arduino IDE example.
+
+### Fixes
+- Improve `EspIdfClient` debug logs and build-system defines.
+- Fix compilation issues on ESP-IDF 6.0.
+- Add a few extra compilation fixes and warning cleanups.
+
+# 25.12 (2025-12-10 impulse counters and RGBCCT groundwork)
+
+### Relay
+- Add support for cyclic relay mode.
+- Improve relay and bistable relay timer handling.
+
+### Sensors & Devices
+- Add `ImpulseCounter` minimum signal time filtering.
+- Add `VirtualImpulseCounter` default function, default config and `ON_IMPULSE` event generation.
+- Add `BistableRelay` fixes and a separate I/O interface for the status pin.
+
+### Lighting
+- Add the first `RGBCCT` / `RGBW` draft and parent-instance handling for cascaded channels.
+- Add legacy channel migration groundwork and the option to keep the legacy storage format.
+- Improve `RgbCctBase` handling of iterate start/stop.
+
+### Generic
+- Add permanent web interface support.
+- Add default `Supla::Clock` instance when the user does not provide one.
+
+### ESP-IDF
+- Update ESP-IDF to 5.5.1 and improve `EspIdfClient` last-state logging.
+- Add `host` to last-state logs.
+
+# 25.11.02 (2025-12-05 relay / HVAC improvements)
+
+### Relay / HVAC
+- Add offline detection in `RelayHvacAggregator` and ignore stale HVAC state.
+- Add an internal state change check interval for relays.
+- Improve relay state handling after external `turnOn` / `turnOff` commands.
+
+### Storage
+- Adjust relay state save scheduling to use a 2-5 s window after state changes.
+- Improve `Storage::scheduleSave` min/max handling.
+
+### ESP-IDF
+- Add a sending buffer to `EspIdfWebServer`.
+
+# 25.11.01 (2025-11-14 roller shutter and IO startup fixes)
+
+### Roller Shutter
+- Improve facade blind position and tilt calculations.
+- Change app button behavior so up / down commands fully open or close, including tilt.
+- Add support for explicit stop requests.
+- Add support for tilt-related settings in the HTML configuration form.
+
+### Generic
+- Add `Io::isReady()` support for slow I/O backends.
+- Make buttons ignore startup state changes until I/O is ready.
+- Fix missing `ON_CLICK_1` when a button is held longer than `multiclickTimeMs`.
+
+### HVAC / Modbus / ESP-IDF
+- Allow initial configuration in `ModbusConfigurator` and enable RTU slave mode by default in ESP-IDF.
+- Fix `HvacBase` behavior for externally controlled outputs.
+- Fix `InterruptAcToDcIo` initial state handling in DC mode.
+- Add `esp_idf_mutex` for Arduino.
+- Make `EspIdfSecurityLogger` skip its HTML page when disabled.
+
 # 25.11 (2025-11-12 Teddy Bear Edition)
 
 ### Roller Shutter
@@ -895,4 +1142,3 @@ All changes for this and older releases are for Arduino IDE target.
   - Change: Supla protocol version updated to 16
   - Fix: Roller shutter was sending invalid channel value for not calibrated state
   - Fix: Compilation error and warnings cleanup (especially for ESP32)
-

@@ -1,18 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
@@ -1088,9 +1075,9 @@ TEST(RgbwDimmerTests, SetValueOnDeviceWithoutFading) {
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, 1023));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, (20*1023/100)));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 203));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, (20*1023/100)));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, 203));
 
 
   auto ch = rgb.getChannel();
@@ -1138,35 +1125,35 @@ TEST(RgbwDimmerTests, SetValueOnDeviceWithFading) {
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, 1023));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, (20*1023/100)));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 203));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, (20*1023/100)));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, 203));
   EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 0, 0, 0));
 
   // fade effect 10000 ms, time step 1000 ms
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 102, 0, 20));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 204, 0, 40));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 306, 0, 60));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 408, 0, 80));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 510, 0, 100));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 612, 0, 120));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 714, 0, 140));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 816, 0, 160));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 918, 0, 180));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1020, 0, 200));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, 204));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 101, 0, 19));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 203, 0, 39));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 305, 0, 59));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 407, 0, 79));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 509, 0, 99));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 611, 0, 119));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 713, 0, 139));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 815, 0, 159));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 917, 0, 179));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1019, 0, 199));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(0, 1023, 0, 203));
 
   // fade effect 10000 ms, time step 1000 ms
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(40, 1001, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(80, 979, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(120, 957, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(160, 935, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(200, 913, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(240, 891, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(280, 869, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(320, 847, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(360, 825, 0, 204));
-  EXPECT_CALL(rgb, setRGBWValueOnDevice(400, 803, 0, 204));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(40, 1001, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(80, 979, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(120, 957, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(160, 935, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(200, 913, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(240, 891, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(280, 869, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(320, 847, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(360, 825, 0, 203));
+  EXPECT_CALL(rgb, setRGBWValueOnDevice(400, 803, 0, 203));
 
   auto ch = rgb.getChannel();
 
@@ -1257,8 +1244,8 @@ TEST(RgbwDimmerTests, MinAndMaxLimits) {
   ::testing::InSequence seq;
 
   RgbwBaseForTest rgb;
-  rgb.setBrightnessLimits(100, 500);
-  rgb.setColorBrightnessLimits(600, 700);
+  rgb.setBrightnessRatioLimits(100.0f / 1023.0f, 500.0f / 1023.0f);
+  rgb.setColorBrightnessRatioLimits(600.0f / 1023.0f, 700.0f / 1023.0f);
 
   // fade effect 1000 ms, time step 1000 ms
   // Limits: brightness (100, 500), colorBrightness (600, 700)

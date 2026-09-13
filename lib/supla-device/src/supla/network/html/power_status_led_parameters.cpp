@@ -1,21 +1,7 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
-
+#ifndef ARDUINO_ARCH_AVR
 #include "power_status_led_parameters.h"
 
 #include <string.h>
@@ -41,27 +27,16 @@ void PowerStatusLedParameters::send(Supla::WebSender* sender) {
   if (cfg) {
     int8_t value = 0;
     cfg->getInt8(Supla::ConfigTag::PowerStatusLedCfgTag, &value);
-
-    // form-field BEGIN
-    sender->send("<div class=\"form-field\">");
-    sender->sendLabelFor(Supla::ConfigTag::PowerStatusLedCfgTag,
-                         "Power Status LED");
-    sender->send("<div>");
-    sender->send(
-        "<select ");
-    sender->sendNameAndId(Supla::ConfigTag::PowerStatusLedCfgTag);
-    sender->send(">"
-        "<option value=\"0\"");
-    sender->send(selected(value == 0));
-    sender->send(
-        ">Enabled</option>"
-        "<option value=\"1\"");
-    sender->send(selected(value == 1));
-    sender->send(
-        ">Disabled</option></select>");
-    sender->send("</div>");
-    sender->send("</div>");
-    // form-field END
+    sender->labeledField(Supla::ConfigTag::PowerStatusLedCfgTag,
+                         "Power Status LED", [&]() {
+                           auto select = sender->selectTag(
+                               Supla::ConfigTag::PowerStatusLedCfgTag,
+                               Supla::ConfigTag::PowerStatusLedCfgTag);
+                           select.body([&]() {
+                             sender->selectOption(0, "Enabled", value == 0);
+                             sender->selectOption(1, "Disabled", value == 1);
+                           });
+                         });
   }
 }
 
@@ -92,3 +67,5 @@ bool PowerStatusLedParameters::handleResponse(const char* key,
   }
   return false;
 }
+
+#endif  // ARDUINO_ARCH_AVR

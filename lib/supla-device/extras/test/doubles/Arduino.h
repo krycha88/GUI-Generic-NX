@@ -1,8 +1,12 @@
-#ifndef _test_double_arduino_h
-#define _test_double_arduino_h
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+#ifndef EXTRAS_TEST_DOUBLES_ARDUINO_H_
+#define EXTRAS_TEST_DOUBLES_ARDUINO_H_
 
 #include <stdint.h>
 
+#include <stdio.h>
 #include <string>
 
 typedef std::string String;
@@ -14,6 +18,10 @@ typedef std::string String;
 #define HIGH 1
 #define LOW 0
 
+#ifndef PROGMEM
+#define PROGMEM
+#endif
+
 
 #ifndef F
 #define F(string_literal) string_literal
@@ -21,11 +29,20 @@ typedef std::string String;
 
 void digitalWrite(uint8_t pin, uint8_t val);
 int digitalRead(uint8_t pin);
+int analogRead(uint8_t pin);
 void analogWrite(uint8_t pin, int val);
 void pinMode(uint8_t pin, uint8_t mode);
+void analogWriteResolution(uint8_t pin, uint8_t bits);
+void analogWriteFrequency(uint8_t pin, uint32_t frequencyHz);
+void analogWriteFreq(uint32_t frequencyHz);
+void analogWriteRange(uint32_t range);
+unsigned int pulseIn(uint8_t pin, uint8_t val, uint64_t timeoutMicro);
+void attachInterrupt(uint8_t pin, void (*func)(void), int mode);
+void detachInterrupt(uint8_t pin);
+uint8_t digitalPinToInterrupt(uint8_t pin);
 uint32_t millis();
 void delay(uint64_t ms);
-long map(long, long, long, long, long);
+long map(long, long, long, long, long);  // NOLINT
 
 class SerialStub {
  public:
@@ -62,11 +79,11 @@ class SerialStub {
     return 0;
   }
 
-  int print(long) {
+  int print(long) {  // NOLINT
     return 0;
   }
 
-  int print(unsigned long) {
+  int print(unsigned long) {  // NOLINT
     return 0;
   }
 
@@ -99,11 +116,11 @@ class SerialStub {
     return 0;
   }
 
-  int println(long) {
+  int println(long) {  // NOLINT
     return 0;
   }
 
-  int println(unsigned long) {
+  int println(unsigned long) {  // NOLINT
     return 0;
   }
 
@@ -114,9 +131,8 @@ class SerialStub {
   int println(void) {
     return 0;
   }
-
 };
 
 extern SerialStub Serial;
 
-#endif
+#endif  // EXTRAS_TEST_DOUBLES_ARDUINO_H_

@@ -1,20 +1,5 @@
-/*
- * Copyright (C) AC SOFTWARE SP. Z O.O
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
- */
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "hvac_base.h"
 
@@ -31,6 +16,8 @@
 #include <supla/channels/channel.h>
 #include <supla/storage/config_tags.h>
 #include <supla/protocol/protocol_layer.h>
+#include <supla/protocol/mqtt/hvac_mqtt.h>
+#include <supla/tools.h>
 
 #include "output_interface.h"
 #include "relay_hvac_aggregator.h"
@@ -60,6 +47,7 @@ HvacBase::HvacBase(Supla::Control::OutputInterface *primaryOutput,
   setTemperatureAuxMax(7500);  // 75 degrees
   addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
   addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST);
+  Supla::Protocol::RegisterHvacMqttHandler();
 
   // default function is set in onInit based on supported modes or loaded from
   // config
@@ -687,6 +675,8 @@ void HvacBase::iterateAlways() {
         HvacCoolSubfunctionFlag::HeatSubfunctionOrNotUsed);
   }
 
+  emitCountdownTimerActionIfNeeded();
+
   // wait with reaction to new settings
   if (lastConfigChangeTimestampMs &&
       millis() - lastConfigChangeTimestampMs < 5000) {
@@ -755,22 +745,19 @@ void HvacBase::iterateAlways() {
   }
   lastTemperature = tMain;
 
-  if (checkAuxProtection(tAux)) {
-    SUPLA_LOG_DEBUG("HVAC[%d]: heater/cooler protection exit",
-                    getChannelNumber());
-    channel.setHvacFlagAntifreezeOverheatActive(false);
-    updateChannelState();
-    return;
-  }
+  // Auxiliary regulation must not affect protection evaluation. Keep its
+  // previous state only for the normal auxiliary regulation below, where it
+  // is used by the hysteresis evaluator.
+  const bool auxWasForcingOutput = forcedByAux;
   forcedByAux = false;
 
-  if (checkOverheatProtection(tMain)) {
+  if (checkOverheatProtection(tMain, tAux)) {
     SUPLA_LOG_DEBUG("HVAC[%d]: overheat protection exit", getChannelNumber());
     updateChannelState();
     return;
   }
 
-  if (checkAntifreezeProtection(tMain)) {
+  if (checkAntifreezeProtection(tMain, tAux)) {
     SUPLA_LOG_DEBUG("HVAC[%d]: antifreeze protection exit", getChannelNumber());
     updateChannelState();
     return;
@@ -789,6 +776,25 @@ void HvacBase::iterateAlways() {
   } else {
     channel.setHvacFlagForcedOffBySensor(false);
   }
+
+  // OFF is a user-level request. It must be retried on later iterations when
+  // setOutput() deferred the transition because of MinOnTimeS.
+  if (channel.getHvacMode() == SUPLA_HVAC_MODE_OFF) {
+    setOutput(0, false);
+    updateChannelState();
+    return;
+  }
+
+  // Auxiliary min/max is normal regulation at this point. It must not be
+  // allowed to hide the higher-priority forced-off and OFF handling above.
+  forcedByAux = auxWasForcingOutput;
+  if (checkAuxProtection(tAux)) {
+    SUPLA_LOG_DEBUG("HVAC[%d]: heater/cooler auxiliary regulation exit",
+                    getChannelNumber());
+    updateChannelState();
+    return;
+  }
+  forcedByAux = false;
 
   switch (channel.getHvacMode()) {
     case SUPLA_HVAC_MODE_HEAT_COOL: {
@@ -3306,7 +3312,8 @@ void HvacBase::setTargetMode(int mode, bool keepScheduleOn) {
                  channel.getHvacModeCstr());
 }
 
-bool HvacBase::checkAntifreezeProtection(_supla_int16_t t) {
+bool HvacBase::checkAntifreezeProtection(_supla_int16_t t,
+                                         _supla_int16_t tAux) {
   // antifreeze can be used when it is enabled, and when current function and
   // subfunction allows heating
   if (isAntiFreezeAndHeatProtectionEnabled() &&
@@ -3318,6 +3325,12 @@ bool HvacBase::checkAntifreezeProtection(_supla_int16_t t) {
 
     auto outputValue = evaluateHeatOutputValue(t, tFreeze);
     if (outputValue > 0) {
+      // An auxiliary maximum is allowed to constrain protection heating. Do
+      // not report this as active protection when the request is blocked.
+      if (isAuxMaxLimitReached(tAux)) {
+        setOutput(0, false);
+        return false;
+      }
       setOutput(outputValue, false);
       channel.setHvacFlagAntifreezeOverheatActive(true);
       return true;
@@ -3326,7 +3339,8 @@ bool HvacBase::checkAntifreezeProtection(_supla_int16_t t) {
   return false;
 }
 
-bool HvacBase::checkOverheatProtection(_supla_int16_t t) {
+bool HvacBase::checkOverheatProtection(_supla_int16_t t,
+                                       _supla_int16_t tAux) {
   // overheat can be used when it is enabled, and when current function and
   // subfunction allows cooling
   if (isAntiFreezeAndHeatProtectionEnabled() &&
@@ -3338,6 +3352,12 @@ bool HvacBase::checkOverheatProtection(_supla_int16_t t) {
 
     auto outputValue = evaluateCoolOutputValue(t, tOverheat);
     if (outputValue < 0) {
+      // An auxiliary minimum is allowed to constrain protection cooling. Do
+      // not report this as active protection when the request is blocked.
+      if (isAuxMinLimitReached(tAux)) {
+        setOutput(0, false);
+        return false;
+      }
       setOutput(outputValue, false);
       channel.setHvacFlagAntifreezeOverheatActive(true);
       return true;
@@ -3364,6 +3384,50 @@ bool HvacBase::isAuxProtectionEnabled() const {
   return true;
 }
 
+bool HvacBase::isAuxMinLimitReached(_supla_int16_t tAux) const {
+  if (!isAuxProtectionEnabled() || !isSensorTempValid(tAux)) {
+    return false;
+  }
+
+  auto tAuxMin = getTemperatureAuxMinSetpoint();
+  if (!isSensorTempValid(tAuxMin)) {
+    return false;
+  }
+
+  auto hysteresis = getCurrentHysteresis(true);
+  const auto algorithm = getUsedAlgorithm(true);
+  if (algorithm == SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE) {
+    hysteresis >>= 1;
+  } else if (algorithm == SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST) {
+    hysteresis = 0;
+  }
+
+  return static_cast<int32_t>(tAux) <
+         static_cast<int32_t>(tAuxMin) - hysteresis;
+}
+
+bool HvacBase::isAuxMaxLimitReached(_supla_int16_t tAux) const {
+  if (!isAuxProtectionEnabled() || !isSensorTempValid(tAux)) {
+    return false;
+  }
+
+  auto tAuxMax = getTemperatureAuxMaxSetpoint();
+  if (!isSensorTempValid(tAuxMax)) {
+    return false;
+  }
+
+  auto hysteresis = getCurrentHysteresis(true);
+  const auto algorithm = getUsedAlgorithm(true);
+  if (algorithm == SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE) {
+    hysteresis >>= 1;
+  } else if (algorithm == SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST) {
+    hysteresis = 0;
+  }
+
+  return static_cast<int32_t>(tAux) >
+         static_cast<int32_t>(tAuxMax) + hysteresis;
+}
+
 bool HvacBase::checkAuxProtection(_supla_int16_t t) {
   if (!isAuxProtectionEnabled()) {
     return false;
@@ -3374,12 +3438,7 @@ bool HvacBase::checkAuxProtection(_supla_int16_t t) {
   if (isSensorTempValid(tAuxMin)) {
     auto outputValue = evaluateHeatOutputValue(t, tAuxMin, true);
     if (outputValue > 0) {
-      if (channel.getHvacMode() != SUPLA_HVAC_MODE_OFF ||
-          channel.isHvacFlagCooling()) {
-        setOutput(outputValue, false);
-      } else if (isModeSupported(SUPLA_HVAC_MODE_HEAT)) {
-        return false;
-      }
+      setOutput(outputValue, false);
       forcedByAux = true;
       return true;
     }
@@ -3388,12 +3447,7 @@ bool HvacBase::checkAuxProtection(_supla_int16_t t) {
   if (isSensorTempValid(tAuxMax)) {
     auto outputValue = evaluateCoolOutputValue(t, tAuxMax, true);
     if (outputValue < 0) {
-      if (channel.getHvacMode() != SUPLA_HVAC_MODE_OFF ||
-          channel.isHvacFlagHeating()) {
-        setOutput(outputValue, false);
-      } else if (isModeSupported(SUPLA_HVAC_MODE_COOL)) {
-        return false;
-      }
+      setOutput(outputValue, false);
       forcedByAux = true;
       return true;
     }
@@ -3423,6 +3477,7 @@ void HvacBase::copyFullChannelConfigTo(TChannelConfig_HVAC *hvac) const {
   }
 
   memcpy(hvac, &config, sizeof(TChannelConfig_HVAC));
+  hvac->ParameterFlags = parameterFlags;
 }
 
 bool HvacBase::applyNewRuntimeSettings(int mode, int32_t durationSec) {
@@ -5051,6 +5106,38 @@ void HvacBase::updateTimerValue() {
   }
 }
 
+bool HvacBase::getRemainingCountdownTimerSec(uint32_t *remainingSec) const {
+  if (remainingSec) {
+    *remainingSec = 0;
+  }
+  if (!Supla::Clock::IsReady() || !channel.isHvacFlagCountdownTimer() ||
+      countdownTimerEnds <= 1) {
+    return false;
+  }
+
+  time_t now = Supla::Clock::GetTimeStamp();
+  if (countdownTimerEnds <= now) {
+    return false;
+  }
+
+  if (remainingSec) {
+    *remainingSec = countdownTimerEnds - now;
+  }
+  return true;
+}
+
+void HvacBase::emitCountdownTimerActionIfNeeded() {
+  uint32_t remainingSec = UINT32_MAX;
+  uint32_t currentRemainingSec = 0;
+  if (getRemainingCountdownTimerSec(&currentRemainingSec)) {
+    remainingSec = currentRemainingSec;
+  }
+  if (remainingSec != lastCountdownTimerRemainingSec) {
+    lastCountdownTimerRemainingSec = remainingSec;
+    runAction(Supla::ON_COUNTDOWN_TIMER);
+  }
+}
+
 void HvacBase::clearWaitingFlags() {
   lastConfigChangeTimestampMs = 0;
   lastIterateTimestampMs = 0;
@@ -5277,6 +5364,11 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
     return false;
   }
   bool readonlyViolation = false;
+  auto fixReadonlyTemp = [&](int32_t temperatureIndex) {
+    if (fixReadonlyTemperature(temperatureIndex, &hvacConfig->Temperatures)) {
+      readonlyViolation = true;
+    }
+  };
 
   if (parameterFlags.MainThermometerChannelNoReadonly) {
     if (config.MainThermometerChannelNo !=
@@ -5510,69 +5602,47 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
   }
 
   if (parameterFlags.TemperaturesFreezeProtectionReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_FREEZE_PROTECTION,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_FREEZE_PROTECTION);
   }
 
   if (parameterFlags.TemperaturesEcoReadonly) {
-    readonlyViolation =
-        (readonlyViolation ||
-         fixReadonlyTemperature(TEMPERATURE_ECO, &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_ECO);
   }
 
   if (parameterFlags.TemperaturesComfortReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_COMFORT,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_COMFORT);
   }
 
   if (parameterFlags.TemperaturesBoostReadonly) {
-    readonlyViolation =
-        (readonlyViolation ||
-         fixReadonlyTemperature(TEMPERATURE_BOOST, &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_BOOST);
   }
 
   if (parameterFlags.TemperaturesHeatProtectionReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_HEAT_PROTECTION,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_HEAT_PROTECTION);
   }
 
   if (parameterFlags.TemperaturesHisteresisReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_HISTERESIS,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_HISTERESIS);
   }
 
   if (parameterFlags.TemperaturesAuxHisteresisReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_AUX_HISTERESIS,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_AUX_HISTERESIS);
   }
 
   if (parameterFlags.TemperaturesAboveAlarmReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_ABOVE_ALARM,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_ABOVE_ALARM);
   }
 
   if (parameterFlags.TemperaturesBelowAlarmReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_BELOW_ALARM,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_BELOW_ALARM);
   }
 
   if (parameterFlags.TemperaturesAuxMinSetpointReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_AUX_MIN_SETPOINT,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_AUX_MIN_SETPOINT);
   }
 
   if (parameterFlags.TemperaturesAuxMaxSetpointReadonly) {
-    readonlyViolation = (readonlyViolation ||
-                         fixReadonlyTemperature(TEMPERATURE_AUX_MAX_SETPOINT,
-                                                &hvacConfig->Temperatures));
+    fixReadonlyTemp(TEMPERATURE_AUX_MAX_SETPOINT);
   }
 
   if (hvacConfig->AvailableAlgorithms != config.AvailableAlgorithms) {
@@ -5613,30 +5683,32 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
     readonlyViolation = true;
   }
 
-  if (fixReadonlyTemperature(TEMPERATURE_ROOM_MIN, &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_ROOM_MAX, &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_AUX_MIN, &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_AUX_MAX, &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_HISTERESIS_MIN,
-                             &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_HISTERESIS_MAX,
-                             &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_HEAT_COOL_OFFSET_MIN,
-                             &hvacConfig->Temperatures) ||
-      fixReadonlyTemperature(TEMPERATURE_HEAT_COOL_OFFSET_MAX,
-                             &hvacConfig->Temperatures)) {
-    readonlyViolation = true;
-  }
+  fixReadonlyTemp(TEMPERATURE_ROOM_MIN);
+  fixReadonlyTemp(TEMPERATURE_ROOM_MAX);
+  fixReadonlyTemp(TEMPERATURE_AUX_MIN);
+  fixReadonlyTemp(TEMPERATURE_AUX_MAX);
+  fixReadonlyTemp(TEMPERATURE_HISTERESIS_MIN);
+  fixReadonlyTemp(TEMPERATURE_HISTERESIS_MAX);
+  fixReadonlyTemp(TEMPERATURE_HEAT_COOL_OFFSET_MIN);
+  fixReadonlyTemp(TEMPERATURE_HEAT_COOL_OFFSET_MAX);
 
   if (memcmp(&(hvacConfig->ParameterFlags),
              &parameterFlags,
              sizeof(parameterFlags)) != 0) {
+    char currentFlagsHex[sizeof(parameterFlags) * 2 + 1] = {};
+    char expectedFlagsHex[sizeof(parameterFlags) * 2 + 1] = {};
+    generateHexString(&hvacConfig->ParameterFlags,
+                      currentFlagsHex,
+                      sizeof(parameterFlags));
+    generateHexString(&parameterFlags,
+                      expectedFlagsHex,
+                      sizeof(parameterFlags));
     SUPLA_LOG_DEBUG(
-        "HVAC[%d] ParameterFlags change from 0x%X to 0x%X not allowed "
-        "(readonly)",
+        "HVAC[%d] ParameterFlags not allowed (readonly), raw current=%s "
+        "expected=%s",
         getChannelNumber(),
-        config.ParameterFlags,
-        parameterFlags);
+        currentFlagsHex,
+        expectedFlagsHex);
     config.ParameterFlags = parameterFlags;
     readonlyViolation = true;
   }
@@ -5688,17 +5760,14 @@ void HvacBase::stopCountDownTimer() {
 }
 
 int32_t HvacBase::getRemainingCountDownTimeSec() const {
-  if (countdownTimerEnds <= 1) {
-    return 0;
-  }
+  uint32_t remainingSec = 0;
   if (!Supla::Clock::IsReady()) {
     return -1;
   }
-  int32_t remainingTimeSec = countdownTimerEnds - Supla::Clock::GetTimeStamp();
-  if (remainingTimeSec < 0) {
-    remainingTimeSec = 0;
+  if (!getRemainingCountdownTimerSec(&remainingSec)) {
+    return 0;
   }
-  return remainingTimeSec;
+  return remainingSec;
 }
 
 bool HvacBase::setPumpSwitchChannelNo(uint8_t channelNo) {
@@ -6129,4 +6198,3 @@ int16_t HvacBase::getClosestValidTemperature(int16_t temperature) const {
 bool HvacBase::isHvacFlagForcedOffBySensor() const {
   return channel.isHvacFlagForcedOffBySensor();
 }
-

@@ -1,20 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
-
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "sensor_parsed.h"
 
@@ -75,7 +60,7 @@ std::variant<int, bool, std::string> SensorParsedBase::getStateParameterValue(
   return stateValue;
 }
 
-bool SensorParsedBase::refreshParserSource() {
+bool SensorParsedBase::refreshParserSource(bool updateChannelState) {
   if (parser) {
     if (!parser->isSourceConnected()) {
       if (auto channel = getChannel()) {
@@ -87,14 +72,16 @@ bool SensorParsedBase::refreshParserSource() {
       return false;
     }
     if (parser->refreshParserSource()) {
-      if (!parser->isValid()) {
+      if (!parser->isSourceValid()) {
         return false;
       }
-      if (auto channel = getChannel()) {
-        channel->setStateOnline();
-      }
-      if (auto secondaryChannel = getSecondaryChannel()) {
-        secondaryChannel->setStateOnline();
+      if (updateChannelState) {
+        if (auto channel = getChannel()) {
+          channel->setStateOnline();
+        }
+        if (auto secondaryChannel = getSecondaryChannel()) {
+          secondaryChannel->setStateOnline();
+        }
       }
       updateBatteryInfoFlags();
       return true;
@@ -103,11 +90,51 @@ bool SensorParsedBase::refreshParserSource() {
   return false;
 }
 
+bool SensorParsedBase::setOfflineIfSourceDisconnected() {
+  if (!parser || parser->isSourceConnected()) {
+    return false;
+  }
+
+  setChannelStateOnline(false);
+  return true;
+}
+
+void SensorParsedBase::setChannelStateOnline(bool online) {
+  if (auto channel = getChannel()) {
+    if (online) {
+      channel->setStateOnline();
+    } else {
+      channel->setStateOffline();
+    }
+  }
+  if (auto secondaryChannel = getSecondaryChannel()) {
+    if (online) {
+      secondaryChannel->setStateOnline();
+    } else {
+      secondaryChannel->setStateOffline();
+    }
+  }
+}
+
+bool SensorParsedBase::isSourceStateOffline(bool useOfflineOnInvalidState) {
+  return useOfflineOnInvalidState && parser && getStateValue(false) == -1;
+}
+
+bool SensorParsedBase::isOffline() {
+  return isSourceStateOffline(useOfflineOnInvalidState);
+}
+
+void SensorParsedBase::setUseOfflineOnInvalidState(
+    bool useOfflineOnInvalidState) {
+  this->useOfflineOnInvalidState = useOfflineOnInvalidState;
+  SUPLA_LOG_INFO("useOfflineOnInvalidState = %d", useOfflineOnInvalidState);
+}
+
 bool SensorParsedBase::isParameterConfigured(const std::string &parameter) {
   return parameterToKey.count(parameter) > 0;
 }
 
-int SensorParsedBase::getStateValue() {
+int SensorParsedBase::getStateValue(bool updateChannelState) {
   std::variant<int, bool, std::string> value = -1;
   std::variant<int, bool, std::string> value1 = 1;
   std::variant<int, bool, std::string> valueTrue = true;
@@ -130,7 +157,7 @@ int SensorParsedBase::getStateValue() {
   int state = -1;
 
   if (isParameterConfigured(Supla::Parser::State)) {
-    if (refreshParserSource()) {
+    if (refreshParserSource(updateChannelState)) {
       std::variant<int, bool, std::string> result =
           getStateParameterValue(Supla::Parser::State);
 
@@ -148,6 +175,8 @@ int SensorParsedBase::getStateValue() {
           if (std::find(stateOnValues.begin(), stateOnValues.end(), value) !=
               stateOnValues.end()) {
             state = 1;
+          } else if (value != std::variant<int, bool, std::string>(-1)) {
+            state = 0;
           }
         }
         if (state == -1) {

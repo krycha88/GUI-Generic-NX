@@ -1,18 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 /* Relay class
  * This class is used to control any type of relay that can be controlled
@@ -26,6 +13,7 @@
 
 #include "../action_handler.h"
 #include "../channel_element.h"
+#include "../io.h"
 
 #define STATE_ON_INIT_RESTORED_OFF -3
 #define STATE_ON_INIT_RESTORED_ON  -2
@@ -41,7 +29,7 @@
 
 namespace Supla {
 namespace Io {
-class Base;
+struct IoPin;
 }
 
 namespace Control {
@@ -49,6 +37,9 @@ class Button;
 
 class Relay : public ChannelElement, public ActionHandler {
  public:
+  explicit Relay(Supla::Io::IoPin outputPin,
+                 _supla_int_t functions =
+                     (0xFF ^ SUPLA_BIT_FUNC_CONTROLLINGTHEROLLERSHUTTER));
   explicit Relay(Supla::Io::Base *io, int pin,
         bool highIsOn = true,
         _supla_int_t functions = (0xFF ^
@@ -63,9 +54,12 @@ class Relay : public ChannelElement, public ActionHandler {
   virtual Relay &setDefaultStateOn();
   virtual Relay &setDefaultStateOff();
   virtual Relay &setDefaultStateRestore();
+  virtual Relay &setPreloadStateOnSoftReset(bool enabled = true);
   virtual Relay &keepTurnOnDuration(bool keep = true);  // DEPREACATED
 
+  [[deprecated("Use IoPin::writeActive/writeInactive instead")]]
   virtual uint8_t pinOnValue();
+  [[deprecated("Use IoPin::writeActive/writeInactive instead")]]
   virtual uint8_t pinOffValue();
   virtual void turnOn(_supla_int_t duration = 0);
   virtual void turnOff(_supla_int_t duration = 0);
@@ -90,6 +84,14 @@ class Relay : public ChannelElement, public ActionHandler {
   void fillChannelConfig(void *channelConfig,
                          int *size,
                          uint8_t configType) override;
+  /**
+   * Returns remaining countdown timer time in seconds for an active relay
+   * countdown timer.
+   *
+   * Returns false when countdown timer support is disabled or the timer is not
+   * active.
+   */
+  bool getRemainingCountdownTimerSec(uint32_t *remainingSec) const override;
 
   // Method is used by external integrations to prepare TSD_SuplaChannelNewValue
   // value for specific channel type (i.e. to prefill durationMS field when
@@ -159,6 +161,7 @@ class Relay : public ChannelElement, public ActionHandler {
     defaultImpulseDurationMs = durationMs;
   }
 
+  bool setRuntimeFunction(uint32_t channelFunction) override;
   bool setAndSaveFunction(uint32_t channelFunction) override;
 
   /**
@@ -182,6 +185,11 @@ class Relay : public ChannelElement, public ActionHandler {
   bool isCyclicMode() const;
 
  protected:
+  Relay(Supla::Io::IoPin outputPin,
+        _supla_int_t functions,
+        Supla::Channel &externalChannel,
+        ElementMode mode);
+
   struct ButtonListElement {
     Supla::Control::Button *button = nullptr;
     ButtonListElement *next = nullptr;
@@ -192,7 +200,10 @@ class Relay : public ChannelElement, public ActionHandler {
   virtual void setNewChannelValue(bool value);
 
   void saveConfig() const;
+  void loadRelayConfigOnly();
+  void purgeRelayConfigOnly();
   void updateTimerValue();
+  void emitCountdownTimerActionIfNeeded();
   void updateRelayHvacAggregator();
   uint32_t durationMs = 0;
   uint32_t storedTurnOnDurationMs = 0;
@@ -207,23 +218,23 @@ class Relay : public ChannelElement, public ActionHandler {
   uint32_t overcurrentCheckTimestamp = 0;
 
   uint32_t timerUpdateTimestamp = 0;
+  uint32_t lastCountdownTimerRemainingSec = UINT32_MAX;
   uint32_t postponeCommTimestamp = 0;
 
-  Supla::Io::Base *io = nullptr;
   ButtonListElement *buttonList = nullptr;
 
   uint16_t minimumAllowedDurationMs = 0;
-  int16_t pin = -1;
   int16_t defaultRelatedMeterChannelNo = -1;
 
-  bool highIsOn = true;
   bool keepTurnOnDurationMs = false;
   bool turnOffWhenEmptyAggregator = true;
   bool initDone = false;
   bool restartTimerOnToggle = false;
   bool skipInitialStateSetting = false;
+  bool preloadStateOnSoftReset = false;
 
   int8_t stateOnInit = STATE_ON_INIT_OFF;
+  Supla::Io::IoPin outputPin;
 
   static int16_t relayStorageSaveDelay;
 };

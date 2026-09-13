@@ -1,21 +1,7 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
-
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
-
+#ifndef ARDUINO_ARCH_AVR
 #include <string.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/config.h>
@@ -43,30 +29,14 @@ void StatusLedParameters::send(Supla::WebSender* sender) {
     int8_t value = 0;
     cfg->getInt8(Supla::ConfigTag::StatusLedCfgTag, &value);
 
-    // form-field BEGIN
-    sender->send("<div class=\"form-field\">");
     const char key[] = "led";
-    sender->sendLabelFor(key, "Status LED");
-    sender->send("<div>");
-    sender->send(
-        "<select ");
-    sender->sendNameAndId(key);
-    sender->send(">"
-        "<option value=\"0\"");
-    sender->send(selected(value == 0));
-    sender->send(
-        ">ON - WHEN CONNECTED</option>"
-        "<option value=\"1\"");
-    sender->send(selected(value == 1));
-    sender->send(
-        ">OFF - WHEN CONNECTED</option>"
-        "<option value=\"2\"");
-    sender->send(selected(value == 2));
-    sender->send(
-        ">ALWAYS OFF</option></select>");
-    sender->send("</div>");
-    sender->send("</div>");
-    // form-field END
+    sender->labeledField(key, "Status LED", [&]() {
+      sender->selectTag(key, key).body([&]() {
+        sender->selectOption(0, "ON - WHEN CONNECTED", value == 0);
+        sender->selectOption(1, "OFF - WHEN CONNECTED", value == 1);
+        sender->selectOption(2, "ALWAYS OFF", value == 2);
+      });
+    });
   }
 }
 
@@ -103,3 +73,5 @@ bool StatusLedParameters::handleResponse(const char* key, const char* value) {
 
 };  // namespace Html
 };  // namespace Supla
+
+#endif  // ARDUINO_ARCH_AVR

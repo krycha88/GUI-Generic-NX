@@ -1,21 +1,7 @@
-/*
- * Copyright (C) AC SOFTWARE SP. Z O.O
- *
- * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
- * of the License, or (at your option) any later version.
- *
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
- *
- * You should have received a copy of the GNU General Public License
- * along with this program; if not, write to the Free Software
- * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
- */
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
+#ifndef ARDUINO_ARCH_AVR
 #include "button_action_trigger_config.h"
 
 #include <string.h>
@@ -70,28 +56,23 @@ void ButtonActionTriggerConfig::send(Supla::WebSender* sender) {
           buttonNumber);
     }
 
-    // form-field BEGIN
-    sender->send("<div class=\"form-field\">");
-    sender->sendLabelFor(key, label);
-    sender->send("<div>");
-    sender->send("<select ");
-    sender->sendNameAndId(key);
-    sender->send(">"
-        "<option value=\"0\"");
-    sender->send(selected(value == 0));
-    sender->send(
-        ">Publish based on Supla Cloud config</option>"
-        "<option value=\"1\"");
-    sender->send(selected(value == 1));
-    sender->send(
-        ">Publish all triggers, don't disable local function</option>"
-        "<option value=\"2\"");
-    sender->send(selected(value == 2));
-    sender->send(
-        ">Publish all triggers, disable local function</option></select>");
-    sender->send("</div>");
-    sender->send("</div>");
-    // form-field END
+    sender->labeledField(key, label, [&]() {
+      auto select = sender->selectTag(key, key);
+      select.body([&]() {
+        sender->selectOption(
+            0,
+            "Publish based on Supla Cloud config",
+            value == 0);
+        sender->selectOption(
+            1,
+            "Publish all triggers, don't disable local function",
+            value == 1);
+        sender->selectOption(
+            2,
+            "Publish all triggers, disable local function",
+            value == 2);
+      });
+    });
   }
 }
 
@@ -124,3 +105,4 @@ bool ButtonActionTriggerConfig::handleResponse(const char* key,
 };  // namespace Supla
 
 
+#endif  // ARDUINO_ARCH_AVR

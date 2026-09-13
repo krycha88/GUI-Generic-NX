@@ -1,18 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "channel.h"
 
@@ -35,13 +22,23 @@
 using Supla::Channel;
 
 Channel *Channel::firstPtr = nullptr;
+int Channel::startingChannelNumber = 0;
 
 #ifdef SUPLA_TEST
 // Method used in tests to restore default values for static members
 void Supla::Channel::resetToDefaults() {
   Supla::RegisterDevice::resetToDefaults();
+  startingChannelNumber = 0;
 }
 #endif
+
+void Supla::Channel::setStartingChannelNumber(int channelNumber) {
+  startingChannelNumber = channelNumber < 0 ? 0 : channelNumber;
+}
+
+int Supla::Channel::getStartingChannelNumber() {
+  return startingChannelNumber;
+}
 
 Channel::Channel(int number) {
   if (firstPtr == nullptr) {
@@ -741,6 +738,18 @@ double Channel::getLastTemperature() {
 
 void Channel::setValidityTimeSec(uint32_t timeSec) {
   validityTimeSec = timeSec;
+}
+
+void Channel::clearValue() {
+  const int8_t emptyValue[SUPLA_CHANNELVALUE_SIZE] = {};
+  const bool valueChanged =
+      memcmp(value, emptyValue, SUPLA_CHANNELVALUE_SIZE) != 0;
+  const bool validityChanged = validityTimeSec != 0;
+  memcpy(value, emptyValue, SUPLA_CHANNELVALUE_SIZE);
+  validityTimeSec = 0;
+  if (valueChanged || validityChanged) {
+    setSendValue();
+  }
 }
 
 bool Channel::isSleepingEnabled() {
@@ -1545,31 +1554,6 @@ void Channel::fillDeviceChannelStruct(
   deviceChannelStruct->ValueValidityTimeSec = validityTimeSec;
   deviceChannelStruct->DefaultIcon = getDefaultIcon();
   memcpy(deviceChannelStruct->value, value, SUPLA_CHANNELVALUE_SIZE);
-  // on some ESP platforms, printf functions for 64 bits is not available
-  // so we have to print it as two separate 32 bit values 0x%X%08X
-  SUPLA_LOG_VERBOSE(
-      "CH[%i], type: %d, FuncList: 0x%X, function: %d, flags: 0x%X%08X, "
-      "%s, validityTimeSec: %d, icon: %d, "
-      "value: "
-      "[%02x %02x %02x %02x %02x %02x %02x %02x]",
-      getChannelNumber(),
-      getChannelType(),
-      getFuncList(),
-      getDefaultFunction(),
-      PRINTF_UINT64_HEX(getFlags()),
-      state == 0   ? "online"
-      : state == 1 ? "offline"
-                   : "online (not available)",
-      validityTimeSec,
-      getDefaultIcon(),
-      static_cast<uint8_t>(value[0]),
-      static_cast<uint8_t>(value[1]),
-      static_cast<uint8_t>(value[2]),
-      static_cast<uint8_t>(value[3]),
-      static_cast<uint8_t>(value[4]),
-      static_cast<uint8_t>(value[5]),
-      static_cast<uint8_t>(value[6]),
-      static_cast<uint8_t>(value[7]));
 }
 
 void Channel::fillDeviceChannelStruct(
@@ -1593,36 +1577,6 @@ void Channel::fillDeviceChannelStruct(
   deviceChannelStruct->DefaultIcon = getDefaultIcon();
   deviceChannelStruct->SubDeviceId = getSubDeviceId();
   memcpy(deviceChannelStruct->value, value, SUPLA_CHANNELVALUE_SIZE);
-  // uint64_t printf is crashing on ESP32-C2 in method vnsnprintf
-  SUPLA_LOG_VERBOSE(
-      "CH[%i], subDevId: %d, type: %d, FuncList: 0x%X, function: %d, flags: "
-      "0x%X%08X, %s, validityTimeSec: %d, icon: %d, value: "
-      "[%02x %02x %02x %02x %02x %02x %02x %02x]",
-      getChannelNumber(),
-      getSubDeviceId(),
-      getChannelType(),
-      getFuncList(),
-      getDefaultFunction(),
-      PRINTF_UINT64_HEX(getFlags()),
-      state == SUPLA_CHANNEL_OFFLINE_FLAG_ONLINE    ? "online"
-      : state == SUPLA_CHANNEL_OFFLINE_FLAG_OFFLINE ? "offline"
-      : state == SUPLA_CHANNEL_OFFLINE_FLAG_ONLINE_BUT_NOT_AVAILABLE
-          ? "online (not available)"
-      : state == SUPLA_CHANNEL_OFFLINE_FLAG_OFFLINE_REMOTE_WAKEUP_NOT_SUPPORTED
-          ? "offline (remote wakeup not supported)"
-      : state == SUPLA_CHANNEL_OFFLINE_FLAG_FIRMWARE_UPDATE_ONGOING
-          ? "firmware update ongoing"
-          : "UNKNOWN",
-      validityTimeSec,
-      getDefaultIcon(),
-      static_cast<uint8_t>(value[0]),
-      static_cast<uint8_t>(value[1]),
-      static_cast<uint8_t>(value[2]),
-      static_cast<uint8_t>(value[3]),
-      static_cast<uint8_t>(value[4]),
-      static_cast<uint8_t>(value[5]),
-      static_cast<uint8_t>(value[6]),
-      static_cast<uint8_t>(value[7]));
 }
 
 void Channel::fillRawValue(void *valueToFill) {
@@ -1671,55 +1625,55 @@ bool Channel::isFunctionValid(uint32_t function) const {
     case ChannelType::RELAY: {
       switch (function) {
         case SUPLA_CHANNELFNC_CONTROLLINGTHEGATEWAYLOCK: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEGATEWAYLOCK;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEGATEWAYLOCK;
         }
         case SUPLA_CHANNELFNC_CONTROLLINGTHEGATE: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEGATE;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEGATE;
         }
         case SUPLA_CHANNELFNC_CONTROLLINGTHEGARAGEDOOR: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEGARAGEDOOR;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEGARAGEDOOR;
         }
         case SUPLA_CHANNELFNC_CONTROLLINGTHEDOORLOCK: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEDOORLOCK;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEDOORLOCK;
         }
         case SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEROLLERSHUTTER;
         }
         case SUPLA_CHANNELFNC_CONTROLLINGTHEROOFWINDOW: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEROOFWINDOW;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEROOFWINDOW;
         }
         case SUPLA_CHANNELFNC_POWERSWITCH: {
-          return getFuncList() & SUPLA_CHANNELFNC_POWERSWITCH;
+          return getFuncList() & SUPLA_BIT_FUNC_POWERSWITCH;
         }
         case SUPLA_CHANNELFNC_LIGHTSWITCH: {
-          return getFuncList() & SUPLA_CHANNELFNC_LIGHTSWITCH;
+          return getFuncList() & SUPLA_BIT_FUNC_LIGHTSWITCH;
         }
         case SUPLA_CHANNELFNC_STAIRCASETIMER: {
-          return getFuncList() & SUPLA_CHANNELFNC_STAIRCASETIMER;
+          return getFuncList() & SUPLA_BIT_FUNC_STAIRCASETIMER;
         }
         case SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND: {
-          return getFuncList() & SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND;
+          return getFuncList() & SUPLA_BIT_FUNC_CONTROLLINGTHEFACADEBLIND;
         }
         case SUPLA_CHANNELFNC_TERRACE_AWNING: {
-          return getFuncList() & SUPLA_CHANNELFNC_TERRACE_AWNING;
+          return getFuncList() & SUPLA_BIT_FUNC_TERRACE_AWNING;
         }
         case SUPLA_CHANNELFNC_PROJECTOR_SCREEN: {
-          return getFuncList() & SUPLA_CHANNELFNC_PROJECTOR_SCREEN;
+          return getFuncList() & SUPLA_BIT_FUNC_PROJECTOR_SCREEN;
         }
         case SUPLA_CHANNELFNC_CURTAIN: {
-          return getFuncList() & SUPLA_CHANNELFNC_CURTAIN;
+          return getFuncList() & SUPLA_BIT_FUNC_CURTAIN;
         }
         case SUPLA_CHANNELFNC_VERTICAL_BLIND: {
-          return getFuncList() & SUPLA_CHANNELFNC_VERTICAL_BLIND;
+          return getFuncList() & SUPLA_BIT_FUNC_VERTICAL_BLIND;
         }
         case SUPLA_CHANNELFNC_ROLLER_GARAGE_DOOR: {
-          return getFuncList() & SUPLA_CHANNELFNC_ROLLER_GARAGE_DOOR;
+          return getFuncList() & SUPLA_BIT_FUNC_ROLLER_GARAGE_DOOR;
         }
         case SUPLA_CHANNELFNC_PUMPSWITCH: {
-          return getFuncList() & SUPLA_CHANNELFNC_PUMPSWITCH;
+          return getFuncList() & SUPLA_BIT_FUNC_PUMPSWITCH;
         }
         case SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH: {
-          return getFuncList() & SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH;
+          return getFuncList() & SUPLA_BIT_FUNC_HEATORCOLDSOURCESWITCH;
         }
         default: {
           return false;
@@ -2059,4 +2013,3 @@ bool Channel::isRelayOvercurrentCutOff() const {
   }
   return false;
 }
-

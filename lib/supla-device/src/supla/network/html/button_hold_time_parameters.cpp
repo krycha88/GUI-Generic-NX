@@ -1,21 +1,7 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
-
+#ifndef ARDUINO_ARCH_AVR
 #include "button_hold_time_parameters.h"
 
 #include <string.h>
@@ -42,17 +28,19 @@ void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
       value = 10000;
     }
 
-    // form-field BEGIN
-    sender->send("<div class=\"form-field\">");
-    sender->sendLabelFor(Supla::ConfigTag::BtnHoldTag,
-                         "Hold detection time [s]");
-    sender->send("<input type=\"number\" min=\"0.2\" max=\"10\" step=\"0.1\" ");
-    sender->sendNameAndId(Supla::ConfigTag::BtnHoldTag);
-    sender->send(" value=\"");
-    sender->send(value, 3);
-    sender->send("\">");
-    sender->send("</div>");
-    // form-field END
+    sender->labeledField(
+        Supla::ConfigTag::BtnHoldTag,
+        "Hold detection time [s]",
+        [&]() {
+          sender->numberInput(
+              Supla::ConfigTag::BtnHoldTag,
+              {
+                  .min = fixed(200, 3),
+                  .max = fixed(10000, 3),
+                  .value = fixed(static_cast<int>(value), 3),
+                  .step = fixed(100, 3),
+              });
+        });
   }
 }
 
@@ -69,3 +57,4 @@ bool ButtonHoldTimeParameters::handleResponse(const char* key,
   return false;
 }
 
+#endif  // ARDUINO_ARCH_AVR

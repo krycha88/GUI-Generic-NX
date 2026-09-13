@@ -1,28 +1,14 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
-
+#ifndef ARDUINO_ARCH_AVR
 #include "pwm_frequency_parameters.h"
 
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <supla/clock/clock.h>
-#include <supla/control/rgb_cct_base.h>
+#include <supla/control/lighting_pwm_base.h>
 #include <supla/log_wrapper.h>
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
@@ -39,7 +25,7 @@ constexpr uint32_t PWM_FREQUENCY_STEP = 1;
 constexpr uint32_t PWM_FREQUENCY_DEFAULT = 500;
 
 PwmFrequencyParameters::PwmFrequencyParameters(
-    Supla::Control::RGBCCTBase* rgbCct)
+    Supla::Control::LightingPwmBase* rgbCct)
     : HtmlElement(HTML_SECTION_FORM), rgbCct(rgbCct) {
 }
 
@@ -57,37 +43,40 @@ void PwmFrequencyParameters::send(Supla::WebSender* sender) {
     frequency = rgbCct->getPwmFrequency();
     frequencyStep = rgbCct->getStepPwmFrequency();
   }
-
-  // form-field BEGIN
-  sender->send("<div class=\"form-field\">");
-  sender->sendLabelFor(Supla::ConfigTag::PwmFrequencyTag,
-                       "PWM frequency [Hz] (reboot required to take effect)");
-  sender->send("<input type=\"number\" min=\"");
-  sender->send(minFrequency, 0);
-  sender->send("\"\" max=\"");
-  sender->send(maxFrequency, 0);
-  sender->send("\" step =\"");
-  sender->send(frequencyStep, 0);
-  sender->send("\" ");
-  sender->sendNameAndId(Supla::ConfigTag::PwmFrequencyTag);
-  sender->send(" value=\"");
-  sender->send(frequency, 0);
-  sender->send("\">");
-  sender->send("</div>");
-  // form-field END
+  sender->labeledField(Supla::ConfigTag::PwmFrequencyTag,
+                       "PWM frequency [Hz] (reboot required to take effect)",
+                       [&]() {
+                         sender->numberInput(
+                             Supla::ConfigTag::PwmFrequencyTag,
+                             Supla::NumericInputSpec{
+                                 .min = static_cast<int>(minFrequency),
+                                 .max = static_cast<int>(maxFrequency),
+                                 .value = static_cast<int>(frequency),
+                                 .step = static_cast<int>(frequencyStep),
+                             });
+                       });
 }
 
 bool PwmFrequencyParameters::handleResponse(const char* key,
                                             const char* value) {
   if (strcmp(key, Supla::ConfigTag::PwmFrequencyTag) == 0) {
     uint32_t pwmFrequency = stringToUInt(value);
-    // setPwmFrequency() will apply validation and will correct pwmFrequency
-    // to allowed value
     if (pwmFrequency > UINT16_MAX) {
       pwmFrequency = UINT16_MAX;
     }
-    rgbCct->setPwmFrequency(pwmFrequency);
-    pwmFrequency = rgbCct->getPwmFrequency();
+
+    if (rgbCct) {
+      // setPwmFrequency() will apply validation and will correct
+      // pwmFrequency to allowed value
+      rgbCct->setPwmFrequency(pwmFrequency);
+      pwmFrequency = rgbCct->getPwmFrequency();
+    } else {
+      pwmFrequency = Supla::Control::LightingPwmBase::normalizePwmFrequency(
+          static_cast<uint16_t>(pwmFrequency),
+          PWM_FREQUENCY_MIN,
+          PWM_FREQUENCY_MAX,
+          PWM_FREQUENCY_STEP);
+    }
 
     auto cfg = Supla::Storage::ConfigInstance();
     if (cfg) {
@@ -104,3 +93,5 @@ bool PwmFrequencyParameters::handleResponse(const char* key,
 
   return false;
 }
+
+#endif  // ARDUINO_ARCH_AVR

@@ -1,20 +1,5 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
-
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "register_device.h"
 
@@ -264,30 +249,29 @@ const char *Supla::RegisterDevice::getServerName() {
 
 // TODO(klew) move to channel
 int Supla::RegisterDevice::getNextFreeChannelNumber() {
-  int nextFreeNumber = 0;
-  bool nextFreeFound = false;
-  do {
-    nextFreeFound = true;
+  for (int candidate = Supla::Channel::getStartingChannelNumber();
+       candidate < SUPLA_CHANNELMAXCOUNT;
+       candidate++) {
+    bool candidateFree = true;
     for (Supla::Channel *ch = Supla::Channel::Begin(); ch != nullptr;
          ch = ch->next()) {
-      if (ch->getChannelNumber() == nextFreeNumber) {
-        nextFreeNumber++;
-        nextFreeFound = false;
+      if (ch->getChannelNumber() == candidate) {
+        candidateFree = false;
         break;
       }
     }
-  } while (!nextFreeFound && nextFreeNumber < SUPLA_CHANNELMAXCOUNT);
 
-  if (!nextFreeFound) {
-    return -1;
+    if (candidateFree) {
+      return candidate;
+    }
   }
 
-  return nextFreeNumber;
+  return -1;
 }
 
 // TODO(klew) move to channel
 bool Supla::RegisterDevice::isChannelNumberFree(int channelNumber) {
-  if (channelNumber >= SUPLA_CHANNELMAXCOUNT) {
+  if (channelNumber < 0 || channelNumber >= SUPLA_CHANNELMAXCOUNT) {
     return false;
   }
 
@@ -299,6 +283,38 @@ bool Supla::RegisterDevice::isChannelNumberFree(int channelNumber) {
   }
 
   return true;
+}
+
+int Supla::RegisterDevice::getFreeChannelCount() {
+  int result = 0;
+  for (int candidate = Supla::Channel::getStartingChannelNumber();
+       candidate < SUPLA_CHANNELMAXCOUNT;
+       candidate++) {
+    if (isChannelNumberFree(candidate)) {
+      result++;
+    }
+  }
+  return result;
+}
+
+bool Supla::RegisterDevice::hasFreeChannelCount(uint8_t requiredCount) {
+  if (requiredCount == 0) {
+    return true;
+  }
+
+  int freeCount = 0;
+  for (int candidate = Supla::Channel::getStartingChannelNumber();
+       candidate < SUPLA_CHANNELMAXCOUNT;
+       candidate++) {
+    if (isChannelNumberFree(candidate)) {
+      freeCount++;
+      if (freeCount >= requiredCount) {
+        return true;
+      }
+    }
+  }
+
+  return false;
 }
 
 void Supla::RegisterDevice::addChannel(int channelNumber) {
@@ -397,4 +413,3 @@ void Supla::RegisterDevice::generateHttpAgent(char *buffer, int size) {
            Supla::RegisterDevice::getSoftVer());
   buffer[size - 1] = '\0';
 }
-

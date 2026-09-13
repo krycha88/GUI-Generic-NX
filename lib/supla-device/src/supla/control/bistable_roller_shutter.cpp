@@ -1,20 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
-
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "bistable_roller_shutter.h"
 
@@ -24,6 +9,11 @@
 
 namespace Supla {
 namespace Control {
+
+BistableRollerShutter::BistableRollerShutter(Supla::Io::IoPin pinUp,
+                                             Supla::Io::IoPin pinDown)
+    : RollerShutter(pinUp, pinDown) {
+}
 
 BistableRollerShutter::BistableRollerShutter(Supla::Io::Base *io,
                                              int pinUp,
@@ -45,6 +35,7 @@ void BistableRollerShutter::stopMovement() {
     relayDownOn();
   }
   currentDirection = Directions::STOP_DIR;
+  operationTimeoutMs = 0;
   doNothingTime = millis();
   // Schedule save in 5 s after stop movement of roller shutter
   Supla::Storage::ScheduleSave(5000, 2000);
@@ -53,27 +44,23 @@ void BistableRollerShutter::stopMovement() {
 void BistableRollerShutter::relayDownOn() {
   activeBiRelay = true;
   toggleTime = millis();
-  Supla::Io::digitalWrite(
-      channel.getChannelNumber(), pinDown, highIsOn ? HIGH : LOW, io);
+  pinDown.writeActive(channel.getChannelNumber());
 }
 
 void BistableRollerShutter::relayUpOn() {
   activeBiRelay = true;
   toggleTime = millis();
-  Supla::Io::digitalWrite(
-      channel.getChannelNumber(), pinUp, highIsOn ? HIGH : LOW, io);
+  pinUp.writeActive(channel.getChannelNumber());
 }
 
 void BistableRollerShutter::relayDownOff() {
   activeBiRelay = false;
-  Supla::Io::digitalWrite(
-      channel.getChannelNumber(), pinDown, highIsOn ? LOW : HIGH, io);
+  pinDown.writeInactive(channel.getChannelNumber());
 }
 
 void BistableRollerShutter::relayUpOff() {
   activeBiRelay = false;
-  Supla::Io::digitalWrite(
-      channel.getChannelNumber(), pinUp, highIsOn ? LOW : HIGH, io);
+  pinUp.writeInactive(channel.getChannelNumber());
 }
 
 void BistableRollerShutter::onTimer() {

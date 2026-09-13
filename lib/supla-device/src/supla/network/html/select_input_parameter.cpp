@@ -1,21 +1,7 @@
-/*
-   Copyright (C) AC SOFTWARE SP. Z O.O
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-   This program is free software; you can redistribute it and/or
-   modify it under the terms of the GNU General Public License
-   as published by the Free Software Foundation; either version 2
-   of the License, or (at your option) any later version.
-
-   This program is distributed in the hope that it will be useful,
-   but WITHOUT ANY WARRANTY; without even the implied warranty of
-   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-   GNU General Public License for more details.
-
-   You should have received a copy of the GNU General Public License
-   along with this program; if not, write to the Free Software
-   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-   */
-
+#ifndef ARDUINO_ARCH_AVR
 #include "select_input_parameter.h"
 
 #include <stdio.h>
@@ -48,23 +34,27 @@ SelectInputParameter::SelectInputParameter(const char* paramTag,
 }
 
 void SelectInputParameter::setTag(const char* tagValue) {
-  auto size = strlen(tagValue);
-  if (size >= SUPLA_CONFIG_MAX_KEY_SIZE) {
-    size = SUPLA_CONFIG_MAX_KEY_SIZE - 1;
-    SUPLA_LOG_WARNING("Tag too long: \"%s\"; truncating", tagValue);
-  }
-
   if (tag != nullptr) {
     delete []tag;
     tag = nullptr;
   }
 
-  if (tagValue == nullptr || size == 0) {
+  if (tagValue == nullptr) {
+    return;
+  }
+
+  auto size = strnlen(tagValue, SUPLA_CONFIG_MAX_KEY_SIZE);
+  if (size >= SUPLA_CONFIG_MAX_KEY_SIZE) {
+    size = SUPLA_CONFIG_MAX_KEY_SIZE - 1;
+    SUPLA_LOG_WARNING("Tag too long: \"%s\"; truncating", tagValue);
+  }
+  if (size == 0) {
     return;
   }
 
   tag = new char[size + 1];
-  strncpy(tag, tagValue, size + 1);
+  memcpy(tag, tagValue, size);
+  tag[size] = '\0';
 }
 
 void SelectInputParameter::setLabel(const char *labelValue) {
@@ -126,28 +116,16 @@ void SelectInputParameter::send(Supla::WebSender* sender) {
     }
   }
 
-  // form-field BEGIN
-  sender->send("<div class=\"form-field\">");
-  sender->sendLabelFor(tag, label);
-  sender->send("<select ");
-  sender->sendNameAndId(tag);
-  sender->send(">");
-  auto ptr = firstValue;
-  while (ptr) {
-    sender->send("<option value=\"");
-    sender->send(ptr->name);
-    sender->send("\"");
-    if (value == ptr->value) {
-      sender->send(" selected");
-    }
-    sender->send(">");
-    sender->send(ptr->name);
-    sender->send("</option>");
-    ptr = ptr->next;
-  }
-  sender->send("</select>");
-  sender->send("</div>");
-  // form-field END
+  sender->formField([&]() {
+    sender->labelFor(tag, label);
+    sender->selectInput(tag, tag, [&]() {
+      auto ptr = firstValue;
+      while (ptr) {
+        sender->selectOption(ptr->name, ptr->name, value == ptr->value);
+        ptr = ptr->next;
+      }
+    });
+  });
 }
 
 bool SelectInputParameter::handleResponse(const char* key, const char* value) {
@@ -222,3 +200,4 @@ void SelectInputParameter::setBaseTypeBitCount(uint8_t value) {
 };  // namespace Html
 };  // namespace Supla
 
+#endif  // ARDUINO_ARCH_AVR

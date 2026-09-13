@@ -1,10 +1,9 @@
-<p align="center">
+<h1 align="left">
   <a href="https://www.supla.org/">
-    <img src="docs/assets/supla-logo.svg" alt="SUPLA logo" width="180" />
+    <img src="docs/assets/supla-logo.svg" alt="SUPLA logo" width="30" style="vertical-align: middle; margin-right: 6px;" />
   </a>
-</p>
-
-# supla-device
+  supla-device
+</h1>
 
 > 🤖 **For AI/LLM Assistants & Automated Tools:** Before making any changes, please analyze the primary instruction file: **[LLM.md](LLM.md)**
 
@@ -250,5 +249,18 @@ For an overview of the SUPLA platform and ecosystem, see:
 
 This project is licensed under the **GNU GPL v2**.  
 See the [LICENSE](LICENSE) file for details.
+
+---
+
+## Security considerations
+
+This SDK supports multiple platforms with different security capabilities.
+
+- ESP-IDF builds support secure storage (flash/NVS encryption) and are recommended for production devices.
+- Arduino builds (ESP8266 / ESP32 Arduino) store configuration in plaintext (LittleFS) and do not provide protection against physical access.
+
+Devices using Arduino builds should not be considered secure against extraction of stored credentials.
+
+See [SECURITY.md](SECURITY.md) for detailed security model and recommendations.
 
 ---

@@ -1,20 +1,5 @@
-/*
- Copyright (C) AC SOFTWARE SP. Z O.O.
-
- This program is free software; you can redistribute it and/or
- modify it under the terms of the GNU General Public License
- as published by the Free Software Foundation; either version 2
- of the License, or (at your option) any later version.
-
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
-
- You should have received a copy of the GNU General Public License
- along with this program; if not, write to the Free Software
- Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
-*/
+// SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "bistable_relay.h"
 
@@ -32,6 +17,40 @@ namespace Control {
 
 #define STATE_ON_INIT_KEEP 2
 
+namespace {
+
+Supla::Io::IoPin MakeOutputPin(Supla::Io::Base *io,
+                               int pin,
+                               bool highIsOn) {
+  Supla::Io::IoPin outputPin(pin, io);
+  outputPin.setActiveHigh(highIsOn);
+  outputPin.setMode(OUTPUT);
+  return outputPin;
+}
+
+Supla::Io::IoPin MakeStatusInputPin(Supla::Io::Base *io,
+                                    int statusPin,
+                                    bool statusPullUp,
+                                    bool statusHighIsOn) {
+  Supla::Io::IoPin inputPin(statusPin, io);
+  inputPin.setPullUp(statusPullUp);
+  inputPin.setActiveHigh(statusHighIsOn);
+  inputPin.setMode(INPUT);
+  return inputPin;
+}
+
+}  // namespace
+
+BistableRelay::BistableRelay(Supla::Io::IoPin outputPin,
+                             Supla::Io::IoPin statusPin,
+                             _supla_int_t functions)
+    : Relay(outputPin, functions),
+      statusInputPin(statusPin) {
+  statusInputPin.setMode(INPUT);
+  stateOnInit = STATE_ON_INIT_KEEP;
+  setMinimumAllowedDurationMs(1000);
+}
+
 BistableRelay::BistableRelay(Supla::Io::Base *io,
                              int pin,
                              int statusPin,
@@ -39,31 +58,12 @@ BistableRelay::BistableRelay(Supla::Io::Base *io,
                              bool statusHighIsOn,
                              bool highIsOn,
                              _supla_int_t functions)
-    : BistableRelay(io,
-                    io,
-                    pin,
-                    statusPin,
-                    statusPullUp,
-                    statusHighIsOn,
-                    highIsOn,
+    : BistableRelay(MakeOutputPin(io, pin, highIsOn),
+                    MakeStatusInputPin(io,
+                                       statusPin,
+                                       statusPullUp,
+                                       statusHighIsOn),
                     functions) {
-}
-
-BistableRelay::BistableRelay(Supla::Io::Base *ioOut,
-                Supla::Io::Base *ioState,
-                int pin,
-                int statusPin,
-                bool statusPullUp,
-                bool statusHighIsOn,
-                bool highIsOn,
-                _supla_int_t functions) :
-    Relay(ioOut, pin, highIsOn, functions),
-    ioState(ioState),
-    statusPin(statusPin),
-    statusPullUp(statusPullUp),
-    statusHighIsOn(statusHighIsOn) {
-  stateOnInit = STATE_ON_INIT_KEEP;
-  setMinimumAllowedDurationMs(1000);
 }
 
 BistableRelay::BistableRelay(int pin,
@@ -72,28 +72,35 @@ BistableRelay::BistableRelay(int pin,
                              bool statusHighIsOn,
                              bool highIsOn,
                              _supla_int_t functions)
-    : BistableRelay(nullptr,
-                    nullptr,
-                    pin,
-                    statusPin,
-                    statusPullUp,
-                    statusHighIsOn,
-                    highIsOn,
+    : BistableRelay(MakeOutputPin(nullptr, pin, highIsOn),
+                    MakeStatusInputPin(nullptr,
+                                       statusPin,
+                                       statusPullUp,
+                                       statusHighIsOn),
+                    functions) {
+}
+
+BistableRelay::BistableRelay(Supla::Io::Base *ioOut,
+                             Supla::Io::Base *ioState,
+                             int pin,
+                             int statusPin,
+                             bool statusPullUp,
+                             bool statusHighIsOn,
+                             bool highIsOn,
+                             _supla_int_t functions)
+    : BistableRelay(MakeOutputPin(ioOut, pin, highIsOn),
+                    MakeStatusInputPin(ioState,
+                                       statusPin,
+                                       statusPullUp,
+                                       statusHighIsOn),
                     functions) {
 }
 
 void BistableRelay::onInit() {
-  if (statusPin >= 0) {
-    Supla::Io::pinMode(channel.getChannelNumber(),
-                       statusPin,
-                       statusPullUp ? INPUT_PULLUP : INPUT, ioState);
-    channel.setNewValue(isOn());
-  } else {
-    channel.setNewValue(false);
-  }
-
-  Supla::Io::pinMode(channel.getChannelNumber(), pin, OUTPUT, io);
-  Supla::Io::digitalWrite(channel.getChannelNumber(), pin, pinOffValue(), io);
+  statusInputPin.pinMode(channel.getChannelNumber());
+  channel.setNewValue(isOn());
+  outputPin.pinMode(channel.getChannelNumber());
+  outputPin.writeInactive(channel.getChannelNumber());
 
   busy = true;
   Supla::Control::Relay::onInit();
@@ -112,7 +119,7 @@ void BistableRelay::onInit() {
 void BistableRelay::iterateAlways() {
   Relay::iterateAlways();
 
-  if (statusPin >= 0 && (millis() - lastReadTime > 100)) {
+  if (millis() - lastReadTime > 100) {
     lastReadTime = millis();
     bool currentState = isOn();
     if (!isStatusUnknown() && currentState != channel.getValueBool()) {
@@ -130,7 +137,7 @@ void BistableRelay::iterateAlways() {
 
   if (busy && millis() - disarmTimeMs > 200) {
     busy = false;
-    Supla::Io::digitalWrite(channel.getChannelNumber(), pin, pinOffValue(), io);
+    outputPin.writeInactive(channel.getChannelNumber());
   }
 }
 
@@ -176,20 +183,18 @@ bool BistableRelay::isOn() {
   if (isStatusUnknown()) {
     return false;
   }
-  return Supla::Io::digitalRead(channel.getChannelNumber(),
-                                statusPin,
-                                ioState) == (statusHighIsOn ? HIGH : LOW);
+  return statusInputPin.readActive(channel.getChannelNumber());
 }
 
 bool BistableRelay::isStatusUnknown() {
-  return (statusPin < 0);
+  return statusInputPin.getPin() < 0;
 }
 
 void BistableRelay::internalToggle() {
   SUPLA_LOG_INFO("BistableRelay[%d] toggle relay", channel.getChannelNumber());
   busy = true;
   disarmTimeMs = millis();
-  Supla::Io::digitalWrite(channel.getChannelNumber(), pin, pinOnValue(), io);
+  outputPin.writeActive(channel.getChannelNumber());
 
   // Schedule save in 5 s after state change
   Supla::Storage::ScheduleSave(5000, 2000);
