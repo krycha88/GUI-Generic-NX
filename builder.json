@@ -68,26 +68,26 @@
 	"BASIC": {
 		"SUPLA_LAN_W5500": {
 			"name": "LAN W5500 (SPI, ESP32)",
-			"desc": "Ethernet W5500 przez SPI2_HOST na ESP32, z zachowaniem Wi-Fi. Wystarczy flaga SUPLA_LAN_W5500. Przypisania w src/src/network/lan_config.h: CS=5, IRQ=4, RST=-1, SCK=18, MISO=19, MOSI=23. Formularz SuplaDevice udostępnia DHCP i statyczne ustawienia IPv4. Piny LAN w GUI są tylko do odczytu.",
-			"alertOn": "Tylko ESP32. Podłącz moduł zgodnie z przypisaniami w lan_config.h; RST=-1 oznacza brak sterowania resetem.",
+			"desc": "Ethernet W5500 przez SPI na ESP32, z zachowaniem Wi-Fi. Wymaga podłączenia: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST niepodłączony). Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.",
+			"alertOn": "Tylko ESP32. Wymagane piny SPI: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.",
 			"defOn": false,
 			"depRel": ["SUPLA_LAN_LAN8720"],
 			"en": {
 				"name": "LAN W5500 (SPI, ESP32)",
-				"desc": "W5500 Ethernet over SPI2_HOST on ESP32, retaining Wi-Fi. Only SUPLA_LAN_W5500 is required. Pin assignments in src/src/network/lan_config.h: CS=5, IRQ=4, RST=-1, SCK=18, MISO=19, MOSI=23. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.",
-				"alertOn": "ESP32 only. Wire the module according to lan_config.h; RST=-1 disables reset control."
+				"desc": "W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Requires wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.",
+				"alertOn": "ESP32 only. Required SPI pins: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23."
 			}
 		},
 		"SUPLA_LAN_LAN8720": {
 			"name": "LAN LAN8720 (RMII, ESP32)",
-			"desc": "Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Wystarczy flaga SUPLA_LAN_LAN8720. Konfiguracja w src/src/network/lan_config.h: adres PHY=0, MDC=23, MDIO=18, POWER=-1, zewnętrzny zegar 50 MHz na GPIO0. RMII zajmuje też GPIO19, 21, 22, 25, 26, 27. Formularz SuplaDevice udostępnia DHCP i statyczne ustawienia IPv4. Piny LAN w GUI są tylko do odczytu.",
-			"alertOn": "Wymaga klasycznego ESP32 z RMII i połączeń zgodnych z lan_config.h. Nie obsługuje ESP8266, C3, S2 ani S3. POWER=-1 oznacza brak sterowania zasilaniem.",
+			"desc": "Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Konfiguracja: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, zewnętrzny zegar 50 MHz na GPIO0 (brak sterowania zasilaniem POWER). Szyna RMII zajmuje GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.",
+			"alertOn": "Wymaga klasycznego ESP32 z RMII oraz podłączenia: MDC=GPIO23, MDIO=GPIO18, CLK 50 MHz na GPIO0 oraz linii RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). Nie obsługuje ESP8266, C3, S2 ani S3.",
 			"defOn": false,
 			"depRel": ["SUPLA_LAN_W5500"],
 			"en": {
 				"name": "LAN LAN8720 (RMII, ESP32)",
-				"desc": "LAN8720 Ethernet on classic ESP32 with RMII, retaining Wi-Fi. Only SUPLA_LAN_LAN8720 is required. Configuration in src/src/network/lan_config.h: PHY address=0, MDC=23, MDIO=18, POWER=-1, external 50 MHz clock on GPIO0. RMII also reserves GPIO19, 21, 22, 25, 26 and 27. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.",
-				"alertOn": "Requires classic ESP32 with RMII and wiring matching lan_config.h. ESP8266, C3, S2 and S3 are unsupported. POWER=-1 disables power control."
+				"desc": "LAN8720 Ethernet on classic ESP32 with RMII, retaining Wi-Fi. Configuration: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, external 50 MHz clock on GPIO0 (POWER control disabled). RMII interface uses GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.",
+				"alertOn": "Requires classic ESP32 with RMII and wiring: MDC=GPIO23, MDIO=GPIO18, 50 MHz CLK on GPIO0, and RMII bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, S2 and S3 are unsupported."
 			}
 		},
 		"SUPLA_CONFIG": {
@@ -259,44 +259,44 @@
 		},
 		"SUPLA_WT32_ETH01_LAN8720": {
 			"name": "WT32-ETH01",
-			"desc": "WT32-ETH01 to wbudowany moduł szeregowo-ethernetowy oparty na jednostkach MCU WT32-S1 z serii ESP32.",
+			"desc": "Płytka WT32-ETH01 z układem LAN8720 (RMII) i ESP32. Wymaga podłączenia wewnętrznego: MDC=GPIO23, MDIO=GPIO18, zegar 50 MHz na GPIO0 (wyjście generatora modułu włączane przez GPIO16), szyna RMII na GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27.",
 			"defOn": false,
 			"en": {
 				"name": "WT32-ETH01",
-				"desc": "WT32-ETH01 to built-in serial-over-ethernet module based on MCU WT32-S1 series ESP32."
+				"desc": "WT32-ETH01 board with LAN8720 (RMII) and ESP32. Internal wiring: MDC=GPIO23, MDIO=GPIO18, 50 MHz clock on GPIO0 (module oscillator enabled via GPIO16), RMII bus on GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27."
 			},
 			"es": {
 				"name": "WT32-ETH01",
-				"desc": "WT32-ETH01 es un módulo serial-over-ethernet incorporado basado en la serie MCU WT32-S1 ESP32."
+				"desc": "Placa WT32-ETH01 con LAN8720 (RMII) y ESP32. Conexiones: MDC=GPIO23, MDIO=GPIO18, reloj de 50 MHz en GPIO0 (oscilador habilitado por GPIO16), bus RMII en GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27."
 			},
 			"de": {
 				"name": "WT32-ETH01",
-				"desc": "WT32-ETH01 zu integriertem Serial-over-Ethernet-Modul basierend auf dem MCU WT32-S1 Serie ESP32."
+				"desc": "WT32-ETH01 Board mit LAN8720 (RMII) und ESP32. Anschlüsse: MDC=GPIO23, MDIO=GPIO18, 50 MHz Takt an GPIO0 (Oszillator über GPIO16 aktiviert), RMII-Bus an GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27."
 			},
 			"fr": {
 				"name": "WT32-ETH01",
-				"desc": "WT32-ETH01 vers module série-sur-Ethernet intégré basé sur la série MCU WT32-S1 ESP32."
+				"desc": "Carte WT32-ETH01 avec LAN8720 (RMII) et ESP32. Câblage: MDC=GPIO23, MDIO=GPIO18, horloge 50 MHz sur GPIO0 (oscillateur activé via GPIO16), bus RMII sur GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27."
 			}
 		},
 		"SUPLA_ETH01_LAN8720": {
 			"name": "LAN8720",
-			"desc": "Moduł Ethernet oparty na układzie LAN8720. Działa tylko z ESP32.",
+			"desc": "Moduł Ethernet LAN8720 (RMII) dla ESP32. Wymaga podłączenia: MDC=GPIO23, MDIO=GPIO18, zegar 50 MHz na GPIO0 oraz szyny RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27).",
 			"defOn": false,
 			"en": {
 				"name": "LAN8720",
-				"desc": "Module Ethernet based on LAN8720. Works only with ESP32."
+				"desc": "LAN8720 Ethernet module (RMII) for ESP32. Requires wiring: MDC=GPIO23, MDIO=GPIO18, 50 MHz clock on GPIO0, and RMII bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27)."
 			},
 			"es": {
 				"name": "LAN8720",
-				"desc": "Módulo Ethernet basado en LAN8720. Compatible únicamente con ESP32."
+				"desc": "Módulo Ethernet LAN8720 (RMII) para ESP32. Requiere conexión: MDC=GPIO23, MDIO=GPIO18, reloj de 50 MHz en GPIO0 y bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27)."
 			},
 			"de": {
 				"name": "LAN8720",
-				"desc": "Ethernet-Modul basierend auf LAN8720. Funktioniert nur mit ESP32."
+				"desc": "LAN8720 Ethernet-Modul (RMII) für ESP32. Erfordert Verdrahtung: MDC=GPIO23, MDIO=GPIO18, 50 MHz Takt an GPIO0 und RMII-Bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27)."
 			},
 			"fr": {
 				"name": "LAN8720",
-				"desc": "Module Ethernet basé sur le LAN8720. Fonctionne uniquement avec l'ESP32."
+				"desc": "Module Ethernet LAN8720 (RMII) pour ESP32. Nécessite le câblage: MDC=GPIO23, MDIO=GPIO18, horloge 50 MHz sur GPIO0 et bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27)."
 			}
 		}
 	},
@@ -304,7 +304,7 @@
 		"SUPLA_HVAC": {
 			"name": "Ogrzewanie i chłodzenie (HVAC)",
 			"desc": "Włącza obsługę HVAC do sterowania ogrzewaniem i chłodzeniem. Funkcje i GPIO konfiguruje się w GUI urządzenia.",
-			"defOn": true,
+			"defOn": false,
 			"en": {
 				"name": "Heating and cooling (HVAC)",
 				"desc": "Enables HVAC for heating and cooling control. Configure functions and GPIOs in the device GUI."
