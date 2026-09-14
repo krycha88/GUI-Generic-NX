@@ -87,21 +87,20 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
       snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
     }
 
-    Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-    sender->sendLabelFor(name, label);
-
-    Supla::sendFlash(sender, PSTR("<input type=\"hidden\" name=\""));
-    sender->send(name);
-    Supla::sendFlash(sender, PSTR("\" value=\"0\">"));
-
-    Supla::sendFlash(sender, PSTR("<input type=\"checkbox\" name=\""));
-    sender->send(name);
-    Supla::sendFlash(sender, PSTR("\" value=\"1\""));
-    if (enabled)
-      Supla::sendFlash(sender, PSTR(" checked"));
-    Supla::sendFlash(sender, PSTR(">"));
-
-    Supla::sendFlash(sender, PSTR("</div>"));
+    sender->formField([&]() {
+      sender->voidTag("input")
+          .attr("type", "hidden")
+          .attr("name", name)
+          .attr("value", "0")
+          .finish();
+      sender->labelFor(name, label);
+      sender->tag("label").body([&]() {
+        sender->tag("span").attr("class", "switch").body([&]() {
+          sender->checkboxInput(name, name, enabled, "1");
+          sender->tag("span").attr("class", "slider").body("");
+        });
+      });
+    }, "form-field right-checkbox");
   }
 
   Supla::sendFlash(sender, PSTR("</div>"));  // .box
