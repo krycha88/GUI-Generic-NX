@@ -52,6 +52,7 @@
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
 #include "src/html/HLWCalibrationParameters.h"
+#include "src/html/local_web_server_parameter.h"
 
 #include "src/sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_DIRECT_LINKS
@@ -115,6 +116,7 @@ void setup() {
 #endif
 
   new Supla::Html::StatusLedParameters;
+  new Supla::Html::LocalWebServerParameter;
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonParameter;
@@ -168,10 +170,13 @@ void loop() {
   //   delay(1);
   // }
 
-  static bool LOCAL_WEB_SERVER = false;
-  if (!LOCAL_WEB_SERVER) {
+  static bool localWebServerStarted = false;
+  uint8_t localWebServerEnabled = 1;
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg) cfg->getUInt8(Supla::Html::LocalWebServerTag, &localWebServerEnabled);
+  if (localWebServerEnabled && !localWebServerStarted) {
     if (Supla::Network::IsReady()) {
-      LOCAL_WEB_SERVER = true;
+      localWebServerStarted = true;
       SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
     }
   }
