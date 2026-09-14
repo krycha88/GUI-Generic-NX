@@ -345,7 +345,6 @@
 			"defOn": false,
 			"depOn": [
 				"SUPLA_ROLLERSHUTTER",
-				"SUPLA_DIRECT_LINKS",
 				"SUPLA_LED"
 			],
 			"en": {

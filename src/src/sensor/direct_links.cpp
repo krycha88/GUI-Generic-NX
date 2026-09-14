@@ -31,7 +31,7 @@ namespace DirectLinks {
 #ifdef ARDUINO_ARCH_ESP8266
 constexpr uint8_t SlotCount = 1;
 #else
-constexpr uint8_t SlotCount = 2;
+constexpr uint8_t SlotCount = 4;
 #endif
 constexpr size_t UrlSize = 256;
 constexpr uint8_t FirstChannel = 122;
