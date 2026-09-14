@@ -15,6 +15,7 @@
 */
 #include "UpdateBuilder.h"
 
+#ifdef SUPLA_HTTP_UPDATE
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
 #include <ESP8266httpUpdate.h>
@@ -127,3 +128,4 @@ int UpdateBuilder::check() {
   client.stop();
   return result;
 }
+#endif  // SUPLA_HTTP_UPDATE

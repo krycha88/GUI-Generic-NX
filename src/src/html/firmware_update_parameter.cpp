@@ -1,6 +1,8 @@
 #include "../network/flash_web.h"
 #include "../network/esp_web_server_auth.h"
 #include "firmware_update_parameter.h"
+
+#ifdef SUPLA_HTTP_UPDATE
 #include <supla/network/esp_web_server.h>
 
 #ifdef ARDUINO_ARCH_ESP32
@@ -53,3 +55,4 @@ void FirmwareUpdateParameter::send(Supla::WebSender* sender) {
 
 }  // namespace Html
 }  // namespace Supla
+#endif  // SUPLA_HTTP_UPDATE

@@ -16,6 +16,7 @@
 
 #include "UpdateURL.h"
 
+#ifdef SUPLA_HTTP_UPDATE
 UpdateURL::UpdateURL(const char* url) {
   Serial.println();
   Serial.println("===== OTA URL =====");
@@ -109,3 +110,4 @@ int UpdateURL::update() {
 
   return ret;
 }
+#endif  // SUPLA_HTTP_UPDATE

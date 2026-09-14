@@ -2,14 +2,14 @@
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
 
-#ifdef ESP8266
+#if defined(SUPLA_HTTP_UPDATE) && defined(ESP8266)
 #include <ESP8266WebServer.h>
 #include <ESP8266httpUpdate.h>
 #include <Updater.h>
 extern ESP8266WebServer server;
 #endif
 
-#ifdef ESP32
+#if defined(SUPLA_HTTP_UPDATE) && defined(ESP32)
 #include <WebServer.h>
 #include <Update.h>
 extern WebServer server;

@@ -139,7 +139,7 @@ class Manager : public Supla::Element {
   void iterateAlways() override;
   void stop() {
 #if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED) && defined(SUPLA_DIRECT_LINKS)
-    SuplaOled::setTlsPaused(false);
+   // SuplaOled::setTlsPaused(false);
 #endif
     if (client) client->stop();
     client = nullptr;
@@ -190,9 +190,9 @@ void Manager::begin(uint8_t slot) {
                  static_cast<unsigned long>(time(nullptr)));
   client = &plain;
   if (address.tls) {
-#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED) && defined(SUPLA_DIRECT_LINKS)
-    SuplaOled::setTlsPaused(true);
-#endif
+// #if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED) && defined(SUPLA_DIRECT_LINKS)
+//     SuplaOled::setTlsPaused(true);
+// #endif
 #ifdef ARDUINO_ARCH_ESP8266
     SUPLA_LOG_INFO("DirectLinks[%u]: before TLS heap=%lu maxBlock=%lu", slot + 1,
                    static_cast<unsigned long>(ESP.getFreeHeap()),

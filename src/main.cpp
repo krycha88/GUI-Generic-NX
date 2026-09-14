@@ -31,7 +31,9 @@
 #include <supla/network/html/device_info.h>
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
+#ifdef SUPLA_HTTP_UPDATE
 #include <supla/network/html/button_update.h>
+#endif
 #include <supla/network/html/button_type_parameters.h>
 #include <supla/network/html/button_hold_time_parameters.h>
 #include <supla/protocol/supla_srpc.h>

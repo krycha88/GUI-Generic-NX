@@ -1,5 +1,7 @@
 #include "../network/flash_web.h"
 #include "HTTPUpdateServer.h"
+
+#ifdef SUPLA_HTTP_UPDATE
 #include "UpdateURL.h"
 #include "UpdateBuilder.h"
 #include "SuplaUpdateCommon.h"
@@ -368,3 +370,4 @@ const char *HTTPUpdateServer::getUpdateBuilderUrl() {
 #endif  // OPTIONS_HASH
 }  // namespace Html
 }  // namespace Supla
+#endif  // SUPLA_HTTP_UPDATE

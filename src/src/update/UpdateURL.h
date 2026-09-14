@@ -18,9 +18,9 @@
 
 #include <Arduino.h>
 
-#ifdef ARDUINO_ARCH_ESP8266
+#if defined(SUPLA_HTTP_UPDATE) && defined(ARDUINO_ARCH_ESP8266)
 #include <ESP8266httpUpdate.h>
-#elif ARDUINO_ARCH_ESP32
+#elif defined(SUPLA_HTTP_UPDATE) && defined(ARDUINO_ARCH_ESP32)
 #include <WiFi.h>
 #include <WiFiClient.h>
 #include <HTTPUpdate.h>
