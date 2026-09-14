@@ -449,7 +449,10 @@ class Page : public Supla::CustomHtmlElement {
  public:
   Page() : CustomHtmlElement("/direct-links", Supla::HTML_SECTION_BUTTON_AFTER) {}
   void send(Supla::WebSender *sender) override {
-    Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/direct-links'\">Direct Links</button>"));
+    sender->tag("button")
+        .attr("type", "button")
+        .attr("onclick", "location.href='/direct-links'")
+        .body("Direct Links");
   }
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
@@ -462,11 +465,7 @@ class Page : public Supla::CustomHtmlElement {
 };
 
 void Page::sendCustom(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<style>"
-      ".d{display:flex;gap:8px;margin:8px 0}.d label{width:190px}"
-      ".d input,.d select{flex:1;min-width:0}"
-      "@media(max-width:520px){.d{display:block}.d input,.d select{width:100%}}"
-      "</style><div class='box'><h3>Direct Link Sensors</h3>"
+  Supla::sendFlash(sender, PSTR("<div class='box'><h3>Direct Link Sensors</h3>"
       "<p>Changes require saving and restarting the device. An empty URL removes the entry.</p>"));
 #ifdef ARDUINO_ARCH_ESP8266
   Supla::sendFlash(sender, PSTR("<p>HTTPS: server certificates are not verified. Use HTTP only on a trusted network.</p></div>"));
@@ -479,51 +478,54 @@ void Page::sendCustom(Supla::WebSender *sender) {
     load(i, s);
     char key[16], label[80];
     snprintf(label, sizeof(label), "Source %u / channel %u", i + 1, FirstChannel + i);
-    Supla::sendFlash(sender, PSTR("<div class='box'><h3>"));
-    sender->send(label);
-    Supla::sendFlash(sender, PSTR("</h3><form method='POST' action='/direct-links'>"));
+    auto form = sender->tag("form");
+    form.attr("class", "box").attr("method", "POST").attr("action", "/direct-links").close();
+    sender->tag("h3").body(label);
     snprintf(key, sizeof(key), "dl%u_url", i);
-    Supla::sendFlash(sender, PSTR("<div class='d'>"));
-    sender->sendLabelFor(key, "Direct Link");
-    sender->voidTag("input").attr("type", "url").attr("name", key).attr("id", key)
-        .attr("maxlength", 255).attr("value", s.url).attr("autocomplete", "off");
-    Supla::sendFlash(sender, PSTR("</div>"));
+    sender->labeledField(key, "Direct Link", [&]() {
+      sender->voidTag("input").attr("type", "url").attr("name", key).attr("id", key)
+          .attr("maxlength", 255).attr("value", s.url).attr("autocomplete", "off");
+    });
     snprintf(key, sizeof(key), "dl%u_type", i);
-    Supla::sendFlash(sender, PSTR("<div class='d'>"));
-    sender->sendLabelFor(key, "Measurement type");
-    Supla::sendFlash(sender, PSTR("<select "));
-    sender->sendNameAndId(key);
-    Supla::sendFlash(sender, PSTR(">"));
-    sender->sendSelectItem(Temperature, "Temperature", s.type == Temperature);
-    sender->sendSelectItem(TempHumidity, "Temperature and humidity", s.type == TempHumidity);
-    sender->sendSelectItem(Pressure, "Pressure", s.type == Pressure);
-    sender->sendSelectItem(Meter1, "Single-phase energy meter", s.type == Meter1);
-    sender->sendSelectItem(Meter3, "Three-phase energy meter", s.type == Meter3);
-    sender->sendSelectItem(Distance, "Distance", s.type == Distance);
-    sender->sendSelectItem(Depth, "Depth", s.type == Depth);
-    Supla::sendFlash(sender, PSTR("</select></div>"));
+    sender->labeledField(key, "Measurement type", [&]() {
+      sender->selectInput(key, key, [&]() {
+        sender->selectOption(Temperature, "Temperature", s.type == Temperature);
+        sender->selectOption(TempHumidity, "Temperature and humidity", s.type == TempHumidity);
+        sender->selectOption(Pressure, "Pressure", s.type == Pressure);
+        sender->selectOption(Meter1, "Single-phase energy meter", s.type == Meter1);
+        sender->selectOption(Meter3, "Three-phase energy meter", s.type == Meter3);
+        sender->selectOption(Distance, "Distance", s.type == Distance);
+        sender->selectOption(Depth, "Depth", s.type == Depth);
+      });
+    });
     snprintf(key, sizeof(key), "dl%u_interval", i);
-    Supla::sendFlash(sender, PSTR("<div class='d'>"));
-    sender->sendLabelFor(key, "Read interval (seconds)");
-    sender->voidTag("input").attr("type", "number").attr("name", key).attr("id", key)
-        .attr("min", 15).attr("max", 3600).attr("value", s.interval).attrIf("required", true);
-    Supla::sendFlash(sender, PSTR("</div>"));
+    sender->labeledField(key, "Read interval (seconds)", [&]() {
+      sender->numberInput(key, key, {15, 3600, s.interval, 1});
+    });
     snprintf(key, sizeof(key), "dl%u_enabled", i);
-    Supla::sendFlash(sender, PSTR("<div class='d'>"));
-    sender->sendLabelFor(key, "State");
-    Supla::sendFlash(sender, PSTR("<select "));
-    sender->sendNameAndId(key);
-    Supla::sendFlash(sender, PSTR(">"));
-    sender->sendSelectItem(0, "Disabled", !s.enabled);
-    sender->sendSelectItem(1, "Enabled", s.enabled);
-    Supla::sendFlash(sender, PSTR("</select></div><p>Status: "));
+    sender->labeledField(key, "State", [&]() {
+      sender->voidTag("input")
+          .attr("type", "hidden")
+          .attr("name", key)
+          .attr("value", "0")
+          .finish();
+      sender->tag("label").body([&]() {
+        sender->tag("span").attr("class", "switch").body([&]() {
+          sender->checkboxInput(key, key, s.enabled, "1");
+          sender->tag("span").attr("class", "slider").body("");
+        });
+      });
+    }, "form-field right-checkbox");
+    Supla::sendFlash(sender, PSTR("<p>Status: "));
     sender->send(restartRequired ? "Restart required" : slots[i].status);
     if (slots[i].succeeded) {
       snprintf(label, sizeof(label), " / last successful reading: %lu s ago",
                static_cast<unsigned long>((millis() - slots[i].lastSuccess) / 1000));
       sender->send(label);
     }
-    Supla::sendFlash(sender, PSTR("</p><button type='submit'>Save</button></form></div>"));
+    Supla::sendFlash(sender, PSTR("</p>"));
+    sender->tag("button").attr("type", "submit").body("Save");
+    form.end();
   }
 }
 
