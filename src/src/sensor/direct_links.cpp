@@ -17,7 +17,6 @@
 #include <supla/storage/storage.h>
 #include <supla/sensor/electricity_meter.h>
 #include <time.h>
-#include <new>
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
 #include <WiFiClientSecureBearSSL.h>
@@ -202,7 +201,7 @@ void Manager::begin(uint8_t slot) {
       SUPLA_LOG_WARNING("DirectLinks[%u]: skipping TLS: need heap>=8000 and maxBlock>=4000 before client allocation", slot + 1);
       finish("Insufficient RAM for HTTPS"); return;
     }
-    if (!secure) secure = ::new (std::nothrow) BearSSL::WiFiClientSecure;
+    if (!secure) secure = new BearSSL::WiFiClientSecure;
     if (!secure) { finish("Insufficient RAM for HTTPS"); return; }
     secure->setInsecure();
     secure->setBufferSizes(512, 256);
@@ -215,7 +214,7 @@ void Manager::begin(uint8_t slot) {
     }
 #else
     if (time(nullptr) < 1700000000) { finish("Waiting for SUPLA time sync"); return; }
-    if (!secure) secure = new (std::nothrow) WiFiClientSecure;
+    if (!secure) secure = new WiFiClientSecure;
     if (!secure) { finish("Insufficient RAM for HTTPS"); return; }
     secure->setCACert(directLinksCA);
     secure->setHandshakeTimeout(5);
@@ -592,17 +591,17 @@ void setupDirectLinks() {
     if (!s.enabled || !s.url[0]) continue;
     Runtime &r = slots[i];
     if (Supla::Channel::GetByChannelNumber(FirstChannel + i)) { r.status = "Channel number conflict"; continue; }
-    if (!manager) manager = new (std::nothrow) Manager;
+    if (!manager) manager = new Manager;
     if (!manager) { r.status = "Insufficient RAM"; continue; }
     r.type = static_cast<Type>(s.type);
     r.interval = s.interval;
     Supla::Element *created = nullptr;
     if (r.type == Meter1 || r.type == Meter3) {
-      r.meter = new (std::nothrow) RemoteMeter(r.type == Meter1);
+      r.meter = new RemoteMeter(r.type == Meter1);
       created = r.meter;
       if (r.meter) r.channel = r.meter->getChannel();
     } else {
-      auto element = new (std::nothrow) Supla::ChannelElement(FirstChannel + i);
+      auto element = new Supla::ChannelElement(FirstChannel + i);
       created = element;
       if (element) r.channel = element->getChannel();
       if (r.channel) {
