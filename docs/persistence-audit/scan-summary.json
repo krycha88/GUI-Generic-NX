@@ -1,0 +1,8 @@
+{
+  "source_files_scanned": 1652,
+  "call_and_wrapper_references": 1697,
+  "item_expressions": 516,
+  "tag_symbols": 89,
+  "exact_ConfigParameter_files": [],
+  "scope": "All rg-visible source files including hidden paths, excluding .git, .pio, managed_components; declarations and comments filtered heuristically; no preprocessor or linker analysis"
+}
