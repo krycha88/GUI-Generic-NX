@@ -150,3 +150,15 @@ bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal,
   // SUPLA_LOG_DEBUG("# Set Param[%s]: %d", key, value);
   return true;
 }
+
+ButtonFunction getButtonFunction(int gpio) {
+  char key[20];
+  snprintf(key, sizeof(key), "btnFunc%d", gpio);
+  int32_t value = BUTTON_FUNCTION_LEGACY;
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg)
+    cfg->getInt32(key, &value);
+  if (value < BUTTON_FUNCTION_LEGACY || value > BUTTON_FUNCTION_PANEL_OK)
+    value = BUTTON_FUNCTION_LEGACY;
+  return static_cast<ButtonFunction>(value);
+}

@@ -32,7 +32,11 @@
 enum customActions
 {
   OLED_TURN_ON = 99,
-  OLED_NEXT_FRAME
+  OLED_NEXT_FRAME,
+  OLED_PANEL_MINUS = 1000,
+  OLED_PANEL_PLUS,
+  OLED_PANEL_OK_LONG,
+  OLED_PANEL_OK_SHORT
 };
 
 enum _OLED
@@ -81,6 +85,20 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
  private:
   void setupAnimate();
   void initializeDisplay();
+  void handlePanelAction(int event, int action);
+  bool drawPanel();
+  enum class PanelState : uint8_t { Browse, ConfirmOff, Menu, Screens, Mode };
+  PanelState panelState = PanelState::Browse;
+  bool panelActive = false;
+  bool panelConfirm = false;
+  bool panelError = false;
+  uint8_t panelSelection = 0;
+  uint8_t panelMode = 0;
+  uint32_t panelLastInput = 0;
+  uint32_t panelLastDraw = 0;
+#ifdef SUPLA_HVAC
+  Supla::Control::HvacBase *panelHvac = nullptr;
+#endif
 
  private:
   static OLEDDisplay* display;
@@ -139,8 +157,8 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
 #ifdef SUPLA_HVAC
   static void displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
   static Supla::Control::HvacBase* getActiveThermostat();
-  void bindThermostatButtons();
 #endif
+  void bindThermostatButtons();
   bool oledON = true;
   bool uiInitialized = false;
 

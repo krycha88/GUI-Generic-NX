@@ -14,3 +14,17 @@ void cfgGetString(const char *key, char *value, size_t maxSize, const char *def 
 uint32_t cfgGetStringAsUInt32(const char *key, uint32_t def = 0);
 bool cfgSetUInt32(const char *key, uint32_t value, uint32_t minVal, uint32_t maxVal, uint32_t &varRef);
 bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal, int32_t &varRef);
+
+enum ButtonFunction : uint8_t {
+  BUTTON_FUNCTION_LEGACY,
+  BUTTON_FUNCTION_HVAC_MINUS,
+  BUTTON_FUNCTION_HVAC_PLUS,
+  BUTTON_FUNCTION_HVAC_MODE,
+  BUTTON_FUNCTION_OLED_CONFIG,
+  BUTTON_FUNCTION_CONFIG,
+  BUTTON_FUNCTION_PANEL_MINUS,
+  BUTTON_FUNCTION_PANEL_PLUS,
+  BUTTON_FUNCTION_PANEL_OK
+};
+
+ButtonFunction getButtonFunction(int gpio);

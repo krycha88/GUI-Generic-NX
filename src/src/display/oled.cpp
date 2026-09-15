@@ -1,6 +1,6 @@
-#include "../network/flash_web.h"
 #ifdef SUPLA_OLED
 #include "oled.h"
+#include "../device/storage.h"
 
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
@@ -16,10 +16,10 @@
 #include "../control/ThermostatGUI.h"
 #endif
 
-#ifdef SUPLA_HVAC
 #include <supla/actions.h>
-#include <supla/control/button.h>
 #include <supla/events.h>
+#ifdef SUPLA_BUTTON
+#include <supla/control/button.h>
 #endif
 
 #include <SuplaDevice.h>
@@ -724,36 +724,66 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
   }
 }
 
+#endif
+
 void SuplaOled::bindThermostatButtons() {
 #ifdef SUPLA_BUTTON
+  bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    if (config.channels[i].type != CHANNEL_BUTTON && config.channels[i].type != CHANNEL_BUTTON_INVERTED)
+    const auto &channel = config.channels[i];
+    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED &&
+        channel.type != CHANNEL_BUTTON_NOPULLUP && channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
       continue;
 
-    auto button = cm.getButtonByChannelNumber(config.channels[i].suplaChannelNumber);
+    auto function = getButtonFunction(channel.gpio);
+    const bool panelButton = function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK;
+    if (panelButton) {
+      const uint8_t index = function - BUTTON_FUNCTION_PANEL_MINUS;
+      if (panelBound[index])
+        continue;
+      panelBound[index] = true;
+    }
+    auto button = panelButton ? cm.panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] :
+                                cm.getButtonByChannelNumber(channel.suplaChannelNumber);
     if (!button)
       continue;
-
-    uint8_t group = config.channels[i].group;
-
-    switch (group) {
-      case 1:
-        button->addAction(Supla::DECREASE_TEMPERATURE, this, Supla::CONDITIONAL_ON_PRESS);
+    if (function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
+      const int action = function == BUTTON_FUNCTION_PANEL_MINUS ? OLED_PANEL_MINUS : OLED_PANEL_PLUS;
+      button->addAction(action, this, Supla::ON_PRESS);
+      button->addAction(action, this, Supla::ON_HOLD);
+      continue;
+    }
+    if (function == BUTTON_FUNCTION_PANEL_OK) {
+      button->addAction(OLED_PANEL_OK_LONG, this, Supla::ON_HOLD);
+      button->addAction(OLED_PANEL_OK_SHORT, this, Supla::CONDITIONAL_ON_RELEASE);
+      continue;
+    }
+    if (function == BUTTON_FUNCTION_OLED_CONFIG) {
+      button->addAction(OLED_NEXT_FRAME, this, Supla::CONDITIONAL_ON_RELEASE);
+      continue;
+    }
+#ifdef SUPLA_HVAC
+    if (function == BUTTON_FUNCTION_LEGACY)
+      continue;
+    switch (function) {
+      case BUTTON_FUNCTION_HVAC_MINUS:
+      case BUTTON_FUNCTION_HVAC_PLUS: {
+        const int action = function == BUTTON_FUNCTION_HVAC_MINUS ? Supla::DECREASE_TEMPERATURE : Supla::INCREASE_TEMPERATURE;
+        button->addAction(action, this, Supla::CONDITIONAL_ON_PRESS);
+        button->addAction(action, this, Supla::ON_HOLD);
         break;
-      case 2:
-        button->addAction(Supla::INCREASE_TEMPERATURE, this, Supla::CONDITIONAL_ON_PRESS);
-        break;
-      case 3:
+      }
+      case BUTTON_FUNCTION_HVAC_MODE:
         button->addAction(Supla::TOGGLE, this, Supla::CONDITIONAL_ON_RELEASE);
         button->addAction(Supla::TOGGLE_MANUAL_WEEKLY_SCHEDULE_MODES, this, Supla::ON_HOLD_RELEASE);
         break;
       default:
         break;
     }
+#endif
   }
 #endif
 }
-#endif
 
 SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPin), scl(sclPin) {
   Serial.println(F("SuplaOled::onInit START"));
@@ -982,9 +1012,7 @@ void SuplaOled::onInit() {
       thermostatFrames = frameCount;
   }
 
-#ifdef SUPLA_HVAC
   bindThermostatButtons();
-#endif
 
   // Brak kanałów → pusty ekran
   if (frameCount == 0) {
@@ -1053,9 +1081,23 @@ void SuplaOled::iterateAlways() {
   }
 
   if (currentStatus == STATUS_CONFIG_MODE) {
+    panelState = PanelState::Browse;
+    panelConfirm = false;
+    panelActive = false;
     displayConfigMode(display);
     return;
   }
+
+  if (panelActive && millis() - panelLastInput >= 15000) {
+    ui->switchToFrame(0);
+    ui->getUiState()->frameState = FIXED;
+    panelState = PanelState::Browse;
+    panelConfirm = false;
+    panelActive = false;
+    panelError = false;
+  }
+  if (drawPanel())
+    return;
 
   // odczyt z konfiguracji OLED
   int backlightTime = oledConfig.backlightTime;  // w sekundach
@@ -1064,13 +1106,13 @@ void SuplaOled::iterateAlways() {
   // automatyczne wyłączanie podświetlenia
   if ((currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_NETWORK_DISCONNECTED || currentStatus == STATUS_INITIALIZED ||
        currentStatus == STATUS_REGISTER_IN_PROGRESS) &&
-      backlightTime != 0) {
-    if (millis() - timeLastChangeOled > (unsigned long)(backlightTime * 1000) && this->isDisplayEnabled()) {
+      (backlightTime != 0 || panelActive)) {
+    if (!panelActive && backlightTime != 0 && millis() - timeLastChangeOled > (unsigned long)(backlightTime * 1000) && this->isDisplayEnabled()) {
       this->enableDisplay(false);
     }
 
     // automatyczna zmiana ramek
-    if (screenTime > 0 && getFrameCount() > 1) {
+    if (!panelActive && screenTime > 0 && getFrameCount() > 1) {
       ui->enableAutoTransition();
       ui->setTimePerFrame(screenTime * 1000);
     }
@@ -1079,10 +1121,7 @@ void SuplaOled::iterateAlways() {
     }
 
     // aktualizacja UI
-    int remainingTimeBudget = ui->update();
-    if (remainingTimeBudget > 0) {
-      delay(remainingTimeBudget);
-    }
+    ui->update();
   }
   else {
     displayUiSuplaStatus(display);
@@ -1112,8 +1151,225 @@ void SuplaOled::setupAnimate() {
   }
 }
 
+void SuplaOled::handlePanelAction(int event, int action) {
+  if (!ui || !uiInitialized || SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE)
+    return;
+
+  const uint32_t now = millis();
+  if (panelActive && now - panelLastInput >= 15000) {
+    ui->switchToFrame(0);
+    ui->getUiState()->frameState = FIXED;
+    panelState = PanelState::Browse;
+    panelConfirm = false;
+    panelError = false;
+  }
+  if (event == Supla::ON_HOLD && action != OLED_PANEL_OK_LONG && panelState != PanelState::Browse)
+    return;
+  panelActive = true;
+  panelLastInput = now;
+  enableDisplay(true);
+
+  if (action == OLED_PANEL_OK_LONG) {
+    ui->switchToFrame(ui->getUiState()->currentFrame);
+    ui->getUiState()->frameState = FIXED;
+  }
+#ifdef SUPLA_HVAC
+  if (panelState == PanelState::Browse) {
+    if (!panelHvac) {
+      for (uint8_t i = 0; i < frameCount; i++) {
+        if (oled[i].hvac) {
+          panelHvac = oled[i].hvac;
+          break;
+        }
+      }
+    }
+  }
+#endif
+  panelError = false;
+  if (action == OLED_PANEL_OK_LONG) {
+    panelState = panelState == PanelState::Browse ? PanelState::Menu : PanelState::Browse;
+    panelSelection = 1;
+    panelConfirm = false;
+    panelLastDraw = now - 100;
+    if (panelState == PanelState::Browse)
+      ui->switchToFrame(0);
+    return;
+  }
+
+  const bool ok = action == OLED_PANEL_OK_SHORT;
+  const int direction = action == OLED_PANEL_MINUS ? -1 : 1;
+  if (panelState == PanelState::Browse) {
+#ifdef SUPLA_HVAC
+    if (!panelHvac)
+      return;
+    for (uint8_t i = 0; i < frameCount; i++) {
+      if (oled[i].hvac == panelHvac) {
+        ui->switchToFrame(i);
+        break;
+      }
+    }
+    const bool off = panelHvac->getChannel()->getHvacMode() == SUPLA_HVAC_MODE_OFF;
+    if (ok) {
+      if (off)
+        panelHvac->handleAction(event, Supla::TURN_ON);
+      else {
+        panelConfirm = false;
+        panelState = PanelState::ConfirmOff;
+      }
+    }
+    else if (!off) {
+      panelHvac->handleAction(event, direction > 0 ? Supla::INCREASE_TEMPERATURE : Supla::DECREASE_TEMPERATURE);
+    }
+#endif
+    return;
+  }
+  if (panelState == PanelState::Screens) {
+    if (ok)
+      panelState = PanelState::Browse;
+    else if (frameCount > 0) {
+      const int current = ui->getUiState()->currentFrame;
+      ui->switchToFrame((current + frameCount + direction) % frameCount);
+    }
+#ifdef SUPLA_HVAC
+    if (ok) {
+      if (auto active = getActiveThermostat())
+        panelHvac = active;
+    }
+#endif
+    return;
+  }
+  if (panelState == PanelState::Menu) {
+    if (!ok) {
+      panelSelection = (panelSelection + direction + 4) % 4;
+#ifdef SUPLA_HVAC
+      if (panelSelection == 0 && !panelHvac)
+#else
+      if (panelSelection == 0)
+#endif
+        panelSelection = (panelSelection + direction + 4) % 4;
+    }
+    else if (panelSelection == 1) {
+      panelState = PanelState::Screens;
+    }
+#ifdef SUPLA_HVAC
+    else if (panelSelection == 0 && panelHvac) {
+      const int modes[] = {SUPLA_HVAC_MODE_HEAT, SUPLA_HVAC_MODE_COOL, SUPLA_HVAC_MODE_HEAT_COOL, SUPLA_HVAC_MODE_OFF};
+      panelMode = 3;
+      for (uint8_t i = 0; i < 4; i++) {
+        if (modes[i] == panelHvac->getChannel()->getHvacMode())
+          panelMode = i;
+      }
+      panelState = PanelState::Mode;
+    }
+#endif
+    else if (panelSelection == 2) {
+      panelState = PanelState::Browse;
+      SuplaDevice.handleAction(event, Supla::ENTER_CONFIG_MODE);
+    }
+    else {
+      panelState = PanelState::Browse;
+      ui->switchToFrame(0);
+    }
+    return;
+  }
+#ifdef SUPLA_HVAC
+  if (!panelHvac) {
+    panelState = PanelState::Browse;
+    return;
+  }
+  if (panelState == PanelState::ConfirmOff) {
+    if (ok) {
+      if (panelConfirm)
+        panelHvac->handleAction(event, Supla::TURN_OFF);
+      panelState = PanelState::Browse;
+      panelConfirm = false;
+    }
+    else {
+      panelConfirm = direction > 0;
+    }
+  }
+  else if (panelState == PanelState::Mode) {
+    const int modes[] = {SUPLA_HVAC_MODE_HEAT, SUPLA_HVAC_MODE_COOL, SUPLA_HVAC_MODE_HEAT_COOL, SUPLA_HVAC_MODE_OFF};
+    if (ok) {
+      if (modes[panelMode] == SUPLA_HVAC_MODE_OFF) {
+        panelConfirm = false;
+        panelState = PanelState::ConfirmOff;
+      }
+      else if (panelHvac->isModeSupported(modes[panelMode]) && panelHvac->applyNewRuntimeSettings(modes[panelMode])) {
+        panelState = PanelState::Browse;
+      }
+      else {
+        panelError = true;
+      }
+    }
+    else {
+      for (uint8_t i = 0; i < 4; i++) {
+        panelMode = (panelMode + direction + 4) % 4;
+        if (panelHvac->isModeSupported(modes[panelMode]))
+          break;
+      }
+    }
+  }
+#endif
+}
+
+bool SuplaOled::drawPanel() {
+  if (panelState == PanelState::Browse || panelState == PanelState::Screens)
+    return false;
+  const uint32_t now = millis();
+  if (now - panelLastDraw < 100)
+    return true;
+  panelLastDraw = now;
+
+  display->clear();
+  display->setColor(WHITE);
+  display->setFont(ArialMT_Win1250_Plain_10);
+  display->setTextAlignment(TEXT_ALIGN_CENTER);
+  const int center = display->getWidth() / 2;
+  const char *title = "Menu";
+  const char *value = "";
+  const char *hint = "OK: wybierz";
+  if (panelState == PanelState::Menu) {
+    const char *items[] = {"Operating Mode", "OLED Screen Selection", "Enter SUPLA Configuration Mode", "Exit"};
+    value = items[panelSelection];
+  }
+  else if (panelState == PanelState::ConfirmOff) {
+    title = "Wylaczyc?";
+    value = panelConfirm ? "Tak" : "Nie";
+  }
+#ifdef SUPLA_HVAC
+  else if (panelState == PanelState::Mode) {
+    const char *modes[] = {"HEAT", "COOL", "AUTO", "OFF"};
+    title = "Tryb";
+    value = modes[panelMode];
+    hint = "OK: zapisz";
+  }
+#endif
+  if (panelError)
+    hint = "Blad zapisu";
+  display->drawString(center, 0, title);
+  display->drawRect(0, 14, display->getWidth(), 17);
+  const uint16_t valueWidth = display->getStringWidth(value, strlen(value));
+  if (valueWidth > display->getWidth() - 4) {
+    const uint32_t age = now - panelLastInput;
+    const int offset = age < 1000 ? 0 : ((age - 1000) / 40) % (valueWidth + display->getWidth());
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(2 - offset, 16, value);
+    display->setTextAlignment(TEXT_ALIGN_CENTER);
+  }
+  else {
+    display->drawString(center, 16, value);
+  }
+  display->drawString(center, display->getHeight() - 13, hint);
+  display->display();
+  return true;
+}
+
 void SuplaOled::handleAction(int event, int action) {
-  (void)event;
+  if (action >= OLED_PANEL_MINUS && action <= OLED_PANEL_OK_SHORT) {
+    handlePanelAction(event, action);
+    return;
+  }
   if (action == OLED_NEXT_FRAME) {
     if (ui)
       ui->nextFrame();
@@ -1165,97 +1421,46 @@ OledParameter::OledParameter() {
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
-  Supla::sendFlash(sender, PSTR("</div><div id=\"oledSection\" style=\"display:none;\">"));
-  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>OLED</h3>"));
+  sender->sendStatic(PSTR("</div>"));
+  sender->tag("div").attr("id", "oledSection").attr("style", "display:none;").finish();
+  sender->tag("div").attr("class", "box").body([&]() {
+    sender->tag("h3").body("OLED");
 
-  char name[32];
-  char value[8];
+    sender->labeledField("oled_type", "Display type", [&]() {
+      sender->selectInput("oled_type", "oled_type", [&]() {
+        sender->selectOption(OLED_SSD1306_0_96, "SSD1306 0.96", oledConfig.type == OLED_SSD1306_0_96);
+        sender->selectOption(OLED_SH1106_1_3, "SH1106 1.3", oledConfig.type == OLED_SH1106_1_3);
+        sender->selectOption(OLED_SSD1306_0_66, "SSD1306 0.66", oledConfig.type == OLED_SSD1306_0_66);
+      });
+    });
 
-  // Typ OLED
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  sender->sendLabelFor("oled_type", "Display type");
+    sender->labeledField("oled_backlight", "Backlight time (s)", [&]() {
+      sender->numberInput("oled_backlight", {0, 65535, oledConfig.backlightTime, 1});
+    });
+    sender->labeledField("oled_screen_time", "Screen time (s)", [&]() {
+      sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
+    });
+    sender->labeledField("oled_brightness", "Brightness", [&]() {
+      sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1});
+    });
 
-  Supla::sendFlash(sender, PSTR("<select name=\"oled_type\">"));
-
-  Supla::sendFlash(sender, PSTR("<option value=\"1\""));
-  if (oledConfig.type == OLED_SSD1306_0_96)
-    Supla::sendFlash(sender, PSTR(" selected"));
-  Supla::sendFlash(sender, PSTR(">SSD1306 0.96</option>"));
-
-  Supla::sendFlash(sender, PSTR("<option value=\"2\""));
-  if (oledConfig.type == OLED_SH1106_1_3)
-    Supla::sendFlash(sender, PSTR(" selected"));
-  Supla::sendFlash(sender, PSTR(">SH1106 1.3</option>"));
-
-  Supla::sendFlash(sender, PSTR("<option value=\"3\""));
-  if (oledConfig.type == OLED_SSD1306_0_66)
-    Supla::sendFlash(sender, PSTR(" selected"));
-  Supla::sendFlash(sender, PSTR(">SSD1306 0.66</option>"));
-
-  Supla::sendFlash(sender, PSTR("</select>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  // Backlight time
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  sender->sendLabelFor("oled_backlight", "Backlight time (s)");
-
-  snprintf_P(value, sizeof(value), PSTR("%u"), oledConfig.backlightTime);
-
-  Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_backlight\" value=\""));
-  sender->send(value);
-  Supla::sendFlash(sender, PSTR("\">"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  // Screen time
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  sender->sendLabelFor("oled_screen_time", "Screen time (s)");
-
-  snprintf_P(value, sizeof(value), PSTR("%u"), oledConfig.screenTime);
-
-  Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"0\" max=\"65535\" name=\"oled_screen_time\" value=\""));
-  sender->send(value);
-  Supla::sendFlash(sender, PSTR("\">"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  // Brightness
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  sender->sendLabelFor("oled_brightness", "Brightness");
-
-  snprintf_P(value, sizeof(value), PSTR("%u"), oledConfig.brightness);
-
-  Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"0\" max=\"255\" name=\"oled_brightness\" value=\""));
-  sender->send(value);
-  Supla::sendFlash(sender, PSTR("\">"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  Supla::sendFlash(sender, PSTR("<h3>OLED Screens</h3>"));
-
-  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
-    Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-
-    snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
-    char label[32];
-    snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
-    sender->sendLabelFor(name, label);
-
-    Supla::sendFlash(sender, PSTR("<input type=\"text\" name=\""));
-    sender->send(name);
-    Supla::sendFlash(sender, PSTR("\" value=\""));
-    // Keep boot-time names on the display; show pending names in the form.
-    char text[TEXT_BUF_SIZE] = {};
-    auto cfg = Supla::Storage::ConfigInstance();
-    if (!cfg || !cfg->getString(name, text, sizeof(text))) {
-      strlcpy(text, oledConfig.text[i], sizeof(text));
+    sender->tag("h3").body("OLED Screens");
+    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+      char name[32];
+      snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
+      char label[32];
+      snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
+      sender->labeledField(name, label, [&]() {
+        // Keep boot-time names on the display; show pending names in the form.
+        char text[TEXT_BUF_SIZE] = {};
+        auto cfg = Supla::Storage::ConfigInstance();
+        if (!cfg || !cfg->getString(name, text, sizeof(text))) {
+          strlcpy(text, oledConfig.text[i], sizeof(text));
+        }
+        sender->textInput(name, name, text);
+      });
     }
-    sender->send(text);
-    Supla::sendFlash(sender, PSTR("\">"));
-
-    Supla::sendFlash(sender, PSTR("</div>"));
-  }
-
-  Supla::sendFlash(sender, PSTR("</div>"));
-  // Supla::sendFlash(sender, PSTR("</div>"));
+  });
 }
 
 bool OledParameter::handleResponse(const char* key, const char* value) {

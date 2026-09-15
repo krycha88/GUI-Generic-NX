@@ -3,6 +3,7 @@
 #include "../sensor/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
 #include "device_utils.h"
+#include "storage.h"
 
 #include <HardwareSerial.h>
 
@@ -182,9 +183,32 @@ void ChannelManager::processButton(const ChannelConfig &c) {
 
   auto *btn = new Supla::Control::Button(c.gpio, pullup, activeLow);
 
-  btn->configureAsConfigButton(&SuplaDevice);
+  const auto function = getButtonFunction(c.gpio);
   btn->dontUseOnLoadConfig();
-  btn->repeatOnHoldEvery(35);
+  if (function == BUTTON_FUNCTION_LEGACY || function == BUTTON_FUNCTION_CONFIG || function == BUTTON_FUNCTION_OLED_CONFIG) {
+    btn->configureAsConfigButton(&SuplaDevice);
+  }
+  else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS ||
+           function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
+    btn->setHoldTime(500);
+    btn->repeatOnHoldEvery(200);
+  }
+  else if (function == BUTTON_FUNCTION_HVAC_MODE) {
+    btn->setHoldTime(1000);
+  }
+
+#ifdef SUPLA_OLED
+  if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
+    btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
+    btn->setMulticlickTime(0);
+    if (function == BUTTON_FUNCTION_PANEL_OK) {
+      btn->setHoldTime(1000);
+      btn->repeatOnHoldEvery(0);
+    }
+    panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] = btn;
+    return;
+  }
+#endif
 
   auto *at = new Supla::Control::ActionTrigger();
   at->getChannel()->setChannelNumber(c.suplaChannelNumber);
@@ -518,6 +542,17 @@ void ChannelManager::initButtons() {
 
     auto *button = buttonConfig.btn;
     auto *actionTrigger = buttonConfig.at;
+
+    bool dedicatedButton = false;
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      if (config.channels[i].suplaChannelNumber == buttonEntry.first &&
+          getButtonFunction(config.channels[i].gpio) != BUTTON_FUNCTION_LEGACY) {
+        dedicatedButton = true;
+        break;
+      }
+    }
+    if (dedicatedButton)
+      continue;
 
     actionTrigger->attach(button);
 

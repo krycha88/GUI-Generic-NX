@@ -1,4 +1,3 @@
-#include "../network/flash_web.h"
 #include "button_parameter.h"
 
 #include "../device/gpio_board_profiles.h"
@@ -16,7 +15,8 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
   // Sprawdzamy, czy w konfiguracji są jakieś przyciski
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED) {
+    if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
+        config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
       anyButton = true;
       break;
     }
@@ -25,9 +25,9 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   if (!anyButton)
     return;
 
-  Supla::sendFlash(sender, PSTR("</div>"));
-  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>Button Parameters</h3>"));
+  sender->sendStatic(PSTR("</div>"));
+  sender->tag("div").attr("class", "box").finish();
+  sender->tag("h3").body("Button Parameters");
 
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);
@@ -46,45 +46,67 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     }
 
     // Interesują nas tylko przyciski
-    if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED) {
+    if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED ||
+        selectedType == CHANNEL_BUTTON_NOPULLUP || selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
       char name[20];
       snprintf(name, sizeof(name), "btnType%d", g.gpio);
 
-      Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-
       char labelBuf[50];
       snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d type", g.gpio);
-      sender->sendLabelFor(name, labelBuf);
+      sender->labeledField(name, labelBuf, [&]() {
+        sender->selectInput(name, name, [&]() {
+          const char *names[] = {
+              "Monostable",
+              "Bistable",
+              "Motion sensor",
+          };
+          for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
+            sender->selectOption(k, names[k], k == selectedButtonType);
+          }
+        });
+      });
 
-      Supla::sendFlash(sender, PSTR("<select"));
-      sender->sendNameAndId(name);
-      Supla::sendFlash(sender, PSTR(">"));
+#if defined(SUPLA_BUTTON) && defined(SUPLA_OLED)
+      snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
+      snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d function", g.gpio);
+      sender->labeledField(name, labelBuf, [&]() {
+        sender->selectInput(name, name, [&]() {
+          const auto selectedFunction = getButtonFunction(g.gpio);
+          sender->selectOption(BUTTON_FUNCTION_LEGACY, "Existing group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+          sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+          sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+          sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+        });
+      });
+#endif
 
-      const char *names[] = {
-          "Monostable",
-          "Bistable",
-          "Motion sensor",
-      };
-      for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
-        Supla::sendFlash(sender, PSTR("<option value=\""));
-        sender->send(k);
-        Supla::sendFlash(sender, PSTR("\""));
-
-        if (k == selectedButtonType)
-          Supla::sendFlash(sender, PSTR(" selected"));
-
-        Supla::sendFlash(sender, PSTR(">"));
-        sender->send(names[k]);
-        Supla::sendFlash(sender, PSTR("</option>"));
-      }
-
-      Supla::sendFlash(sender, PSTR("</select>"));
-      Supla::sendFlash(sender, PSTR("</div>"));
     }
   }
 }
 
 bool ButtonParameter::handleResponse(const char *key, const char *value) {
+  if (strncmp(key, "btnFunc", 7) == 0) {
+    const int gpio = atoi(key + 7);
+    const int function = atoi(value);
+    if (function < BUTTON_FUNCTION_LEGACY || function > BUTTON_FUNCTION_PANEL_OK)
+      return true;
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      const auto &channel = config.channels[i];
+      if (channel.gpio == gpio &&
+          (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
+           channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
+        auto cfg = Supla::Storage::ConfigInstance();
+        if (cfg) {
+          char configKey[20];
+          snprintf(configKey, sizeof(configKey), "btnFunc%d", gpio);
+          cfg->setInt32(configKey, function);
+          cfg->saveWithDelay(5000);
+        }
+        break;
+      }
+    }
+    return true;
+  }
   if (strncmp(key, "btnType", 7) != 0)
     return false;
 
@@ -93,7 +115,8 @@ bool ButtonParameter::handleResponse(const char *key, const char *value) {
 
   for (uint8_t i = 0; i < config.channelCount; i++) {
     if (config.channels[i].gpio == gpio) {
-      if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED) {
+      if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
+        config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
         if (btnType <= 3)
           config.channels[i].buttonType = btnType;
         else
