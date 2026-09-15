@@ -206,7 +206,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       btn->repeatOnHoldEvery(0);
     }
     panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] = btn;
-    return;
+    //return;
   }
 #endif
 
