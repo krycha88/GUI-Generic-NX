@@ -1201,7 +1201,15 @@ void SuplaOled::handlePanelAction(int event, int action) {
   if (panelState == PanelState::Browse) {
 #ifdef SUPLA_HVAC
     if (!panelHvac)
+#endif
+    {
+      if (!ok && event != Supla::ON_HOLD && frameCount > 0) {
+        const int current = ui->getUiState()->currentFrame;
+        ui->switchToFrame((current + frameCount + direction) % frameCount);
+      }
       return;
+    }
+#ifdef SUPLA_HVAC
     for (uint8_t i = 0; i < frameCount; i++) {
       if (oled[i].hvac == panelHvac) {
         ui->switchToFrame(i);
@@ -1511,11 +1519,16 @@ void OledParameter::onSaveState() {
   if (!cfg)
     return;
 
-  cfg->setInt32("oled_cfg_version", 1);
   cfg->setUInt8("oled_type", oledConfig.type);
   cfg->setInt32("oled_backlight", oledConfig.backlightTime);
   cfg->setInt32("oled_screen_time", oledConfig.screenTime);
   cfg->setUInt8("oled_brightness", oledConfig.brightness);
+
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    char key[20];
+    snprintf_P(key, sizeof(key), PSTR("oled_text_%u"), i);
+    cfg->setString(key, oledConfig.text[i]);
+  }
 
   cfg->saveWithDelay(5000);
 }
@@ -1525,42 +1538,31 @@ void OledParameter::onLoadState() {
   if (!cfg)
     return;
 
-  int32_t version = 0;
-  bool loaded = cfg->getInt32("oled_cfg_version", &version) && version == 1;
-
-  if (loaded) {
-    int32_t value = 0;
-    cfg->getUInt8("oled_type", &oledConfig.type);
-    if (cfg->getInt32("oled_backlight", &value))
-      oledConfig.backlightTime = static_cast<uint16_t>(value);
-    if (cfg->getInt32("oled_screen_time", &value))
-      oledConfig.screenTime = static_cast<uint16_t>(value);
-    cfg->getUInt8("oled_brightness", &oledConfig.brightness);
-
-    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
-      char key[20];
-      snprintf_P(key, sizeof(key), PSTR("oled_text_%u"), i);
-      cfg->getString(key, oledConfig.text[i], TEXT_BUF_SIZE);
-    }
-  }
-  else if (!cfg->getBlob("oled_cfg", reinterpret_cast<char*>(&oledConfig), sizeof(oledConfig))) {
-    // defaults
+  int32_t value = 0;
+  if (!cfg->getUInt8("oled_type", &oledConfig.type)) {
     oledConfig.type = OLED_SH1106_1_3;
-    oledConfig.brightness = 255;
+  }
+  if (cfg->getInt32("oled_backlight", &value)) {
+    oledConfig.backlightTime = static_cast<uint16_t>(value);
+  } else {
+    oledConfig.backlightTime = OLED_DEFAULT_BACKLIGHT;
+  }
+  if (cfg->getInt32("oled_screen_time", &value)) {
+    oledConfig.screenTime = static_cast<uint16_t>(value);
+  } else {
+    oledConfig.screenTime = OLED_DEFAULT_SCREEN_TIME;
+  }
+  if (!cfg->getUInt8("oled_brightness", &oledConfig.brightness)) {
+    oledConfig.brightness = OLED_DEFAULT_BRIGHTNESS;
+  }
 
-    for (int i = 0; i < OLED_MAX_FRAMES; i++) oledConfig.text[i][0] = 0;
-  }
-  for (uint8_t i = 0; i < OLED_MAX_FRAMES; ++i) {
-    oledConfig.text[i][TEXT_BUF_SIZE - 1] = '\0';
-  }
-  if (!loaded) {
-    // Preserve legacy names before switching to independently saved text keys.
-    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
-      char key[20];
-      snprintf_P(key, sizeof(key), PSTR("oled_text_%u"), i);
-      cfg->setString(key, oledConfig.text[i]);
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    char key[20];
+    snprintf_P(key, sizeof(key), PSTR("oled_text_%u"), i);
+    if (!cfg->getString(key, oledConfig.text[i], TEXT_BUF_SIZE)) {
+      oledConfig.text[i][0] = '\0';
     }
-    onSaveState();
+    oledConfig.text[i][TEXT_BUF_SIZE - 1] = '\0';
   }
 }
 
