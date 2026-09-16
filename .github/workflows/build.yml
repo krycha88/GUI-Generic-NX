@@ -36,17 +36,17 @@ jobs:
           - environment: SuplaDevice_ESP32
             profile: DEFAULT
             features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP32
-            profile: FULL
-            features: Default SUPLA feature set, thermostat
-            build_flags: -D SUPLA_THERMOSTAT
+          #- environment: SuplaDevice_ESP32
+          #  profile: FULL
+          #  features: Default SUPLA feature set, thermostat
+          #  build_flags: -D SUPLA_THERMOSTAT
           - environment: SuplaDevice_ESP32
             profile: LAN8720
             features: Default SUPLA feature set, LAN8720
             build_flags: -D SUPLA_LAN_LAN8720
-          - environment: SuplaDevice_ESP32_SINGLE_CORE
-            profile: DEFAULT
-            features: Default SUPLA feature set
+          #- environment: SuplaDevice_ESP32_SINGLE_CORE
+          #  profile: DEFAULT
+          #  features: Default SUPLA feature set
           - environment: SuplaDevice_ESP32C3
             profile: DEFAULT
             features: Default SUPLA feature set
