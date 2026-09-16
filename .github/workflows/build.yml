@@ -17,14 +17,51 @@ jobs:
   build:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
-        env:
-          - ESP8266
-          - ESP32
-          - ESP32_SINGLE_CORE
-          - ESP32C3
-          - ESP32S2
-          - ESP32S3
+        include:
+          - environment: SuplaDevice_ESP8266
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP8266_HashBuilder
+            profile: HASH_4MB
+            features: Default SUPLA feature set with 4 MB options hash
+          - environment: SuplaDevice_ESP8266_1MB_HashBuilder
+            profile: HASH_1MB
+            features: Default SUPLA feature set with 1 MB options hash
+          - environment: SuplaDevice_ESP32
+            profile: MINIMAL
+            features: No optional SUPLA features
+            build_options: build_unflags=-D SUPLA_RELAY -D SUPLA_BUTTON -D SUPLA_LIMIT_SWITCH -D SUPLA_ROLLERSHUTTER -D SUPLA_RGBW -D SUPLA_HVAC -D SUPLA_DS18B20 -D SUPLA_DHT22 -D SUPLA_BMP180 -D SUPLA_BMP280 -D SUPLA_BME280 -D SUPLA_BH1750 -D SUPLA_PZEM -D SUPLA_OLED -D SUPLA_HLW8012 -D SUPLA_CSE7766 -D SUPLA_DIRECT_LINKS -D SUPLA_HTTP_UPDATE
+          - environment: SuplaDevice_ESP32
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP32
+            profile: FULL
+            features: Default SUPLA feature set, W5500, thermostat
+            build_options: build_flags=${common_esp32_flags.build_flags} -D SUPLA_LAN_W5500 -D SUPLA_THERMOSTAT
+          - environment: SuplaDevice_ESP32
+            profile: LAN8720
+            features: Default SUPLA feature set, LAN8720
+            build_options: build_flags=${common_esp32_flags.build_flags} -D SUPLA_LAN_LAN8720
+          - environment: SuplaDevice_ESP32_SINGLE_CORE
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP32C3
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP32C5
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP32C6
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP32S2
+            profile: DEFAULT
+            features: Default SUPLA feature set
+          - environment: SuplaDevice_ESP32S3
+            profile: DEFAULT
+            features: Default SUPLA feature set
 
     steps:
       - name: Checkout repo
@@ -38,33 +75,26 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
-      - name: Build ${{ matrix.env }}
+      - name: Build ${{ matrix.environment }} (${{ matrix.profile }}: ${{ matrix.features }})
+        env:
+          PLATFORMIO_ENVIRONMENT: ${{ matrix.environment }}
+          PLATFORMIO_BUILD_OPTIONS: ${{ matrix.build_options }}
         run: |
-          case "${{ matrix.env }}" in
-            ESP8266) pio run -e SuplaDevice_ESP8266 ;;
-            ESP32)   pio run -e SuplaDevice_ESP32 ;;
-            ESP32_SINGLE_CORE)   pio run -e SuplaDevice_ESP32_SINGLE_CORE ;;
-            ESP32C3) pio run -e SuplaDevice_ESP32C3 ;;
-            ESP32S2) pio run -e SuplaDevice_ESP32S2 ;;
-            ESP32S3) pio run -e SuplaDevice_ESP32S3 ;;
-          esac
+          if [ -n "$PLATFORMIO_BUILD_OPTIONS" ]; then
+            pio run -e "$PLATFORMIO_ENVIRONMENT" --project-option "$PLATFORMIO_BUILD_OPTIONS"
+          else
+            pio run -e "$PLATFORMIO_ENVIRONMENT"
+          fi
 
       - name: Copy firmware binaries
         run: |
           mkdir -p release
-          case "${{ matrix.env }}" in
-            ESP8266) cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/SuplaDevice_ESP8266.bin ;;
-            ESP32)   cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin ;;
-            ESP32_SINGLE_CORE)   cp .pio/build/SuplaDevice_ESP32_SINGLE_CORE/firmware.bin release/SuplaDevice_ESP32_SINGLE_CORE.bin ;;
-            ESP32C3) cp .pio/build/SuplaDevice_ESP32C3/firmware.bin release/SuplaDevice_ESP32C3.bin ;;
-            ESP32S2) cp .pio/build/SuplaDevice_ESP32S2/firmware.bin release/SuplaDevice_ESP32S2.bin ;;
-            ESP32S3) cp .pio/build/SuplaDevice_ESP32S3/firmware.bin release/SuplaDevice_ESP32S3.bin ;;
-          esac
+          cp ".pio/build/${{ matrix.environment }}/firmware.bin" "release/${{ matrix.environment }}-${{ matrix.profile }}.bin"
 
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.env }}-bin
+          name: ${{ matrix.environment }}-${{ matrix.profile }}-bin
           path: release/*.bin
 
   release:
