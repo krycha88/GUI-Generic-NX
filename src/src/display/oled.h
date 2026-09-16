@@ -51,6 +51,7 @@ struct OledConfig {
   uint8_t brightness;
   uint16_t backlightTime;  // czas podświetlenia w sekundach
   uint16_t screenTime;     // czas wyświetlania jednej ramki w sekundach
+  uint8_t screenCount = OLED_MAX_FRAMES;
   char text[OLED_MAX_FRAMES][TEXT_BUF_SIZE];
 };
 
