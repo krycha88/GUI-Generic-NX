@@ -75,7 +75,7 @@ jobs:
       - name: Install PlatformIO
         run: pip install platformio
 
-      - name: Build ${{ matrix.environment }} (${{ matrix.profile }}: ${{ matrix.features }})
+      - name: "Build ${{ matrix.environment }} (${{ matrix.profile }}: ${{ matrix.features }})"
         env:
           PLATFORMIO_ENVIRONMENT: ${{ matrix.environment }}
           PLATFORMIO_BUILD_OPTIONS: ${{ matrix.build_options }}
