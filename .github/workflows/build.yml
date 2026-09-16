@@ -38,8 +38,8 @@ jobs:
             features: Default SUPLA feature set
           - environment: SuplaDevice_ESP32
             profile: FULL
-            features: Default SUPLA feature set, W5500, thermostat
-            build_flags: -D SUPLA_LAN_W5500 -D SUPLA_THERMOSTAT
+            features: Default SUPLA feature set, thermostat
+            build_flags: -D SUPLA_THERMOSTAT
           - environment: SuplaDevice_ESP32
             profile: LAN8720
             features: Default SUPLA feature set, LAN8720
@@ -73,7 +73,9 @@ jobs:
           python-version: "3.11"
 
       - name: Install PlatformIO
-        run: pip install platformio
+        run: |
+          pip install "scons<4.6"
+          pip install platformio
 
       - name: "Build ${{ matrix.environment }} (${{ matrix.profile }}: ${{ matrix.features }})"
         env:
