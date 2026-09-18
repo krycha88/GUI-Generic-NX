@@ -151,13 +151,6 @@ void SuplaOled::displayUiSignal(OLEDDisplay* display) {
 void SuplaOled::msOverlay(OLEDDisplay* display, OLEDDisplayUiState* state) {
   displayUiSuplaClock(display);
   displayUiSignal(display);
-#ifdef SUPLA_HVAC
-  if (state->currentFrame < frameCount && display->getWidth() >= 128 && display->getHeight() >= 64) {
-    auto hvac = oled[state->currentFrame].hvac;
-    if (hvac && hvac->getAuxThermometerChannelNo() >= 0)
-      return;
-  }
-#endif
   displayRelay(display, state);
 }
 
@@ -665,8 +658,10 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
   // ============================================================
 
   if (mode != SUPLA_HVAC_MODE_OFF && channel->getHvacIsOnBool()) {
-    const int16_t tx = x + 5;
-    const int16_t ty = showAuxiliary ? modeY + 6 : y + 7;
+    int16_t tx = x + (width * 3) / 4 + 12;
+    if (tx + 10 > x + width)
+      tx = x + width - 10;
+    const int16_t ty = showAuxiliary ? y + 37 : y + height - 10;
 
     if (mode == SUPLA_HVAC_MODE_COOL) {
       // ▼ COOL
@@ -1021,7 +1016,7 @@ void SuplaOled::onInit() {
   // Animacje
   setupAnimate();
 
-  ui->setTargetFPS(60);
+  ui->setTargetFPS(15);
   ui->setFrameAnimation(SLIDE_LEFT);
   ui->setFrames(frames, frameCount);
   ui->setOverlays(overlays, overlaysCount);
