@@ -118,6 +118,7 @@ struct ButtonEntry {
   uint8_t index;
   Supla::Control::Button *btn;
   Supla::Control::ActionTrigger *at;
+  bool dedicated;
 };
 #endif
 

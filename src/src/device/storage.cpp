@@ -162,3 +162,119 @@ ButtonFunction getButtonFunction(int gpio) {
     value = BUTTON_FUNCTION_LEGACY;
   return static_cast<ButtonFunction>(value);
 }
+
+namespace {
+constexpr uint8_t kLadderConfigVersion = 1;
+constexpr size_t kLadderBlobMaxSize = 2 + MAX_LADDER_INPUTS * (2 + MAX_LADDER_BUTTONS * sizeof(LadderButtonConfig));
+
+struct LadderInputConfig {
+  int8_t gpio;
+  uint8_t buttonCount;
+  LadderButtonConfig buttons[MAX_LADDER_BUTTONS];
+};
+
+struct LadderConfig {
+  uint8_t inputCount;
+  LadderInputConfig inputs[MAX_LADDER_INPUTS];
+};
+
+LadderConfig ladderConfig = {};
+bool ladderConfigLoaded = false;
+
+LadderButtonConfig defaultLadderButtonConfig() {
+  return {0, 30, 0, BUTTON_FUNCTION_LEGACY};
+}
+
+void loadLadderConfig() {
+  if (ladderConfigLoaded)
+    return;
+  ladderConfigLoaded = true;
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg)
+    return;
+  uint8_t data[kLadderBlobMaxSize] = {};
+  const int size = cfg->getBlobSize("ladderConfig");
+  if (size < 2 || size > static_cast<int>(sizeof(data)) || !cfg->getBlob("ladderConfig", reinterpret_cast<char *>(data), size) ||
+      data[0] != kLadderConfigVersion)
+    return;
+  size_t offset = 2;
+  const uint8_t inputCount = data[1];
+  if (inputCount > MAX_LADDER_INPUTS)
+    return;
+  for (uint8_t input = 0; input < inputCount; ++input) {
+    if (offset + 2 > static_cast<size_t>(size)) return;
+    auto &dst = ladderConfig.inputs[input];
+    dst.gpio = data[offset++];
+    dst.buttonCount = data[offset++];
+    if (dst.buttonCount == 0 || dst.buttonCount > MAX_LADDER_BUTTONS ||
+        offset + dst.buttonCount * sizeof(LadderButtonConfig) > static_cast<size_t>(size)) return;
+    memcpy(dst.buttons, data + offset, dst.buttonCount * sizeof(LadderButtonConfig));
+    offset += dst.buttonCount * sizeof(LadderButtonConfig);
+  }
+  if (offset == static_cast<size_t>(size))
+    ladderConfig.inputCount = inputCount;
+}
+
+bool saveLadderConfig() {
+  uint8_t data[kLadderBlobMaxSize] = {kLadderConfigVersion, ladderConfig.inputCount};
+  size_t offset = 2;
+  for (uint8_t input = 0; input < ladderConfig.inputCount; ++input) {
+    const auto &src = ladderConfig.inputs[input];
+    data[offset++] = src.gpio;
+    data[offset++] = src.buttonCount;
+    memcpy(data + offset, src.buttons, src.buttonCount * sizeof(LadderButtonConfig));
+    offset += src.buttonCount * sizeof(LadderButtonConfig);
+  }
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg || !cfg->setBlob("ladderConfig", reinterpret_cast<const char *>(data), offset))
+    return false;
+  cfg->saveWithDelay(5000);
+  return true;
+}
+
+LadderInputConfig *findLadderInput(int gpio, bool create) {
+  loadLadderConfig();
+  for (uint8_t input = 0; input < ladderConfig.inputCount; ++input)
+    if (ladderConfig.inputs[input].gpio == gpio)
+      return &ladderConfig.inputs[input];
+  if (!create || ladderConfig.inputCount >= MAX_LADDER_INPUTS)
+    return nullptr;
+  auto &input = ladderConfig.inputs[ladderConfig.inputCount++];
+  input.gpio = gpio;
+  input.buttonCount = 1;
+  input.buttons[0] = defaultLadderButtonConfig();
+  return &input;
+}
+}  // namespace
+
+uint8_t getLadderButtonCount(int gpio) {
+  auto *input = findLadderInput(gpio, false);
+  return input ? input->buttonCount : 1;
+}
+
+LadderButtonConfig getLadderButtonConfig(int gpio, uint8_t button) {
+  auto *input = findLadderInput(gpio, false);
+  if (!input || button == 0 || button > input->buttonCount)
+    return defaultLadderButtonConfig();
+  return input->buttons[button - 1];
+}
+
+bool setLadderButtonCount(int gpio, uint8_t count) {
+  if (count == 0 || count > MAX_LADDER_BUTTONS)
+    return false;
+  auto *input = findLadderInput(gpio, true);
+  if (!input)
+    return false;
+  for (uint8_t button = input->buttonCount; button < count; ++button)
+    input->buttons[button] = defaultLadderButtonConfig();
+  input->buttonCount = count;
+  return saveLadderConfig();
+}
+
+bool setLadderButtonConfig(int gpio, uint8_t button, const LadderButtonConfig &buttonConfig) {
+  auto *input = findLadderInput(gpio, true);
+  if (!input || button == 0 || button > input->buttonCount)
+    return false;
+  input->buttons[button - 1] = buttonConfig;
+  return saveLadderConfig();
+}

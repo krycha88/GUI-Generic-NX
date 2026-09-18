@@ -27,4 +27,23 @@ enum ButtonFunction : uint8_t {
   BUTTON_FUNCTION_PANEL_OK
 };
 
+#ifdef ESP8266
+#define MAX_LADDER_BUTTONS 3
+#define MAX_LADDER_INPUTS 1
+#else
+#define MAX_LADDER_BUTTONS 14
+#define MAX_LADDER_INPUTS 4
+#endif
+
+struct __attribute__((packed)) LadderButtonConfig {
+  uint16_t targetValue;
+  uint16_t tolerance;
+  uint8_t type;
+  uint8_t function;
+};
+
 ButtonFunction getButtonFunction(int gpio);
+uint8_t getLadderButtonCount(int gpio);
+LadderButtonConfig getLadderButtonConfig(int gpio, uint8_t button);
+bool setLadderButtonCount(int gpio, uint8_t count);
+bool setLadderButtonConfig(int gpio, uint8_t button, const LadderButtonConfig &buttonConfig);

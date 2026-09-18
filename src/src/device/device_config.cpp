@@ -13,6 +13,7 @@ static const char gpioFunctionsText3[] PROGMEM = "Button, active LOW, internal p
 static const char gpioFunctionsText4[] PROGMEM = "Button, active HIGH, internal pull-up";
 static const char gpioFunctionsText5[] PROGMEM = "Button, active LOW, no internal pull-up";
 static const char gpioFunctionsText6[] PROGMEM = "Button, active HIGH, no internal pull-up";
+static const char gpioFunctionsText36[] PROGMEM = "Button, resistor ladder";
 static const char gpioFunctionsText7[] PROGMEM = "LED";
 static const char gpioFunctionsText8[] PROGMEM = "LED, active HIGH";
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
@@ -55,6 +56,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText4, CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
     {gpioFunctionsText5, CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
     {gpioFunctionsText6, CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
+    {gpioFunctionsText36, CHANNEL_BUTTON_RESISTOR_LADDER, BASE_BUTTON, true, false},
 #endif
 
     {gpioFunctionsText7, CHANNEL_LED, BASE_LED, true, false},

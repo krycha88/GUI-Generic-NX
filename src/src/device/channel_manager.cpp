@@ -4,6 +4,7 @@
 #include "channel_manager_config.h"
 #include "device_utils.h"
 #include "storage.h"
+#include "resistor_ladder_input.h"
 
 #include <HardwareSerial.h>
 
@@ -28,6 +29,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_BUTTON_INVERTED:
       case CHANNEL_BUTTON_NOPULLUP:
       case CHANNEL_BUTTON_INVERTED_NOPULLUP:
+      case CHANNEL_BUTTON_RESISTOR_LADDER:
         processButton(c);
         break;
 #endif
@@ -156,6 +158,58 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   bool pullup = true;
   bool activeLow = true;  // ESP default: przycisk active LOW
 
+  if (c.type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+    const uint8_t count = getLadderButtonCount(c.gpio);
+    for (uint8_t i = 0; i < count; ++i) {
+      if (buttons.size() >= MAX_BUTTON_CHANNELS)
+        break;
+
+      uint8_t channel = c.suplaChannelNumber + i;
+      bool channelFound = false;
+      for (uint16_t attempt = 0; attempt < 256; ++attempt) {
+        if (buttons.find(channel) == buttons.end()) {
+          channelFound = true;
+          break;
+        }
+        ++channel;
+      }
+      if (!channelFound)
+        break;
+
+      const auto buttonConfig = getLadderButtonConfig(c.gpio, i + 1);
+      auto *io = new ResistorLadderInput(c.gpio, buttonConfig.targetValue, buttonConfig.tolerance);
+      auto *btn = new Supla::Control::Button(io, i, false, true);
+      const auto function = static_cast<ButtonFunction>(buttonConfig.function);
+      btn->dontUseOnLoadConfig();
+      btn->setButtonType(static_cast<Supla::Control::Button::ButtonType>(buttonConfig.type));
+      const bool dedicated = function != BUTTON_FUNCTION_LEGACY;
+      if (function == BUTTON_FUNCTION_LEGACY || function == BUTTON_FUNCTION_CONFIG || function == BUTTON_FUNCTION_OLED_CONFIG)
+        btn->configureAsConfigButton(&SuplaDevice);
+      else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS ||
+               function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
+        btn->setHoldTime(500);
+        btn->repeatOnHoldEvery(200);
+      } else if (function == BUTTON_FUNCTION_HVAC_MODE) {
+        btn->setHoldTime(1000);
+      }
+#ifdef SUPLA_OLED
+      if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
+        btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
+        btn->setMulticlickTime(0);
+        if (function == BUTTON_FUNCTION_PANEL_OK) {
+          btn->setHoldTime(1000);
+          btn->repeatOnHoldEvery(0);
+        }
+        panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] = btn;
+      }
+#endif
+      auto *at = new Supla::Control::ActionTrigger();
+      at->getChannel()->setChannelNumber(channel);
+      buttons[channel] = {c.group, btn, at, dedicated};
+    }
+    return;
+  }
+
   switch (c.type) {
     case CHANNEL_BUTTON:
       pullup = true;
@@ -180,6 +234,9 @@ void ChannelManager::processButton(const ChannelConfig &c) {
     default:
       return;
   }
+
+  if (buttons.size() >= MAX_BUTTON_CHANNELS)
+    return;
 
   auto *btn = new Supla::Control::Button(c.gpio, pullup, activeLow);
 
@@ -213,7 +270,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   auto *at = new Supla::Control::ActionTrigger();
   at->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-  buttons[c.suplaChannelNumber] = {c.group, btn, at};
+  buttons[c.suplaChannelNumber] = {c.group, btn, at, function != BUTTON_FUNCTION_LEGACY};
 }
 #endif
 
@@ -543,15 +600,7 @@ void ChannelManager::initButtons() {
     auto *button = buttonConfig.btn;
     auto *actionTrigger = buttonConfig.at;
 
-    bool dedicatedButton = false;
-    for (uint8_t i = 0; i < config.channelCount; i++) {
-      if (config.channels[i].suplaChannelNumber == buttonEntry.first &&
-          getButtonFunction(config.channels[i].gpio) != BUTTON_FUNCTION_LEGACY) {
-        dedicatedButton = true;
-        break;
-      }
-    }
-    if (dedicatedButton)
+    if (buttonConfig.dedicated)
       continue;
 
     actionTrigger->attach(button);

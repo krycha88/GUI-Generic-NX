@@ -49,11 +49,13 @@ static bool sameChannelFamily(ChannelType first, ChannelType second) {
   const bool firstButton = first == CHANNEL_BUTTON ||
                            first == CHANNEL_BUTTON_INVERTED ||
                            first == CHANNEL_BUTTON_NOPULLUP ||
-                           first == CHANNEL_BUTTON_INVERTED_NOPULLUP;
+                           first == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
+                           first == CHANNEL_BUTTON_RESISTOR_LADDER;
   const bool secondButton = second == CHANNEL_BUTTON ||
                             second == CHANNEL_BUTTON_INVERTED ||
                             second == CHANNEL_BUTTON_NOPULLUP ||
-                            second == CHANNEL_BUTTON_INVERTED_NOPULLUP;
+                            second == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
+                            second == CHANNEL_BUTTON_RESISTOR_LADDER;
   if (firstButton || secondButton)
     return firstButton && secondButton;
 
@@ -71,7 +73,8 @@ static bool hasChannelCapacity(ChannelType type) {
   if (type == CHANNEL_RELAY || type == CHANNEL_RELAY_INVERTED)
     return count < MAX_RELAY_CHANNELS;
   if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED ||
-      type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP)
+      type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
+      type == CHANNEL_BUTTON_RESISTOR_LADDER)
     return count < MAX_BUTTON_CHANNELS;
   if (type == CHANNEL_HVAC)
     return count < MAX_HVAC_CHANNELS;
@@ -292,7 +295,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // GRUPY (key zaczyna się od "num")
   // ==========================================================
   if (strncmp(key, "num", 3) == 0) {
-    int16_t gpio = atoi(key + 3);
+    int16_t gpio = strcmp(key + 3, "A0") == 0 ? 17 : atoi(key + 3);
     if (lanPinFunction(gpio)) {
       WebMessage::error("GPIO reserved for LAN");
       return true;
@@ -320,11 +323,11 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // ==========================================================
   // WALIDACJA GPIO (musi zaczynać się od cyfry)
   // ==========================================================
-  if (!isdigit(key[0])) {
+  if (!isdigit(key[0]) && strcmp(key, "A0") != 0) {
     return false;
   }
 
-  int16_t gpio = atoi(key);
+  int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ChannelType funcType = static_cast<ChannelType>(atoi(value));
   if (lanPinFunction(gpio) && funcType != CHANNEL_NONE) {
     WebMessage::error("GPIO reserved for LAN");
