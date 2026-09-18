@@ -1,5 +1,7 @@
 #pragma once
 
+//https://github.com/arendst/Tasmota/blob/development/tasmota/include/tasmota_template.h
+
 enum FunctionOld
 {
   None = 0,

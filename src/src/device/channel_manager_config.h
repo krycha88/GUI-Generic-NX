@@ -17,12 +17,19 @@
 #include <supla/control/roller_shutter.h>
 #endif
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
 #include <supla/control/group_button_control_rgbw.h>
-#include <supla/control/rgbw_base.h>
+#include <supla/control/lighting_pwm_base.h>
+#endif
+
+#ifdef SUPLA_RGBW
 #include <supla/control/rgb_leds.h>
 #include <supla/control/rgbw_leds.h>
 #include <supla/control/dimmer_leds.h>
+#endif
+
+#ifdef SUPLA_CCT
+#include <supla/control/lighting_pwm_leds.h>
 #endif
 
 #ifdef SUPLA_DS18B20
@@ -92,7 +99,7 @@ struct RelayEntry {
 //   LED / RGBW ENTRY
 // ======================================================================
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
 struct LedEntry {
   uint8_t index;
 
@@ -101,11 +108,15 @@ struct LedEntry {
   int8_t b = -1;
   int8_t w = -1;
   int8_t dim = -1;
+#ifdef SUPLA_CCT
+  int8_t warm = -1;
+  int8_t cold = -1;
+#endif
 
   int8_t suplaChannel = -1;
 
-  Supla::Control::RGBWBase *ptr = nullptr;
-  Supla::Control::RGBWBase::ButtonControlType ctrlType;
+  Supla::Control::LightingPwmBase *ptr = nullptr;
+  Supla::Control::LightingPwmBase::ButtonControlType ctrlType;
 };
 #endif
 

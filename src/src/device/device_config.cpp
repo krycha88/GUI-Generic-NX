@@ -31,6 +31,10 @@ static const char gpioFunctionsText20[] PROGMEM = "RGBW Green";
 static const char gpioFunctionsText21[] PROGMEM = "RGBW Blue";
 static const char gpioFunctionsText22[] PROGMEM = "RGBW White";
 static const char gpioFunctionsText23[] PROGMEM = "Dimmer";
+#ifdef SUPLA_CCT
+static const char gpioFunctionsText37[] PROGMEM = "CCT Warm White";
+static const char gpioFunctionsText38[] PROGMEM = "CCT Cold White";
+#endif
 static const char gpioFunctionsText24[] PROGMEM = "Shutter motor up";
 static const char gpioFunctionsText25[] PROGMEM = "Shutter motor down";
 static const char gpioFunctionsText26[] PROGMEM = "Shutter button up";
@@ -95,6 +99,11 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText22, CHANNEL_RGBW_W, BASE_RGBW, true, true},
 
     {gpioFunctionsText23, CHANNEL_DIMMER_W, BASE_DIMMER, true, false},
+#endif
+
+#ifdef SUPLA_CCT
+    {gpioFunctionsText37, CHANNEL_CCT_WARM, BASE_CCT, true, true},
+    {gpioFunctionsText38, CHANNEL_CCT_COLD, BASE_CCT, true, true},
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER

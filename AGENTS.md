@@ -205,7 +205,6 @@ Only add code when at least one of the above is missing.
 
 Do not modify working mappings.
 
-
 ## Existing implementation verification
 
 Before adding new code:
@@ -222,3 +221,53 @@ If both paths already exist and are symmetrical:
 - explain why no change is required.
 
 Avoid duplicate mappings, duplicate handlers and redundant code.
+
+## New feature requirements
+
+Every new user-visible feature must be protected by a dedicated SUPLA_* compile-time flag.
+
+Before implementing:
+
+1. Check existing SUPLA_* flags in platform.ini.
+2. Reuse the current feature-flag pattern.
+3. Add a new flag if the feature cannot be mapped to an existing one.
+
+Requirements:
+
+- Feature disabled => no code execution, no UI elements, no menu entries.
+- Prefer compile-time exclusion over runtime conditions.
+- Existing firmware behavior must remain unchanged when the flag is disabled.
+- Document the flag in UserManual.md if it affects user-visible functionality.
+
+
+## New feature flags
+
+Every new user-visible feature must have its own SUPLA_* compile-time flag.
+
+Naming rules:
+
+- Follow the existing SUPLA_* convention.
+- Name the feature itself, not the UI.
+- Avoid SUPLA_FEATURE_*.
+- Avoid UI-specific names unless the feature is UI-only.
+
+Examples:
+
+SUPLA_HVAC
+SUPLA_RGBW
+SUPLA_OLED
+SUPLA_CCT
+
+Feature disabled:
+
+- no UI elements
+- no menu entries
+- no configuration
+- no runtime objects
+- no background processing
+
+Feature enabled:
+
+- full feature availability
+
+Prefer compile-time exclusion (#ifdef SUPLA_*) over runtime checks.

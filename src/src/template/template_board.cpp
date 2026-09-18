@@ -130,6 +130,15 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewCSE7766Rx:
       return getFunctionByType(CHANNEL_CSE7766_RX);
 
+#ifdef SUPLA_CCT
+    case PWM1:
+    case NewPWM1:
+      return getFunctionByType(CHANNEL_CCT_WARM);
+    case PWM2:
+    case NewPWM2:
+      return getFunctionByType(CHANNEL_CCT_COLD);
+#endif
+
     case NewButtonResistorLadder:
       return getFunctionByType(CHANNEL_BUTTON_RESISTOR_LADDER);
   }
@@ -168,6 +177,12 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewHLWBLSELi;
     case CHANNEL_CSE7766_RX:
       return NewCSE7766Rx;
+#ifdef SUPLA_CCT
+    case CHANNEL_CCT_WARM:
+      return NewPWM1;
+    case CHANNEL_CCT_COLD:
+      return NewPWM2;
+#endif
     case CHANNEL_BUTTON_RESISTOR_LADDER:
       return NewButtonResistorLadder;
     default:

@@ -14,7 +14,7 @@ class ChannelManager {
   etl::flat_map<uint8_t, RelayEntry, MAX_RELAY_CHANNELS> relays;
 #endif
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
   etl::flat_map<uint8_t, LedEntry, 16> leds;
 #endif
 
@@ -75,7 +75,7 @@ class ChannelManager {
   void processBinarySensor(const ChannelConfig &c);
 #endif
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
   void processLed(const ChannelConfig &c);
 #endif
 
@@ -118,7 +118,7 @@ class ChannelManager {
   void initRelays();
 #endif
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
   void initLeds();
 #endif
 

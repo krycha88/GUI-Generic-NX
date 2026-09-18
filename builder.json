@@ -1484,6 +1484,15 @@
 		}
 	},
 	"OTHER": {
+		"SUPLA_CCT": {
+			"name": "CCT (regulowana temperatura barwowa)",
+			"desc": "Opcjonalna obsługa oświetlenia CCT z diodami Warm White i Cold White. Wymaga dwóch wyjść PWM oraz umożliwia regulację jasności i temperatury barwowej dzięki wbudowanej obsłudze SUPLA Device. Przyciski fizyczne obsługują włączanie, wyłączanie i jasność; temperaturę barwową reguluje się w aplikacjach SUPLA.",
+			"defOn": false,
+			"en": {
+				"name": "CCT (Tunable White)",
+				"desc": "Optional CCT lighting support for Warm White and Cold White LEDs. Requires two PWM outputs and provides adjustable brightness and colour temperature using built-in SUPLA Device support. Physical buttons control on/off and brightness; adjust colour temperature in SUPLA applications."
+			}
+		},
 		"SUPLA_RGBW": {
 			"name": "RGBW, RGB, Dimmer",
 			"desc": "Ustawienia urządzenia->Inne. Umożliwia obsługę urządzeń RGBW, RGB i ściemniaczy.",

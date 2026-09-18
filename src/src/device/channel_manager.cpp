@@ -57,6 +57,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
 #ifdef SUPLA_RGBW
       case CHANNEL_RGB_R:
       case CHANNEL_RGB_G:
@@ -66,6 +67,11 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_RGBW_B:
       case CHANNEL_RGBW_W:
       case CHANNEL_DIMMER_W:
+#endif
+#ifdef SUPLA_CCT
+      case CHANNEL_CCT_WARM:
+      case CHANNEL_CCT_COLD:
+#endif
         processLed(c);
         break;
 #endif
@@ -144,7 +150,7 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
   relayEntry.index = c.group;
   relayEntry.relayGpio = c.gpio;
   relayEntry.activeLow = (c.type == CHANNEL_RELAY);
-  
+
   relays[c.suplaChannelNumber] = relayEntry;
 }
 #endif
@@ -185,11 +191,12 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       const bool dedicated = function != BUTTON_FUNCTION_LEGACY;
       if (function == BUTTON_FUNCTION_LEGACY || function == BUTTON_FUNCTION_CONFIG || function == BUTTON_FUNCTION_OLED_CONFIG)
         btn->configureAsConfigButton(&SuplaDevice);
-      else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS ||
-               function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
+      else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
+               function == BUTTON_FUNCTION_PANEL_PLUS) {
         btn->setHoldTime(500);
         btn->repeatOnHoldEvery(200);
-      } else if (function == BUTTON_FUNCTION_HVAC_MODE) {
+      }
+      else if (function == BUTTON_FUNCTION_HVAC_MODE) {
         btn->setHoldTime(1000);
       }
 #ifdef SUPLA_OLED
@@ -245,8 +252,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   if (function == BUTTON_FUNCTION_LEGACY || function == BUTTON_FUNCTION_CONFIG || function == BUTTON_FUNCTION_OLED_CONFIG) {
     btn->configureAsConfigButton(&SuplaDevice);
   }
-  else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS ||
-           function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
+  else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
+           function == BUTTON_FUNCTION_PANEL_PLUS) {
     btn->setHoldTime(500);
     btn->repeatOnHoldEvery(200);
   }
@@ -263,7 +270,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       btn->repeatOnHoldEvery(0);
     }
     panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] = btn;
-    //return;
+    // return;
   }
 #endif
 
@@ -315,13 +322,14 @@ void ChannelManager::processBinarySensor(const ChannelConfig &c) {
 //   LED / RGB / DIMMER
 // ======================================================================
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
 void ChannelManager::processLed(const ChannelConfig &c) {
   auto &E = leds[c.suplaChannelNumber];
   E.index = c.group;
   E.suplaChannel = c.suplaChannelNumber;
 
   switch (c.type) {
+#ifdef SUPLA_RGBW
     case CHANNEL_RGB_R:
     case CHANNEL_RGBW_R:
       E.r = c.gpio;
@@ -340,6 +348,15 @@ void ChannelManager::processLed(const ChannelConfig &c) {
     case CHANNEL_DIMMER_W:
       E.dim = c.gpio;
       break;
+#endif
+#ifdef SUPLA_CCT
+    case CHANNEL_CCT_WARM:
+      E.warm = c.gpio;
+      break;
+    case CHANNEL_CCT_COLD:
+      E.cold = c.gpio;
+      break;
+#endif
     default:
       break;
   }
@@ -514,7 +531,7 @@ void ChannelManager::initializeAll() {
   initRelays();
 #endif
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
   initLeds();
 #endif
 
@@ -547,7 +564,7 @@ void ChannelManager::initializeAll() {
 void ChannelManager::initRelays() {
   for (auto &entry : relays) {
     auto &relayEntry = entry.second;
-    
+
     bool highIsOn = !relayEntry.activeLow;
 
     auto *relay = new Supla::Control::Relay(relayEntry.relayGpio, highIsOn);
@@ -564,11 +581,12 @@ void ChannelManager::initRelays() {
 }
 #endif
 
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
 void ChannelManager::initLeds() {
   for (auto &ledEntry : leds) {
     auto &ledConfig = ledEntry.second;
 
+#ifdef SUPLA_RGBW
     bool isRgbConfigured = (ledConfig.r >= 0 && ledConfig.g >= 0 && ledConfig.b >= 0);
     bool isRgbwConfigured = (ledConfig.w >= 0);
     bool isDimmerConfigured = (ledConfig.dim >= 0);
@@ -585,6 +603,16 @@ void ChannelManager::initLeds() {
       ledConfig.ptr = new Supla::Control::DimmerLeds(ledConfig.dim);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_W;
     }
+#endif
+
+#ifdef SUPLA_CCT
+    bool isCctConfigured = (ledConfig.warm >= 0 && ledConfig.cold >= 0);
+
+    if (isCctConfigured) {
+      ledConfig.ptr = new Supla::Control::LightingPwmLeds(nullptr, ledConfig.warm, ledConfig.cold, -1, -1, -1);
+      ledConfig.ctrlType = Supla::Control::LightingPwmBase::BUTTON_FOR_W;
+    }
+#endif
 
     if (ledConfig.ptr != nullptr)
       ledConfig.ptr->getChannel()->setChannelNumber(ledConfig.suplaChannel);
@@ -622,9 +650,10 @@ void ChannelManager::initButtons() {
     // --------------------------
     // RGB / DIMMER / RGBW GROUP
     // --------------------------
-#ifdef SUPLA_RGBW
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
     auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
     rgbGroup->attach(button);
+    uint8_t rgbGroupIndex = 0;
 
     for (auto &ledEntry : leds) {
       auto &ledConfig = ledEntry.second;
@@ -633,8 +662,8 @@ void ChannelManager::initButtons() {
       bool initialized = (ledConfig.ptr != nullptr);
 
       if (sameGroup && initialized) {
-        rgbGroup->setButtonControlType(ledEntry.first, ledConfig.ctrlType);
         rgbGroup->addToGroup(ledConfig.ptr);
+        rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
         actionTrigger->setRelatedChannel(ledConfig.ptr);
       }
     }
