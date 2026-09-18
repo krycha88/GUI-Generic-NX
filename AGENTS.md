@@ -7,31 +7,31 @@ intentionally strict to keep context, token usage, and the change set small.
 
 * Treat the user's request as the complete scope. Do not infer extra work.
 * Before editing, locate the single file and nearest function that directly
-	controls the requested behavior.
+  controls the requested behavior.
 * Read only the relevant function, its immediate callers/callees, and a nearby
-	test or configuration when needed. Do not scan the whole repository.
+  test or configuration when needed. Do not scan the whole repository.
 * Search by exact filename, symbol, or error first. Avoid broad recursive
-	searches, generated files, `managed_components/`, and unrelated libraries.
+  searches, generated files, `managed_components/`, and unrelated libraries.
 * Do not inspect git history, blame, or unrelated files unless the local code is
-	insufficient to answer a concrete question.
+  insufficient to answer a concrete question.
 * Prefer one focused edit. Do not create a plan for a trivial change.
 * If the request is ambiguous, ask one concise clarification question instead
-	of exploring multiple possible implementations.
+  of exploring multiple possible implementations.
 * Keep responses and work logs concise. Report only changed files, validation,
-	and blockers.
+  and blockers.
 
 ## Change boundaries
 
 * Change only files required by the request. Do not reformat surrounding code.
 * Do not refactor, rename, reorganize, modernize, or clean up code "while here".
 * Do not change public APIs, behavior outside the requested path, build flags,
-	dependencies, or board support without explicit approval.
+  dependencies, or board support without explicit approval.
 * Do not add abstractions unless the requested fix cannot be implemented locally.
 * Do not modify generated files, `managed_components/`, or third-party library
-	code unless the user explicitly names that file or directory.
+  code unless the user explicitly names that file or directory.
 * Preserve existing style and user changes. Never revert unrelated work.
 * Do not add comments, documentation, tests, or logging unless needed for the
-	requested behavior or explicitly requested.
+  requested behavior or explicitly requested.
 
 ## Embedded requirements
 
@@ -41,25 +41,25 @@ intentionally strict to keep context, token usage, and the change set small.
 * Prefer fixed-size buffers and `snprintf()`.
 * Avoid unnecessary dynamic allocation and consider ESP8266 RAM limits.
 * Preserve compatibility with existing ESP8266 and ESP32 environments unless
-	the user explicitly targets one platform.
+  the user explicitly targets one platform.
 
 ## Editing and validation
 
 * Make the smallest compilable change that can test the current hypothesis.
 * Do not run PlatformIO or compile automatically after editing, even when a
-	build task or terminal is available. Compilation requires an explicit request
-	in the current user message.
+  build task or terminal is available. Compilation requires an explicit request
+  in the current user message.
 * When compilation is explicitly requested, build only the one environment
-	named by the user, for example: `pio run -e <environment>`.
+  named by the user, for example: `pio run -e <environment>`.
 * Never compile multiple ESP environments in one task unless the user lists
-	each environment explicitly.
+  each environment explicitly.
 * If the user asks only for a code change, finish after a lightweight local
-	check or state that compilation was intentionally skipped.
+  check or state that compilation was intentionally skipped.
 * Do not upload firmware, start a monitor, install packages, or run destructive
-	commands unless explicitly requested in the current user message.
+  commands unless explicitly requested in the current user message.
 * Do not claim success without reporting the exact validation command and result.
 * If validation is unavailable or fails for an unrelated reason, state that
-	briefly and stop; do not expand the task to repair unrelated problems.
+  briefly and stop; do not expand the task to repair unrelated problems.
 
 ## Default response
 
@@ -68,3 +68,130 @@ Report:
 1. What changed, in one or two sentences.
 2. Which focused command was run and whether it passed.
 3. Any remaining blocker or unverified assumption.
+
+
+## Token usage optimization
+
+Token efficiency is important.
+
+Do not perform:
+
+- repository analysis,
+- architecture analysis,
+- dependency analysis,
+- full directory listings,
+- cross-repository searches,
+- broad searches in lib/supla-device/.
+
+Assume project structure is already known.
+
+For every task:
+
+1. Search for the exact symbol, function, filename or class mentioned in the request.
+2. Read only the minimum code required.
+3. Stop searching when the implementation location is identified.
+4. Implement the change immediately.
+
+Never provide:
+
+- repository summaries,
+- architecture summaries,
+- file inventories,
+- implementation plans,
+
+unless explicitly requested.
+
+Prefer direct edits over investigation.
+
+The goal is to minimize token consumption and context usage.
+
+
+
+## Configuration storage requirements
+
+Configuration storage is limited and must be treated as a scarce resource.
+
+Before adding any new persistent configuration:
+
+1. Estimate the serialized size impact.
+2. Estimate the worst-case number of generated keys.
+3. Consider ESP8266 configuration limits first.
+4. Avoid fixed-size storage for optional features.
+
+Prefer:
+
+- storing only configured elements,
+- variable-length collections,
+- compact key names,
+- shared configuration structures,
+- omission of default values.
+
+Avoid:
+
+- per-slot configuration for unused elements,
+- serialization of empty records,
+- reserving configuration entries for maximum capacity,
+- large fixed arrays stored in configuration.
+
+Every new configuration feature must scale efficiently when:
+
+- only 1 element is configured,
+- maximum supported elements are configured.
+
+The storage cost for a single configured element should be close to the minimum required to represent that element.
+
+Do not serialize unused ladder buttons, channels, inputs or outputs.
+
+Before implementing a new configuration model, evaluate:
+
+- serialized size,
+- key count,
+- worst-case ESP8266 usage,
+- backward compatibility.
+
+If a simpler storage model can reduce storage by more than 25%, prefer the simpler model.
+
+
+
+## Configuration design rules
+
+Before introducing new persistent configuration:
+
+1. Calculate the serialization cost of a single configuration item.
+2. Calculate the worst-case serialized size.
+3. Calculate the total number of generated KeyValue entries.
+4. Estimate RAM impact on ESP8266.
+
+Prefer:
+
+- a single versioned configuration blob,
+- grouped structures,
+- variable-length collections,
+- storing only configured elements.
+
+Avoid:
+
+- one KeyValue entry per field,
+- one KeyValue entry per slot,
+- one KeyValue entry per text string,
+- serialization of empty/default values,
+- automatic creation of unused entries.
+
+The implementation should be efficient in both cases:
+
+- one configured item,
+- maximum configured items.
+
+Before implementing configuration storage, compare:
+
+A) current design
+B) compact blob design
+
+and justify why the selected solution is optimal for ESP8266 configuration limits.
+
+For every new persistent feature report:
+
+- number of generated keys,
+- worst-case serialized size,
+- ESP8266 impact,
+- why a blob was or was not used.
