@@ -73,9 +73,10 @@ jobs:
           python-version: "3.11"
 
       - name: Install PlatformIO
-        run: |
-          pip install "scons<4.6"
-          pip install platformio
+        run: pip install platformio
+
+      - name: Fix PlatformIO SCons (avoid FortranCommon regression)
+        run: pio pkg install -g -t "platformio/tool-scons@~4.41101.0"
 
       - name: "Build ${{ matrix.environment }} (${{ matrix.profile }}: ${{ matrix.features }})"
         env:
