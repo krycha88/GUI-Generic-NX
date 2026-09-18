@@ -46,14 +46,20 @@ enum _OLED
   OLED_SSD1306_0_66
 };
 
-struct OledConfig {
+constexpr size_t OLED_TEXT_SIZE = 32;
+
+namespace {
+constexpr char kOledConfigKey[] = "oledConfig";
+}
+
+struct __attribute__((packed)) OledConfigBlob {
   uint8_t type;
   uint8_t brightness;
-  uint16_t backlightTime;  // czas podświetlenia w sekundach
-  uint16_t screenTime;     // czas wyświetlania jednej ramki w sekundach
-  uint8_t screenCount = OLED_MAX_FRAMES;
-  char text[OLED_MAX_FRAMES][TEXT_BUF_SIZE];
+  uint16_t backlightTime;
+  uint16_t screenTime;
+  char text[OLED_MAX_FRAMES][OLED_TEXT_SIZE];
 };
+static_assert(sizeof(OledConfigBlob) == 262, "Unexpected OledConfigBlob size");
 
 struct oledStruct {
   Supla::Channel* channel;
@@ -66,7 +72,7 @@ struct oledStruct {
   bool hasName = false;
 };
 
-extern OledConfig oledConfig;
+extern OledConfigBlob oledConfig;
 
 class SuplaOled : public Supla::Element, public Supla::ActionHandler {
  public:
@@ -79,6 +85,12 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   void iterateAlways() override;
   void handleAction(int event, int action) override;
   void enableDisplay(bool isOn);
+  static SuplaOled* getInstance() {
+    return instance;
+  }
+  uint8_t getScreenCount() const {
+    return screenCount;
+  }
 #if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_DIRECT_LINKS)
   static void setTlsPaused(bool paused);
 #endif
@@ -88,7 +100,14 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   void initializeDisplay();
   void handlePanelAction(int event, int action);
   bool drawPanel();
-  enum class PanelState : uint8_t { Browse, ConfirmOff, Menu, Screens, Mode };
+  enum class PanelState : uint8_t
+  {
+    Browse,
+    ConfirmOff,
+    Menu,
+    Screens,
+    Mode
+  };
   PanelState panelState = PanelState::Browse;
   bool panelActive = false;
   bool panelConfirm = false;
@@ -98,7 +117,7 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   uint32_t panelLastInput = 0;
   uint32_t panelLastDraw = 0;
 #ifdef SUPLA_HVAC
-  Supla::Control::HvacBase *panelHvac = nullptr;
+  Supla::Control::HvacBase* panelHvac = nullptr;
 #endif
 
  private:
@@ -110,6 +129,8 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
 
   static uint8_t frameCount;
   static uint8_t oledType;
+  static SuplaOled* instance;
+  uint8_t screenCount = 0;
 
   OverlayCallback overlays[1];
   uint8_t overlaysCount = 1;

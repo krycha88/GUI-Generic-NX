@@ -36,10 +36,11 @@ extern ChannelManager cm;
 #define BUF_SIZE 16
 #define S_ERROR  "-1"
 
-OledConfig oledConfig;
+OledConfigBlob oledConfig;
 
 OLEDDisplay* SuplaOled::display = nullptr;
 OLEDDisplayUi* SuplaOled::ui = nullptr;
+SuplaOled* SuplaOled::instance = nullptr;
 FrameCallback SuplaOled::frames[MAX_FRAMES] = {nullptr};
 oledStruct SuplaOled::oled[MAX_FRAMES] = {};
 uint8_t SuplaOled::frameCount = 0;
@@ -713,9 +714,9 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
     display->drawString(x + width / 4, y + 37, "now");
     display->drawString(x + (width * 3) / 4, y + 37, "set");
     snprintf_P(line, sizeof(line),
-             PSTR("Aux: %s\xC2\xB0"
-             "C"),
-             auxiliary);
+               PSTR("Aux: %s\xC2\xB0"
+                    "C"),
+               auxiliary);
     display->setTextAlignment(TEXT_ALIGN_RIGHT);
     display->drawString(x + width - 2, y + 50, line);
   }
@@ -730,9 +731,9 @@ void SuplaOled::bindThermostatButtons() {
 #ifdef SUPLA_BUTTON
   bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    const auto &channel = config.channels[i];
-    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED &&
-        channel.type != CHANNEL_BUTTON_NOPULLUP && channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
+    const auto& channel = config.channels[i];
+    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED && channel.type != CHANNEL_BUTTON_NOPULLUP &&
+        channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
       continue;
 
     auto function = getButtonFunction(channel.gpio);
@@ -743,8 +744,7 @@ void SuplaOled::bindThermostatButtons() {
         continue;
       panelBound[index] = true;
     }
-    auto button = panelButton ? cm.panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] :
-                                cm.getButtonByChannelNumber(channel.suplaChannelNumber);
+    auto button = panelButton ? cm.panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] : cm.getButtonByChannelNumber(channel.suplaChannelNumber);
     if (!button)
       continue;
     if (function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
@@ -786,6 +786,7 @@ void SuplaOled::bindThermostatButtons() {
 }
 
 SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPin), scl(sclPin) {
+  instance = this;
   Serial.println(F("SuplaOled::onInit START"));
 
   // Reset
@@ -835,10 +836,6 @@ void SuplaOled::onInit() {
   // Overlays
   overlays[0] = {msOverlay};
 
-  int maxFrames = DeviceUtils::getCountSensorChannels() + DeviceUtils::getCountActiveThermostat();
-  if (maxFrames == 0)
-    maxFrames = 1;
-
   ui = new OLEDDisplayUi(display);
 
   ui->setFrames(frames, frameCount);
@@ -884,7 +881,7 @@ void SuplaOled::onInit() {
           for (uint8_t i = 0; i < thermostatFrames; ++i) {
             const auto hvac = oled[i].hvac;
             if (hvac && (channel->getChannelNumber() == hvac->getMainThermometerChannelNo() ||
-                         (oledType != OLED_SSD1306_0_66 && channel->getChannelNumber() == hvac->getAuxThermometerChannelNo()))) {
+                         channel->getChannelNumber() == hvac->getAuxThermometerChannelNo())) {
               temperatureOnHvac = true;
               break;
             }
@@ -1012,6 +1009,8 @@ void SuplaOled::onInit() {
       thermostatFrames = frameCount;
   }
 
+  screenCount = (frameCount > OLED_MAX_FRAMES) ? OLED_MAX_FRAMES : frameCount;
+
   bindThermostatButtons();
 
   // Brak kanałów → pusty ekran
@@ -1021,9 +1020,6 @@ void SuplaOled::onInit() {
   }
   // Animacje
   setupAnimate();
-
-  if (oledConfig.screenCount == 0 || oledConfig.screenCount > OLED_MAX_FRAMES)
-    oledConfig.screenCount = 2;
 
   ui->setTargetFPS(60);
   ui->setFrameAnimation(SLIDE_LEFT);
@@ -1092,7 +1088,6 @@ void SuplaOled::iterateAlways() {
   }
 
   if (panelActive && millis() - panelLastInput >= 15000) {
-    ui->switchToFrame(0);
     ui->getUiState()->frameState = FIXED;
     panelState = PanelState::Browse;
     panelConfirm = false;
@@ -1160,7 +1155,6 @@ void SuplaOled::handlePanelAction(int event, int action) {
 
   const uint32_t now = millis();
   if (panelActive && now - panelLastInput >= 15000) {
-    ui->switchToFrame(0);
     ui->getUiState()->frameState = FIXED;
     panelState = PanelState::Browse;
     panelConfirm = false;
@@ -1337,11 +1331,11 @@ bool SuplaOled::drawPanel() {
   display->setFont(ArialMT_Win1250_Plain_10);
   display->setTextAlignment(TEXT_ALIGN_CENTER);
   const int center = display->getWidth() / 2;
-  const char *title = "Menu";
-  const char *value = "";
-  const char *hint = "OK: wybierz";
+  const char* title = "Menu";
+  const char* value = "";
+  const char* hint = "OK: wybierz";
   if (panelState == PanelState::Menu) {
-    const char *items[] = {"Operating Mode", "Screen Selection", "Enter Config Mode", "Exit"};
+    const char* items[] = {"Operating Mode", "Screen Selection", "Enter Config Mode", "Exit"};
     value = items[panelSelection];
   }
   else if (panelState == PanelState::ConfirmOff) {
@@ -1350,7 +1344,7 @@ bool SuplaOled::drawPanel() {
   }
 #ifdef SUPLA_HVAC
   else if (panelState == PanelState::Mode) {
-    const char *modes[] = {"HEAT", "COOL", "AUTO", "OFF"};
+    const char* modes[] = {"HEAT", "COOL", "AUTO", "OFF"};
     title = "Tryb";
     value = modes[panelMode];
     hint = "OK: zapisz";
@@ -1432,6 +1426,8 @@ OledParameter::OledParameter() {
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
+  const auto oled = SuplaOled::getInstance();
+  const uint8_t screenCount = oled ? oled->getScreenCount() : 0;
   sender->sendStatic(PSTR("</div>"));
   sender->tag("div").attr("id", "oledSection").attr("style", "display:none;").finish();
   sender->tag("div").attr("class", "box").body([&]() {
@@ -1451,28 +1447,22 @@ void OledParameter::send(Supla::WebSender* sender) {
     sender->labeledField("oled_screen_time", "Screen time (s)", [&]() {
       sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
     });
-    sender->labeledField("oled_brightness", "Brightness", [&]() {
-      sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1});
-    });
+    sender->labeledField("oled_brightness", "Brightness", [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
 
-    sender->tag("h3").body("OLED Screens");
-    const uint8_t screenCount = (oledConfig.screenCount > 0 && oledConfig.screenCount <= OLED_MAX_FRAMES)
-        ? oledConfig.screenCount
-        : OLED_MAX_FRAMES;
-    for (uint8_t i = 0; i < screenCount; i++) {
-      char name[32];
-      snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
-      char label[32];
-      snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
-      sender->labeledField(name, label, [&]() {
-        // Keep boot-time names on the display; show pending names in the form.
-        char text[TEXT_BUF_SIZE] = {};
-        auto cfg = Supla::Storage::ConfigInstance();
-        if (!cfg || !cfg->getString(name, text, sizeof(text))) {
+    if (screenCount != 0) {
+      sender->tag("h3").body("OLED Screens");
+      for (uint8_t i = 0; i < screenCount; i++) {
+        char name[32];
+        snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
+        char label[32];
+        snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
+        sender->labeledField(name, label, [&]() {
+          // Keep boot-time names on the display; show pending names in the form.
+          char text[TEXT_BUF_SIZE] = {};
           strlcpy(text, oledConfig.text[i], sizeof(text));
-        }
-        sender->textInput(name, name, text);
-      });
+          sender->textInput(name, name, text);
+        });
+      }
     }
   });
 }
@@ -1480,41 +1470,36 @@ void OledParameter::send(Supla::WebSender* sender) {
 bool OledParameter::handleResponse(const char* key, const char* value) {
   if (strcmp(key, "oled_type") == 0) {
     oledConfig.type = atoi(value);
+    onSaveState();
     return true;
   }
 
   if (strcmp(key, "oled_backlight") == 0) {
-    oledConfig.backlightTime = atoi(value);
+    oledConfig.backlightTime = static_cast<uint16_t>(atoi(value));
     onSaveState();
     return true;
   }
 
   if (strcmp(key, "oled_screen_time") == 0) {
-    oledConfig.screenTime = atoi(value);
+    oledConfig.screenTime = static_cast<uint16_t>(atoi(value));
     onSaveState();
     return true;
   }
 
   if (strcmp(key, "oled_brightness") == 0) {
-    oledConfig.brightness = atoi(value);
+    oledConfig.brightness = static_cast<uint8_t>(atoi(value));
     onSaveState();
     return true;
   }
 
-  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+  const auto oled = SuplaOled::getInstance();
+  const uint8_t screenCount = oled ? oled->getScreenCount() : 0;
+  for (uint8_t i = 0; i < screenCount; i++) {
     char name[32];
     snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
 
     if (strcmp(key, name) == 0) {
-      auto cfg = Supla::Storage::ConfigInstance();
-      if (!cfg)
-        return false;
-      char text[TEXT_BUF_SIZE];
-      strlcpy(text, value, sizeof(text));
-      strlcpy(oledConfig.text[i], text, sizeof(oledConfig.text[i]));
-      if (i + 1 > oledConfig.screenCount)
-        oledConfig.screenCount = i + 1;
-      cfg->setString(name, text);
+      strlcpy(oledConfig.text[i], value, sizeof(oledConfig.text[i]));
       onSaveState();
       return true;
     }
@@ -1528,20 +1513,17 @@ void OledParameter::onSaveState() {
   if (!cfg)
     return;
 
-  cfg->setUInt8("oled_type", oledConfig.type);
-  cfg->setInt32("oled_backlight", oledConfig.backlightTime);
-  cfg->setInt32("oled_screen_time", oledConfig.screenTime);
-  cfg->setUInt8("oled_brightness", oledConfig.brightness);
-  cfg->setUInt8("oled_screen_count", oledConfig.screenCount);
+  OledConfigBlob blob{};
+  blob.type = oledConfig.type;
+  blob.brightness = oledConfig.brightness;
+  blob.backlightTime = oledConfig.backlightTime;
+  blob.screenTime = oledConfig.screenTime;
 
-  const uint8_t screenCount = (oledConfig.screenCount > 0 && oledConfig.screenCount <= OLED_MAX_FRAMES)
-      ? oledConfig.screenCount
-      : OLED_MAX_FRAMES;
-  for (uint8_t i = 0; i < screenCount; i++) {
-    char key[20];
-    snprintf_P(key, sizeof(key), PSTR("oled_text_%u"), i);
-    cfg->setString(key, oledConfig.text[i]);
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    strlcpy(blob.text[i], oledConfig.text[i], sizeof(blob.text[i]));
   }
+
+  cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob));
 
   cfg->saveWithDelay(5000);
 }
@@ -1551,39 +1533,20 @@ void OledParameter::onLoadState() {
   if (!cfg)
     return;
 
-  int32_t value = 0;
-  oledConfig.screenCount = OLED_MAX_FRAMES;
-  if (cfg->getUInt8("oled_screen_count", &oledConfig.screenCount)) {
-    if (oledConfig.screenCount == 0 || oledConfig.screenCount > OLED_MAX_FRAMES)
-      oledConfig.screenCount = OLED_MAX_FRAMES;
+  OledConfigBlob blob{};
+
+  if (!cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&blob), sizeof(blob))) {
+    return;
   }
 
-  if (!cfg->getUInt8("oled_type", &oledConfig.type)) {
-    oledConfig.type = OLED_SH1106_1_3;
-  }
-  if (cfg->getInt32("oled_backlight", &value)) {
-    oledConfig.backlightTime = static_cast<uint16_t>(value);
-  } else {
-    oledConfig.backlightTime = OLED_DEFAULT_BACKLIGHT;
-  }
-  if (cfg->getInt32("oled_screen_time", &value)) {
-    oledConfig.screenTime = static_cast<uint16_t>(value);
-  } else {
-    oledConfig.screenTime = OLED_DEFAULT_SCREEN_TIME;
-  }
-  if (!cfg->getUInt8("oled_brightness", &oledConfig.brightness)) {
-    oledConfig.brightness = OLED_DEFAULT_BRIGHTNESS;
-  }
+  oledConfig.type = blob.type;
+  oledConfig.brightness = blob.brightness;
+  oledConfig.backlightTime = blob.backlightTime;
+  oledConfig.screenTime = blob.screenTime;
 
-  const uint8_t screenCount = (oledConfig.screenCount > 0 && oledConfig.screenCount <= OLED_MAX_FRAMES)
-      ? oledConfig.screenCount
-      : OLED_MAX_FRAMES;
-  for (uint8_t i = 0; i < screenCount; i++) {
-    char key[20];
-    snprintf_P(key, sizeof(key), PSTR("oled_text_%u"), i);
-    if (!cfg->getString(key, oledConfig.text[i], TEXT_BUF_SIZE)) {
-      oledConfig.text[i][0] = '\0';
-    }
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    strlcpy(oledConfig.text[i], blob.text[i], sizeof(oledConfig.text[i]));
+
     oledConfig.text[i][TEXT_BUF_SIZE - 1] = '\0';
   }
 }
@@ -1593,7 +1556,6 @@ void OledParameter::initOledConfig() {
   oledConfig.brightness = OLED_DEFAULT_BRIGHTNESS;
   oledConfig.backlightTime = OLED_DEFAULT_BACKLIGHT;
   oledConfig.screenTime = OLED_DEFAULT_SCREEN_TIME;
-  oledConfig.screenCount = 2;
 
   // wyzerowanie tekstów
   for (int i = 0; i < OLED_MAX_FRAMES; i++) {
