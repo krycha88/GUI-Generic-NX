@@ -180,6 +180,9 @@ class TemplateParameter : public Supla::CustomHtmlElement {
   int getFunctionIndexFromEnum(int id);
   uint8_t getGPIO(uint8_t gpio);
   GpioFunction mapTemplateToFunction(int id);
+  int mapFunctionToTemplate(const ChannelConfig &channel);
+  void configureDefaultLadder(int gpio);
+  void sendTemplateJson(Supla::WebSender *sender);
   void applyTemplateToChannels(const char *board);
   int convertOldToNew(int oldId);
   void send(Supla::WebSender *sender) override;

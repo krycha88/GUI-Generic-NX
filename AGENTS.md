@@ -69,7 +69,6 @@ Report:
 2. Which focused command was run and whether it passed.
 3. Any remaining blocker or unverified assumption.
 
-
 ## Token usage optimization
 
 Token efficiency is important.
@@ -104,8 +103,6 @@ unless explicitly requested.
 Prefer direct edits over investigation.
 
 The goal is to minimize token consumption and context usage.
-
-
 
 ## Configuration storage requirements
 
@@ -151,8 +148,6 @@ Before implementing a new configuration model, evaluate:
 
 If a simpler storage model can reduce storage by more than 25%, prefer the simpler model.
 
-
-
 ## Configuration design rules
 
 Before introducing new persistent configuration:
@@ -195,3 +190,35 @@ For every new persistent feature report:
 - worst-case serialized size,
 - ESP8266 impact,
 - why a blob was or was not used.
+
+## Template mapping changes
+
+For every new template mapping:
+
+Verify:
+
+1. Export mapping exists.
+2. Import mapping exists.
+3. Reverse mapping is symmetrical.
+
+Only add code when at least one of the above is missing.
+
+Do not modify working mappings.
+
+
+## Existing implementation verification
+
+Before adding new code:
+
+1. Verify whether the requested mapping already exists.
+2. Verify both directions:
+   - import
+   - export
+
+If both paths already exist and are symmetrical:
+
+- do not modify code,
+- report the existing implementation,
+- explain why no change is required.
+
+Avoid duplicate mappings, duplicate handlers and redundant code.

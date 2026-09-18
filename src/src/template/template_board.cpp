@@ -50,6 +50,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewRelay6:
     case NewRelay7:
     case NewRelay8:
+      return getFunctionByType(CHANNEL_RELAY);
+
     case NewRelay1i:
     case NewRelay2i:
     case NewRelay3i:
@@ -58,7 +60,7 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewRelay6i:
     case NewRelay7i:
     case NewRelay8i:
-      return getFunctionByType(CHANNEL_RELAY);
+      return getFunctionByType(CHANNEL_RELAY_INVERTED);
 
     case NewButton1:
     case NewButton2:
@@ -127,9 +129,98 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
     case NewCSE7766Rx:
       return getFunctionByType(CHANNEL_CSE7766_RX);
+
+    case NewButtonResistorLadder:
+      return getFunctionByType(CHANNEL_BUTTON_RESISTOR_LADDER);
   }
 
   return {};
+}
+
+int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
+  const uint8_t group = channel.group ? channel.group : 1;
+  switch (channel.type) {
+    case CHANNEL_RELAY:
+      return group <= 8 ? NewRelay1 + group - 1 : NewNone;
+    case CHANNEL_RELAY_INVERTED:
+      return group <= 8 ? NewRelay1i + group - 1 : NewNone;
+    case CHANNEL_BUTTON:
+      return group <= 8 ? NewButton1 + group - 1 : NewNone;
+    case CHANNEL_BUTTON_INVERTED:
+      return group <= 4 ? NewButton1n + group - 1 : NewNone;
+    case CHANNEL_LED:
+      return group <= 4 ? NewLed1 + group - 1 : NewNone;
+    case CHANNEL_LED_INVERTED:
+      return group <= 4 ? NewLed1i + group - 1 : NewNone;
+    case CHANNEL_DS18X20:
+      return NewDS18x20;
+    case CHANNEL_DHT22:
+      return NewSI7021;
+    case CHANNEL_I2C_SCL:
+      return NewI2CSCL;
+    case CHANNEL_I2C_SDA:
+      return NewI2CSDA;
+    case CHANNEL_POWER_CF:
+      return NewHLW8012CF;
+    case CHANNEL_POWER_CF1:
+      return NewHLWBLCF1;
+    case CHANNEL_POWER_SEL:
+      return NewHLWBLSELi;
+    case CHANNEL_CSE7766_RX:
+      return NewCSE7766Rx;
+    case CHANNEL_BUTTON_RESISTOR_LADDER:
+      return NewButtonResistorLadder;
+    default:
+      return NewNone;
+  }
+}
+
+void TemplateParameter::configureDefaultLadder(int gpio) {
+  static constexpr uint16_t kValues[] = {300, 600, 800};
+  setLadderButtonCount(gpio, sizeof(kValues) / sizeof(kValues[0]));
+  for (uint8_t button = 0; button < sizeof(kValues) / sizeof(kValues[0]); ++button) {
+    // Tasmota rule actions are intentionally not translated by the ladder model.
+    const LadderButtonConfig config = {kValues[button], 30, 0, BUTTON_FUNCTION_LEGACY};
+    setLadderButtonConfig(gpio, button + 1, config);
+  }
+}
+
+void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
+  constexpr uint8_t kGpioSlots = 40;
+  int gpio[kGpioSlots] = {};
+  bool unsupported = false;
+
+  for (uint8_t channelIndex = 0; channelIndex < config.channelCount; ++channelIndex) {
+    const auto &channel = config.channels[channelIndex];
+    const int function = mapFunctionToTemplate(channel);
+    bool found = false;
+    for (uint8_t slot = 0; slot < kGpioSlots; ++slot) {
+      if (getGPIO(slot) == channel.gpio) {
+        gpio[slot] = function;
+        found = true;
+        break;
+      }
+    }
+    if (!found || function == NewNone)
+      unsupported = true;
+  }
+
+  uint8_t slots = kGpioSlots;
+  while (slots > 0 && gpio[slots - 1] == NewNone)
+    --slots;
+
+  Supla::sendFlash(sender, PSTR("{\"GPIO\":["));
+  char value[8];
+  for (uint8_t slot = 0; slot < slots; ++slot) {
+    if (slot)
+      sender->send(",");
+    snprintf(value, sizeof(value), "%d", gpio[slot]);
+    sender->send(value);
+  }
+  Supla::sendFlash(sender, PSTR("]}"));
+
+  if (unsupported)
+    WebMessage::info("Some configured channels are not supported by the Tasmota template format");
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
@@ -250,6 +341,8 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
 
         config.channelCount++;
+        if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER)
+          configureDefaultLadder(ch.gpio);
       }
     }
 
@@ -458,6 +551,9 @@ void TemplateParameter::sendCustom(Supla::WebSender *sender) {
       "style=\"width:100%; font-family:monospace;\" "
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 
+  Supla::sendFlash(sender, PSTR("</textarea>"));
+  Supla::sendFlash(sender, PSTR("<h4>Current template</h4><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
+  sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
   Supla::sendFlash(sender, PSTR("<br><button type='submit'>Apply template</button></form></div>"));
 }
