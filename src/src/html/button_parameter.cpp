@@ -7,10 +7,23 @@
 namespace Supla {
 namespace Html {
 
-ButtonParameter::ButtonParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
+static void sendResistorLadderParameters(Supla::WebSender *sender);
+
+ButtonParameter::ButtonParameter() : Supla::CustomHtmlElement("/buttons", HTML_SECTION_BUTTON_AFTER) {
 }
 
 void ButtonParameter::send(Supla::WebSender *sender) {
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    const auto type = config.channels[i].type;
+    if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED || type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
+        type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+      sender->tag("button").attr("type", "button").attr("onclick", "location.href='/buttons'").body("Button Parameters");
+      return;
+    }
+  }
+}
+
+void ButtonParameter::sendCustom(Supla::WebSender *sender) {
   bool anyButton = false;
 
   // Sprawdzamy, czy w konfiguracji są jakieś przyciski
@@ -26,8 +39,8 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   if (!anyButton)
     return;
 
-  sender->sendStatic(PSTR("</div>"));
-  sender->tag("div").attr("class", "box").finish();
+  auto form = sender->tag("form");
+  form.attr("class", "box").attr("method", "POST").attr("action", "/buttons").close();
   sender->tag("h3").body("Button Parameters");
 
   for (size_t i = 0; i < gpioListSize; i++) {
@@ -83,7 +96,12 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     }
   }
 
-  /// Check if any channel is of type CHANNEL_BUTTON_RESISTOR_LADDER and display the corresponding section if true.
+  sendResistorLadderParameters(sender);
+  sender->tag("button").attr("type", "submit").body("Save");
+  form.end();
+}
+
+static void sendResistorLadderParameters(Supla::WebSender *sender) {
   bool anyResistorLadder = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     if (config.channels[i].type == CHANNEL_BUTTON_RESISTOR_LADDER) {
@@ -92,9 +110,10 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     }
   }
 
-  if (anyResistorLadder) {
-    sender->tag("h3").body("Resistor Ladder Parameters");
-  }
+  if (!anyResistorLadder)
+    return;
+
+  sender->tag("h3").body("Resistor Ladder Parameters");
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &ch = config.channels[i];
@@ -157,7 +176,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   }
 }
 
-bool ButtonParameter::handleResponse(const char *key, const char *value) {
+static bool handleButtonParameterResponse(const char *key, const char *value) {
   int gpio = 0;
   unsigned int button = 0;
   enum LadderField
@@ -270,6 +289,10 @@ bool ButtonParameter::handleResponse(const char *key, const char *value) {
   }
 
   return true;
+}
+
+bool ButtonParameter::handleResponse(const char *key, const char *value) {
+  return handleButtonParameterResponse(key, value);
 }
 
 }  // namespace Html

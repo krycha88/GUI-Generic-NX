@@ -4,6 +4,7 @@
 
 #include <OLEDDisplayUi.h>
 #include <OLEDDisplay.h>
+#include "../network/custom_html_element.h"
 
 #include <supla/channel.h>
 #include <supla/action_handler.h>
@@ -200,11 +201,12 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
 
 namespace Supla {
 namespace Html {
-class OledParameter : public Supla::HtmlElement, public Supla::Element {
+class OledParameter : public Supla::CustomHtmlElement, public Supla::Element {
  public:
   OledParameter();
 
   void send(Supla::WebSender* sender) override;
+  void sendCustom(Supla::WebSender* sender) override;
   bool handleResponse(const char* key, const char* value) override;
   void onLoadState() override;
   void onSaveState() override;

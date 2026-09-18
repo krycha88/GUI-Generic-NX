@@ -1415,51 +1415,53 @@ void SuplaOled::enableDisplay(bool isOn) {
 
 namespace Supla {
 namespace Html {
-OledParameter::OledParameter() {
+OledParameter::OledParameter() : Supla::CustomHtmlElement("/oled", HTML_SECTION_BUTTON_AFTER) {
   initOledConfig();
   onLoadState();
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
-  const auto oled = SuplaOled::getInstance();
-  const uint8_t screenCount = oled ? oled->getScreenCount() : 0;
-  sender->sendStatic(PSTR("</div>"));
-  sender->tag("div").attr("id", "oledSection").attr("style", "display:none;").finish();
-  sender->tag("div").attr("class", "box").body([&]() {
-    sender->tag("h3").body("OLED");
+  sender->tag("button").attr("type", "button").attr("onclick", "location.href='/oled'").body("OLED");
+}
 
-    sender->labeledField("oled_type", "Display type", [&]() {
-      sender->selectInput("oled_type", "oled_type", [&]() {
-        sender->selectOption(OLED_SSD1306_0_96, "SSD1306 0.96", oledConfig.type == OLED_SSD1306_0_96);
-        sender->selectOption(OLED_SH1106_1_3, "SH1106 1.3", oledConfig.type == OLED_SH1106_1_3);
-        sender->selectOption(OLED_SSD1306_0_66, "SSD1306 0.66", oledConfig.type == OLED_SSD1306_0_66);
-      });
-    });
+void OledParameter::sendCustom(Supla::WebSender* sender) {
+  auto form = sender->tag("form");
+  form.attr("class", "box").attr("method", "POST").attr("action", "/oled").close();
+  sender->tag("h3").body("OLED General");
 
-    sender->labeledField("oled_backlight", "Backlight time (s)", [&]() {
-      sender->numberInput("oled_backlight", {0, 65535, oledConfig.backlightTime, 1});
+  sender->labeledField("oled_type", "Display type", [&]() {
+    sender->selectInput("oled_type", "oled_type", [&]() {
+      sender->selectOption(OLED_SSD1306_0_96, "SSD1306 0.96", oledConfig.type == OLED_SSD1306_0_96);
+      sender->selectOption(OLED_SH1106_1_3, "SH1106 1.3", oledConfig.type == OLED_SH1106_1_3);
+      sender->selectOption(OLED_SSD1306_0_66, "SSD1306 0.66", oledConfig.type == OLED_SSD1306_0_66);
     });
-    sender->labeledField("oled_screen_time", "Screen time (s)", [&]() {
-      sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
-    });
-    sender->labeledField("oled_brightness", "Brightness", [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
-
-    if (screenCount != 0) {
-      sender->tag("h3").body("OLED Screens");
-      for (uint8_t i = 0; i < screenCount; i++) {
-        char name[32];
-        snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
-        char label[32];
-        snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
-        sender->labeledField(name, label, [&]() {
-          // Keep boot-time names on the display; show pending names in the form.
-          char text[TEXT_BUF_SIZE] = {};
-          strlcpy(text, oledConfig.text[i], sizeof(text));
-          sender->textInput(name, name, text);
-        });
-      }
-    }
   });
+
+  sender->labeledField("oled_backlight", "Backlight time (s)", [&]() {
+    sender->numberInput("oled_backlight", {0, 65535, oledConfig.backlightTime, 1});
+  });
+  sender->labeledField("oled_screen_time", "Screen time (s)", [&]() {
+    sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
+  });
+  sender->labeledField("oled_brightness", "Brightness", [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
+  const auto oled = SuplaOled::getInstance();
+  if (oled && oled->getScreenCount() != 0) {
+    const uint8_t screenCount = oled->getScreenCount();
+    sender->tag("h3").body("OLED Screens");
+    for (uint8_t i = 0; i < screenCount; i++) {
+      char name[32];
+      snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
+      char label[32];
+      snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
+      sender->labeledField(name, label, [&]() {
+        char text[TEXT_BUF_SIZE] = {};
+        strlcpy(text, oledConfig.text[i], sizeof(text));
+        sender->textInput(name, name, text);
+      });
+    }
+  }
+  sender->tag("button").attr("type", "submit").body("Save");
+  form.end();
 }
 
 bool OledParameter::handleResponse(const char* key, const char* value) {

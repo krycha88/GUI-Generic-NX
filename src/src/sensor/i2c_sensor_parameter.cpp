@@ -1,4 +1,3 @@
-#include "../network/flash_web.h"
 #include "i2c_sensor_parameter.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
@@ -39,7 +38,7 @@ const uint8_t i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[
 namespace Supla {
 namespace Html {
 
-I2CSensorParameter::I2CSensorParameter() : Supla::HtmlElement(HTML_SECTION_FORM) {
+I2CSensorParameter::I2CSensorParameter() : Supla::CustomHtmlElement("/i2c-sensors", HTML_SECTION_BUTTON_AFTER) {
 }
 
 bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
@@ -51,11 +50,13 @@ bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
 }
 
 void I2CSensorParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("</div>"));  // zamknięcie poprzedniej sekcji
+  sender->tag("button").attr("type", "button").attr("onclick", "location.href='/i2c-sensors'").body("I2C Sensors");
+}
 
-  Supla::sendFlash(sender, PSTR("<div id=\"i2cSection\" style=\"display:none;\">"));
-  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>I2C Sensors</h3>"));
+void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
+  auto form = sender->tag("form");
+  form.attr("class", "box").attr("method", "POST").attr("action", "/i2c-sensors").close();
+  sender->tag("h3").body("I2C Sensors");
 
   for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
     const auto &d = i2cSensorList[idx];
@@ -103,8 +104,8 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
     }, "form-field right-checkbox");
   }
 
-  Supla::sendFlash(sender, PSTR("</div>"));  // .box
- // Supla::sendFlash(sender, PSTR("</div>"));  // #i2cSection
+  sender->tag("button").attr("type", "submit").body("Save");
+  form.end();
 }
 
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {

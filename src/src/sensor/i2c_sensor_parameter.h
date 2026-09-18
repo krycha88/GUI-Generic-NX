@@ -1,7 +1,7 @@
 #pragma once
 
-#include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
+#include "../network/custom_html_element.h"
 #include "../device/device_types.h"
 
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED)
@@ -29,12 +29,13 @@ extern const uint8_t i2cSensorListCount;
 namespace Supla {
 namespace Html {
 
-class I2CSensorParameter : public Supla::HtmlElement {
+class I2CSensorParameter : public Supla::CustomHtmlElement {
  public:
   I2CSensorParameter();
 
   bool isTypeEnabledInConfig(I2CSensorType t);
   void send(Supla::WebSender *sender) override;
+  void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
 };
 

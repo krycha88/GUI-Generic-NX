@@ -99,38 +99,6 @@ Supla::sendFlash(sender, PSTR("<script>"
     "}"
     "});"
 
-    // --- I2C ---
-    "var showI2C=Array.from(document.querySelectorAll('select[id^=\"func\"]'))"
-    ".some(function(s){"
-    "var o=s.options[s.selectedIndex];"
-    "return o&&(o.textContent.trim()==='I2C SCL'||o.textContent.trim()==='I2C SDA');"
-    "});"
-
-    "var sec=document.getElementById('i2cSection');"
-    "if(sec){"
-    "sec.style.display=showI2C?'block':'none';"
-    "}"
-
-    // --- OLED ---
-    "var oled=null;"
-    "var oledSec=document.getElementById('oledSection');"
-
-    "var oledLabel=Array.from(document.querySelectorAll('#i2cSection label'))"
-    ".find(function(label){"
-    "return label.textContent.trim().toUpperCase()==='OLED';"
-    "});"
-
-    "if(oledLabel){"
-    "var oledName=oledLabel.getAttribute('for');"
-    "if(oledName){"
-    "oled=document.querySelector('input[type=\"checkbox\"][name=\"'+oledName+'\"]');"
-    "}"
-    "}"
-
-    "if(oled&&oledSec){"
-    "oledSec.style.display=oled.checked?'block':'none';"
-    "}"
-
     "}"
 
     // --- init ---
@@ -141,21 +109,6 @@ Supla::sendFlash(sender, PSTR("<script>"
     "s.removeEventListener('change',updateUI);"
     "s.addEventListener('change',updateUI);"
     "});"
-
-    // --- OLED onchange ---
-    "var oledLabel=Array.from(document.querySelectorAll('#i2cSection label'))"
-    ".find(function(label){"
-    "return label.textContent.trim().toUpperCase()==='OLED';"
-    "});"
-
-    "if(oledLabel){"
-    "var oledName=oledLabel.getAttribute('for');"
-    "var oled=document.querySelector('input[type=\"checkbox\"][name=\"'+oledName+'\"]');"
-    "if(oled){"
-    "oled.removeEventListener('change',updateUI);"
-    "oled.addEventListener('change',updateUI);"
-    "}"
-    "}"
 
     "}"
 
