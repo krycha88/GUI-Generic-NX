@@ -1422,7 +1422,10 @@ void OledParameter::send(Supla::WebSender* sender) {
 
 void OledParameter::sendCustom(Supla::WebSender* sender) {
   auto form = sender->tag("form");
-  form.attr("class", "box").attr("method", "POST").attr("action", "/oled").close();
+  form.attr("method", "POST").attr("action", "/oled").close();
+
+  auto general = sender->tag("div");
+  general.attr("class", "box").close();
   sender->tag("h3").body("OLED General");
 
   sender->labeledField("oled_type", "Display type", [&]() {
@@ -1440,11 +1443,15 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
   });
   sender->labeledField("oled_brightness", "Brightness", [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
-  const auto oled = SuplaOled::getInstance();
-  if (oled && oled->getScreenCount() != 0) {
-    const uint8_t screenCount = oled->getScreenCount();
+  general.end();
+
+  auto screens = sender->tag("div");
+  screens.attr("class", "box").close();
+  //const auto oled = SuplaOled::getInstance();
+  //if (oled && oled->getScreenCount() != 0) {
+    //const uint8_t screenCount = oled->getScreenCount();
     sender->tag("h3").body("OLED Screens");
-    for (uint8_t i = 0; i < screenCount; i++) {
+    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
       char name[32];
       snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
       char label[32];
@@ -1455,7 +1462,8 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
         sender->textInput(name, name, text);
       });
     }
-  }
+  //}
+  screens.end();
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
@@ -1485,9 +1493,9 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     return true;
   }
 
-  const auto oled = SuplaOled::getInstance();
-  const uint8_t screenCount = oled ? oled->getScreenCount() : 0;
-  for (uint8_t i = 0; i < screenCount; i++) {
+  //const auto oled = SuplaOled::getInstance();
+  //const uint8_t screenCount = oled ? oled->getScreenCount() : 0;
+  for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
     char name[32];
     snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
 

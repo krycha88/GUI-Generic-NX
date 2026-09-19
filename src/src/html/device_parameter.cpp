@@ -1,10 +1,13 @@
-#include "../network/flash_web.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#include "../network/flash_web.h"
 #include "web_message.h"
 #include "device_parameter.h"
 #include "../network/lan_config.h"
+#include <SuplaDevice.h>
+
+#include <supla/device/register_device.h>
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
 #include <ETH.h>
 #endif
@@ -84,41 +87,55 @@ static bool hasChannelCapacity(ChannelType type) {
 DeviceParameter::DeviceParameter() : Supla::HtmlElement(HTML_SECTION_PROTOCOL) {
 }
 
+DeviceNameParameter::DeviceNameParameter() : Supla::HtmlElement(HTML_SECTION_NETWORK) {
+}
+
+void DeviceNameParameter::send(Supla::WebSender *sender) {
+  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg || !cfg->getDeviceName(deviceName))
+    strlcpy(deviceName, Supla::RegisterDevice::getName(), sizeof(deviceName));
+  sender->labeledField("device_name", "Device name", [&]() {
+    sender->textInput("device_name", "device_name", deviceName, SUPLA_DEVICE_NAME_MAXSIZE - 1);
+  });
+}
+
+bool DeviceNameParameter::handleResponse(const char *key, const char *value) {
+  if (strcmp(key, "device_name") != 0)
+    return false;
+
+  if (!value || strnlen(value, SUPLA_DEVICE_NAME_MAXSIZE) >= SUPLA_DEVICE_NAME_MAXSIZE)
+    return true;
+  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
+  strlcpy(deviceName, value, sizeof(deviceName));
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg && cfg->setDeviceName(deviceName)) {
+    SuplaDevice.setName(deviceName);
+    cfg->saveWithDelay(1000);
+  }
+  return true;
+}
+
 void DeviceParameter::send(Supla::WebSender* sender) {
   Supla::sendFlash(sender, PSTR("<style>.box .form-field:first-of-type { border-top: 0; }</style>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-Supla::sendFlash(sender, PSTR("<script>"
-    "function updateUI(){"
-
-    // --- NUM ---
-    "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-    "var id=s.id.replace('func','');"
-    "var n=document.getElementById('num'+id);"
-    "if(n){"
-    "n.style.display=s.options[s.selectedIndex].dataset.hasnum==='1'?'inline-block':'none';"
-    "}"
-    "});"
-
-    "}"
-
-    // --- init ---
-    "function initUI(){"
-    "updateUI();"
-
-    "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-    "s.removeEventListener('change',updateUI);"
-    "s.addEventListener('change',updateUI);"
-    "});"
-
-    "}"
-
-    "if(document.readyState==='loading'){"
-    "document.addEventListener('DOMContentLoaded',initUI);"
-    "}else{"
-    "initUI();"
-    "}"
-
-    "</script>"));
+  Supla::sendFlash(sender, PSTR("<script>"
+      "function updateUI(){"
+      "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
+      "var id=s.id.replace('func','');"
+      "var n=document.getElementById('num'+id);"
+      "if(n){n.style.display=s.options[s.selectedIndex].dataset.hasnum==='1'?'inline-block':'none';}"
+      "});"
+      "}"
+      "function initUI(){"
+      "updateUI();"
+      "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
+      "s.removeEventListener('change',updateUI);"
+      "s.addEventListener('change',updateUI);"
+      "});"
+      "}"
+      "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initUI);}else{initUI();}"
+      "</script>"));
   Supla::sendFlash(sender, PSTR("<h3>GPIO Functions</h3>"));
 
   for (size_t i = 0; i < gpioListSize; i++) {
@@ -157,12 +174,10 @@ Supla::sendFlash(sender, PSTR("<script>"
     }
 
     Supla::sendFlash(sender, PSTR("<div class=\"form-field\" style=\"display:flex;align-items:center;padding:4px 0 4px 10px;min-height:50px;\">"));
-
     Supla::sendFlash(sender, PSTR("<label for=\""));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" style=\"width:160px;display:inline-block;\">"));
     Supla::sendFlash(sender, g.label);
-
     if (suplaCh >= 0 && suplaCh != 0xFF) {
       Supla::sendFlash(sender, PSTR(" ["));
       sender->send(suplaCh);
@@ -170,7 +185,7 @@ Supla::sendFlash(sender, PSTR("<script>"
     }
     Supla::sendFlash(sender, PSTR("</label>"));
 
-    // --- SELECT FUNKCJI ---
+    bool selectedHasNumber = false;
     Supla::sendFlash(sender, PSTR("<select style=\"width:225px;\" name=\""));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" id=\"func"));
@@ -178,10 +193,6 @@ Supla::sendFlash(sender, PSTR("<script>"
     Supla::sendFlash(sender, PSTR("\" onchange=\"toggleGPIO('"));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("')\">"));
-
-    bool selectedHasNumber = false;
-
-    // iteracja po gpioFunctions po typie
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
       if (f.type == selectedType)
@@ -193,48 +204,35 @@ Supla::sendFlash(sender, PSTR("<script>"
       Supla::sendFlash(sender, PSTR("<option value=\""));
       sender->send(buf);
       Supla::sendFlash(sender, PSTR("\""));
-
       if (f.type == selectedType)
         Supla::sendFlash(sender, PSTR(" selected"));
-
       Supla::sendFlash(sender, PSTR(" data-hasnum=\""));
       sender->send(f.hasNumber ? "1" : "0");
       Supla::sendFlash(sender, PSTR("\">"));
-
       Supla::sendFlash(sender, f.name);
       Supla::sendFlash(sender, PSTR("</option>"));
     }
-
     Supla::sendFlash(sender, PSTR("</select>"));
-
-    // --- SELECT NUMERU ---
     Supla::sendFlash(sender, PSTR("<select name=\"num"));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" id=\"num"));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" style=\"width:60px;margin-left:10px;"));
-
     if (!selectedHasNumber)
       Supla::sendFlash(sender, PSTR("display:none;"));
-
     Supla::sendFlash(sender, PSTR("\">"));
-
     for (uint8_t n = 1; n <= MAX_CONTROL_GROUPS; n++) {
       char buf[4];
       snprintf(buf, sizeof(buf), "%d", n);
-
       Supla::sendFlash(sender, PSTR("<option value=\""));
       sender->send(buf);
       Supla::sendFlash(sender, PSTR("\""));
-
       if (selectedNumber == n)
         Supla::sendFlash(sender, PSTR(" selected"));
-
       Supla::sendFlash(sender, PSTR(">"));
       sender->send(buf);
       Supla::sendFlash(sender, PSTR("</option>"));
     }
-
     Supla::sendFlash(sender, PSTR("</select>"));
     Supla::sendFlash(sender, PSTR("</div>"));
   }

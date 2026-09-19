@@ -8,9 +8,68 @@
 #include "../html/web_message.h"
 
 #include <Arduino.h>
+#include <SuplaDevice.h>
+
+#include <supla/device/register_device.h>
 
 namespace Supla {
 namespace Html {
+namespace {
+void sendTemplateName(Supla::WebSender *sender) {
+  sender->send("{\"NAME\":\"");
+  const char *name = Supla::RegisterDevice::getName();
+  for (; *name; ++name) {
+    switch (*name) {
+      case '\\': sender->send("\\\\"); break;
+      case '"': sender->send("\\\""); break;
+      case '\n': sender->send("\\n"); break;
+      case '\r': sender->send("\\r"); break;
+      case '\t': sender->send("\\t"); break;
+      default: {
+        char value[2] = {*name, '\0'};
+        sender->send(value);
+      }
+    }
+  }
+  sender->send("\",\"GPIO\":[");
+}
+
+void importTemplateName(const char *board) {
+  const char *name = strstr(board, "\"NAME\":\"");
+  if (!name)
+    return;
+
+  name += 8;
+  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
+  size_t length = 0;
+  while (*name && *name != '"') {
+    if (length >= sizeof(deviceName) - 1)
+      return;
+    if (*name == '\\' && name[1]) {
+      ++name;
+      switch (*name) {
+        case 'n': deviceName[length++] = '\n'; break;
+        case 'r': deviceName[length++] = '\r'; break;
+        case 't': deviceName[length++] = '\t'; break;
+        default: deviceName[length++] = *name; break;
+      }
+      ++name;
+      continue;
+    }
+    deviceName[length++] = *name++;
+  }
+
+  if (*name != '"' || length == 0)
+    return;
+
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg && cfg->setDeviceName(deviceName)) {
+    SuplaDevice.setName(deviceName);
+    cfg->saveWithDelay(1000);
+  }
+}
+}  // namespace
+
 TemplateParameter::TemplateParameter() : Supla::CustomHtmlElement("/template", HTML_SECTION_BUTTON_AFTER) {
 }
 
@@ -239,7 +298,7 @@ void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
       unsupported = true;
   }
 
-  Supla::sendFlash(sender, PSTR("{\"NAME\":\"\",\"GPIO\":["));
+  sendTemplateName(sender);
   char value[8];
   for (size_t slot = 0; slot < gpioSlots; ++slot) {
     if (slot)
@@ -292,6 +351,8 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   }
 
   gpioStart += 8;  // skip '"GPIO":['
+
+  importTemplateName(board);
 
 #ifdef ARDUINO_ARCH_ESP8266
   // -------- OLD TEMPLATE DETECTION --------
@@ -612,8 +673,9 @@ void TemplateParameter::send(Supla::WebSender *sender) {
 }
 
 void TemplateParameter::sendCustom(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/template'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>Template Tasmota</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>Template Import</h3>"));
 
   Supla::sendFlash(sender, PSTR("<p style='margin:4px 0 8px 0;'>Templates list: "
       "<a href=\"https://templates.blakadder.com/\" "
@@ -621,8 +683,6 @@ void TemplateParameter::sendCustom(Supla::WebSender *sender) {
       "style=\"color:#007bff; text-decoration:underline;\">"
       "https://templates.blakadder.com/"
       "</a></p>"));
-
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/template'>"));
 
   Supla::sendFlash(sender, PSTR("<textarea "
       "id=\"applyTemplateToChannels\" "
@@ -632,10 +692,10 @@ void TemplateParameter::sendCustom(Supla::WebSender *sender) {
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 
   Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("<h4>Current template</h4><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
+  Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>Current Template</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
   sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("<br><button type='submit'>Apply template</button></form></div>"));
+  Supla::sendFlash(sender, PSTR("</div><button type='submit'>Apply template</button></form>"));
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)

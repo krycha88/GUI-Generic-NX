@@ -5,6 +5,14 @@
 namespace Supla {
 namespace Html {
 
+class DeviceNameParameter : public Supla::HtmlElement {
+ public:
+  DeviceNameParameter();
+
+  void send(Supla::WebSender *sender) override;
+  bool handleResponse(const char *key, const char *value) override;
+};
+
 class DeviceParameter : public Supla::HtmlElement {
  public:
   DeviceParameter();

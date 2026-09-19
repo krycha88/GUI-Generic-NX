@@ -53,6 +53,7 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/buttons").close();
+  sender->tag("style").body(".button-settings .form-field{border-top:0}");
 
 #ifdef SUPLA_OLED
   const bool hasOled = hasOledConfigured();
@@ -71,6 +72,8 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
     auto box = sender->tag("div");
     box.attr("class", "box").close();
     sender->tag("h3").body("Button Parameters");
+
+    bool firstNormalButton = true;
 
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);
@@ -91,6 +94,10 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
     // Interesują nas tylko przyciski
     if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED || selectedType == CHANNEL_BUTTON_NOPULLUP ||
         selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
+      auto buttonSettings = sender->tag("div");
+      buttonSettings.attr("class", "button-settings");
+      buttonSettings.attr("style", firstNormalButton ? "margin:0 -10px;padding:0 10px" : "border-top:1px solid #00d150;margin:0 -10px;padding:0 10px").close();
+
       const bool useConfigMode = (selectedButtonType & BUTTON_CONFIG_DISABLED) == 0;
       selectedButtonType &= BUTTON_TYPE_MASK;
       char name[20];
@@ -109,7 +116,7 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
             sender->selectOption(k, names[k], k == selectedButtonType);
           }
         });
-      });
+      }, "form-field button-settings-field");
 
 #ifdef SUPLA_BUTTON
 #if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
@@ -132,7 +139,7 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
             }
 #endif
           });
-        });
+        }, "form-field button-settings-field");
       }
 #endif
       const auto selectedFunction = getButtonFunction(g.gpio);
@@ -151,9 +158,11 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
             sender->selectOption(1, "Enabled", useConfigMode);
             sender->selectOption(0, "Disabled", !useConfigMode);
           });
-        });
+        }, "form-field button-settings-field");
       }
 #endif
+      buttonSettings.end();
+      firstNormalButton = false;
     }
   }
 
@@ -218,7 +227,11 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
           name, {Supla::fixed(1, 0), Supla::fixed(MAX_LADDER_BUTTONS, 0), Supla::fixed(getLadderButtonCount(ch.gpio), 0), Supla::fixed(1, 0)});
     });
 
+    bool firstLadderButton = true;
     for (uint8_t button = 1; button <= getLadderButtonCount(ch.gpio); ++button) {
+      auto buttonSettings = sender->tag("div");
+      buttonSettings.attr("class", "button-settings");
+      buttonSettings.attr("style", firstLadderButton ? "margin:0 -10px;padding:0 10px" : "border-top:1px solid #00d150;margin:0 -10px;padding:0 10px").close();
       const auto buttonConfig = getLadderButtonConfig(ch.gpio, button);
       const bool useConfigMode = (buttonConfig.type & BUTTON_CONFIG_DISABLED) == 0;
       const uint8_t buttonType = buttonConfig.type & BUTTON_TYPE_MASK;
@@ -227,12 +240,12 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       snprintf(labelBuf, sizeof(labelBuf), "%s button %u value", gpioLabel, button);
       sender->labeledField(name, labelBuf, [&]() {
         sender->numberInput(name, {Supla::fixed(0, 0), Supla::fixed(4095, 0), Supla::fixed(buttonConfig.targetValue, 0), Supla::fixed(1, 0)});
-      });
+      }, "form-field button-settings-field");
       snprintf(name, sizeof(name), "ladderTol%d_%u", ch.gpio, button);
       snprintf(labelBuf, sizeof(labelBuf), "%s button %u tolerance", gpioLabel, button);
       sender->labeledField(name, labelBuf, [&]() {
         sender->numberInput(name, {Supla::fixed(0, 0), Supla::fixed(4095, 0), Supla::fixed(buttonConfig.tolerance, 0), Supla::fixed(1, 0)});
-      });
+      }, "form-field button-settings-field");
       snprintf(name, sizeof(name), "ladderType%d_%u", ch.gpio, button);
       snprintf(labelBuf, sizeof(labelBuf), "%s button %u type", gpioLabel, button);
       sender->labeledField(name, labelBuf, [&]() {
@@ -240,7 +253,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
           const char *names[] = {"Monostable", "Bistable", "Motion sensor"};
           for (uint8_t type = 0; type < 3; ++type) sender->selectOption(type, names[type], type == buttonType);
         });
-      });
+      }, "form-field button-settings-field");
       snprintf(name, sizeof(name), "ladderGroup%d_%u", ch.gpio, button);
       snprintf(labelBuf, sizeof(labelBuf), "%s button %u control group", gpioLabel, button);
       sender->labeledField(name, labelBuf, [&]() {
@@ -251,7 +264,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
             sender->selectOption(group, groupName, group == buttonGroup);
           }
         });
-      });
+      }, "form-field button-settings-field");
 #ifdef SUPLA_BUTTON
 #if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
       if (showButtonFunctions) {
@@ -273,7 +286,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
             }
 #endif
           });
-        });
+        }, "form-field button-settings-field");
       }
 #endif
       const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
@@ -289,9 +302,11 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
             sender->selectOption(1, "Enabled", useConfigMode);
             sender->selectOption(0, "Disabled", !useConfigMode);
           });
-        });
+        }, "form-field button-settings-field");
       }
 #endif
+      buttonSettings.end();
+      firstLadderButton = false;
     }
   }
   box.end();

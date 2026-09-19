@@ -107,6 +107,7 @@ void setup() {
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
   new Supla::Html::EthernetParameters;
 #endif
+  new Supla::Html::DeviceNameParameter;
 
   new Supla::Html::ProtocolParameters;
 

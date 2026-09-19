@@ -55,10 +55,9 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
 
 void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
   auto form = sender->tag("form");
-  form.attr("class", "box").attr("method", "POST").attr("action", "/i2c-sensors").close();
-  sender->tag("h3").body("I2C Sensors");
+  form.attr("method", "POST").attr("action", "/i2c-sensors").close();
 
-  for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
+  auto sendSensor = [&](uint8_t idx) {
     const auto &d = i2cSensorList[idx];
 
     char name[24];
@@ -102,6 +101,43 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
         });
       });
     }, "form-field right-checkbox");
+  };
+
+#ifdef SUPLA_OLED
+  for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
+    if (i2cSensorList[idx].type != I2C_OLED)
+      continue;
+
+    auto devices = sender->tag("div");
+    devices.attr("class", "box").close();
+    sender->tag("h3").body("I2C Devices");
+    sendSensor(idx);
+    devices.end();
+  }
+#endif
+
+  bool hasSensors = false;
+  for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
+#ifdef SUPLA_OLED
+    if (i2cSensorList[idx].type == I2C_OLED)
+      continue;
+#endif
+    hasSensors = true;
+    break;
+  }
+
+  if (hasSensors) {
+    auto sensors = sender->tag("div");
+    sensors.attr("class", "box").close();
+    sender->tag("h3").body("I2C Sensors");
+    for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
+#ifdef SUPLA_OLED
+      if (i2cSensorList[idx].type == I2C_OLED)
+        continue;
+#endif
+      sendSensor(idx);
+    }
+    sensors.end();
   }
 
   sender->tag("button").attr("type", "submit").body("Save");

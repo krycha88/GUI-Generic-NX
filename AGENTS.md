@@ -271,3 +271,54 @@ Feature enabled:
 - full feature availability
 
 Prefer compile-time exclusion (#ifdef SUPLA_*) over runtime checks.
+
+## Configuration Page Layout
+
+When a configuration page contains logically different groups of settings:
+
+- split the page into separate sections/tabs;
+- keep a single Save button for the entire page whenever possible;
+- do not create separate save workflows unless the data is stored independently;
+- follow the same UX pattern used by Button Parameters.
+
+Examples:
+
+### Preferred
+
+OLED
+ ├─ OLED General
+ └─ OLED Screens
+
+Save
+
+Generic
+ ├─ General
+ ├─ Conditions
+ └─ Actions
+
+Save
+
+Roller Shutter
+ ├─ Motor
+ ├─ Buttons
+ └─ Calibration
+
+Save
+
+### Avoid
+
+OLED
+ ├─ mixed General + Screens settings
+ ├─ Save General
+ └─ Save Screens
+
+unless technically required.
+
+Rules:
+
+1. Separate configuration by user intent, not by storage structure.
+2. Use section headers or tabs when a page exceeds one responsibility.
+3. Keep the number of Save buttons to a minimum.
+4. Reuse existing grouped-page patterns already present in the project.
+5. New configuration features should be placed in the most appropriate existing section before creating a new page.
+6. Consistency with Button Parameters UI takes precedence over ad-hoc layouts.
