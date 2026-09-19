@@ -152,7 +152,7 @@ bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal,
 }
 
 bool isButtonFunctionValid(int32_t value) {
-  return (value >= BUTTON_FUNCTION_LEGACY && value <= BUTTON_FUNCTION_HVAC_MODE) ||
+  return (value >= BUTTON_FUNCTION_LEGACY && value <= BUTTON_FUNCTION_ROLLER_DOWN) ||
          (value >= BUTTON_FUNCTION_PANEL_MINUS && value <= BUTTON_FUNCTION_PANEL_OK);
 }
 

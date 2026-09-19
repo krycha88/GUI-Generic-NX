@@ -79,8 +79,6 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #ifdef SUPLA_ROLLERSHUTTER
       case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
       case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
-      case CHANNEL_ROLLER_SHUTTER_BUTTON_UP:
-      case CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN:
         processRoller(c);
         break;
 #endif
@@ -192,7 +190,9 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       btn->setButtonType(static_cast<Supla::Control::Button::ButtonType>(buttonConfig.type & BUTTON_TYPE_MASK));
       // btn->setMulticlickTime(200);
       // btn->setHoldTime(400);
-      const bool dedicated = function != BUTTON_FUNCTION_LEGACY;
+      const bool dedicated = function != BUTTON_FUNCTION_LEGACY &&
+                             function != BUTTON_FUNCTION_ROLLER_UP &&
+                             function != BUTTON_FUNCTION_ROLLER_DOWN;
       if (!useConfigMode || panelButton)
         btn->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
       if (function == BUTTON_FUNCTION_LEGACY) {
@@ -222,7 +222,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       auto *at = new Supla::Control::ActionTrigger();
       at->getChannel()->setChannelNumber(channel);
       const uint8_t group = buttonConfig.group >= 1 && buttonConfig.group <= MAX_CONTROL_GROUPS ? buttonConfig.group : c.group;
-      buttons[channel] = {group, btn, at, dedicated};
+      buttons[channel] = {group, btn, at, buttonConfig.function, dedicated};
     }
     return;
   }
@@ -293,7 +293,10 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   auto *at = new Supla::Control::ActionTrigger();
   at->getChannel()->setChannelNumber(c.suplaChannelNumber);
 
-  buttons[c.suplaChannelNumber] = {c.group, btn, at, function != BUTTON_FUNCTION_LEGACY};
+  const bool dedicated = function != BUTTON_FUNCTION_LEGACY &&
+                         function != BUTTON_FUNCTION_ROLLER_UP &&
+                         function != BUTTON_FUNCTION_ROLLER_DOWN;
+  buttons[c.suplaChannelNumber] = {c.group, btn, at, static_cast<uint8_t>(function), dedicated};
 }
 #endif
 
@@ -413,15 +416,6 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
       rs.suplaChannel = c.suplaChannelNumber;
       break;
 
-    case CHANNEL_ROLLER_SHUTTER_BUTTON_UP:
-      rs.buttonUpPin = c.gpio;
-      rs.suplaChannelUpAT = c.suplaChannelNumber;
-      break;
-
-    case CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN:
-      rs.buttonDownPin = c.gpio;
-      rs.suplaChannelDownAT = c.suplaChannelNumber;
-      break;
     default:
       break;
   }
@@ -551,12 +545,12 @@ void ChannelManager::initializeAll() {
   initLeds();
 #endif
 
-#ifdef SUPLA_BUTTON
-  initButtons();
-#endif
-
 #ifdef SUPLA_ROLLERSHUTTER
   initRollers();
+#endif
+
+#ifdef SUPLA_BUTTON
+  initButtons();
 #endif
 
 #ifdef SUPLA_HVAC
@@ -667,6 +661,21 @@ void ChannelManager::initButtons() {
     }
 #endif  // SUPLA_RELAY
 
+#ifdef SUPLA_ROLLERSHUTTER
+    for (auto &rollerEntry : rollers) {
+      auto &rollerConfig = rollerEntry.second;
+      if (rollerConfig.index != buttonConfig.index || rollerConfig.ptr == nullptr)
+        continue;
+      if (buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP)
+        rollerConfig.ptr->attach(button, true, true);
+      else if (buttonConfig.function == BUTTON_FUNCTION_ROLLER_DOWN)
+        rollerConfig.ptr->attach(button, false, true);
+      else
+        continue;
+      actionTrigger->setRelatedChannel(rollerConfig.ptr);
+    }
+#endif
+
     // --------------------------
     // RGB / DIMMER / RGBW GROUP
     // --------------------------
@@ -704,24 +713,7 @@ void ChannelManager::initRollers() {
     auto *ptr = new Supla::Control::RollerShutter(rs.relayUpPin, rs.relayDownPin, false);
     ptr->addTiltFunctions();
     ptr->getChannel()->setChannelNumber(rs.suplaChannel);
-
-    if (rs.buttonUpPin != -1) {
-      auto *btnUp = new Supla::Control::Button(rs.buttonUpPin, true, true);
-      auto *atUp = new Supla::Control::ActionTrigger();
-      atUp->getChannel()->setChannelNumber(rs.suplaChannelUpAT);
-      atUp->setRelatedChannel(ptr);
-      atUp->attach(btnUp);
-      btnUp->addAction(Supla::OPEN_OR_STOP, ptr, Supla::ON_PRESS);
-    }
-
-    if (rs.buttonDownPin != -1) {
-      auto *btnDown = new Supla::Control::Button(rs.buttonDownPin, true, true);
-      auto *atDown = new Supla::Control::ActionTrigger();
-      atDown->getChannel()->setChannelNumber(rs.suplaChannelDownAT);
-      atDown->setRelatedChannel(ptr);
-      atDown->attach(btnDown);
-      btnDown->addAction(Supla::CLOSE_OR_STOP, ptr, Supla::ON_PRESS);
-    }
+    rs.ptr = ptr;
   }
 }
 #endif

@@ -57,6 +57,15 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_OLED
   const bool hasOled = hasOledConfigured();
 #endif
+#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+  bool showButtonFunctions = false;
+#ifdef SUPLA_OLED
+  showButtonFunctions = hasOled;
+#endif
+#ifdef SUPLA_ROLLERSHUTTER
+  showButtonFunctions = true;
+#endif
+#endif
 
   if (anyNormalButton) {
     auto box = sender->tag("div");
@@ -103,18 +112,24 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
       });
 
 #ifdef SUPLA_BUTTON
-#ifdef SUPLA_OLED
-      if (hasOled) {
+#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+      if (showButtonFunctions) {
         snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
         snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d function", g.gpio);
         sender->labeledField(name, labelBuf, [&]() {
           sender->selectInput(name, name, [&]() {
             const auto selectedFunction = getButtonFunction(g.gpio);
             sender->selectOption(BUTTON_FUNCTION_LEGACY, "Lighting group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+#ifdef SUPLA_ROLLERSHUTTER
+            sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, "Roller shutter: Up", selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
+            sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, "Roller shutter: Down", selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
+#endif
 #ifdef SUPLA_OLED
-            sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
-            sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
-            sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+            if (hasOled) {
+              sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+              sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+              sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+            }
 #endif
           });
         });
@@ -164,6 +179,15 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 
 #ifdef SUPLA_OLED
   const bool hasOled = hasOledConfigured();
+#endif
+#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+  bool showButtonFunctions = false;
+#ifdef SUPLA_OLED
+  showButtonFunctions = hasOled;
+#endif
+#ifdef SUPLA_ROLLERSHUTTER
+  showButtonFunctions = true;
+#endif
 #endif
 
   auto box = sender->tag("div");
@@ -229,18 +253,24 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
         });
       });
 #ifdef SUPLA_BUTTON
-#ifdef SUPLA_OLED
-      if (hasOled) {
+#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+      if (showButtonFunctions) {
         snprintf(name, sizeof(name), "ladderFunc%d_%u", ch.gpio, button);
         snprintf(labelBuf, sizeof(labelBuf), "%s button %u function", gpioLabel, button);
         sender->labeledField(name, labelBuf, [&]() {
           sender->selectInput(name, name, [&]() {
             const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
             sender->selectOption(BUTTON_FUNCTION_LEGACY, "Lighting group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+#ifdef SUPLA_ROLLERSHUTTER
+            sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, "Roller shutter: Up", selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
+            sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, "Roller shutter: Down", selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
+#endif
 #ifdef SUPLA_OLED
-            sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
-            sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
-            sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+            if (hasOled) {
+              sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+              sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+              sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+            }
 #endif
           });
         });

@@ -7,14 +7,14 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = "None";
-static const char gpioFunctionsText1[] PROGMEM = "Relay";
+static const char gpioFunctionsText1[] PROGMEM = "Relay, active LOW";
 static const char gpioFunctionsText2[] PROGMEM = "Relay, active HIGH";
 static const char gpioFunctionsText3[] PROGMEM = "Button, active LOW, internal pull-up";
 static const char gpioFunctionsText4[] PROGMEM = "Button, active HIGH, internal pull-up";
 static const char gpioFunctionsText5[] PROGMEM = "Button, active LOW, no internal pull-up";
 static const char gpioFunctionsText6[] PROGMEM = "Button, active HIGH, no internal pull-up";
 static const char gpioFunctionsText36[] PROGMEM = "Button, resistor ladder";
-static const char gpioFunctionsText7[] PROGMEM = "LED";
+static const char gpioFunctionsText7[] PROGMEM = "LED, active LOW";
 static const char gpioFunctionsText8[] PROGMEM = "LED, active HIGH";
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
@@ -37,16 +37,14 @@ static const char gpioFunctionsText38[] PROGMEM = "CCT Cold White";
 #endif
 static const char gpioFunctionsText24[] PROGMEM = "Shutter motor up";
 static const char gpioFunctionsText25[] PROGMEM = "Shutter motor down";
-static const char gpioFunctionsText26[] PROGMEM = "Shutter button up";
-static const char gpioFunctionsText27[] PROGMEM = "Shutter button down";
 static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
-static const char gpioFunctionsText32[] PROGMEM = "Binary sensor";
-static const char gpioFunctionsText33[] PROGMEM = "Binary sensor, active HIGH";
-static const char gpioFunctionsText34[] PROGMEM = "Binary sensor, no pull-up";
-static const char gpioFunctionsText35[] PROGMEM = "Binary sensor, active HIGH, no pull-up";
+static const char gpioFunctionsText32[] PROGMEM = "Binary sensor, active LOW, internal pull-up";
+static const char gpioFunctionsText33[] PROGMEM = "Binary sensor, active HIGH, internal pull-up";
+static const char gpioFunctionsText34[] PROGMEM = "Binary sensor, active LOW, no internal pull-up";
+static const char gpioFunctionsText35[] PROGMEM = "Binary sensor, active HIGH, no internal pull-up";
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
 
@@ -109,9 +107,6 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_ROLLERSHUTTER
     {gpioFunctionsText24, CHANNEL_ROLLER_SHUTTER_MOTOR_UP, BASE_ROLLER_SHUTTER, true, false},
     {gpioFunctionsText25, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN, BASE_ROLLER_SHUTTER, true, false},
-
-    {gpioFunctionsText26, CHANNEL_ROLLER_SHUTTER_BUTTON_UP, BASE_BUTTON, true, false},
-    {gpioFunctionsText27, CHANNEL_ROLLER_SHUTTER_BUTTON_DOWN, BASE_BUTTON, true, false},
 #endif
 
 #ifdef SUPLA_HLW8012

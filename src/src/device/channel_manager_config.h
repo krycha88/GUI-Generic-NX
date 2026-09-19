@@ -129,6 +129,7 @@ struct ButtonEntry {
   uint8_t index;
   Supla::Control::Button *btn;
   Supla::Control::ActionTrigger *at;
+  uint8_t function;
   bool dedicated;
 };
 #endif
@@ -140,16 +141,12 @@ struct ButtonEntry {
 #ifdef SUPLA_ROLLERSHUTTER
 struct RollerShutterEntry {
   uint8_t index;
+  Supla::Control::RollerShutter *ptr = nullptr;
 
   uint8_t relayUpPin = 0xFF;
   uint8_t relayDownPin = 0xFF;
 
-  int8_t buttonUpPin = -1;
-  int8_t buttonDownPin = -1;
-
   int8_t suplaChannel = -1;
-  int8_t suplaChannelUpAT = -1;
-  int8_t suplaChannelDownAT = -1;
 };
 #endif
 
