@@ -753,10 +753,6 @@ void SuplaOled::bindThermostatButtons() {
       button->addAction(OLED_PANEL_OK_SHORT, this, Supla::CONDITIONAL_ON_RELEASE);
       continue;
     }
-    if (function == BUTTON_FUNCTION_OLED_CONFIG) {
-      button->addAction(OLED_NEXT_FRAME, this, Supla::CONDITIONAL_ON_RELEASE);
-      continue;
-    }
 #ifdef SUPLA_HVAC
     if (function == BUTTON_FUNCTION_LEGACY)
       continue;

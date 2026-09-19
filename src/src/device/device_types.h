@@ -57,10 +57,8 @@ enum ChannelType : uint8_t
 
   CHANNEL_BUTTON_RESISTOR_LADDER,
 
-#ifdef SUPLA_CCT
   CHANNEL_CCT_WARM,
   CHANNEL_CCT_COLD,
-#endif
 };
 
 enum SuplaBase : uint8_t
@@ -85,14 +83,12 @@ enum SuplaBase : uint8_t
   BASE_KPOP = 80,
 
   BASE_RGB = 90,
-  BASE_RGBW = 96,
-  BASE_DIMMER = 102,
+  BASE_RGBW = 95,
+  BASE_DIMMER = 100,
 
-#ifdef SUPLA_CCT
-  BASE_CCT = 103,
-#endif
+  BASE_CCT = 105,
 
-  BASE_BINARY_SENSOR = 100,
+  BASE_BINARY_SENSOR = 110,
 
   BASE_UNSUPPORTED = 124
 };

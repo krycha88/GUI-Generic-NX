@@ -177,6 +177,20 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewHLWBLSELi;
     case CHANNEL_CSE7766_RX:
       return NewCSE7766Rx;
+#ifdef SUPLA_RGBW
+    case CHANNEL_RGB_R:
+    case CHANNEL_RGBW_R:
+    case CHANNEL_DIMMER_W:
+      return NewPWM1;
+    case CHANNEL_RGB_G:
+    case CHANNEL_RGBW_G:
+      return NewPWM2;
+    case CHANNEL_RGB_B:
+    case CHANNEL_RGBW_B:
+      return NewPWM3;
+    case CHANNEL_RGBW_W:
+      return NewPWM4;
+#endif
 #ifdef SUPLA_CCT
     case CHANNEL_CCT_WARM:
       return NewPWM1;
@@ -202,6 +216,7 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
 
 void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   constexpr uint8_t kGpioSlots = 40;
+  const size_t gpioSlots = gpioListSize;
   int gpio[kGpioSlots] = {};
   bool unsupported = false;
 
@@ -209,7 +224,7 @@ void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     const auto &channel = config.channels[channelIndex];
     const int function = mapFunctionToTemplate(channel);
     bool found = false;
-    for (uint8_t slot = 0; slot < kGpioSlots; ++slot) {
+    for (size_t slot = 0; slot < gpioSlots; ++slot) {
       if (getGPIO(slot) == channel.gpio) {
         gpio[slot] = function;
         found = true;
@@ -220,13 +235,9 @@ void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
       unsupported = true;
   }
 
-  uint8_t slots = kGpioSlots;
-  while (slots > 0 && gpio[slots - 1] == NewNone)
-    --slots;
-
-  Supla::sendFlash(sender, PSTR("{\"GPIO\":["));
+  Supla::sendFlash(sender, PSTR("{\"NAME\":\"\",\"GPIO\":["));
   char value[8];
-  for (uint8_t slot = 0; slot < slots; ++slot) {
+  for (size_t slot = 0; slot < gpioSlots; ++slot) {
     if (slot)
       sender->send(",");
     snprintf(value, sizeof(value), "%d", gpio[slot]);
@@ -302,6 +313,21 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   // -------- RESET CONFIG --------
   cleanupChannelsAndI2C();
 
+  uint8_t pwmCount = 0;
+  for (const char *pwmStart = gpioStart; *pwmStart && *pwmStart != ']';) {
+    int pwm = strtol(pwmStart, nullptr, 10);
+#ifdef ARDUINO_ARCH_ESP8266
+    if (oldVersion)
+      pwm = convertOldToNew(pwm);
+#endif
+    if (pwm >= NewPWM1 && pwm <= NewPWM4)
+      ++pwmCount;
+    pwmStart = strchr(pwmStart, ',');
+    if (!pwmStart)
+      break;
+    ++pwmStart;
+  }
+
   uint8_t index = 0;
   char unsupportedList[128] = {0};
   bool unsupportedFound = false;
@@ -320,7 +346,42 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
     if (gpioJSON != NewNone && gpioJSON != NewUsers) {
-      GpioFunction func = mapTemplateToFunction(gpioJSON);
+      GpioFunction func;
+      if (gpioJSON >= NewPWM1 && gpioJSON <= NewPWM4) {
+#ifdef SUPLA_RGBW
+        if (pwmCount == 1 && gpioJSON == NewPWM1)
+          func = getFunctionByType(CHANNEL_DIMMER_W);
+        else if (pwmCount == 3) {
+          if (gpioJSON == NewPWM1)
+            func = getFunctionByType(CHANNEL_RGB_R);
+          else if (gpioJSON == NewPWM2)
+            func = getFunctionByType(CHANNEL_RGB_G);
+          else if (gpioJSON == NewPWM3)
+            func = getFunctionByType(CHANNEL_RGB_B);
+        }
+        else if (pwmCount == 4) {
+          if (gpioJSON == NewPWM1)
+            func = getFunctionByType(CHANNEL_RGBW_R);
+          else if (gpioJSON == NewPWM2)
+            func = getFunctionByType(CHANNEL_RGBW_G);
+          else if (gpioJSON == NewPWM3)
+            func = getFunctionByType(CHANNEL_RGBW_B);
+          else if (gpioJSON == NewPWM4)
+            func = getFunctionByType(CHANNEL_RGBW_W);
+        }
+#endif
+#ifdef SUPLA_CCT
+        if (pwmCount == 2) {
+          if (gpioJSON == NewPWM1)
+            func = getFunctionByType(CHANNEL_CCT_WARM);
+          else if (gpioJSON == NewPWM2)
+            func = getFunctionByType(CHANNEL_CCT_COLD);
+        }
+#endif
+      }
+      else {
+        func = mapTemplateToFunction(gpioJSON);
+      }
 
       if (!func.name) {
         Serial.printf("[TPL] Unsupported GPIO JSON=%d (slot=%u)\n", gpioJSON, index);

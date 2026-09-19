@@ -9,6 +9,15 @@ namespace Html {
 
 static void sendResistorLadderParameters(Supla::WebSender *sender);
 
+#ifdef SUPLA_OLED
+static bool hasOledConfigured() {
+  for (uint8_t i = 0; i < config.i2cSensorCount; ++i)
+    if (config.i2cSensors[i].type == I2C_OLED && config.i2cSensors[i].enabled)
+      return true;
+  return false;
+}
+#endif
+
 ButtonParameter::ButtonParameter() : Supla::CustomHtmlElement("/buttons", HTML_SECTION_BUTTON_AFTER) {
 }
 
@@ -39,6 +48,10 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
   if (!anyButton)
     return;
 
+#ifdef SUPLA_OLED
+  const bool hasOled = hasOledConfigured();
+#endif
+
   auto form = sender->tag("form");
   form.attr("class", "box").attr("method", "POST").attr("action", "/buttons").close();
   sender->tag("h3").body("Button Parameters");
@@ -62,10 +75,12 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
     // Interesują nas tylko przyciski
     if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED || selectedType == CHANNEL_BUTTON_NOPULLUP ||
         selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
+      const bool useConfigMode = (selectedButtonType & BUTTON_CONFIG_DISABLED) == 0;
+      selectedButtonType &= BUTTON_TYPE_MASK;
       char name[20];
       snprintf(name, sizeof(name), "btnType%d", g.gpio);
 
-      char labelBuf[50];
+      char labelBuf[64];
       snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d type", g.gpio);
       sender->labeledField(name, labelBuf, [&]() {
         sender->selectInput(name, name, [&]() {
@@ -80,18 +95,42 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
         });
       });
 
-#if defined(SUPLA_BUTTON) && defined(SUPLA_OLED)
-      snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
-      snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d function", g.gpio);
-      sender->labeledField(name, labelBuf, [&]() {
-        sender->selectInput(name, name, [&]() {
-          const auto selectedFunction = getButtonFunction(g.gpio);
-          sender->selectOption(BUTTON_FUNCTION_LEGACY, "Existing group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
-          sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
-          sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
-          sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+#ifdef SUPLA_BUTTON
+#ifdef SUPLA_OLED
+      if (hasOled) {
+        snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
+        snprintf(labelBuf, sizeof(labelBuf), "Button GPIO %d function", g.gpio);
+        sender->labeledField(name, labelBuf, [&]() {
+          sender->selectInput(name, name, [&]() {
+            const auto selectedFunction = getButtonFunction(g.gpio);
+            sender->selectOption(BUTTON_FUNCTION_LEGACY, "Lighting group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+#ifdef SUPLA_OLED
+            sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+            sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+            sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+#endif
+          });
         });
-      });
+      }
+#endif
+      const auto selectedFunction = getButtonFunction(g.gpio);
+      bool panelButton = false;
+#ifdef SUPLA_OLED
+      panelButton = hasOled && selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
+#endif
+      if (!panelButton) {
+        snprintf(name, sizeof(name), "btnConfig%d", g.gpio);
+        char gpioLabel[24];
+        strncpy_P(gpioLabel, g.label, sizeof(gpioLabel));
+        gpioLabel[sizeof(gpioLabel) - 1] = '\0';
+        snprintf(labelBuf, sizeof(labelBuf), "Configuration mode access (%s)", gpioLabel);
+        sender->labeledField(name, labelBuf, [&]() {
+          sender->selectInput(name, name, [&]() {
+            sender->selectOption(1, "Enabled", useConfigMode);
+            sender->selectOption(0, "Disabled", !useConfigMode);
+          });
+        });
+      }
 #endif
     }
   }
@@ -113,6 +152,10 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
   if (!anyResistorLadder)
     return;
 
+#ifdef SUPLA_OLED
+  const bool hasOled = hasOledConfigured();
+#endif
+
   sender->tag("h3").body("Resistor Ladder Parameters");
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -121,7 +164,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       continue;
 
     char name[24];
-    char labelBuf[56];
+    char labelBuf[80];
     char gpioLabel[24];
     snprintf(gpioLabel, sizeof(gpioLabel), "%d", ch.gpio);
     for (size_t gpioIndex = 0; gpioIndex < gpioListSize; ++gpioIndex) {
@@ -141,6 +184,8 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 
     for (uint8_t button = 1; button <= getLadderButtonCount(ch.gpio); ++button) {
       const auto buttonConfig = getLadderButtonConfig(ch.gpio, button);
+      const bool useConfigMode = (buttonConfig.type & BUTTON_CONFIG_DISABLED) == 0;
+      const uint8_t buttonType = buttonConfig.type & BUTTON_TYPE_MASK;
       snprintf(name, sizeof(name), "ladderValue%d_%u", ch.gpio, button);
       snprintf(labelBuf, sizeof(labelBuf), "%s button %u value", gpioLabel, button);
       sender->labeledField(name, labelBuf, [&]() {
@@ -156,21 +201,42 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       sender->labeledField(name, labelBuf, [&]() {
         sender->selectInput(name, name, [&]() {
           const char *names[] = {"Monostable", "Bistable", "Motion sensor"};
-          for (uint8_t type = 0; type < 3; ++type) sender->selectOption(type, names[type], type == buttonConfig.type);
+          for (uint8_t type = 0; type < 3; ++type) sender->selectOption(type, names[type], type == buttonType);
         });
       });
-#if defined(SUPLA_BUTTON) && defined(SUPLA_OLED)
-      snprintf(name, sizeof(name), "ladderFunc%d_%u", ch.gpio, button);
-      snprintf(labelBuf, sizeof(labelBuf), "%s button %u function", gpioLabel, button);
-      sender->labeledField(name, labelBuf, [&]() {
-        sender->selectInput(name, name, [&]() {
-          const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
-          sender->selectOption(BUTTON_FUNCTION_LEGACY, "Existing group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
-          sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
-          sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
-          sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+#ifdef SUPLA_BUTTON
+#ifdef SUPLA_OLED
+      if (hasOled) {
+        snprintf(name, sizeof(name), "ladderFunc%d_%u", ch.gpio, button);
+        snprintf(labelBuf, sizeof(labelBuf), "%s button %u function", gpioLabel, button);
+        sender->labeledField(name, labelBuf, [&]() {
+          sender->selectInput(name, name, [&]() {
+            const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
+            sender->selectOption(BUTTON_FUNCTION_LEGACY, "Lighting group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+#ifdef SUPLA_OLED
+            sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Panel: -", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+            sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Panel: +", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+            sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Panel: OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+#endif
+          });
         });
-      });
+      }
+#endif
+      const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
+      bool panelButton = false;
+#ifdef SUPLA_OLED
+      panelButton = hasOled && selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
+#endif
+      if (!panelButton) {
+        snprintf(name, sizeof(name), "ladderConfig%d_%u", ch.gpio, button);
+        snprintf(labelBuf, sizeof(labelBuf), "Configuration mode access (%s button %u)", gpioLabel, button);
+        sender->labeledField(name, labelBuf, [&]() {
+          sender->selectInput(name, name, [&]() {
+            sender->selectOption(1, "Enabled", useConfigMode);
+            sender->selectOption(0, "Disabled", !useConfigMode);
+          });
+        });
+      }
 #endif
     }
   }
@@ -186,7 +252,8 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     LADDER_VALUE,
     LADDER_TOLERANCE,
     LADDER_TYPE,
-    LADDER_FUNCTION
+    LADDER_FUNCTION,
+    LADDER_CONFIG
   } ladderField = LADDER_NONE;
   int minValue = 0;
   int maxValue = 0;
@@ -215,6 +282,11 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     minValue = BUTTON_FUNCTION_LEGACY;
     maxValue = BUTTON_FUNCTION_PANEL_OK;
   }
+  else if (sscanf(key, "ladderConfig%d_%u", &gpio, &button) == 2) {
+    ladderField = LADDER_CONFIG;
+    minValue = 0;
+    maxValue = 1;
+  }
   if (ladderField != LADDER_NONE) {
     if (button > MAX_LADDER_BUTTONS)
       return true;
@@ -225,6 +297,8 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
           input = minValue;
         if (input > maxValue)
           input = maxValue;
+        if (ladderField == LADDER_FUNCTION && !isButtonFunctionValid(input))
+          return true;
         if (ladderField == LADDER_COUNT)
           setLadderButtonCount(gpio, input);
         else {
@@ -234,9 +308,15 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
           if (ladderField == LADDER_TOLERANCE)
             buttonConfig.tolerance = input;
           if (ladderField == LADDER_TYPE)
-            buttonConfig.type = input;
+            buttonConfig.type = (buttonConfig.type & BUTTON_CONFIG_DISABLED) | input;
           if (ladderField == LADDER_FUNCTION)
             buttonConfig.function = input;
+          if (ladderField == LADDER_CONFIG) {
+            if (input)
+              buttonConfig.type &= BUTTON_TYPE_MASK;
+            else
+              buttonConfig.type |= BUTTON_CONFIG_DISABLED;
+          }
           setLadderButtonConfig(gpio, button, buttonConfig);
         }
         return true;
@@ -247,7 +327,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
   if (strncmp(key, "btnFunc", 7) == 0) {
     const int gpio = atoi(key + 7);
     const int function = atoi(value);
-    if (function < BUTTON_FUNCTION_LEGACY || function > BUTTON_FUNCTION_PANEL_OK)
+    if (!isButtonFunctionValid(function))
       return true;
     for (uint8_t i = 0; i < config.channelCount; i++) {
       const auto &channel = config.channels[i];
@@ -265,6 +345,23 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     }
     return true;
   }
+  if (strncmp(key, "btnConfig", 9) == 0) {
+    const int gpio = atoi(key + 9);
+    const bool useConfigMode = atoi(value) != 0;
+    for (uint8_t i = 0; i < config.channelCount; i++) {
+      auto &channel = config.channels[i];
+      if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
+                                   channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
+        if (useConfigMode)
+          channel.buttonType &= BUTTON_TYPE_MASK;
+        else
+          channel.buttonType |= BUTTON_CONFIG_DISABLED;
+        saveChannels();
+        break;
+      }
+    }
+    return true;
+  }
   if (strncmp(key, "btnType", 7) != 0)
     return false;
 
@@ -276,9 +373,9 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
       if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
           config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
         if (btnType <= 3)
-          config.channels[i].buttonType = btnType;
+          config.channels[i].buttonType = (config.channels[i].buttonType & BUTTON_CONFIG_DISABLED) | btnType;
         else
-          config.channels[i].buttonType = 0;
+          config.channels[i].buttonType &= BUTTON_CONFIG_DISABLED;
 
         saveChannels();
         Serial.printf("Button type GPIO %d -> %d\n", gpio, config.channels[i].buttonType);

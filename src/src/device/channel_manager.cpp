@@ -186,11 +186,20 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       auto *io = new ResistorLadderInput(c.gpio, buttonConfig.targetValue, buttonConfig.tolerance);
       auto *btn = new Supla::Control::Button(io, i, false, true);
       const auto function = static_cast<ButtonFunction>(buttonConfig.function);
-      btn->dontUseOnLoadConfig();
-      btn->setButtonType(static_cast<Supla::Control::Button::ButtonType>(buttonConfig.type));
+      const bool useConfigMode = (buttonConfig.type & BUTTON_CONFIG_DISABLED) == 0;
+      const bool panelButton = function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK;
+      //btn->dontUseOnLoadConfig();
+      btn->setButtonType(static_cast<Supla::Control::Button::ButtonType>(buttonConfig.type & BUTTON_TYPE_MASK));
+      // btn->setMulticlickTime(200);
+      // btn->setHoldTime(400);
       const bool dedicated = function != BUTTON_FUNCTION_LEGACY;
-      if (function == BUTTON_FUNCTION_LEGACY || function == BUTTON_FUNCTION_CONFIG || function == BUTTON_FUNCTION_OLED_CONFIG)
-        btn->configureAsConfigButton(&SuplaDevice);
+      if (!useConfigMode || panelButton)
+        btn->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
+      if (function == BUTTON_FUNCTION_LEGACY) {
+        btn->setMulticlickTime(200);
+        btn->setHoldTime(400);
+        btn->repeatOnHoldEvery(35);
+      }
       else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
                function == BUTTON_FUNCTION_PANEL_PLUS) {
         btn->setHoldTime(500);
@@ -248,9 +257,15 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   auto *btn = new Supla::Control::Button(c.gpio, pullup, activeLow);
 
   const auto function = getButtonFunction(c.gpio);
-  btn->dontUseOnLoadConfig();
-  if (function == BUTTON_FUNCTION_LEGACY || function == BUTTON_FUNCTION_CONFIG || function == BUTTON_FUNCTION_OLED_CONFIG) {
-    btn->configureAsConfigButton(&SuplaDevice);
+  const bool useConfigMode = (c.buttonType & BUTTON_CONFIG_DISABLED) == 0;
+  const bool panelButton = function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK;
+  //btn->dontUseOnLoadConfig();
+  if (!useConfigMode || panelButton)
+    btn->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
+  if (function == BUTTON_FUNCTION_LEGACY) {
+    btn->setMulticlickTime(200);
+    btn->setHoldTime(400);
+    btn->repeatOnHoldEvery(35);
   }
   else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
            function == BUTTON_FUNCTION_PANEL_PLUS) {
@@ -593,14 +608,17 @@ void ChannelManager::initLeds() {
 
     if (isRgbConfigured && isRgbwConfigured) {
       ledConfig.ptr = new Supla::Control::RGBWLeds(ledConfig.r, ledConfig.g, ledConfig.b, ledConfig.w);
+      ledConfig.ptr->setStep(1);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGBW;
     }
     else if (isRgbConfigured) {
       ledConfig.ptr = new Supla::Control::RGBLeds(ledConfig.r, ledConfig.g, ledConfig.b);
+      ledConfig.ptr->setStep(1);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
     }
     else if (isDimmerConfigured) {
       ledConfig.ptr = new Supla::Control::DimmerLeds(ledConfig.dim);
+      ledConfig.ptr->setStep(1);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_W;
     }
 #endif
@@ -610,6 +628,7 @@ void ChannelManager::initLeds() {
 
     if (isCctConfigured) {
       ledConfig.ptr = new Supla::Control::LightingPwmLeds(nullptr, ledConfig.warm, ledConfig.cold, -1, -1, -1);
+      ledConfig.ptr->setStep(1);
       ledConfig.ctrlType = Supla::Control::LightingPwmBase::BUTTON_FOR_W;
     }
 #endif
@@ -652,7 +671,6 @@ void ChannelManager::initButtons() {
     // --------------------------
 #if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
     auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
-    rgbGroup->attach(button);
     uint8_t rgbGroupIndex = 0;
 
     for (auto &ledEntry : leds) {
@@ -667,6 +685,8 @@ void ChannelManager::initButtons() {
         actionTrigger->setRelatedChannel(ledConfig.ptr);
       }
     }
+        rgbGroup->attach(button);
+
 #endif  // SUPLA_RGBW
   }
 }

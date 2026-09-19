@@ -20,12 +20,13 @@ enum ButtonFunction : uint8_t {
   BUTTON_FUNCTION_HVAC_MINUS,
   BUTTON_FUNCTION_HVAC_PLUS,
   BUTTON_FUNCTION_HVAC_MODE,
-  BUTTON_FUNCTION_OLED_CONFIG,
-  BUTTON_FUNCTION_CONFIG,
-  BUTTON_FUNCTION_PANEL_MINUS,
+  BUTTON_FUNCTION_PANEL_MINUS = 6,
   BUTTON_FUNCTION_PANEL_PLUS,
   BUTTON_FUNCTION_PANEL_OK
 };
+
+constexpr uint8_t BUTTON_CONFIG_DISABLED = 0x80;
+constexpr uint8_t BUTTON_TYPE_MASK = 0x7F;
 
 #ifdef ESP8266
 #define MAX_LADDER_BUTTONS 3
@@ -43,6 +44,7 @@ struct __attribute__((packed)) LadderButtonConfig {
 };
 
 ButtonFunction getButtonFunction(int gpio);
+bool isButtonFunctionValid(int32_t value);
 uint8_t getLadderButtonCount(int gpio);
 LadderButtonConfig getLadderButtonConfig(int gpio, uint8_t button);
 bool setLadderButtonCount(int gpio, uint8_t count);
