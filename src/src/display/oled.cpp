@@ -724,6 +724,21 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
 
 void SuplaOled::bindThermostatButtons() {
 #ifdef SUPLA_BUTTON
+  auto bindPanelButton = [&](ButtonFunction function, Supla::Control::Button *button) {
+    if (!button)
+      return;
+    if (function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
+      const int action = function == BUTTON_FUNCTION_PANEL_MINUS ? OLED_PANEL_MINUS : OLED_PANEL_PLUS;
+      button->addAction(action, this, Supla::ON_PRESS);
+      button->addAction(action, this, Supla::ON_HOLD);
+      return;
+    }
+    if (function == BUTTON_FUNCTION_PANEL_OK) {
+      button->addAction(OLED_PANEL_OK_LONG, this, Supla::ON_HOLD);
+      button->addAction(OLED_PANEL_OK_SHORT, this, Supla::CONDITIONAL_ON_RELEASE);
+    }
+  };
+
   bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto& channel = config.channels[i];
@@ -742,15 +757,8 @@ void SuplaOled::bindThermostatButtons() {
     auto button = panelButton ? cm.panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] : cm.getButtonByChannelNumber(channel.suplaChannelNumber);
     if (!button)
       continue;
-    if (function == BUTTON_FUNCTION_PANEL_MINUS || function == BUTTON_FUNCTION_PANEL_PLUS) {
-      const int action = function == BUTTON_FUNCTION_PANEL_MINUS ? OLED_PANEL_MINUS : OLED_PANEL_PLUS;
-      button->addAction(action, this, Supla::ON_PRESS);
-      button->addAction(action, this, Supla::ON_HOLD);
-      continue;
-    }
-    if (function == BUTTON_FUNCTION_PANEL_OK) {
-      button->addAction(OLED_PANEL_OK_LONG, this, Supla::ON_HOLD);
-      button->addAction(OLED_PANEL_OK_SHORT, this, Supla::CONDITIONAL_ON_RELEASE);
+    if (panelButton) {
+      bindPanelButton(function, button);
       continue;
     }
 #ifdef SUPLA_HVAC
@@ -772,6 +780,11 @@ void SuplaOled::bindThermostatButtons() {
         break;
     }
 #endif
+  }
+
+  for (uint8_t index = 0; index < 3; ++index) {
+    if (!panelBound[index])
+      bindPanelButton(static_cast<ButtonFunction>(BUTTON_FUNCTION_PANEL_MINUS + index), cm.panelButtons[index]);
   }
 #endif
 }
