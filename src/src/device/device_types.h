@@ -140,3 +140,5 @@ struct GpioFunction {
 #define MAX_BUTTON_CHANNELS 64
 #define MAX_HVAC_CHANNELS 4
 #endif
+
+constexpr uint8_t MAX_CONTROL_GROUPS = MAX_RELAY_CHANNELS;

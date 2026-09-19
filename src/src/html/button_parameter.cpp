@@ -34,27 +34,34 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
 void ButtonParameter::sendCustom(Supla::WebSender *sender) {
   bool anyButton = false;
+  bool anyNormalButton = false;
 
   // Sprawdzamy, czy w konfiguracji są jakieś przyciski
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
-        config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
-        config.channels[i].type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+    const auto type = config.channels[i].type;
+    if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED ||
+        type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
+        type == CHANNEL_BUTTON_RESISTOR_LADDER) {
       anyButton = true;
-      break;
+      if (type != CHANNEL_BUTTON_RESISTOR_LADDER)
+        anyNormalButton = true;
     }
   }
 
   if (!anyButton)
     return;
 
+  auto form = sender->tag("form");
+  form.attr("method", "POST").attr("action", "/buttons").close();
+
 #ifdef SUPLA_OLED
   const bool hasOled = hasOledConfigured();
 #endif
 
-  auto form = sender->tag("form");
-  form.attr("class", "box").attr("method", "POST").attr("action", "/buttons").close();
-  sender->tag("h3").body("Button Parameters");
+  if (anyNormalButton) {
+    auto box = sender->tag("div");
+    box.attr("class", "box").close();
+    sender->tag("h3").body("Button Parameters");
 
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);
@@ -123,7 +130,7 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
         char gpioLabel[24];
         strncpy_P(gpioLabel, g.label, sizeof(gpioLabel));
         gpioLabel[sizeof(gpioLabel) - 1] = '\0';
-        snprintf(labelBuf, sizeof(labelBuf), "Configuration mode access (%s)", gpioLabel);
+        snprintf(labelBuf, sizeof(labelBuf), "%s configuration mode access", gpioLabel);
         sender->labeledField(name, labelBuf, [&]() {
           sender->selectInput(name, name, [&]() {
             sender->selectOption(1, "Enabled", useConfigMode);
@@ -133,6 +140,9 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
       }
 #endif
     }
+  }
+
+    box.end();
   }
 
   sendResistorLadderParameters(sender);
@@ -156,6 +166,8 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
   const bool hasOled = hasOledConfigured();
 #endif
 
+  auto box = sender->tag("div");
+  box.attr("class", "box").close();
   sender->tag("h3").body("Resistor Ladder Parameters");
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -186,6 +198,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       const auto buttonConfig = getLadderButtonConfig(ch.gpio, button);
       const bool useConfigMode = (buttonConfig.type & BUTTON_CONFIG_DISABLED) == 0;
       const uint8_t buttonType = buttonConfig.type & BUTTON_TYPE_MASK;
+      const uint8_t buttonGroup = buttonConfig.group >= 1 && buttonConfig.group <= MAX_CONTROL_GROUPS ? buttonConfig.group : ch.group;
       snprintf(name, sizeof(name), "ladderValue%d_%u", ch.gpio, button);
       snprintf(labelBuf, sizeof(labelBuf), "%s button %u value", gpioLabel, button);
       sender->labeledField(name, labelBuf, [&]() {
@@ -202,6 +215,17 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
         sender->selectInput(name, name, [&]() {
           const char *names[] = {"Monostable", "Bistable", "Motion sensor"};
           for (uint8_t type = 0; type < 3; ++type) sender->selectOption(type, names[type], type == buttonType);
+        });
+      });
+      snprintf(name, sizeof(name), "ladderGroup%d_%u", ch.gpio, button);
+      snprintf(labelBuf, sizeof(labelBuf), "%s button %u control group", gpioLabel, button);
+      sender->labeledField(name, labelBuf, [&]() {
+        sender->selectInput(name, name, [&]() {
+          for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+            char groupName[4];
+            snprintf(groupName, sizeof(groupName), "%u", group);
+            sender->selectOption(group, groupName, group == buttonGroup);
+          }
         });
       });
 #ifdef SUPLA_BUTTON
@@ -229,7 +253,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 #endif
       if (!panelButton) {
         snprintf(name, sizeof(name), "ladderConfig%d_%u", ch.gpio, button);
-        snprintf(labelBuf, sizeof(labelBuf), "Configuration mode access (%s button %u)", gpioLabel, button);
+        snprintf(labelBuf, sizeof(labelBuf), "%s button %u configuration mode access", gpioLabel, button);
         sender->labeledField(name, labelBuf, [&]() {
           sender->selectInput(name, name, [&]() {
             sender->selectOption(1, "Enabled", useConfigMode);
@@ -240,6 +264,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 #endif
     }
   }
+  box.end();
 }
 
 static bool handleButtonParameterResponse(const char *key, const char *value) {
@@ -252,6 +277,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     LADDER_VALUE,
     LADDER_TOLERANCE,
     LADDER_TYPE,
+    LADDER_GROUP,
     LADDER_FUNCTION,
     LADDER_CONFIG
   } ladderField = LADDER_NONE;
@@ -276,6 +302,11 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     ladderField = LADDER_TYPE;
     minValue = 0;
     maxValue = 2;
+  }
+  else if (sscanf(key, "ladderGroup%d_%u", &gpio, &button) == 2) {
+    ladderField = LADDER_GROUP;
+    minValue = 1;
+    maxValue = MAX_CONTROL_GROUPS;
   }
   else if (sscanf(key, "ladderFunc%d_%u", &gpio, &button) == 2) {
     ladderField = LADDER_FUNCTION;
@@ -309,6 +340,8 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
             buttonConfig.tolerance = input;
           if (ladderField == LADDER_TYPE)
             buttonConfig.type = (buttonConfig.type & BUTTON_CONFIG_DISABLED) | input;
+          if (ladderField == LADDER_GROUP)
+            buttonConfig.group = input;
           if (ladderField == LADDER_FUNCTION)
             buttonConfig.function = input;
           if (ladderField == LADDER_CONFIG) {

@@ -221,7 +221,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
 #endif
       auto *at = new Supla::Control::ActionTrigger();
       at->getChannel()->setChannelNumber(channel);
-      buttons[channel] = {c.group, btn, at, dedicated};
+      const uint8_t group = buttonConfig.group >= 1 && buttonConfig.group <= MAX_CONTROL_GROUPS ? buttonConfig.group : c.group;
+      buttons[channel] = {group, btn, at, dedicated};
     }
     return;
   }

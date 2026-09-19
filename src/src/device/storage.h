@@ -41,6 +41,7 @@ struct __attribute__((packed)) LadderButtonConfig {
   uint16_t tolerance;
   uint8_t type;
   uint8_t function;
+  uint8_t group;
 };
 
 ButtonFunction getButtonFunction(int gpio);

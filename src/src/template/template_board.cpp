@@ -209,7 +209,11 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
   setLadderButtonCount(gpio, sizeof(kValues) / sizeof(kValues[0]));
   for (uint8_t button = 0; button < sizeof(kValues) / sizeof(kValues[0]); ++button) {
     // Tasmota rule actions are intentionally not translated by the ladder model.
-    const LadderButtonConfig config = {kValues[button], 30, 0, BUTTON_FUNCTION_LEGACY};
+    auto config = getLadderButtonConfig(gpio, button + 1);
+    config.targetValue = kValues[button];
+    config.tolerance = 30;
+    config.type = 0;
+    config.function = BUTTON_FUNCTION_LEGACY;
     setLadderButtonConfig(gpio, button + 1, config);
   }
 }

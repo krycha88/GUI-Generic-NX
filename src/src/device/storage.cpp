@@ -186,8 +186,17 @@ struct LadderConfig {
 LadderConfig ladderConfig = {};
 bool ladderConfigLoaded = false;
 
-LadderButtonConfig defaultLadderButtonConfig() {
-  return {0, 30, 0, BUTTON_FUNCTION_LEGACY};
+uint8_t getLadderControlGroup(int gpio) {
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON_RESISTOR_LADDER)
+      return channel.group >= 1 && channel.group <= MAX_CONTROL_GROUPS ? channel.group : 1;
+  }
+  return 1;
+}
+
+LadderButtonConfig defaultLadderButtonConfig(int gpio) {
+  return {0, 30, 0, BUTTON_FUNCTION_LEGACY, getLadderControlGroup(gpio)};
 }
 
 void loadLadderConfig() {
@@ -247,7 +256,7 @@ LadderInputConfig *findLadderInput(int gpio, bool create) {
   auto &input = ladderConfig.inputs[ladderConfig.inputCount++];
   input.gpio = gpio;
   input.buttonCount = 1;
-  input.buttons[0] = defaultLadderButtonConfig();
+  input.buttons[0] = defaultLadderButtonConfig(gpio);
   return &input;
 }
 }  // namespace
@@ -260,7 +269,7 @@ uint8_t getLadderButtonCount(int gpio) {
 LadderButtonConfig getLadderButtonConfig(int gpio, uint8_t button) {
   auto *input = findLadderInput(gpio, false);
   if (!input || button == 0 || button > input->buttonCount)
-    return defaultLadderButtonConfig();
+    return defaultLadderButtonConfig(gpio);
   auto result = input->buttons[button - 1];
   if (!isButtonFunctionValid(result.function))
     result.function = BUTTON_FUNCTION_LEGACY;
@@ -274,7 +283,7 @@ bool setLadderButtonCount(int gpio, uint8_t count) {
   if (!input)
     return false;
   for (uint8_t button = input->buttonCount; button < count; ++button)
-    input->buttons[button] = defaultLadderButtonConfig();
+    input->buttons[button] = defaultLadderButtonConfig(gpio);
   input->buttonCount = count;
   return saveLadderConfig();
 }

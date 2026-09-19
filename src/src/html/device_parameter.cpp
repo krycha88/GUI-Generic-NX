@@ -219,7 +219,7 @@ Supla::sendFlash(sender, PSTR("<script>"
 
     Supla::sendFlash(sender, PSTR("\">"));
 
-    for (uint8_t n = 1; n <= 10; n++) {
+    for (uint8_t n = 1; n <= MAX_CONTROL_GROUPS; n++) {
       char buf[4];
       snprintf(buf, sizeof(buf), "%d", n);
 
@@ -254,6 +254,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       return true;
     }
     int16_t number = atoi(value);
+    if (number < 1)
+      number = 1;
+    if (number > MAX_CONTROL_GROUPS)
+      number = MAX_CONTROL_GROUPS;
 
     for (uint8_t i = 0; i < config.channelCount; i++) {
       auto& ch = config.channels[i];
