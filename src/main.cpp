@@ -46,7 +46,6 @@
 
 #include "src/html/device_parameter.h"
 #include "src/html/button_parameter.h"
-#include "src/html/firmware_update_parameter.h"
 #include "src/html/free_memory_display.h"
 #ifdef SUPLA_HTTP_UPDATE
 #include "src/update/HTTPUpdateServer.h"
@@ -136,7 +135,6 @@ void setup() {
   new Supla::Html::TemplateParameter;
 
 #ifdef SUPLA_HTTP_UPDATE
-  // new Supla::Html::FirmwareUpdateParameter;
   new Supla::Html::HTTPUpdateServer(&authServer);
 #endif
   new Supla::Html::AuthParameters;
@@ -176,7 +174,8 @@ void loop() {
   static bool localWebServerStarted = false;
   uint8_t localWebServerEnabled = 1;
   auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) cfg->getUInt8(Supla::Html::LocalWebServerTag, &localWebServerEnabled);
+  if (cfg)
+    cfg->getUInt8(Supla::Html::LocalWebServerTag, &localWebServerEnabled);
   if (localWebServerEnabled && !localWebServerStarted) {
     if (Supla::Network::IsReady()) {
       localWebServerStarted = true;
