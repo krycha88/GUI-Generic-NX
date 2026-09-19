@@ -1413,7 +1413,7 @@ namespace Supla {
 namespace Html {
 OledParameter::OledParameter() : Supla::CustomHtmlElement("/oled", HTML_SECTION_BUTTON_AFTER) {
   initOledConfig();
-  onLoadState();
+  loadOLEDConfig();
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
@@ -1470,26 +1470,38 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
 bool OledParameter::handleResponse(const char* key, const char* value) {
   if (strcmp(key, "oled_type") == 0) {
-    oledConfig.type = atoi(value);
-    onSaveState();
+    const auto type = static_cast<uint8_t>(atoi(value));
+    if (oledConfig.type != type) {
+      oledConfig.type = type;
+      saveOLEDConfig();
+    }
     return true;
   }
 
   if (strcmp(key, "oled_backlight") == 0) {
-    oledConfig.backlightTime = static_cast<uint16_t>(atoi(value));
-    onSaveState();
+    const auto backlightTime = static_cast<uint16_t>(atoi(value));
+    if (oledConfig.backlightTime != backlightTime) {
+      oledConfig.backlightTime = backlightTime;
+      saveOLEDConfig();
+    }
     return true;
   }
 
   if (strcmp(key, "oled_screen_time") == 0) {
-    oledConfig.screenTime = static_cast<uint16_t>(atoi(value));
-    onSaveState();
+    const auto screenTime = static_cast<uint16_t>(atoi(value));
+    if (oledConfig.screenTime != screenTime) {
+      oledConfig.screenTime = screenTime;
+      saveOLEDConfig();
+    }
     return true;
   }
 
   if (strcmp(key, "oled_brightness") == 0) {
-    oledConfig.brightness = static_cast<uint8_t>(atoi(value));
-    onSaveState();
+    const auto brightness = static_cast<uint8_t>(atoi(value));
+    if (oledConfig.brightness != brightness) {
+      oledConfig.brightness = brightness;
+      saveOLEDConfig();
+    }
     return true;
   }
 
@@ -1500,8 +1512,12 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
 
     if (strcmp(key, name) == 0) {
-      strlcpy(oledConfig.text[i], value, sizeof(oledConfig.text[i]));
-      onSaveState();
+      char text[TEXT_BUF_SIZE] = {};
+      strlcpy(text, value, sizeof(text));
+      if (strcmp(oledConfig.text[i], text) != 0) {
+        strlcpy(oledConfig.text[i], text, sizeof(oledConfig.text[i]));
+        saveOLEDConfig();
+      }
       return true;
     }
   }
@@ -1509,7 +1525,7 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
   return false;
 }
 
-void OledParameter::onSaveState() {
+void OledParameter::saveOLEDConfig() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;
@@ -1529,7 +1545,7 @@ void OledParameter::onSaveState() {
   cfg->saveWithDelay(5000);
 }
 
-void OledParameter::onLoadState() {
+void OledParameter::loadOLEDConfig() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
     return;

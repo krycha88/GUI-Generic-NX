@@ -208,8 +208,8 @@ class OledParameter : public Supla::CustomHtmlElement, public Supla::Element {
   void send(Supla::WebSender* sender) override;
   void sendCustom(Supla::WebSender* sender) override;
   bool handleResponse(const char* key, const char* value) override;
-  void onLoadState() override;
-  void onSaveState() override;
+  void loadOLEDConfig();
+  void saveOLEDConfig();
   void initOledConfig();
 };
 }  // namespace Html
