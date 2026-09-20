@@ -6,6 +6,7 @@
 #include <supla/device/register_device.h>
 #include <supla/network/esp_wifi.h>
 #include <supla/network/network.h>
+#include <supla/network/wifi_scan_result.h>
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <string.h>
@@ -22,28 +23,81 @@ const uint8_t TypeRpcResponse = 0x04;
 const uint8_t CommandWifiSettings = 0x01;
 const uint8_t CommandGetCurrentState = 0x02;
 const uint8_t CommandGetDeviceInfo = 0x03;
+const uint8_t CommandGetWifiNetworks = 0x04;
 const uint8_t ErrorInvalidRpc = 0x01;
 const uint8_t ErrorUnknownRpc = 0x02;
 const uint8_t ErrorUnableToConnect = 0x03;
-}
+}  // namespace
 
 void ImprovSerial::begin() {
-  state = WiFi.status() == WL_CONNECTED ? Provisioned : Authorized;
+  if (WiFi.status() == WL_CONNECTED) {
+    state = Provisioned;
+    return;
+  }
+
+  char ssid[MAX_SSID_SIZE] = {};
+  char password[MAX_WIFI_PASSWORD_SIZE] = {};
+  auto *config = Supla::Storage::ConfigInstance();
+  if (!config || !config->getWiFiSSID(ssid) || !ssid[0]) {
+    state = Authorized;
+    return;
+  }
+  config->getWiFiPassword(password);
+  memcpy(connectingSsid, ssid, sizeof(connectingSsid));
+  wifi.setSsid(ssid);
+  wifi.setPassword(password);
+  Supla::Network::SetNormalMode();
+  normalWifiMode = true;
+  if (Supla::Network::PopSetupNeeded()) {
+    Supla::Network::Setup();
+  }
+  provisioningStartedMs = millis();
+  reconnectRetryAtMs = provisioningStartedMs + ReconnectRetryDelayMs;
+  state = Provisioning;
 }
 
 void ImprovSerial::loop() {
   const uint32_t now = millis();
-  if (rxLength && now - lastByteMs > ReceiveTimeoutMs) resetReceiver();
+  if (rxLength && now - lastByteMs > ReceiveTimeoutMs)
+    resetReceiver();
 
   while (Serial.available()) parseByte(static_cast<uint8_t>(Serial.read()));
 
-  if (state != Provisioning) return;
-  if (WiFi.status() == WL_CONNECTED) {
+  if (reconnectRetryAtMs && static_cast<int32_t>(now - reconnectRetryAtMs) >= 0) {
+    reconnectRetryAtMs = 0;
+    if (state == Provisioning) {
+      Supla::Network::Setup();
+    }
+  }
+
+  if (wifiNetworksRequested) {
+    bool scanFinished = now - wifiScanStartedMs > 10000;
+    if (wifiDirectScan) {
+      scanFinished = scanFinished || WiFi.scanComplete() != WIFI_SCAN_RUNNING;
+    } else {
+      auto *scanCache = Supla::WifiScanResultCache::Instance();
+      scanFinished = scanFinished || (scanCache && scanCache->hasScan() && scanCache->getTimestampMs() >= wifiScanStartedMs);
+    }
+    if (scanFinished) {
+      wifiNetworksRequested = false;
+      sendWifiNetworks();
+    }
+  }
+
+  if (state != Provisioning)
+    return;
+  const wl_status_t wifiStatus = WiFi.status();
+  if (wifiStatus == WL_CONNECTED && strcmp(WiFi.SSID().c_str(), connectingSsid) == 0) {
     provisioningStartedMs = 0;
+    reconnectRetryAtMs = 0;
+    connectingSsid[0] = '\0';
     setState(Provisioned);
-    sendResponse(CommandWifiSettings, nullptr, 0);
-  } else if (now - provisioningStartedMs > ConnectTimeoutMs) {
+    sendSettingsResponse(CommandWifiSettings);
+  }
+  else if (now - provisioningStartedMs > ConnectTimeoutMs) {
     provisioningStartedMs = 0;
+    reconnectRetryAtMs = 0;
+    connectingSsid[0] = '\0';
     sendError(ErrorUnableToConnect);
     setState(Authorized);
   }
@@ -85,13 +139,15 @@ void ImprovSerial::parseByte(uint8_t value) {
     }
     return;
   }
-  if (rxLength != 10 + expectedLength) return;
+  if (rxLength != 10 + expectedLength)
+    return;
 
   uint8_t checksum = 0;
   for (uint8_t i = 0; i < rxLength - 1; ++i) checksum += rxBuffer[i];
   if (checksum != value) {
     sendError(ErrorInvalidRpc);
-  } else if (rxBuffer[7] == TypeRpc) {
+  }
+  else if (rxBuffer[7] == TypeRpc) {
     handleRpc(rxBuffer + 9, expectedLength);
   }
   resetReceiver();
@@ -108,10 +164,22 @@ void ImprovSerial::handleRpc(const uint8_t *data, uint8_t size) {
       break;
     case CommandGetCurrentState:
       sendState(state);
-      if (state == Provisioned) sendResponse(CommandGetCurrentState, nullptr, 0);
+      if (state == Provisioned)
+        sendSettingsResponse(CommandGetCurrentState);
       break;
     case CommandGetDeviceInfo:
       sendDeviceInfo();
+      break;
+    case CommandGetWifiNetworks:
+      wifiScanStartedMs = millis();
+      wifiNetworksRequested = true;
+      wifiDirectScan = normalWifiMode;
+      if (wifiDirectScan) {
+        WiFi.scanDelete();
+        WiFi.scanNetworks(true, true);
+      } else {
+        wifi.startConfigModeScan();
+      }
       break;
     default:
       sendError(ErrorUnknownRpc);
@@ -120,6 +188,8 @@ void ImprovSerial::handleRpc(const uint8_t *data, uint8_t size) {
 }
 
 void ImprovSerial::applyWifiSettings(const uint8_t *data, uint8_t size) {
+  wifiNetworksRequested = false;
+  wifiDirectScan = false;
   if (size < 5) {
     sendError(ErrorInvalidRpc);
     return;
@@ -146,12 +216,56 @@ void ImprovSerial::applyWifiSettings(const uint8_t *data, uint8_t size) {
     return;
   }
   config->commit();
+  memcpy(connectingSsid, ssid, sizeof(connectingSsid));
   wifi.setSsid(ssid);
   wifi.setPassword(password);
   Supla::Network::SetNormalMode();
-  wifi.setup();
+  normalWifiMode = true;
+  if (Supla::Network::PopSetupNeeded()) {
+    Supla::Network::Setup();
+  }
   provisioningStartedMs = millis();
+  reconnectRetryAtMs = provisioningStartedMs + ReconnectRetryDelayMs;
   setState(Provisioning);
+}
+
+void ImprovSerial::sendWifiNetworks() {
+  if (wifiDirectScan) {
+    sendDirectWifiNetworks();
+    wifiDirectScan = false;
+    return;
+  }
+  auto *scanCache = Supla::WifiScanResultCache::Instance();
+  if (scanCache) {
+    const uint8_t resultCount = scanCache->getCount();
+    for (uint8_t index = 0; index < resultCount; ++index) {
+      Supla::WifiScanResult result = {};
+      if (!scanCache->getResult(index, &result) || !result.ssid[0])
+        continue;
+      char rssi[5];
+      snprintf(rssi, sizeof(rssi), "%d", result.rssi);
+      const char *values[] = {result.ssid, rssi, "YES"};
+      sendResponse(CommandGetWifiNetworks, values, 3);
+    }
+  }
+  sendResponse(CommandGetWifiNetworks, nullptr, 0);
+}
+
+void ImprovSerial::sendDirectWifiNetworks() {
+  const int scanResult = WiFi.scanComplete();
+  if (scanResult >= 0) {
+    for (int index = 0; index < scanResult; ++index) {
+      String ssid = WiFi.SSID(index);
+      if (!ssid.length())
+        continue;
+      char rssi[5];
+      snprintf(rssi, sizeof(rssi), "%d", WiFi.RSSI(index));
+      const char *values[] = {ssid.c_str(), rssi, "YES"};
+      sendResponse(CommandGetWifiNetworks, values, 3);
+    }
+  }
+  WiFi.scanDelete();
+  sendResponse(CommandGetWifiNetworks, nullptr, 0);
 }
 
 void ImprovSerial::sendState(State value) {
@@ -171,15 +285,15 @@ void ImprovSerial::sendResponse(uint8_t command, const char *const *values, uint
   uint16_t payloadLength = 2;
   for (uint8_t i = 0; i < valueCount; ++i) {
     const size_t length = strlen(values[i]);
-    if (length > 255 || payloadLength + length + 1 >= 255) return;
+    if (length > 255 || payloadLength + length + 1 >= 255)
+      return;
     payload[payloadLength++] = static_cast<uint8_t>(length);
     memcpy(payload + payloadLength, values[i], length);
     payloadLength += length;
   }
   payload[1] = payloadLength - 2;
-  payload[payloadLength++] = 0;  // Improv RPC checksum is omitted for Serial.
-  uint8_t frame[] = {'I', 'M', 'P', 'R', 'O', 'V', 1, TypeRpcResponse,
-                     static_cast<uint8_t>(payloadLength)};
+  payload[payloadLength++] = 0;
+  uint8_t frame[] = {'I', 'M', 'P', 'R', 'O', 'V', 1, TypeRpcResponse, static_cast<uint8_t>(payloadLength)};
   uint8_t checksum = 0;
   for (uint8_t i = 0; i < sizeof(frame); ++i) checksum += frame[i];
   for (uint8_t i = 0; i < payloadLength; ++i) checksum += payload[i];
@@ -189,14 +303,21 @@ void ImprovSerial::sendResponse(uint8_t command, const char *const *values, uint
   Serial.write('\n');
 }
 
+void ImprovSerial::sendSettingsResponse(uint8_t command) {
+  IPAddress ip = WiFi.localIP();
+  char url[23];
+  snprintf(url, sizeof(url), "http://%u.%u.%u.%u", ip[0], ip[1], ip[2], ip[3]);
+  const char *values[] = {url};
+  sendResponse(command, values, 1);
+}
+
 void ImprovSerial::sendDeviceInfo() {
 #ifdef ARDUINO_ARCH_ESP8266
   const char *platform = "ESP8266";
 #else
   const char *platform = "ESP32";
 #endif
-  const char *values[] = {"SuplaDeviceGUI", BUILD_VERSION, platform,
-                          Supla::RegisterDevice::getName()};
+  const char *values[] = {"SuplaDeviceGUI", BUILD_VERSION, platform, Supla::RegisterDevice::getName()};
   sendResponse(CommandGetDeviceInfo, values, 4);
 }
 
