@@ -25,7 +25,7 @@
 #include <supla/network/web_server.h>
 #include "ota_contract.h"
 
-#define OTA_STAGE2_URL "http://gui-generic-builder-dev.supla.io/files/Stage2UploaderBuilder.bin"
+#define OTA_STAGE2_URL "http://gui-generic-builder-dev.supla.io/files/Stage2FirmwareUpdater.bin"
 
 namespace Supla {
 namespace Html {
