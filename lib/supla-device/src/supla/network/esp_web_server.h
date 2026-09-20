@@ -43,14 +43,14 @@ class EspWebServer : public Supla::WebServer, public Supla::Element {
 
   bool handlePost(bool beta = false);
   ::ESPWebServer *getServerPtr();
-  char *getSendBufPtr() const;
+  char *getSendBufPtr();
 
   bool dataSaved = false;
 
  protected:
   ::ESPWebServer server;
   bool started = false;
-  char *sendBuf = nullptr;
+  char sendBuf[SUPLA_HTML_OUTPUT_BUFFER_SIZE] = {};
 };
 
 };  // namespace Supla
