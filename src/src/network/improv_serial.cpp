@@ -46,6 +46,7 @@ void ImprovSerial::begin() {
   memcpy(connectingSsid, ssid, sizeof(connectingSsid));
   wifi.setSsid(ssid);
   wifi.setPassword(password);
+  connectionStarted = false;
   provisioningStartedMs = millis();
   connectStartAtMs = provisioningStartedMs + ConnectStartDelayMs;
   state = Provisioning;
@@ -212,15 +213,18 @@ void ImprovSerial::applyWifiSettings(const uint8_t *data, uint8_t size) {
   memcpy(connectingSsid, ssid, sizeof(connectingSsid));
   wifi.setSsid(ssid);
   wifi.setPassword(password);
+  connectionStarted = false;
   provisioningStartedMs = millis();
   connectStartAtMs = provisioningStartedMs + ConnectStartDelayMs;
   setState(Provisioning);
 }
 
 void ImprovSerial::startWifiConnection() {
+  connectionStarted = true;
   Supla::Network::SetNormalMode();
   normalWifiMode = true;
-  if (Supla::Network::PopSetupNeeded()) {
+  const bool setupNeeded = Supla::Network::PopSetupNeeded();
+  if (setupNeeded) {
     Supla::Network::Setup();
   }
 }
@@ -228,7 +232,8 @@ void ImprovSerial::startWifiConnection() {
 bool ImprovSerial::updateProvisionedState() {
   if (WiFi.status() != WL_CONNECTED)
     return false;
-  if (state == Provisioning && strcmp(WiFi.SSID().c_str(), connectingSsid) != 0)
+  if (state == Provisioning &&
+      (!connectionStarted || strcmp(WiFi.SSID().c_str(), connectingSsid) != 0))
     return false;
   if (state != Provisioned) {
     provisioningStartedMs = 0;
@@ -327,7 +332,7 @@ void ImprovSerial::sendDeviceInfo() {
 #else
   const char *platform = "ESP32";
 #endif
-  const char *values[] = {"SuplaDeviceGUI", BUILD_VERSION, platform, Supla::RegisterDevice::getName()};
+  const char *values[] = {"GUI-Generic", BUILD_VERSION, platform, Supla::RegisterDevice::getName()};
   sendResponse(CommandGetDeviceInfo, values, 4);
 }
 
