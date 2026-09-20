@@ -171,6 +171,17 @@
 				"alertOff": "Désactiver cette option désactive la mise à jour du firmware via HTTP."
 			}
 		},
+		"SUPLA_IMPROV_SERIAL": {
+			"name": "Improv Serial (provisioning Wi-Fi)",
+			"desc": "Udostępnia przez UART zgodny z ESPHome protokół Improv Serial do wykrywania urządzenia i konfiguracji danych Wi-Fi. Opcja jest domyślnie zawsze włączona w buildzie.",
+			"alertOff": "Wyłączenie tej opcji uniemożliwi konfigurację Wi-Fi przez Builder za pośrednictwem Improv Serial.",
+			"defOn": true,
+			"en": {
+				"name": "Improv Serial (Wi-Fi provisioning)",
+				"desc": "Provides the ESPHome-compatible Improv Serial protocol over UART for device discovery and Wi-Fi credential provisioning. This option is enabled by default in every build.",
+				"alertOff": "Disabling this option prevents Builder from provisioning Wi-Fi through Improv Serial."
+			}
+		},
 		"SUPLA_ENABLE_GUI": {
 			"name": "Dostępne GUI podczas pracy modułu",
 			"desc": "Udostępnia GUI podczas normalnej pracy modułu. Gdy wyłączone, GUI dostępne tylko w trybie CONFIG.",

@@ -60,6 +60,9 @@
 #endif
 #include "src/display/oled.h"
 #include "src/network/esp_web_server_auth.h"
+#ifdef SUPLA_IMPROV_SERIAL
+#include "src/network/improv_serial.h"
+#endif
 
 // #define LOOP_INTERVAL 16
 // uint32_t last_loop = 0;
@@ -82,6 +85,10 @@ Supla::CustomHtmlGenerator customHtmlGenerator;
 Supla::EspWebServerAuth authServer(&customHtmlGenerator);
 
 ChannelManager cm;
+
+#ifdef SUPLA_IMPROV_SERIAL
+DeviceUtils::ImprovSerial improvSerial;
+#endif
 
 void setup() {
   Serial.begin(115200);
@@ -156,6 +163,9 @@ void setup() {
   SuplaDevice.begin();
 
   DeviceUtils::setupWiFiStability();
+#ifdef SUPLA_IMPROV_SERIAL
+  improvSerial.begin();
+#endif
 }
 
 void loop() {
@@ -163,6 +173,9 @@ void loop() {
 
   // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
   SuplaDevice.iterate();
+#ifdef SUPLA_IMPROV_SERIAL
+  improvSerial.loop();
+#endif
 
   //   last_loop += LOOP_INTERVAL;
   //   if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
