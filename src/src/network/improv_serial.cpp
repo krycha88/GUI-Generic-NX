@@ -46,28 +46,22 @@ void ImprovSerial::begin() {
   memcpy(connectingSsid, ssid, sizeof(connectingSsid));
   wifi.setSsid(ssid);
   wifi.setPassword(password);
-  Supla::Network::SetNormalMode();
-  normalWifiMode = true;
-  if (Supla::Network::PopSetupNeeded()) {
-    Supla::Network::Setup();
-  }
   provisioningStartedMs = millis();
-  reconnectRetryAtMs = provisioningStartedMs + ReconnectRetryDelayMs;
+  connectStartAtMs = provisioningStartedMs + ConnectStartDelayMs;
   state = Provisioning;
 }
 
 void ImprovSerial::loop() {
-  const uint32_t now = millis();
+  uint32_t now = millis();
   if (rxLength && now - lastByteMs > ReceiveTimeoutMs)
     resetReceiver();
 
   while (Serial.available()) parseByte(static_cast<uint8_t>(Serial.read()));
+  now = millis();
 
-  if (reconnectRetryAtMs && static_cast<int32_t>(now - reconnectRetryAtMs) >= 0) {
-    reconnectRetryAtMs = 0;
-    if (state == Provisioning) {
-      Supla::Network::Setup();
-    }
+  if (connectStartAtMs && static_cast<int32_t>(now - connectStartAtMs) >= 0) {
+    connectStartAtMs = 0;
+    startWifiConnection();
   }
 
   if (wifiNetworksRequested) {
@@ -86,17 +80,12 @@ void ImprovSerial::loop() {
 
   if (state != Provisioning)
     return;
-  const wl_status_t wifiStatus = WiFi.status();
-  if (wifiStatus == WL_CONNECTED && strcmp(WiFi.SSID().c_str(), connectingSsid) == 0) {
-    provisioningStartedMs = 0;
-    reconnectRetryAtMs = 0;
-    connectingSsid[0] = '\0';
-    setState(Provisioned);
+  if (updateProvisionedState()) {
     sendSettingsResponse(CommandWifiSettings);
   }
   else if (now - provisioningStartedMs > ConnectTimeoutMs) {
     provisioningStartedMs = 0;
-    reconnectRetryAtMs = 0;
+    connectStartAtMs = 0;
     connectingSsid[0] = '\0';
     sendError(ErrorUnableToConnect);
     setState(Authorized);
@@ -162,11 +151,15 @@ void ImprovSerial::handleRpc(const uint8_t *data, uint8_t size) {
     case CommandWifiSettings:
       applyWifiSettings(data, size);
       break;
-    case CommandGetCurrentState:
-      sendState(state);
+    case CommandGetCurrentState: {
+      const State previousState = state;
+      updateProvisionedState();
+      if (state == previousState)
+        sendState(state);
       if (state == Provisioned)
         sendSettingsResponse(CommandGetCurrentState);
       break;
+    }
     case CommandGetDeviceInfo:
       sendDeviceInfo();
       break;
@@ -219,14 +212,31 @@ void ImprovSerial::applyWifiSettings(const uint8_t *data, uint8_t size) {
   memcpy(connectingSsid, ssid, sizeof(connectingSsid));
   wifi.setSsid(ssid);
   wifi.setPassword(password);
+  provisioningStartedMs = millis();
+  connectStartAtMs = provisioningStartedMs + ConnectStartDelayMs;
+  setState(Provisioning);
+}
+
+void ImprovSerial::startWifiConnection() {
   Supla::Network::SetNormalMode();
   normalWifiMode = true;
   if (Supla::Network::PopSetupNeeded()) {
     Supla::Network::Setup();
   }
-  provisioningStartedMs = millis();
-  reconnectRetryAtMs = provisioningStartedMs + ReconnectRetryDelayMs;
-  setState(Provisioning);
+}
+
+bool ImprovSerial::updateProvisionedState() {
+  if (WiFi.status() != WL_CONNECTED)
+    return false;
+  if (state == Provisioning && strcmp(WiFi.SSID().c_str(), connectingSsid) != 0)
+    return false;
+  if (state != Provisioned) {
+    provisioningStartedMs = 0;
+    connectStartAtMs = 0;
+    connectingSsid[0] = '\0';
+    setState(Provisioned);
+  }
+  return true;
 }
 
 void ImprovSerial::sendWifiNetworks() {

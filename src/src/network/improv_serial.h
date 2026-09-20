@@ -16,7 +16,7 @@ class ImprovSerial {
   static const uint8_t MaxSsidSize = 33;
   static const uint32_t ReceiveTimeoutMs = 100;
   static const uint32_t ConnectTimeoutMs = 60000;
-  static const uint32_t ReconnectRetryDelayMs = 1000;
+  static const uint32_t ConnectStartDelayMs = 500;
 
   enum State : uint8_t {
     Authorized = 0x02,
@@ -29,7 +29,7 @@ class ImprovSerial {
   uint8_t expectedLength = 0;
   uint32_t lastByteMs = 0;
   uint32_t provisioningStartedMs = 0;
-  uint32_t reconnectRetryAtMs = 0;
+  uint32_t connectStartAtMs = 0;
   uint32_t wifiScanStartedMs = 0;
   bool wifiNetworksRequested = false;
   bool wifiDirectScan = false;
@@ -41,6 +41,8 @@ class ImprovSerial {
   void parseByte(uint8_t value);
   void handleRpc(const uint8_t *data, uint8_t size);
   void applyWifiSettings(const uint8_t *data, uint8_t size);
+  void startWifiConnection();
+  bool updateProvisionedState();
   void sendWifiNetworks();
   void sendDirectWifiNetworks();
   void sendState(State value);
