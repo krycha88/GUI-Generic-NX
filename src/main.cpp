@@ -41,21 +41,20 @@
 
 #include "src/device/storage.h"
 #include "src/device/device_utils.h"
-#include "src/template/template_board.h"
 #include "src/device/channel_manager.h"
 
+#include "src/template/template_board.h"
 #include "src/html/device_parameter.h"
 #include "src/html/button_parameter.h"
 #include "src/html/free_memory_display.h"
-#ifdef SUPLA_HTTP_UPDATE
-#include "src/update/HTTPUpdateServer.h"
-#endif
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
 #include "src/html/HLWCalibrationParameters.h"
 #include "src/html/local_web_server_parameter.h"
-
 #include "src/sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_HTTP_UPDATE
+#include "src/update/HTTPUpdateServer.h"
+#endif
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
 #endif
@@ -97,7 +96,7 @@ void setup() {
 
   // cleanupChannelsAndI2C();
 
-  // HTML www component
+  // Local web configuration components
   new Supla::Html::DeviceInfo(&SuplaDevice);
   // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
@@ -134,10 +133,11 @@ void setup() {
 
   new Supla::Html::TemplateParameter;
 
+  new Supla::Html::AuthParameters;
+
 #ifdef SUPLA_HTTP_UPDATE
   new Supla::Html::HTTPUpdateServer(&authServer);
 #endif
-  new Supla::Html::AuthParameters;
 
   loadChannels();
 

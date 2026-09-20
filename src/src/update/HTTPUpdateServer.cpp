@@ -6,18 +6,16 @@
 #include "UpdateBuilder.h"
 #include "SuplaUpdateCommon.h"
 #include "../html/web_message.h"
-#include "../device/device_config.h"
-
 #include <supla/network/html_element.h>
 #include <SuplaDevice.h>
-#include <supla/storage/config.h>
-#include <supla/storage/storage.h>
-#include <EEPROM.h>
 
 #ifdef ARDUINO_ARCH_ESP8266
+#include <EEPROM.h>
 #include <ESP8266WiFi.h>
 #include <ESP8266WebServer.h>
 #include <ESP8266httpUpdate.h>
+#include <supla/storage/config.h>
+#include <supla/storage/storage.h>
 #else
 #include <WiFi.h>
 #include <WebServer.h>
@@ -25,10 +23,47 @@
 #endif
 
 #include <supla/network/web_server.h>
+#include "ota_contract.h"
+
+#define OTA_STAGE2_URL "http://gui-generic-builder-dev.supla.io/files/Stage2UploaderBuilder.bin"
 
 namespace Supla {
 namespace Html {
-HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debug)
+#ifdef ARDUINO_ARCH_ESP8266
+static bool saveBuilderStage2Contract(const char *optionsHash) {
+  Serial.println(F("Stage2 contract generation started"));
+  auto *config = Supla::Storage::ConfigInstance();
+  if (!config || !optionsHash) return false;
+
+  OtaStage2Settings settings = {};
+  if (!config->getWiFiSSID(settings.ssid) || !settings.ssid[0] ||
+      !config->getWiFiPassword(settings.password)) return false;
+  snprintf(settings.options_hash, sizeof(settings.options_hash), "%s", optionsHash);
+  snprintf(settings.builder_url, sizeof(settings.builder_url), "%s", OTA_BUILDER_URL);
+  snprintf(settings.board_id, sizeof(settings.board_id), "%s", OTA_STAGE2_TARGET_BOARD_ID);
+  snprintf(settings.profile_id, sizeof(settings.profile_id), "%s", OTA_STAGE2_TARGET_PROFILE_ID);
+  settings.flags = OTA_STAGE2_FLAG_RECOVERY_ONLY;
+  otaStage2Finalize(&settings);
+  Serial.println(F("Stage2 contract fields and CRC prepared"));
+
+  const uint8_t *data = reinterpret_cast<const uint8_t *>(&settings);
+  for (size_t i = 0; i < sizeof(settings); ++i) EEPROM.write(OTA_STAGE2_EEPROM_OFFSET + i, data[i]);
+  if (!EEPROM.commit()) return false;
+  Serial.println(F("Stage2 contract written to flash"));
+
+  OtaStage2Settings verified = {};
+  uint8_t *verifiedData = reinterpret_cast<uint8_t *>(&verified);
+  for (size_t i = 0; i < sizeof(verified); ++i) verifiedData[i] = EEPROM.read(OTA_STAGE2_EEPROM_OFFSET + i);
+  if (!otaStage2RequiredFieldsAreValid(&verified) ||
+      !(verified.flags & OTA_STAGE2_FLAG_RECOVERY_ONLY) ||
+      strcmp(verified.options_hash, optionsHash) != 0 ||
+      strcmp(verified.builder_url, OTA_BUILDER_URL) != 0) return false;
+  Serial.println(F("Stage2 contract verification successful"));
+  return true;
+}
+#endif
+
+HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServerAuth *server, bool serial_debug)
     : Supla::CustomHtmlElement("/update", HTML_SECTION_BUTTON_AFTER), _server(server), _serial_output(serial_debug) {
   auto *nativeServer = _server->getServerPtr();
 
@@ -39,9 +74,15 @@ HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServer *server, bool serial_debu
   strncpy(_optionsHash, OPTIONS_HASH, sizeof(_optionsHash) - 1);
   _optionsHash[sizeof(_optionsHash) - 1] = '\0';
 
-  nativeServer->on("/ota/check", HTTP_POST, [this]() { handleOnlineUpdate(false); });
+  nativeServer->on("/ota/check", HTTP_POST, [this]() {
+    if (_server->checkAuth())
+      handleOnlineUpdate(false);
+  });
 
-  nativeServer->on("/ota/update", HTTP_POST, [this]() { handleOnlineUpdate(true); });
+  nativeServer->on("/ota/update", HTTP_POST, [this]() {
+    if (_server->checkAuth())
+      handleOnlineUpdate(true);
+  });
 #endif
 }
 
@@ -77,6 +118,9 @@ void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
 
 #ifdef OPTIONS_HASH
   Supla::sendFlash(sender, PSTR("<h4>Online update</h4>"));
+  Supla::sendFlash(sender, PSTR("<div class='info'>OPTIONS_HASH: "));
+  sender->send(_optionsHash);
+  Supla::sendFlash(sender, PSTR("</div>"));
 
   Supla::sendFlash(sender, PSTR("<form method='POST'>"
       "<div class='update-buttons'>"
@@ -109,7 +153,7 @@ void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
 void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 #ifdef OPTIONS_HASH
 
-  if (!_server)
+  if (!_server || !_server->checkAuth())
     return;
 
   auto *nativeServer = _server->getServerPtr();
@@ -157,8 +201,18 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 
 #ifdef ARDUINO_ARCH_ESP8266
           if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
-            autoUpdate2Step();
-            return;
+            WebMessage::info("Not enough OTA space. Installing Stage2 recovery...");
+            UpdateURL stage2Update(OTA_STAGE2_URL);
+            if (stage2Update.update() == HTTP_UPDATE_OK &&
+                saveBuilderStage2Contract(_optionsHash)) {
+              WebMessage::success("Stage2 installed. Rebooting into recovery updater...");
+              Serial.println(F("Rebooting into Stage2"));
+              SuplaDevice.scheduleSoftRestart(5000);
+              nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
+            } else {
+              WebMessage::error("Stage2 installation or contract save failed");
+            }
+            break;
           }
 #endif
 
@@ -204,16 +258,31 @@ void HTTPUpdateServer::updateManual() {
 
   switch (upload.status) {
     case UPLOAD_FILE_START: {
+      _manualUpdateSuccessful = false;
+      _uploadStarted = false;
+      _uploadAuthorized = _server->checkAuth();
+      if (!_uploadAuthorized)
+        return;
+
       WebMessage::info("Uploading firmware...");
 
       if (_serial_output)
         Serial.setDebugOutput(true);
 
-      uint32_t maxSpace = (ESP.getFreeSketchSpace() - 0x1000) & 0xFFFFF000;
+      uint32_t freeSpace = ESP.getFreeSketchSpace();
+      if (freeSpace <= 0x1000) {
+        WebMessage::error("Not enough OTA space");
+        break;
+      }
+
+      uint32_t maxSpace = (freeSpace - 0x1000) & 0xFFFFF000;
 
       if (!Update.begin(maxSpace)) {
         WebMessage::error("Cannot begin update");
         Update.printError(Serial);
+      }
+      else {
+        _uploadStarted = true;
       }
 
       break;
@@ -221,21 +290,28 @@ void HTTPUpdateServer::updateManual() {
 
     case UPLOAD_FILE_WRITE:
 
+      if (!_uploadAuthorized || !_uploadStarted)
+        return;
+
       if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
         WebMessage::error("Write error");
+        Update.end();
+        _uploadStarted = false;
       }
 
       break;
 
     case UPLOAD_FILE_END:
 
-      if (Update.end(true)) {
+      if (_uploadAuthorized && _uploadStarted && Update.end(true)) {
+        _manualUpdateSuccessful = true;
+        _uploadStarted = false;
         WebMessage::success("Update complete. Rebooting...");
-        // SuplaDevice.scheduleSoftRestart(5000);
       }
       else {
         WebMessage::error("Update failed");
         Update.printError(Serial);
+        _uploadStarted = false;
       }
 
       if (_serial_output)
@@ -245,7 +321,9 @@ void HTTPUpdateServer::updateManual() {
 
     case UPLOAD_FILE_ABORTED:
 
-      Update.end();
+      if (_uploadStarted)
+        Update.end();
+      _uploadStarted = false;
       WebMessage::error("Update aborted");
       break;
   }
@@ -257,113 +335,27 @@ void HTTPUpdateServer::updateManual() {
 void HTTPUpdateServer::successUpdateManualRefresh() {
   auto *nativeServer = _server->getServerPtr();
 
+  if (!_server->checkAuth())
+    return;
+
+  if (!_uploadAuthorized || !_manualUpdateSuccessful) {
+    nativeServer->sendHeader("Location", "/update", true);
+    nativeServer->send(303, "text/plain", "");
+    return;
+  }
+
   WebMessage::success("Firmware uploaded. Rebooting...");
   SuplaDevice.scheduleSoftRestart(5000);
   nativeServer->sendHeader("Location", "/update", true);
   nativeServer->send(303, "text/plain", "");
-  nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
 }
-
-#if defined(ARDUINO_ARCH_ESP8266) && defined(OPTIONS_HASH)
-
-void HTTPUpdateServer::autoUpdate2Step() {
-#define MAX_SSID     32
-#define MAX_PASSWORD 64
-#define MAX_HASH     33
-#define MAX_URL      64
-
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return;
-
-  struct __attribute__((packed)) Settings {
-    char SSID[MAX_SSID];
-    char PASS[MAX_PASSWORD];
-    char HASH[MAX_HASH];
-    char URL[MAX_URL];
-    int8_t CFG_LED;
-  } settings;
-
-  memset(&settings, 0, sizeof(settings));
-
-  char bufSSID[MAX_SSID] = {0};
-  char bufPASS[MAX_PASSWORD] = {0};
-
-  cfg->getWiFiSSID(bufSSID);
-  cfg->getWiFiPassword(bufPASS);
-
-  strncpy(settings.SSID, bufSSID, MAX_SSID - 1);
-  strncpy(settings.PASS, bufPASS, MAX_PASSWORD - 1);
-  strncpy(settings.HASH, _optionsHash, MAX_HASH - 1);
-
-  snprintf(settings.URL, MAX_URL, "%s", HOST_BUILDER);
-
-  settings.CFG_LED = getChannelGpio(CHANNEL_LED, 1);
-
-  if (settings.CFG_LED < 0) {
-    settings.CFG_LED = getChannelGpio(CHANNEL_LED_INVERTED, 1);
-  }
-
-  Serial.println(F("=== EEPROM DEBUG ==="));
-  Serial.printf("SSID: %s\n", settings.SSID);
-  Serial.printf("URL : %s\n", settings.URL);
-  Serial.printf("SIZE: %d\n", sizeof(settings));
-
-  const unsigned int address = 800;
-
-  EEPROM.begin(1024);
-  EEPROM.put(address, settings);
-
-  if (!EEPROM.commit()) {
-    Serial.println(F("EEPROM commit FAILED"));
-    return;
-  }
-
-  Serial.println(F("EEPROM saved OK"));
-
-  Serial.println(F("Starting 2-step OTA update"));
-
-  char urlBuffer[128];
-  snprintf(urlBuffer, sizeof(urlBuffer), "%sfiles/AutoUploader.bin", HOST_BUILDER);
-
-  UpdateURL update(urlBuffer);
-
-  WebMessage::info("Preparing 2-step update...");
-
-  switch (update.update()) {
-    case HTTP_UPDATE_FAILED:
-      Serial.printf_P(PSTR("HTTP_UPDATE_FAILD Error (%d): %s\n"), ESPhttpUpdate.getLastError(), ESPhttpUpdate.getLastErrorString().c_str());
-
-      if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
-        Serial.println(F("Still not enough space"));
-        WebMessage::error("Not enough space for update");
-        return;
-      }
-
-      WebMessage::error("2-step update failed");
-      break;
-
-    case HTTP_UPDATE_NO_UPDATES:
-      Serial.println(F("No updates"));
-      WebMessage::info("No updates available");
-      break;
-
-    case HTTP_UPDATE_OK:
-      Serial.println(F("2-step uploader installed"));
-      WebMessage::success("2-step updater installed. Rebooting...");
-
-      SuplaDevice.scheduleSoftRestart(5000);
-      break;
-  }
-}
-#endif
 
 #ifdef OPTIONS_HASH
 const char *HTTPUpdateServer::getUpdateBuilderUrl() {
 #ifdef BUILDER_TEST
-  snprintf(_urlBuffer, sizeof(_urlBuffer), "%stest.php?firmware=%s", HOST_BUILDER, _optionsHash);
+  snprintf(_urlBuffer, sizeof(_urlBuffer), "%stest.php?firmware=%s", OTA_BUILDER_URL, _optionsHash);
 #else
-  snprintf(_urlBuffer, sizeof(_urlBuffer), "%s?firmware=%s", HOST_BUILDER, _optionsHash);
+  snprintf(_urlBuffer, sizeof(_urlBuffer), "%s?firmware=%s", OTA_BUILDER_URL, _optionsHash);
 #endif
   return _urlBuffer;
 }

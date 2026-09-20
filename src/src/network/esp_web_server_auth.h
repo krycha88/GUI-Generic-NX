@@ -17,11 +17,10 @@ class EspWebServerAuth : public EspWebServer {
   void start() override;
   void onLoadConfig(SuplaDeviceClass *sdc) override;
   void addPage(const char *url, CustomHtmlElement *element);
+  bool checkAuth();
 
  private:
   CustomHtmlGenerator *customGenerator;
-
-  bool checkAuth();
 
   static void getHandlerAuth();
   static void getBetaHandlerAuth();
