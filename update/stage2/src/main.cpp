@@ -10,7 +10,7 @@
 #ifdef SUPLA_STAGE2_RECOVERY
 #include <ESP8266WebServer.h>
 #include <ESP8266WiFi.h>
-#include <Update.h>
+#include <Updater.h>
 #endif
 extern "C" {
 #include <c_types.h>
@@ -21,7 +21,24 @@ extern "C" {
 }
 #include <eboot_command.h>
 
-#include "../../../src/src/update/ota_contract.h"
+#include "ota_contract.h"
+
+#ifndef SUPLA_STAGE2_DEBUG
+// Compile every UART diagnostic out of the recovery image. The methods are
+// inline no-ops, so their arguments (including log strings) are eliminated.
+class Stage2NullSerial {
+ public:
+  template <typename T> void begin(const T &) {}
+  template <typename T> void print(const T &) {}
+  template <typename T, typename U> void print(const T &, const U &) {}
+  void println() {}
+  template <typename T> void println(const T &) {}
+  template <typename T, typename U> void println(const T &, const U &) {}
+  size_t write(const uint8_t *, size_t) { return 0; }
+};
+static Stage2NullSerial stage2_null_serial;
+#define Serial stage2_null_serial
+#endif
 
 // Checked by the Stage2 build size check; Stage2 must never stage over itself.
 
@@ -29,12 +46,20 @@ static OtaStage2Settings settings;
 static struct espconn connection;
 static esp_tcp tcp;
 static os_timer_t timeout_timer;
-static uint8_t header[OTA_STAGE2_HTTP_HEADER_LIMIT];
+static os_timer_t activity_led_timer;
+// Builder responses behind a reverse proxy can exceed the historical 512 B
+// header limit. This is RAM only; it does not enlarge the Stage2 flash image
+// or alter the EEPROM contract.
+static const uint16_t STAGE2_HTTP_HEADER_BUFFER_SIZE = 2048;
+static uint8_t header[STAGE2_HTTP_HEADER_BUFFER_SIZE];
 static uint16_t header_used;
 static uint8_t sector_buffer[OTA_STAGE2_FLASH_SECTOR_SIZE] __attribute__((aligned(4)));
 static uint16_t sector_used;
 static uint32_t content_length;
 static uint32_t received;
+// End of the temporary download area. The target firmware layout always
+// remains 1 MiB; on larger chips staging is placed above that first MiB.
+static uint32_t stage_storage_end = OTA_STAGE2_APP_AREA_END;
 static uint32_t stage_start;
 static uint32_t write_address;
 static bool headers_done;
@@ -46,6 +71,15 @@ static char builder_path[OTA_STAGE2_BUILDER_URL_SIZE + OTA_STAGE2_OPTIONS_HASH_S
 static uint16_t builder_port;
 static bool tcp_connected;
 static uint8_t failure_count;
+static bool recovery_update_attempted;
+static int8_t last_wifi_status = -1;
+static bool activity_led_configured;
+static bool activity_led_on;
+#ifndef SUPLA_STAGE2_RECOVERY
+static bool installing_webgui_updater;
+static const char webgui_updater_host[] = "gui-generic-builder-dev.supla.io";
+static const char webgui_updater_path[] = "/files/Stage2FirmwareUpdaterWebGui.bin";
+#endif
 
 #ifdef SUPLA_STAGE2_RECOVERY
 static ESP8266WebServer recovery_server(80);
@@ -102,7 +136,7 @@ static void start_recovery(const char *reason) {
   uint8_t mac[6];
   wifi_get_macaddr(SOFTAP_IF, mac);
   char ssid[24];
-  snprintf(ssid, sizeof(ssid), "Supla-Recovery-%02X%02X", mac[4], mac[5]);
+  snprintf(ssid, sizeof(ssid), "SUPLA-RECOVERY-%02X%02X", mac[4], mac[5]);
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
   WiFi.softAP(ssid);
@@ -112,9 +146,9 @@ static void start_recovery(const char *reason) {
   }, handle_recovery_upload);
   recovery_server.onNotFound(send_recovery_page);
   recovery_server.begin();
-  Serial.print(F("Recovery AP started: "));
+  Serial.print("Recovery AP started: ");
   Serial.println(ssid);
-  Serial.println(F("Recovery page: http://192.168.4.1/"));
+  Serial.println("Recovery page: http://192.168.4.1/");
 }
 #endif
 
@@ -129,25 +163,83 @@ static uint32_t align_up(uint32_t value) {
   return (value + OTA_STAGE2_FLASH_SECTOR_SIZE - 1) & ~(OTA_STAGE2_FLASH_SECTOR_SIZE - 1);
 }
 
+static void start_download();
+static void connect_timeout(void *);
+static void stop_activity_led();
+
+static void activity_led_tick(void *) {
+  activity_led_on = !activity_led_on;
+  digitalWrite(settings.activity_led_gpio,
+               activity_led_on ? LOW : HIGH);
+}
+
+static void start_activity_led() {
+  if (!activity_led_configured) return;
+  activity_led_on = false;
+  activity_led_tick(nullptr);
+  os_timer_setfn(&activity_led_timer, activity_led_tick, nullptr);
+  os_timer_arm(&activity_led_timer, 100, 1);
+}
+
+static void stop_activity_led() {
+  if (!activity_led_configured) return;
+  os_timer_disarm(&activity_led_timer);
+  activity_led_on = false;
+  digitalWrite(settings.activity_led_gpio, HIGH);
+}
+
+#ifndef SUPLA_STAGE2_RECOVERY
+static void install_webgui_updater() {
+  installing_webgui_updater = true;
+  snprintf(builder_host, sizeof(builder_host), "%s", webgui_updater_host);
+  snprintf(builder_path, sizeof(builder_path), "%s", webgui_updater_path);
+  builder_port = 80;
+  header_used = 0;
+  sector_used = 0;
+  content_length = 0;
+  received = 0;
+  headers_done = false;
+  tcp_connected = false;
+  download_started = false;
+  failed = false;
+  Serial.println("Installing Stage2 WebGUI updater after OTA failure");
+  wifi_station_connect();
+  os_timer_setfn(&timeout_timer, connect_timeout, nullptr);
+  os_timer_arm(&timeout_timer, OTA_STAGE2_CONNECT_TIMEOUT_MS, 0);
+}
+#endif
+
 static void fail(const char *reason) {
   if (failed) return;
   failed = true;
   ++failure_count;
   os_timer_disarm(&timeout_timer);
   if (tcp_connected) espconn_disconnect(&connection);
-  Serial.print(F("Stage2 recovery stopped: "));
+  Serial.print("Stage2 recovery stopped: ");
   Serial.println(reason);
-  Serial.print(F("Stage2 failure count: "));
+  Serial.print("Stage2 failure count: ");
   Serial.println(failure_count);
 #ifdef SUPLA_STAGE2_RECOVERY
   start_recovery(reason);
 #else
-  Serial.println(F("Recovery mode is stopped; power-cycle will not be retried automatically."));
+  if (recovery_update_attempted && !installing_webgui_updater) {
+    install_webgui_updater();
+  } else {
+    Serial.println("Stage2 WebGUI updater could not be installed.");
+  }
 #endif
 }
 
 static void connect_timeout(void *) {
-  fail("WiFi connection timeout");
+  if (headers_done) {
+    Serial.print("Stage2 download timeout: received "); Serial.print(received);
+    Serial.print(" of "); Serial.println(content_length);
+    fail("HTTP download timeout");
+  } else if (tcp_connected || download_started) {
+    fail("HTTP response timeout");
+  } else {
+    fail("WiFi connection timeout");
+  }
 }
 
 static bool exact_nul_terminated(const char *value, uint32_t size, uint32_t *length) {
@@ -158,6 +250,19 @@ static bool exact_nul_terminated(const char *value, uint32_t size, uint32_t *len
     }
   }
   return false;
+}
+
+// Never pass untrusted contract data straight to Print: an invalid record may
+// not be NUL terminated and would otherwise read past its fixed-size field.
+static void log_contract_text(const char *label, const char *value, uint32_t size) {
+  uint32_t length;
+  Serial.print(label);
+  if (!exact_nul_terminated(value, size, &length)) {
+    Serial.println("<unterminated>");
+    return;
+  }
+  Serial.write(reinterpret_cast<const uint8_t *>(value), length);
+  Serial.println();
 }
 
 static bool option_hash_is_valid() {
@@ -174,10 +279,26 @@ static bool option_hash_is_valid() {
 static bool verify_flash_size() {
   uint32_t flash_id = spi_flash_get_id();
   uint8_t capacity = static_cast<uint8_t>((flash_id >> 16) & 0xffU);
+  Serial.print("Stage2 flash ID: 0x"); Serial.println(flash_id, HEX);
   if (capacity < 20 || capacity > 24) return false;
   uint32_t size = 1UL << capacity;
-  Serial.print(F("Detected flash size: ")); Serial.println(size);
-  return size == OTA_STAGE2_FLASH_SIZE_BYTES;
+  Serial.print("Detected flash size: "); Serial.println(size);
+  if (size > OTA_STAGE2_FLASH_SIZE_BYTES) {
+    if (!flashchip) return false;
+    Serial.print("Stage2 SDK flash limit: "); Serial.println(flashchip->chip_size);
+    // The booted target deliberately declares a 1 MiB layout. Permit only
+    // Stage2's raw staging operations to address the remaining physical chip.
+    flashchip->chip_size = size;
+    Serial.print("Stage2 SDK staging limit set to: "); Serial.println(flashchip->chip_size);
+    // Keep the downloaded 1 MiB-layout firmware out of its own first MiB.
+    // eboot copies from this physical-flash source to offset zero.
+    stage_storage_end = size;
+    Serial.print("Stage2 staging above 1 MiB; staging end: 0x");
+    Serial.println(stage_storage_end, HEX);
+  } else {
+    Serial.println("Stage2 staging in 1 MiB recovery area; LittleFS cannot be preserved");
+  }
+  return true;
 }
 
 static bool parse_builder_url() {
@@ -207,7 +328,11 @@ static bool parse_builder_url() {
 
 static bool parse_headers() {
   header[header_used] = 0;
-  if (header_used < 12 || memcmp(header, "HTTP/1.", 7) != 0 || header[9] != '2' || header[10] != '0' || header[11] != '0') return false;
+  if (header_used < 12 || memcmp(header, "HTTP/1.", 7) != 0) return false;
+  Serial.print("Stage2 HTTP status: ");
+  Serial.write(header + 9, 3);
+  Serial.println();
+  if (header[9] != '2' || header[10] != '0' || header[11] != '0') return false;
   const char *content = strstr(reinterpret_cast<const char *>(header), "Content-Length:");
   if (!content) return false;
   const char *value = content + 15;
@@ -220,11 +345,16 @@ static bool parse_headers() {
     length = length * 10UL + digit;
   }
   if (*value != '\r' && *value != '\n') return false;
-  const uint32_t max_image_size = OTA_STAGE2_APP_AREA_END - OTA_STAGE2_LOADER_IMAGE_END;
+  const uint32_t stage_floor = stage_storage_end > OTA_STAGE2_FLASH_SIZE_BYTES
+                                   ? OTA_STAGE2_FLASH_SIZE_BYTES
+                                   : OTA_STAGE2_LOADER_IMAGE_END;
+  const uint32_t max_image_size = stage_storage_end - stage_floor;
   if (length < OTA_STAGE2_MIN_IMAGE_SIZE || length > max_image_size) return false;
   content_length = length;
-  stage_start = OTA_STAGE2_APP_AREA_END - align_up(content_length);
-  if (stage_start < OTA_STAGE2_LOADER_IMAGE_END || stage_start + align_up(content_length) != OTA_STAGE2_APP_AREA_END) return false;
+  Serial.print("Stage2 HTTP image size: "); Serial.println(content_length);
+  stage_start = stage_storage_end - align_up(content_length);
+  if (stage_start < stage_floor || stage_start + align_up(content_length) != stage_storage_end) return false;
+  Serial.print("Stage2 staging start: 0x"); Serial.println(stage_start, HEX);
   write_address = stage_start;
   return true;
 }
@@ -237,8 +367,18 @@ static bool flush_sector(bool final) {
     while (sector_used < OTA_STAGE2_FLASH_SECTOR_SIZE) sector_buffer[sector_used++] = 0xff;
     write_size = OTA_STAGE2_FLASH_SECTOR_SIZE;
   }
-  if (spi_flash_erase_sector(write_address / OTA_STAGE2_FLASH_SECTOR_SIZE) != SPI_FLASH_RESULT_OK ||
-      spi_flash_write(write_address, reinterpret_cast<uint32_t *>(sector_buffer), write_size) != SPI_FLASH_RESULT_OK) return false;
+  SpiFlashOpResult erase_result = spi_flash_erase_sector(write_address / OTA_STAGE2_FLASH_SECTOR_SIZE);
+  if (erase_result != SPI_FLASH_RESULT_OK) {
+    Serial.print("Stage2 flash erase failed: result="); Serial.print(erase_result);
+    Serial.print(" address=0x"); Serial.println(write_address, HEX);
+    return false;
+  }
+  SpiFlashOpResult write_result = spi_flash_write(write_address, reinterpret_cast<uint32_t *>(sector_buffer), write_size);
+  if (write_result != SPI_FLASH_RESULT_OK) {
+    Serial.print("Stage2 flash write failed: result="); Serial.print(write_result);
+    Serial.print(" address=0x"); Serial.println(write_address, HEX);
+    return false;
+  }
   write_address += write_size;
   sector_used = 0;
   system_soft_wdt_feed();
@@ -299,7 +439,9 @@ static void finish_if_complete() {
   command.args[0] = stage_start;
   command.args[1] = 0;
   command.args[2] = align_up(content_length);
+  Serial.println("Stage2 image validated; scheduling eboot copy to 0x000000");
   eboot_command_write(&command);
+  Serial.println("Stage2 update result: eboot copy command written; restarting");
   system_restart();
 }
 
@@ -307,11 +449,21 @@ static void on_receive(void *, char *data, unsigned short length) {
   uint16_t offset = 0;
   if (failed) return;
   if (!headers_done) {
-    while (offset < length && header_used < OTA_STAGE2_HTTP_HEADER_LIMIT - 1) {
+    while (offset < length && header_used < STAGE2_HTTP_HEADER_BUFFER_SIZE - 1) {
       header[header_used++] = static_cast<uint8_t>(data[offset++]);
-      if (header_used >= 4 && memcmp(header + header_used - 4, "\r\n\r\n", 4) == 0) { headers_done = parse_headers(); break; }
+      if (header_used >= 4 && memcmp(header + header_used - 4, "\r\n\r\n", 4) == 0) {
+        headers_done = parse_headers();
+        if (!headers_done) {
+          fail("HTTP response rejected");
+          return;
+        }
+        break;
+      }
     }
-    if (!headers_done) { if (header_used >= OTA_STAGE2_HTTP_HEADER_LIMIT - 1) fail("invalid HTTP headers"); return; }
+  if (!headers_done) {
+    if (header_used >= STAGE2_HTTP_HEADER_BUFFER_SIZE - 1) fail("HTTP headers exceed 2047 bytes");
+    return;
+  }
   }
   if (!accept_body(reinterpret_cast<const uint8_t *>(data) + offset, length - offset)) { fail("download write failed"); return; }
   os_timer_disarm(&timeout_timer);
@@ -326,19 +478,29 @@ static void on_disconnect(void *) {
 static void on_connect(void *) {
   tcp_connected = true;
   static char request[OTA_STAGE2_BUILDER_URL_SIZE + OTA_STAGE2_OPTIONS_HASH_SIZE + 128];
-  int length = snprintf(request, sizeof(request), "GET %s HTTP/1.0\r\nHost: %s\r\nConnection: close\r\n\r\n", builder_path, builder_host);
-  if (length <= 0 || static_cast<size_t>(length) >= sizeof(request) || espconn_sent(&connection, reinterpret_cast<uint8_t *>(request), length) != ESPCONN_OK) { fail("HTTP request failed"); return; }
+  int length = snprintf(request, sizeof(request),
+                        "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Supla-Stage2/1\r\nAccept: application/octet-stream\r\nConnection: close\r\n\r\n",
+                        builder_path, builder_host);
+  if (length <= 0 || static_cast<size_t>(length) >= sizeof(request)) { fail("HTTP request invalid"); return; }
+  Serial.print("Stage2 HTTP URL: http://"); Serial.print(builder_host);
+  if (builder_port != 80) { Serial.print(':'); Serial.print(builder_port); }
+  Serial.println(builder_path);
+  if (espconn_sent(&connection, reinterpret_cast<uint8_t *>(request), length) != ESPCONN_OK) { fail("HTTP request failed"); return; }
   os_timer_disarm(&timeout_timer);
   os_timer_arm(&timeout_timer, OTA_STAGE2_RECEIVE_TIMEOUT_MS, 0);
 }
 static void on_dns(const char *, ip_addr_t *ip, void *) {
   if (!ip) { fail("DNS failed"); return; }
+  Serial.print("Stage2 DNS resolved: ");
+  Serial.print(ip->addr & 0xff); Serial.print('.'); Serial.print((ip->addr >> 8) & 0xff);
+  Serial.print('.'); Serial.print((ip->addr >> 16) & 0xff); Serial.print('.'); Serial.println((ip->addr >> 24) & 0xff);
   tcp.remote_ip[0] = ip->addr & 0xff; tcp.remote_ip[1] = (ip->addr >> 8) & 0xff;
   tcp.remote_ip[2] = (ip->addr >> 16) & 0xff; tcp.remote_ip[3] = (ip->addr >> 24) & 0xff;
   tcp.remote_port = builder_port;
   if (espconn_connect(&connection) != ESPCONN_OK) fail("TCP connection failed");
 }
 static void start_download() {
+  Serial.println("Stage2 starting DNS/HTTP download");
   memset(&connection, 0, sizeof(connection)); memset(&tcp, 0, sizeof(tcp));
   connection.type = ESPCONN_TCP; connection.proto.tcp = &tcp;
   espconn_regist_connectcb(&connection, on_connect); espconn_regist_recvcb(&connection, on_receive); espconn_regist_disconcb(&connection, on_disconnect);
@@ -349,25 +511,50 @@ static void start_download() {
 
 void setup() {
   uint32_t length;
-  Serial.println(F("Stage2 recovery updater starting"));
+  // Arduino does not initialize UART for sketches. This must be the first
+  // Stage2 action so a bad image/reset is distinguishable from later failures.
+  Serial.begin(115200);
+  Serial.println();
+  Serial.println("Stage2 setup entered");
+  Serial.println("Stage2 version: recovery-1m-arduino");
+  Serial.print("Stage2 free heap: "); Serial.println(ESP.getFreeHeap());
+  Serial.print("Stage2 free sketch space: "); Serial.println(ESP.getFreeSketchSpace());
+  Serial.print("Stage2 contract flash offset: 0x"); Serial.println(OTA_STAGE2_SETTINGS_FLASH_OFFSET, HEX);
+  Serial.println("Stage2 reading EEPROM contract");
   if (spi_flash_read(OTA_STAGE2_SETTINGS_FLASH_OFFSET, reinterpret_cast<uint32_t *>(&settings), sizeof(settings)) != SPI_FLASH_RESULT_OK) {
     fail("cannot read main OTA contract");
     return;
   }
-  if (!otaStage2RequiredFieldsAreValid(&settings)) {
-    fail("invalid main OTA contract: magic/size/CRC/fields");
+  const bool magic_ok = settings.magic == OTA_STAGE2_MAGIC;
+  const bool size_ok = settings.size == sizeof(OtaStage2Settings);
+  const uint32_t calculated_crc = otaStage2Crc32(reinterpret_cast<const uint8_t *>(&settings), offsetof(OtaStage2Settings, crc32));
+  const bool crc_ok = settings.crc32 == calculated_crc;
+  Serial.print("Stage2 contract magic: 0x"); Serial.print(settings.magic, HEX); Serial.print(" ok="); Serial.println(magic_ok);
+  Serial.print("Stage2 contract size: "); Serial.print(settings.size); Serial.print(" expected="); Serial.print(sizeof(OtaStage2Settings)); Serial.print(" ok="); Serial.println(size_ok);
+  Serial.print("Stage2 contract CRC: 0x"); Serial.print(settings.crc32, HEX); Serial.print(" calculated=0x"); Serial.print(calculated_crc, HEX); Serial.print(" ok="); Serial.println(crc_ok);
+  if (!magic_ok || !size_ok || !crc_ok) {
+    fail("invalid main OTA contract: magic/size/CRC");
     return;
   }
+  Serial.print("Stage2 SSID length: ");
+  if (exact_nul_terminated(settings.ssid, sizeof(settings.ssid), &length)) Serial.println(length);
+  else Serial.println("unterminated");
+  log_contract_text("Stage2 options hash: ", settings.options_hash, sizeof(settings.options_hash));
+  log_contract_text("Stage2 builder URL: ", settings.builder_url, sizeof(settings.builder_url));
+  log_contract_text("Stage2 board ID: ", settings.board_id, sizeof(settings.board_id));
+  log_contract_text("Stage2 profile ID: ", settings.profile_id, sizeof(settings.profile_id));
+  Serial.print("Stage2 activity LED GPIO: "); Serial.println(settings.activity_led_gpio);
+  Serial.print("Stage2 flags: 0x"); Serial.println(settings.flags, HEX);
+  if (!otaStage2RequiredFieldsAreValid(&settings)) {
+    fail("invalid main OTA contract: required fields");
+    return;
+  }
+  Serial.println("Stage2 contract required fields: valid");
+  pinMode(settings.activity_led_gpio, OUTPUT);
+  activity_led_configured = true;
+  start_activity_led();
   if (!(settings.flags & OTA_STAGE2_FLAG_RECOVERY_ONLY)) {
     fail("recovery-only flag is required to protect LittleFS");
-    return;
-  }
-  if (!settings.options_hash[0]) {
-#ifdef SUPLA_STAGE2_RECOVERY
-    start_recovery("manual recovery requested");
-#else
-    fail("missing Builder options hash");
-#endif
     return;
   }
   if (strcmp(settings.board_id, OTA_STAGE2_TARGET_BOARD_ID) != 0 ||
@@ -378,13 +565,12 @@ void setup() {
   if (!exact_nul_terminated(settings.ssid, sizeof(settings.ssid), &length) || !length ||
       !exact_nul_terminated(settings.password, sizeof(settings.password), &length) ||
       !exact_nul_terminated(settings.options_hash, sizeof(settings.options_hash), &length) ||
-      !option_hash_is_valid() ||
+      !length || !option_hash_is_valid() ||
       !parse_builder_url()) {
     fail("invalid required OTA fields");
     return;
   }
-  Serial.print(F("Builder: ")); Serial.println(settings.builder_url);
-  Serial.println(F("WARNING: this is recovery-only; the 64 KiB LittleFS region cannot be preserved on 1 MiB flash."));
+  Serial.println("WARNING: this is recovery-only; the 64 KiB LittleFS region cannot be preserved on 1 MiB flash.");
   if (!verify_flash_size()) {
     fail("unsupported flash size; expected 1 MiB");
     return;
@@ -392,7 +578,10 @@ void setup() {
   wifi_station_set_auto_connect(0); wifi_set_opmode_current(STATION_MODE);
   struct station_config config; memset(&config, 0, sizeof(config));
   memcpy(config.ssid, settings.ssid, sizeof(settings.ssid)); memcpy(config.password, settings.password, sizeof(settings.password));
-  wifi_station_set_config_current(&config); wifi_station_connect();
+  wifi_station_set_config_current(&config);
+  recovery_update_attempted = true;
+  Serial.println("Stage2 WiFi connect requested");
+  wifi_station_connect();
   os_timer_setfn(&timeout_timer, connect_timeout, nullptr);
   os_timer_arm(&timeout_timer, OTA_STAGE2_CONNECT_TIMEOUT_MS, 0);
 }
@@ -404,7 +593,13 @@ void loop() {
     return;
   }
 #endif
-  if (!failed && !download_started && wifi_station_get_connect_status() == STATION_GOT_IP) {
+  const int8_t wifi_status = wifi_station_get_connect_status();
+  if (wifi_status != last_wifi_status) {
+    last_wifi_status = wifi_status;
+    Serial.print("Stage2 WiFi status: "); Serial.println(wifi_status);
+  }
+  if (!failed && !download_started && wifi_status == STATION_GOT_IP) {
+    Serial.println("Stage2 WiFi connected (got IP)");
     download_started = true;
     start_download();
   }

@@ -5,6 +5,7 @@
 #include "UpdateURL.h"
 #include "UpdateBuilder.h"
 #include "SuplaUpdateCommon.h"
+#include "../device/device_config.h"
 #include "../html/web_message.h"
 #include <supla/network/html_element.h>
 #include <SuplaDevice.h>
@@ -30,6 +31,22 @@
 namespace Supla {
 namespace Html {
 #ifdef ARDUINO_ARCH_ESP8266
+static bool getStage2ActivityLedGpio(uint8_t *gpio) {
+  if (!gpio) return false;
+
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const ChannelConfig &channel = config.channels[i];
+    if (channel.group == 1 &&
+        (channel.type == CHANNEL_LED || channel.type == CHANNEL_LED_INVERTED) &&
+        channel.gpio >= 0 && channel.gpio <= 16) {
+      *gpio = static_cast<uint8_t>(channel.gpio);
+      return true;
+    }
+  }
+
+  return false;
+}
+
 static bool saveBuilderStage2Contract(const char *optionsHash) {
   Serial.println(F("Stage2 contract generation started"));
   auto *config = Supla::Storage::ConfigInstance();
@@ -37,7 +54,8 @@ static bool saveBuilderStage2Contract(const char *optionsHash) {
 
   OtaStage2Settings settings = {};
   if (!config->getWiFiSSID(settings.ssid) || !settings.ssid[0] ||
-      !config->getWiFiPassword(settings.password)) return false;
+      !config->getWiFiPassword(settings.password) ||
+      !getStage2ActivityLedGpio(&settings.activity_led_gpio)) return false;
   snprintf(settings.options_hash, sizeof(settings.options_hash), "%s", optionsHash);
   snprintf(settings.builder_url, sizeof(settings.builder_url), "%s", OTA_BUILDER_URL);
   snprintf(settings.board_id, sizeof(settings.board_id), "%s", OTA_STAGE2_TARGET_BOARD_ID);
@@ -57,7 +75,8 @@ static bool saveBuilderStage2Contract(const char *optionsHash) {
   if (!otaStage2RequiredFieldsAreValid(&verified) ||
       !(verified.flags & OTA_STAGE2_FLAG_RECOVERY_ONLY) ||
       strcmp(verified.options_hash, optionsHash) != 0 ||
-      strcmp(verified.builder_url, OTA_BUILDER_URL) != 0) return false;
+      strcmp(verified.builder_url, OTA_BUILDER_URL) != 0 ||
+      verified.activity_led_gpio != settings.activity_led_gpio) return false;
   Serial.println(F("Stage2 contract verification successful"));
   return true;
 }

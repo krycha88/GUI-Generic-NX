@@ -27,7 +27,7 @@
 #define OTA_STAGE2_MIN_IMAGE_SIZE 0x00002000UL
 #define OTA_STAGE2_HTTP_HEADER_LIMIT 512U
 #define OTA_STAGE2_CONNECT_TIMEOUT_MS 30000UL
-#define OTA_STAGE2_RECEIVE_TIMEOUT_MS 30000UL
+#define OTA_STAGE2_RECEIVE_TIMEOUT_MS 120000UL
 #define OTA_STAGE2_SETTINGS_FLASH_OFFSET \
   (OTA_STAGE2_EEPROM_FLASH_OFFSET + OTA_STAGE2_EEPROM_OFFSET)
 #define OTA_STAGE2_TARGET_BOARD_ID "esp8285"
@@ -56,12 +56,13 @@ typedef struct OTA_STAGE2_PACKED {
   char builder_url[OTA_STAGE2_BUILDER_URL_SIZE];
   char board_id[OTA_STAGE2_BOARD_ID_SIZE];
   char profile_id[OTA_STAGE2_PROFILE_ID_SIZE];
+  uint8_t activity_led_gpio;
   uint32_t crc32;
 } OtaStage2Settings;
 
 #ifdef __cplusplus
-static_assert(sizeof(OtaStage2Settings) == 288, "Unexpected OTA Stage2 contract size");
-static_assert(offsetof(OtaStage2Settings, crc32) == 284,
+static_assert(sizeof(OtaStage2Settings) == 289, "Unexpected OTA Stage2 contract size");
+static_assert(offsetof(OtaStage2Settings, crc32) == 285,
               "OTA Stage2 CRC must remain the final field");
 #endif
 
@@ -109,5 +110,6 @@ static inline int otaStage2RequiredFieldsAreValid(const OtaStage2Settings *setti
          otaStage2FieldIsTerminated(settings->options_hash, sizeof(settings->options_hash)) &&
          otaStage2FieldIsNonEmpty(settings->builder_url, sizeof(settings->builder_url)) &&
          otaStage2FieldIsNonEmpty(settings->board_id, sizeof(settings->board_id)) &&
-         otaStage2FieldIsNonEmpty(settings->profile_id, sizeof(settings->profile_id));
+         otaStage2FieldIsNonEmpty(settings->profile_id, sizeof(settings->profile_id)) &&
+         settings->activity_led_gpio <= 16U;
 }
