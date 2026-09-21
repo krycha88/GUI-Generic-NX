@@ -9,6 +9,7 @@
 
 #include <Arduino.h>
 #include <SuplaDevice.h>
+#include <supla/log_wrapper.h>
 
 #include <supla/device/register_device.h>
 
@@ -348,7 +349,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   // -------- FIND GPIO ARRAY --------
   const char *gpioStart = strstr(board, "\"GPIO\":[");
   if (!gpioStart) {
-    Serial.println(F("[TPL] GPIO array not found"));
+    SUPLA_LOG_WARNING("[TPL] GPIO array not found");
     WebMessage::info("No supported functions found");
     return;
   }
@@ -373,7 +374,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
     if (count == 13) {
       oldVersion = true;
-      Serial.println(F("[TPL] Old template version detected"));
+      SUPLA_LOG_INFO("[TPL] Old template version detected");
     }
   }
 #endif
@@ -452,7 +453,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       }
 
       if (!func.name) {
-        Serial.printf("[TPL] Unsupported GPIO JSON=%d (slot=%u)\n", gpioJSON, index);
+        SUPLA_LOG_WARNING("[TPL] Unsupported GPIO JSON=%d (slot=%u)", gpioJSON, index);
 
         char tmp[8];
         snprintf(tmp, sizeof(tmp), "%d", gpioJSON);
@@ -482,7 +483,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           ch.suplaChannelNumber = findLowestFreeSuplaChannel(func.base);
         }
 
-        Serial.printf("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u\n", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
+        SUPLA_LOG_DEBUG("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
 
         config.channelCount++;
         if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER)
@@ -511,7 +512,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     WebMessage::success("Template applied");
   }
 
-  Serial.printf("[TPL] DONE, channels=%u\n", config.channelCount);
+  SUPLA_LOG_INFO("[TPL] DONE, channels=%u", config.channelCount);
 }
 
 int TemplateParameter::convertOldToNew(int oldId) {
@@ -707,7 +708,7 @@ bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (!value || strlen(value) == 0)
     return true;
 
-  Serial.printf("[TEMPLATE] Applying channels template:\n%s\n", value);
+  SUPLA_LOG_DEBUG("[TEMPLATE] Applying channels template:\n%s", value);
 
   applyTemplateToChannels(value);
 

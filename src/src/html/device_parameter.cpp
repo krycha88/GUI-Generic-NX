@@ -6,6 +6,7 @@
 #include "device_parameter.h"
 #include "../network/lan_config.h"
 #include <SuplaDevice.h>
+#include <supla/log_wrapper.h>
 
 #include <supla/device/register_device.h>
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
@@ -268,7 +269,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         }
 
         saveChannels();
-        Serial.printf("[GROUP] GPIO=%d group=%d supla=%d\n", gpio, number, ch.suplaChannelNumber);
+        SUPLA_LOG_DEBUG("[GROUP] GPIO=%d group=%d supla=%d", gpio, number, ch.suplaChannelNumber);
         return true;
       }
     }
@@ -306,7 +307,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
         config.channelCount--;
         saveChannels();
-        Serial.printf("[REMOVE] GPIO=%d removed\n", gpio);
+        SUPLA_LOG_DEBUG("[REMOVE] GPIO=%d removed", gpio);
         return true;
       }
     }
@@ -318,7 +319,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   // ==========================================================
   GpioFunction newFunc = getFunctionByType(funcType);
   if (!newFunc.name) {
-    Serial.printf("[ERROR] Function %d not found\n", funcType);
+    SUPLA_LOG_ERROR("Function %d not found", funcType);
     return false;
   }
 
@@ -347,7 +348,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       }
 
       saveChannels();
-      Serial.printf("[UPDATE] GPIO=%d type=%d group=%d supla=%d\n", gpio, ch.type, ch.group, ch.suplaChannelNumber);
+      SUPLA_LOG_DEBUG("[UPDATE] GPIO=%d type=%d group=%d supla=%d", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;
     }
   }
@@ -378,7 +379,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   config.channelCount++;
   saveChannels();
-  Serial.printf("[NEW] GPIO=%d type=%d group=%d supla=%d\n", gpio, newCh.type, newCh.group, newCh.suplaChannelNumber);
+  SUPLA_LOG_DEBUG("[NEW] GPIO=%d type=%d group=%d supla=%d", gpio, newCh.type, newCh.group, newCh.suplaChannelNumber);
 
   return true;
 }

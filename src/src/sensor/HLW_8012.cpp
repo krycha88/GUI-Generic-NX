@@ -18,6 +18,7 @@
 
 #include "HLW_8012.h"
 #include "../html/web_message.h"
+#include <supla/log_wrapper.h>
 
 namespace Supla {
 namespace Sensor {
@@ -229,18 +230,13 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
   }
 
   if (!valid) {
-    Serial.println(F("[HLW] Calibration failed - invalid readings"));
+    SUPLA_LOG_ERROR("[HLW] Calibration failed - invalid readings");
     return false;
   }
 
-  Serial.print(F("[HLW] Active Power (W): "));
-  Serial.println(activePower);
-
-  Serial.print(F("[HLW] Voltage (V): "));
-  Serial.println(voltage);
-
-  Serial.print(F("[HLW] Current (A): "));
-  Serial.println(current);
+  SUPLA_LOG_INFO("[HLW] Active Power (W): %.2f", activePower);
+  SUPLA_LOG_INFO("[HLW] Voltage (V): %.2f", voltage);
+  SUPLA_LOG_INFO("[HLW] Current (A): %.2f", current);
 
   // ustawienie referencji
   if (calibPower > 0)
@@ -263,13 +259,10 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
   voltageMultiplier = sensor->getVoltageMultiplier();
   powerMultiplier = sensor->getPowerMultiplier();
 
-  Serial.println(F("[HLW] New multipliers:"));
-  Serial.print(F("Current: "));
-  Serial.println(currentMultiplier);
-  Serial.print(F("Voltage: "));
-  Serial.println(voltageMultiplier);
-  Serial.print(F("Power  : "));
-  Serial.println(powerMultiplier);
+  SUPLA_LOG_INFO("[HLW] New multipliers:");
+  SUPLA_LOG_INFO("Current: %.2f", currentMultiplier);
+  SUPLA_LOG_INFO("Voltage: %.2f", voltageMultiplier);
+  SUPLA_LOG_INFO("Power  : %.2f", powerMultiplier);
 
   Supla::Storage::ScheduleSave(1000);
 

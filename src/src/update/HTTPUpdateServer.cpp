@@ -8,6 +8,7 @@
 #include "../device/device_config.h"
 #include "../html/web_message.h"
 #include <supla/network/html_element.h>
+#include <supla/log_wrapper.h>
 #include <SuplaDevice.h>
 
 #ifdef ARDUINO_ARCH_ESP8266
@@ -48,7 +49,7 @@ static bool getStage2ActivityLedGpio(uint8_t *gpio) {
 }
 
 static bool saveBuilderStage2Contract(const char *optionsHash) {
-  Serial.println(F("Stage2 contract generation started"));
+  SUPLA_LOG_DEBUG("Stage2 contract generation started");
   auto *config = Supla::Storage::ConfigInstance();
   if (!config || !optionsHash) return false;
 
@@ -62,12 +63,12 @@ static bool saveBuilderStage2Contract(const char *optionsHash) {
   snprintf(settings.profile_id, sizeof(settings.profile_id), "%s", OTA_STAGE2_TARGET_PROFILE_ID);
   settings.flags = OTA_STAGE2_FLAG_RECOVERY_ONLY;
   otaStage2Finalize(&settings);
-  Serial.println(F("Stage2 contract fields and CRC prepared"));
+  SUPLA_LOG_DEBUG("Stage2 contract fields and CRC prepared");
 
   const uint8_t *data = reinterpret_cast<const uint8_t *>(&settings);
   for (size_t i = 0; i < sizeof(settings); ++i) EEPROM.write(OTA_STAGE2_EEPROM_OFFSET + i, data[i]);
   if (!EEPROM.commit()) return false;
-  Serial.println(F("Stage2 contract written to flash"));
+  SUPLA_LOG_DEBUG("Stage2 contract written to flash");
 
   OtaStage2Settings verified = {};
   uint8_t *verifiedData = reinterpret_cast<uint8_t *>(&verified);
@@ -77,7 +78,7 @@ static bool saveBuilderStage2Contract(const char *optionsHash) {
       strcmp(verified.options_hash, optionsHash) != 0 ||
       strcmp(verified.builder_url, OTA_BUILDER_URL) != 0 ||
       verified.activity_led_gpio != settings.activity_led_gpio) return false;
-  Serial.println(F("Stage2 contract verification successful"));
+  SUPLA_LOG_DEBUG("Stage2 contract verification successful");
   return true;
 }
 #endif
@@ -177,13 +178,12 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 
   auto *nativeServer = _server->getServerPtr();
 
-  Serial.println(F("===== OTA ONLINE ====="));
+  SUPLA_LOG_INFO("===== OTA ONLINE =====");
 
   UpdateBuilder builder(getUpdateBuilderUrl());
   auto result = builder.check();
 
-  Serial.print(F("Update status: "));
-  Serial.println(result);
+  SUPLA_LOG_INFO("Update status: %d", result);
 
   switch (result) {
     case BUILDER_UPDATE_FAILED:
@@ -227,7 +227,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
               WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true);
               nativeServer->sendHeader(F("Location"), F("/update"), true);
               nativeServer->send(303, F("text/plain"), "");
-              Serial.println(F("Rebooting into Stage2"));
+              SUPLA_LOG_INFO("Rebooting into Stage2");
               SuplaDevice.scheduleSoftRestart(5000);
             } else {
               WebMessage::error("Stage2 installation or contract save failed");
@@ -253,7 +253,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
     } break;
 
     default:
-      Serial.println(F("UNKNOWN STATUS"));
+      SUPLA_LOG_ERROR("UNKNOWN STATUS");
       WebMessage::error("Unknown update status");
       break;
   }

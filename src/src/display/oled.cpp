@@ -23,6 +23,7 @@
 #endif
 
 #include <SuplaDevice.h>
+#include <supla/log_wrapper.h>
 #include <supla/clock/clock.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include <supla/sensor/distance.h>
@@ -791,7 +792,7 @@ void SuplaOled::bindThermostatButtons() {
 
 SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPin), scl(sclPin) {
   instance = this;
-  Serial.println(F("SuplaOled::onInit START"));
+  SUPLA_LOG_DEBUG("SuplaOled::onInit START");
 
   // Reset
   frameCount = 0;
@@ -801,14 +802,12 @@ SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPi
 
 void SuplaOled::onInit() {
   if (sda == -1 || scl == -1) {
-    Serial.println(F("SDA/SCL not defined, OLED disabled"));
+    SUPLA_LOG_WARNING("SDA/SCL not defined, OLED disabled");
     return;
   }
 
-  Serial.print(F("Using SDA pin: "));
-  Serial.println(sda);
-  Serial.print(F("Using SCL pin: "));
-  Serial.println(scl);
+  SUPLA_LOG_DEBUG("Using SDA pin: %d", sda);
+  SUPLA_LOG_DEBUG("Using SCL pin: %d", scl);
 
   // Wybór magistrali I2C
   HW_I2C i2cBus = I2C_ONE;
@@ -827,12 +826,11 @@ void SuplaOled::onInit() {
       oledType = OLED_SSD1306_0_66;
       break;
     default:
-      Serial.println(F("Unsupported OLED type"));
+      SUPLA_LOG_ERROR("Unsupported OLED type");
       return;
   }
 
-  Serial.print(F("OLED: "));
-  Serial.println((oledType == OLED_SH1106_1_3) ? F("SH1106 1.3\"") : F("SSD1306"));
+  SUPLA_LOG_INFO("OLED: %s", (oledType == OLED_SH1106_1_3) ? "SH1106 1.3\"" : "SSD1306");
 
   // Dodanie zegara
   SuplaDevice.addClock(new Supla::Clock);
@@ -1030,7 +1028,7 @@ void SuplaOled::onInit() {
   ui->setFrames(frames, frameCount);
   ui->setOverlays(overlays, overlaysCount);
 
-  Serial.println(F("OLED UI prepared; display buffer initialization deferred"));
+  SUPLA_LOG_DEBUG("OLED UI prepared; display buffer initialization deferred");
 }
 
 void SuplaOled::initializeDisplay() {
@@ -1050,7 +1048,7 @@ void SuplaOled::initializeDisplay() {
   display->setFontTableLookupFunction(&utf8win1250);
   uiInitialized = true;
 
-  Serial.println(F("SuplaOled::onInit END"));
+  SUPLA_LOG_DEBUG("SuplaOled::onInit END");
 }
 
 void SuplaOled::iterateAlways() {

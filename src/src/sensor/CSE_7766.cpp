@@ -18,6 +18,7 @@
 */
 #ifdef SUPLA_CSE7766
 #include "CSE_7766.h"
+#include <supla/log_wrapper.h>
 
 namespace Supla {
 namespace Sensor {
@@ -193,14 +194,9 @@ void CSE_7766::unblockingDelay(unsigned long mseconds) {
 void CSE_7766::calibrate(double calibPower, double calibVoltage) {
   unblockingDelay(5000);
 
-  Serial.print(F("Active Power (W)    : "));
-  Serial.println(sensor.getActivePower());
-
-  Serial.print(F("Current (A)         : "));
-  Serial.println(sensor.getCurrent());
-
-  Serial.print(F("Voltage (V)         : "));
-  Serial.println(sensor.getVoltage());
+  SUPLA_LOG_INFO("Active Power (W)    : %.2f", sensor.getActivePower());
+  SUPLA_LOG_INFO("Current (A)         : %.2f", sensor.getCurrent());
+  SUPLA_LOG_INFO("Voltage (V)         : %.2f", sensor.getVoltage());
 
   sensor.expectedPower(calibPower);
   sensor.expectedVoltage(calibVoltage);
@@ -210,12 +206,9 @@ void CSE_7766::calibrate(double calibPower, double calibVoltage) {
   voltageMultiplier = sensor.getVoltageRatio();
   powerMultiplier = sensor.getPowerRatio();
 
-  Serial.print(F("New current multiplier : "));
-  Serial.println(currentMultiplier);
-  Serial.print(F("New voltage multiplier : "));
-  Serial.println(voltageMultiplier);
-  Serial.print(F("New power multiplier   : "));
-  Serial.println(powerMultiplier);
+  SUPLA_LOG_INFO("New current multiplier : %.2f", currentMultiplier);
+  SUPLA_LOG_INFO("New voltage multiplier : %.2f", voltageMultiplier);
+  SUPLA_LOG_INFO("New power multiplier   : %.2f", powerMultiplier);
   Supla::Storage::ScheduleSave(2000);
   delay(0);
 }

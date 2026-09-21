@@ -14,6 +14,7 @@
   Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 */
 #include "UpdateBuilder.h"
+#include <supla/log_wrapper.h>
 
 #ifdef SUPLA_HTTP_UPDATE
 #ifdef ARDUINO_ARCH_ESP8266
@@ -41,13 +42,10 @@ int UpdateBuilder::check() {
   WiFiClient client;
   client.setTimeout(5000);  // timeout 5 sekund
 
-  Serial.print("Connecting to ");
-  Serial.print(parseURL->getHost());
-  Serial.print(":");
-  Serial.println(parseURL->getPort());
+  SUPLA_LOG_INFO("Connecting to %s:%u", parseURL->getHost(), parseURL->getPort());
 
   if (!client.connect(parseURL->getHost(), parseURL->getPort())) {
-    Serial.println("Connection failed");
+    SUPLA_LOG_ERROR("Connection failed");
     return BUILDER_UPDATE_FAILED;
   }
 
@@ -58,7 +56,7 @@ int UpdateBuilder::check() {
   unsigned long startTime = millis();
   while (client.connected()) {
     if (millis() - startTime > 5000) {  // timeout nagłówków
-      Serial.println("Header read timeout");
+      SUPLA_LOG_WARNING("Header read timeout");
       client.stop();
       return BUILDER_UPDATE_FAILED;
     }
@@ -70,7 +68,7 @@ int UpdateBuilder::check() {
     if (len > 0 && line[len - 1] == '\r')
       line[len - 1] = '\0';
     if (strlen(line) == 0) {  // koniec nagłówków
-      Serial.println(F("UpdateBuilder - Headers received"));
+      SUPLA_LOG_DEBUG("UpdateBuilder - Headers received");
       break;
     }
   }
@@ -83,7 +81,7 @@ int UpdateBuilder::check() {
   startTime = millis();
   while (client.connected() || client.available()) {
     if (millis() - startTime > 5000) {  // timeout odczytu
-      Serial.println("Body read timeout");
+      SUPLA_LOG_WARNING("Body read timeout");
       client.stop();
       return BUILDER_UPDATE_FAILED;
     }
@@ -113,8 +111,7 @@ int UpdateBuilder::check() {
                 break;
             }
             client.stop();
-            Serial.print("Update status: ");
-            Serial.println(patterns[i]);
+            SUPLA_LOG_INFO("Update status: %s", patterns[i]);
             return result;
           }
         }

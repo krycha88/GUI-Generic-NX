@@ -1,4 +1,5 @@
 #include "button_parameter.h"
+#include <supla/log_wrapper.h>
 
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
@@ -451,7 +452,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
           config.channels[i].buttonType &= BUTTON_CONFIG_DISABLED;
 
         saveChannels();
-        Serial.printf("Button type GPIO %d -> %d\n", gpio, config.channels[i].buttonType);
+        SUPLA_LOG_DEBUG("Button type GPIO %d -> %d", gpio, config.channels[i].buttonType);
       }
 
       return true;

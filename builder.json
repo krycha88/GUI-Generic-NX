@@ -1745,7 +1745,7 @@
 		"SUPLA_DISABLE_LOGS": {
 			"name": "Wyłączenie wszystkich logów",
 			"desc": "Opcja pozwala na wyłączenie wszystkich komunikatów logowania wyświetlanych na interfejsie UART. Wyłączenie tej funkcji skutkuje mniejszym rozmiarem binarki. (SUPLA_DISABLE_LOGS)",
-			"defOn": true,
+			"defOn": false,
 			"depRel": [
 				"SUPLA_COMM_DEBUG"
 			],

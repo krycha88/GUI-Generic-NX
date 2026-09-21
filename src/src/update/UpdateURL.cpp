@@ -15,13 +15,11 @@
 */
 
 #include "UpdateURL.h"
+#include <supla/log_wrapper.h>
 
 #ifdef SUPLA_HTTP_UPDATE
 UpdateURL::UpdateURL(const char* url) {
-  Serial.println();
-  Serial.println("===== OTA URL =====");
-  Serial.println(url);
-  Serial.println("===================");
+  SUPLA_LOG_DEBUG("===== OTA URL =====\n%s\n===================", url);
 
   parseURL = new ParseURL(url);
 }
@@ -31,45 +29,31 @@ int UpdateURL::update() {
   uint16_t port = parseURL->getPort();
   const char* path = parseURL->getPath();
 
-  Serial.println();
-  Serial.println("===== OTA DEBUG =====");
-  Serial.print("Host: ");
-  Serial.println(host);
-
-  Serial.print("Port: ");
-  Serial.println(port);
-
-  Serial.print("Path: ");
-  Serial.println(path);
-  Serial.println("=====================");
+  SUPLA_LOG_DEBUG("===== OTA DEBUG =====\nHost: %s\nPort: %u\nPath: %s\n=====================", host, port, path);
 
   if (host[0] == '\0' || port == 0) {
-    Serial.println("ERROR: Invalid URL");
+    SUPLA_LOG_ERROR("Invalid URL");
     return HTTP_UPDATE_FAILED;
   }
   WiFiClient client;
 
-  Serial.print("Connecting to ");
-  Serial.print(host);
-  Serial.print(":");
-  Serial.println(port);
+  SUPLA_LOG_INFO("Connecting to %s:%u", host, port);
 
   if (!client.connect(host, port)) {
-    Serial.println("Connection failed");
+    SUPLA_LOG_ERROR("Connection failed");
     return HTTP_UPDATE_FAILED;
   }
 
-  Serial.println("Connected OK");
+  SUPLA_LOG_INFO("Connected OK");
 
-  Serial.print("Starting OTA from: ");
-  Serial.println(path);
+  SUPLA_LOG_INFO("Starting OTA from: %s", path);
 
 #ifdef ARDUINO_ARCH_ESP8266
 
   ESPhttpUpdate.rebootOnUpdate(false);
   ESPhttpUpdate.closeConnectionsOnUpdate(false);
 
-  Serial.println("ESP8266 OTA start...");
+  SUPLA_LOG_INFO("ESP8266 OTA start...");
 
   auto ret = ESPhttpUpdate.update(client, host, port, path);
 
@@ -77,34 +61,33 @@ int UpdateURL::update() {
 
   httpUpdate.rebootOnUpdate(false);
 
-  Serial.println("ESP32 OTA start...");
+  SUPLA_LOG_INFO("ESP32 OTA start...");
 
   auto ret = httpUpdate.update(client, host, port, path);
 
 #endif
 
-  Serial.println();
-  Serial.println("===== OTA RESULT =====");
+  SUPLA_LOG_INFO("===== OTA RESULT =====");
 
   switch (ret) {
     case HTTP_UPDATE_FAILED:
 #ifdef ARDUINO_ARCH_ESP8266
-      Serial.printf("Update failed Error (%d): %s\n", ESPhttpUpdate.getLastError(), ESPhttpUpdate.getLastErrorString().c_str());
+      SUPLA_LOG_ERROR("Update failed Error (%d): %s", ESPhttpUpdate.getLastError(), ESPhttpUpdate.getLastErrorString().c_str());
 #else
-      Serial.printf("Update failed Error (%d): %s\n", httpUpdate.getLastError(), httpUpdate.getLastErrorString().c_str());
+      SUPLA_LOG_ERROR("Update failed Error (%d): %s", httpUpdate.getLastError(), httpUpdate.getLastErrorString().c_str());
 #endif
       break;
 
     case HTTP_UPDATE_NO_UPDATES:
-      Serial.println("No updates available");
+      SUPLA_LOG_INFO("No updates available");
       break;
 
     case HTTP_UPDATE_OK:
-      Serial.println("Update OK");
+      SUPLA_LOG_INFO("Update OK");
       break;
   }
 
-  Serial.println("======================");
+  SUPLA_LOG_INFO("======================");
 
   client.stop();
 

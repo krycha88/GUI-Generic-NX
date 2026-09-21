@@ -239,7 +239,6 @@ Requirements:
 - Existing firmware behavior must remain unchanged when the flag is disabled.
 - Document the flag in UserManual.md if it affects user-visible functionality.
 
-
 ## New feature flags
 
 Every new user-visible feature must have its own SUPLA_* compile-time flag.
@@ -322,3 +321,37 @@ Rules:
 4. Reuse existing grouped-page patterns already present in the project.
 5. New configuration features should be placed in the most appropriate existing section before creating a new page.
 6. Consistency with Button Parameters UI takes precedence over ad-hoc layouts.
+
+
+## Logging Policy
+
+The project uses the SUPLA logging framework as the single source of diagnostic logging.
+
+Allowed logging APIs:
+
+- SUPLA_LOG_DEBUG(...)
+- SUPLA_LOG_INFO(...)
+- SUPLA_LOG_WARNING(...)
+- SUPLA_LOG_ERROR(...)
+
+Do not introduce new uses of:
+
+- Serial.print(...)
+- Serial.println(...)
+- Serial.printf(...)
+
+except when Serial is part of the actual communication protocol.
+
+### Required Rules
+
+1. Treat Serial as a transport layer, not a logging mechanism.
+2. Diagnostic messages must always use SUPLA_LOG_* macros.
+
+Examples:
+
+```cpp
+SUPLA_LOG_DEBUG("Free heap: %u", ESP.getFreeHeap());
+SUPLA_LOG_INFO("WiFi connected");
+SUPLA_LOG_WARNING("Configuration migration required");
+SUPLA_LOG_ERROR("OTA update failed");
+```
