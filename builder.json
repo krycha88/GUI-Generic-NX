@@ -1765,30 +1765,6 @@
 				"name": "Désactiver tous les journaux",
 				"desc": "Cette option permet de désactiver tous les messages de journalisation affichés sur l'interface UART. La désactivation de cette fonction entraîne une taille binaire plus petite. (SUPLA_DISABLE_LOGS)"
 			}
-		},
-		"SUPLA_DEBUG_MODE": {
-			"name": "DEBUG",
-			"desc": "Rejestruje dodatkowe informacje diagnostyczne związane z komunikacją (SUPLA_DEBUG_MODE).",
-			"defOn": false,
-			"depRel": [
-				"SUPLA_DISABLE_LOGS"
-			],
-			"en": {
-				"name": "DEBUG",
-				"desc": "Logs additional diagnostic information related to communication (SUPLA_DEBUG_MODE)."
-			},
-			"es": {
-				"name": "DEBUG",
-				"desc": "Registra información diagnóstica adicional relacionada con la comunicación (SUPLA_DEBUG_MODE)."
-			},
-			"de": {
-				"name": "DEBUG",
-				"desc": "Zeichnet zusätzliche diagnostische Informationen zur Kommunikation auf (SUPLA_DEBUG_MODE)."
-			},
-			"fr": {
-				"name": "DEBUG",
-				"desc": "Enregistre des informations de diagnostic supplémentaires liées à la communication (SUPLA_DEBUG_MODE)."
-			}
 		}
 	},
 	"TEST": {
