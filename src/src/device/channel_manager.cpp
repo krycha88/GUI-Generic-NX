@@ -12,6 +12,25 @@
 #include <supla/network/html/hvac_parameters.h>
 #endif
 
+#if defined(SUPLA_RGBW) && defined(CONFIG_IDF_TARGET_ESP32S2)
+namespace {
+class Esp32S2DimmerLeds : public Supla::Control::DimmerLeds {
+ public:
+  explicit Esp32S2DimmerLeds(int brightnessPin) : DimmerLeds(brightnessPin) {}
+
+  void onInit() override {
+    setPwmResolutionBits(10);
+    setPwmFrequency(5000);
+    brightnessPin.setPwmResolutionBits(getPwmResolutionBits());
+    brightnessPin.setPwmFrequency(getPwmFrequency());
+    brightnessPin.configureAnalogOutput();
+    brightnessPin.pinMode();
+    Supla::Control::DimmerBase::onInit();
+  }
+};
+}  // namespace
+#endif
+
 // ======================================================================
 //   1. PROCESS CHANNELS
 // ======================================================================
@@ -612,7 +631,11 @@ void ChannelManager::initLeds() {
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
     }
     else if (isDimmerConfigured) {
+#if defined(CONFIG_IDF_TARGET_ESP32S2)
+      ledConfig.ptr = new Esp32S2DimmerLeds(ledConfig.dim);
+#else
       ledConfig.ptr = new Supla::Control::DimmerLeds(ledConfig.dim);
+#endif
       ledConfig.ptr->setStep(1);
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_W;
     }
