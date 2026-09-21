@@ -304,6 +304,14 @@ void HTTPUpdateServer::updateManual() {
     case UPLOAD_FILE_END:
 
       if (_uploadAuthorized && _uploadStarted && Update.end(true)) {
+#if defined(ARDUINO_ARCH_ESP8266) && defined(OPTIONS_HASH)
+        if (strcmp(upload.filename.c_str(), "Stage2FirmwareUpdater.bin") == 0 &&
+            !saveBuilderStage2Contract(_optionsHash)) {
+          WebMessage::error("Stage2 contract save failed");
+          _uploadStarted = false;
+          break;
+        }
+#endif
         _manualUpdateSuccessful = true;
         _uploadStarted = false;
         WebMessage::success("Update complete. Rebooting...");
