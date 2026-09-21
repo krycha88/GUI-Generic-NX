@@ -67,7 +67,7 @@
 #endif
 
 #ifdef SUPLA_HLW8012
-#include "src/sensor/HLW_8012.h"
+#include "../sensor/HLW_8012.h"
 #endif
 
 #ifdef SUPLA_CSE7766
