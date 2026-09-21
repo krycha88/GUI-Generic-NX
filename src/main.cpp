@@ -138,7 +138,7 @@ void setup() {
   new Supla::Html::OledParameter;
 #endif
 
-  new Supla::Html::TemplateParameter;
+  auto templateParameter = new Supla::Html::TemplateParameter;
 
   new Supla::Html::AuthParameters;
 
@@ -146,7 +146,13 @@ void setup() {
   new Supla::Html::HTTPUpdateServer(&authServer);
 #endif
 
-  loadChannels();
+  if (!loadChannels()) {
+#ifdef TEMPLATE_JSON
+    templateParameter->applyTemplateToChannels(TEMPLATE_JSON);
+#else
+    templateParameter->applyTemplateToChannels("{\"GPIO\":[0,0,288]}");
+#endif
+  }
 
   cm.processAllChannels(config.channels, config.channelCount);
   cm.initializeAll();

@@ -4,12 +4,13 @@
 
 ConfigData config;
 
-void loadChannels() {
+bool loadChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
-    return;
+    return false;
 
-  if (!cfg->getBlob("cfg", reinterpret_cast<char *>(&config), sizeof(ConfigData))) {
+  const bool loaded = cfg->getBlob("cfg", reinterpret_cast<char *>(&config), sizeof(ConfigData));
+  if (!loaded) {
     memset(&config, 0, sizeof(ConfigData));
   }
 
@@ -18,6 +19,8 @@ void loadChannels() {
 
   if (config.i2cSensorCount > MAX_I2C_SENSORS)
     config.i2cSensorCount = MAX_I2C_SENSORS;
+
+  return loaded;
 }
 
 void saveChannels() {

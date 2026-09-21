@@ -5,7 +5,7 @@
 #include <supla/storage/storage.h>
 #include <supla/log_wrapper.h>
 
-void loadChannels();
+bool loadChannels();
 void saveChannels();
 void cleanupChannelsAndI2C();
 int32_t cfgGetInt32(const char *key, int32_t def = 0, int32_t minVal = 0, int32_t maxVal = 0);
