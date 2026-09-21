@@ -307,7 +307,6 @@ void ImprovSerial::sendResponse(uint8_t command, const char *const *values, uint
     payloadLength += length;
   }
   payload[1] = payloadLength - 2;
-  payload[payloadLength++] = 0;
   uint8_t frame[] = {'I', 'M', 'P', 'R', 'O', 'V', 1, TypeRpcResponse, static_cast<uint8_t>(payloadLength)};
   uint8_t checksum = 0;
   for (uint8_t i = 0; i < sizeof(frame); ++i) checksum += frame[i];
