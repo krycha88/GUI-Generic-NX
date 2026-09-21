@@ -224,10 +224,11 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
             UpdateURL stage2Update(OTA_STAGE2_URL);
             if (stage2Update.update() == HTTP_UPDATE_OK &&
                 saveBuilderStage2Contract(_optionsHash)) {
-              WebMessage::success("Stage2 installed. Rebooting into recovery updater...");
+              WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true);
+              nativeServer->sendHeader(F("Location"), F("/update"), true);
+              nativeServer->send(303, F("text/plain"), "");
               Serial.println(F("Rebooting into Stage2"));
               SuplaDevice.scheduleSoftRestart(5000);
-              nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
             } else {
               WebMessage::error("Stage2 installation or contract save failed");
             }
@@ -243,9 +244,10 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
           break;
 
         case HTTP_UPDATE_OK:
-          WebMessage::success("Update successful. Rebooting...");
+          WebMessage::success("Update successful. Rebooting...", true);
+          nativeServer->sendHeader(F("Location"), F("/update"), true);
+          nativeServer->send(303, F("text/plain"), "");
           SuplaDevice.scheduleSoftRestart(5000);
-          nativeServer->sendHeader(F("Refresh"), F("6; url=/update"));
           break;
       }
     } break;

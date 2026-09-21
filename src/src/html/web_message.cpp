@@ -4,6 +4,7 @@
 static constexpr uint16_t DISPLAY_TIME = 2500;
 
 uint8_t WebMessage::count = 0;
+bool WebMessage::waitForRestart = false;
 uint8_t WebMessage::types[WEB_MESSAGE_MAX];
 char WebMessage::messages[WEB_MESSAGE_MAX][WEB_MESSAGE_LEN];
 
@@ -26,16 +27,19 @@ void WebMessage::push(uint8_t type, const char *msg) {
 
 }
 
-void WebMessage::success(const char *msg) {
+void WebMessage::success(const char *msg, bool waitForRestart) {
   push(TYPE_SUCCESS, msg);
+  WebMessage::waitForRestart = WebMessage::waitForRestart || waitForRestart;
 }
 
-void WebMessage::error(const char *msg) {
+void WebMessage::error(const char *msg, bool waitForRestart) {
   push(TYPE_ERROR, msg);
+  WebMessage::waitForRestart = WebMessage::waitForRestart || waitForRestart;
 }
 
-void WebMessage::info(const char *msg) {
+void WebMessage::info(const char *msg, bool waitForRestart) {
   push(TYPE_INFO, msg);
+  WebMessage::waitForRestart = WebMessage::waitForRestart || waitForRestart;
 }
 
 void WebMessage::send(Supla::WebSender *sender) {
@@ -97,7 +101,18 @@ void WebMessage::send(Supla::WebSender *sender) {
   utoa(count * DISPLAY_TIME, buf, 10);
   sender->send(buf);
 
-  Supla::sendFlash(sender, PSTR(");</script>"));
+  Supla::sendFlash(sender, PSTR(");"));
+
+  if (waitForRestart) {
+    Supla::sendFlash(sender, PSTR(
+        "var retry=function(){var x=new XMLHttpRequest();"
+        "x.open('GET','/update',true);x.onload=function(){if(x.status>=200&&x.status<400)"
+        "location.replace('/update');else setTimeout(retry,2000)};"
+        "x.onerror=function(){setTimeout(retry,2000)};x.send()};setTimeout(retry,7000);"));
+  }
+
+  Supla::sendFlash(sender, PSTR("</script>"));
 
   count = 0;
+  waitForRestart = false;
 }

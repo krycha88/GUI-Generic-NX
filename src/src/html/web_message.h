@@ -13,9 +13,9 @@ class WebSender;
 
 class WebMessage {
  public:
-  static void success(const char *msg);
-  static void error(const char *msg);
-  static void info(const char *msg);
+  static void success(const char *msg, bool waitForRestart = false);
+  static void error(const char *msg, bool waitForRestart = false);
+  static void info(const char *msg, bool waitForRestart = false);
 
   static void send(Supla::WebSender *sender);
 
@@ -23,6 +23,7 @@ class WebMessage {
   static void push(uint8_t type, const char *msg);
 
   static uint8_t count;
+  static bool waitForRestart;
   static uint8_t types[WEB_MESSAGE_MAX];
 
   static char messages[WEB_MESSAGE_MAX][WEB_MESSAGE_LEN];
