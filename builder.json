@@ -1563,7 +1563,7 @@
 		"SUPLA_DIRECT_LINKS": {
 			"name": "Linki bezpośrednie",
 			"desc": "Ustawienia urządzenia -> Linki bezpośrednie. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS. Na ESP8266 wyłącza to automatycznie aktualizację przez HTTP.",
-			"defOn": false,
+			"defOn": true,
 			"depRel": [
 				"SUPLA_HTTP_UPDATE"
 			],
