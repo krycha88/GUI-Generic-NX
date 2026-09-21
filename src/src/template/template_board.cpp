@@ -278,8 +278,11 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
 }
 
 void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
-  constexpr uint8_t kGpioSlots = 40;
-  const size_t gpioSlots = gpioListSize;
+#ifdef ARDUINO_ARCH_ESP32
+  constexpr uint8_t kGpioSlots = 36;
+#else
+  constexpr uint8_t kGpioSlots = 14;
+#endif
   int gpio[kGpioSlots] = {};
   bool unsupported = false;
 
@@ -287,7 +290,7 @@ void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     const auto &channel = config.channels[channelIndex];
     const int function = mapFunctionToTemplate(channel);
     bool found = false;
-    for (size_t slot = 0; slot < gpioSlots; ++slot) {
+    for (size_t slot = 0; slot < kGpioSlots; ++slot) {
       if (getGPIO(slot) == channel.gpio) {
         gpio[slot] = function;
         found = true;
@@ -300,7 +303,7 @@ void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
 
   sendTemplateName(sender);
   char value[8];
-  for (size_t slot = 0; slot < gpioSlots; ++slot) {
+  for (size_t slot = 0; slot < kGpioSlots; ++slot) {
     if (slot)
       sender->send(",");
     snprintf(value, sizeof(value), "%d", gpio[slot]);
