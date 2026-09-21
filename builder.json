@@ -737,12 +737,12 @@
 			}
 		},
 		"SUPLA_BME280": {
-			"name": "Sensor BME280",
-			"desc": "Ustawienia urządzenia->I2C. Umożliwia obsługę sensorów BME280.",
+			"name": "BME280 — temperatura, wilgotność i ciśnienie",
+			"desc": "Czujnik środowiskowy BME280 przez I2C (adres 0x76 lub 0x77). Udostępnia temperaturę, wilgotność i ciśnienie; w GUI przypisz piny SDA oraz SCL, a następnie włącz BME280 w I2C Sensors.",
 			"defOn": false,
 			"en": {
-				"name": "BME280 sensor",
-				"desc": "Device settings->I2C. It enables the support of BME280 sensors."
+				"name": "BME280 — temperature, humidity and pressure",
+				"desc": "BME280 environmental sensor over I2C (address 0x76 or 0x77). Provides temperature, humidity and pressure; assign SDA and SCL pins in the GUI, then enable BME280 under I2C Sensors."
 			},
 			"es": {
 				"name": "Sensor BME280",

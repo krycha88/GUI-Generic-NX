@@ -134,14 +134,36 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   if (base == BASE_NONE)
     return 0xFF;
 
+  const uint8_t channelCount =
+      (base == BASE_TEMP_PRESS || base == BASE_TEMP_HUMID_PRESS) ? 2 : 1;
+
   for (uint8_t offset = 0; offset < 16; offset++) {
     uint8_t candidate = base + offset;
 
     bool used = false;
-    for (uint8_t i = 0; i < config.channelCount; i++) {
-      if (config.channels[i].suplaChannelNumber == candidate) {
-        used = true;
-        break;
+    for (uint8_t channelOffset = 0; channelOffset < channelCount && !used;
+         channelOffset++) {
+      const uint8_t channelNumber = candidate + channelOffset;
+      for (uint8_t i = 0; i < config.channelCount; i++) {
+        if (config.channels[i].suplaChannelNumber == channelNumber) {
+          used = true;
+          break;
+        }
+      }
+
+      for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
+        const auto &sensor = config.i2cSensors[i];
+        if (!sensor.enabled)
+          continue;
+
+        if (sensor.suplaChannelNumber == channelNumber ||
+            ((sensor.type == I2C_SENSOR_BMP180 ||
+              sensor.type == I2C_SENSOR_BMP280 ||
+              sensor.type == I2C_SENSOR_BME280) &&
+             sensor.suplaChannelNumber + 1 == channelNumber)) {
+          used = true;
+          break;
+        }
       }
     }
 

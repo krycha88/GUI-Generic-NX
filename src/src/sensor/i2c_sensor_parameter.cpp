@@ -17,7 +17,7 @@ const I2CSensorDesc i2cSensorList[] = {
 #endif
 
 #ifdef SUPLA_BME280
-    {I2C_SENSOR_BME280, 0x60, "BME280", BASE_TEMP_HUMID_PRESS},
+    {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID_PRESS},
 #endif
 
 #ifdef SUPLA_BH1750
