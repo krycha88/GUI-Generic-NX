@@ -147,9 +147,6 @@
 			"desc": "Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.",
 			"alertOff": "Wyłączenie tej opcji wyłączy aktualizację firmware przez HTTP.",
 			"defOn": false,
-			"depRel": [
-				"SUPLA_DIRECT_LINKS"
-			],
 			"en": {
 				"name": "HTTP update",
 				"desc": "Enables firmware updates via the module's HTTP endpoint. On ESP8266 this conflicts with Direct Links and is automatically disabled when they are enabled.",
