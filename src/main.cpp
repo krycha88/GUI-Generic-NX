@@ -55,6 +55,9 @@
 #ifdef SUPLA_HTTP_UPDATE
 #include "src/update/HTTPUpdateServer.h"
 #endif
+#ifdef SUPLA_BACKUP
+#include "src/backup/backup_restore.h"
+#endif
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
 #endif
@@ -144,6 +147,9 @@ void setup() {
 
 #ifdef SUPLA_HTTP_UPDATE
   new Supla::Html::HTTPUpdateServer(&authServer);
+#endif
+#ifdef SUPLA_BACKUP
+  new Supla::Html::BackupRestore(&authServer);
 #endif
 
   if (!loadChannels()) {

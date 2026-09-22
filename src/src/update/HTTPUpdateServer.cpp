@@ -224,7 +224,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
             UpdateURL stage2Update(OTA_STAGE2_URL);
             if (stage2Update.update() == HTTP_UPDATE_OK &&
                 saveBuilderStage2Contract(_optionsHash)) {
-              WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true);
+              WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true, "/update");
               nativeServer->sendHeader(F("Location"), F("/update"), true);
               nativeServer->send(303, F("text/plain"), "");
               SUPLA_LOG_INFO("Rebooting into Stage2");
@@ -244,7 +244,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
           break;
 
         case HTTP_UPDATE_OK:
-          WebMessage::success("Update successful. Rebooting...", true);
+          WebMessage::success("Update successful. Rebooting...", true, "/update");
           nativeServer->sendHeader(F("Location"), F("/update"), true);
           nativeServer->send(303, F("text/plain"), "");
           SuplaDevice.scheduleSoftRestart(5000);

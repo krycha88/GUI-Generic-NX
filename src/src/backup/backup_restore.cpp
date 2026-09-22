@@ -1,0 +1,331 @@
+#include "backup_restore.h"
+
+#ifdef SUPLA_BACKUP
+
+#include "../html/web_message.h"
+#include "../network/flash_web.h"
+
+#include <LittleFS.h>
+#include <SuplaDevice.h>
+
+namespace Supla {
+namespace Html {
+namespace {
+
+constexpr char kConfigFile[] = "/supla-dev.cfg";
+constexpr char kBackupConfigFile[] = "/supla-dev.cfg.bak";
+constexpr char kIncomingArchive[] = "/.backup-upload.tar";
+constexpr size_t kBlockSize = 512;
+constexpr size_t kMaxArchiveSize = 65535;
+
+struct TarHeader {
+  char name[100];
+  char mode[8];
+  char uid[8];
+  char gid[8];
+  char size[12];
+  char mtime[12];
+  char checksum[8];
+  char type;
+  char link[100];
+  char magic[6];
+  char version[2];
+  char user[32];
+  char group[32];
+  char major[8];
+  char minor[8];
+  char prefix[155];
+  char padding[12];
+};
+
+static_assert(sizeof(TarHeader) == kBlockSize, "Invalid tar header size");
+
+bool hasArchiveExtension(const char *fileName) {
+  if (!fileName)
+    return false;
+  const char *extension = strrchr(fileName, '.');
+  return extension && strcmp(extension, ".tar") == 0;
+}
+
+bool isSafePath(const char *path) {
+  return path && path[0] == '/' && !strstr(path, "..") && strlen(path) < 102;
+}
+
+void writeOctal(char *target, size_t targetSize, size_t value) {
+  snprintf(target, targetSize, "%0*lo", static_cast<int>(targetSize - 1),
+           static_cast<unsigned long>(value));
+}
+
+uint32_t checksum(const TarHeader &header) {
+  const uint8_t *bytes = reinterpret_cast<const uint8_t *>(&header);
+  uint32_t sum = 0;
+  for (size_t index = 0; index < sizeof(header); ++index)
+    sum += index >= offsetof(TarHeader, checksum) &&
+                   index < offsetof(TarHeader, checksum) + sizeof(header.checksum)
+               ? ' '
+               : bytes[index];
+  return sum;
+}
+
+template <typename Server>
+bool sendArchiveFile(Server *server, const char *path) {
+  char absolutePath[102] = {};
+  if (!path)
+    return false;
+  if (path[0] != '/') {
+    snprintf(absolutePath, sizeof(absolutePath), "/%s", path);
+    path = absolutePath;
+  }
+  File source = LittleFS.open(path, "r");
+  if (!source || source.isDirectory())
+    return false;
+  TarHeader header = {};
+  snprintf(header.name, sizeof(header.name), "%s", path + 1);
+  memcpy(header.mode, "0000600", 7);
+  writeOctal(header.size, sizeof(header.size), source.size());
+  header.type = '0';
+  memcpy(header.magic, "ustar", 5);
+  memcpy(header.version, "00", 2);
+  memset(header.checksum, ' ', sizeof(header.checksum));
+  writeOctal(header.checksum, sizeof(header.checksum), checksum(header));
+  server->sendContent(reinterpret_cast<const char *>(&header), sizeof(header));
+  uint8_t buffer[kBlockSize];
+  while (source.available()) {
+    const size_t count = source.read(buffer, sizeof(buffer));
+    if (!count) {
+      source.close();
+      return false;
+    }
+    server->sendContent(reinterpret_cast<const char *>(buffer), count);
+  }
+  const size_t padding = (kBlockSize - source.size() % kBlockSize) % kBlockSize;
+  if (padding) {
+    uint8_t zeros[kBlockSize] = {};
+    server->sendContent(reinterpret_cast<const char *>(zeros), padding);
+  }
+  source.close();
+  return true;
+}
+
+template <typename Server>
+bool sendExistingArchiveFile(Server *server, const char *path) {
+  return !LittleFS.exists(path) || sendArchiveFile(server, path);
+}
+
+size_t readOctal(const char *value, size_t length, bool *valid) {
+  size_t result = 0;
+  *valid = true;
+  for (size_t index = 0; index < length && value[index]; ++index) {
+    if (value[index] == ' ')
+      continue;
+    if (value[index] < '0' || value[index] > '7') {
+      *valid = false;
+      return 0;
+    }
+    result = (result << 3) + value[index] - '0';
+  }
+  return result;
+}
+
+}  // namespace
+
+BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
+    : Supla::CustomHtmlElement("/backup", HTML_SECTION_BUTTON_AFTER), server(webServer) {
+  if (!server)
+    return;
+  auto *nativeServer = server->getServerPtr();
+  nativeServer->on("/backup/download", HTTP_GET, [this]() { download(); });
+  nativeServer->on("/backup/restore", HTTP_POST,
+      [this]() {
+        if (!server->checkAuth())
+          return;
+        auto *nativeServer = server->getServerPtr();
+        nativeServer->sendHeader("Location", "/backup", true);
+        nativeServer->send(303, "text/plain", "");
+      }, [this]() { upload(); });
+}
+
+void BackupRestore::send(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/backup'\">BACKUP</button>"));
+}
+
+void BackupRestore::sendCustom(Supla::WebSender *sender) {
+  auto box = sender->tag("div");
+  box.attr("class", "box").body([&]() {
+    sender->tag("h3").body("Backup / Restore");
+    sender->tag("p").body("Backup contains the device configuration, including credentials.");
+    auto download = sender->tag("a");
+    download.attr("href", "/backup/download").body([&]() {
+      sender->tag("button").attr("type", "button").body("Download backup");
+    });
+    auto form = sender->tag("form");
+    form.attr("method", "POST").attr("action", "/backup/restore")
+        .attr("enctype", "multipart/form-data").attr("style", "margin-top: 12px").body([&]() {
+          sender->voidTag("input").attr("type", "file").attr("name", "backup")
+              .attr("accept", ".tar").attrIf("required", true);
+          sender->tag("button").attr("type", "submit").body("Restore");
+        });
+  });
+}
+
+bool BackupRestore::restoreArchive(const char *path) {
+  File archive = LittleFS.open(path, "r");
+  if (!archive)
+    return false;
+  bool result = true;
+  bool primarySeen = false;
+  while (result) {
+    TarHeader header = {};
+    if (archive.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) != sizeof(header)) {
+      result = false;
+      break;
+    }
+    if (!header.name[0])
+      break;
+    header.name[sizeof(header.name) - 1] = '\0';
+    bool valid = false;
+    const size_t size = readOctal(header.size, sizeof(header.size), &valid);
+    const size_t headerChecksum = readOctal(header.checksum, sizeof(header.checksum), &valid);
+    char target[sizeof(header.name) + 2] = "/";
+    strncat(target, header.name, sizeof(target) - 1);
+    if (!valid || checksum(header) != headerChecksum || header.type != '0' ||
+        !isSafePath(target) || size > kMaxArchiveSize) {
+      result = false;
+      break;
+    }
+    char *separator = strrchr(target, '/');
+    if (separator && separator != target) {
+      *separator = '\0';
+      LittleFS.mkdir(target);
+      *separator = '/';
+    }
+    File output = LittleFS.open(target, "w");
+    if (!output) {
+      result = false;
+      break;
+    }
+    uint8_t buffer[kBlockSize];
+    size_t left = size;
+    while (left && result) {
+      const size_t count = left > sizeof(buffer) ? sizeof(buffer) : left;
+      result = static_cast<size_t>(archive.read(buffer, count)) == count &&
+               output.write(buffer, count) == count;
+      left -= count;
+    }
+    output.close();
+    primarySeen = primarySeen || strcmp(target, kConfigFile) == 0;
+    const size_t padding = (kBlockSize - size % kBlockSize) % kBlockSize;
+    result = result && archive.seek(archive.position() + padding, SeekSet);
+  }
+  archive.close();
+  return result && primarySeen;
+}
+
+void BackupRestore::download() {
+  if (!server || !server->checkAuth())
+    return;
+  auto *nativeServer = server->getServerPtr();
+  if (!LittleFS.begin()) {
+    WebMessage::error("Backup mount failed");
+  } else {
+    if (!LittleFS.exists(kConfigFile) || !LittleFS.exists(kBackupConfigFile)) {
+      WebMessage::error("Backup open failed");
+    } else {
+      nativeServer->sendHeader("Content-Disposition", "attachment; filename=SuplaDeviceGUI-backup.tar");
+      nativeServer->setContentLength(CONTENT_LENGTH_UNKNOWN);
+      nativeServer->send(200, "application/x-tar", "");
+      bool result = sendExistingArchiveFile(nativeServer, "/custom_ca.pem") &&
+                    sendExistingArchiveFile(nativeServer, "/mqtt_ca.pem") &&
+                    sendArchiveFile(nativeServer, kConfigFile) &&
+                    sendArchiveFile(nativeServer, kBackupConfigFile) &&
+                    sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
+                    sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
+                    sendExistingArchiveFile(nativeServer, "/supla/oledConfig");
+      for (uint8_t slot = 0; result && slot < 4; ++slot) {
+        char path[16] = {};
+        snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);
+        result = sendExistingArchiveFile(nativeServer, path);
+      }
+      uint8_t zeros[kBlockSize] = {};
+      if (result) {
+        nativeServer->sendContent(reinterpret_cast<const char *>(zeros), sizeof(zeros));
+        nativeServer->sendContent(reinterpret_cast<const char *>(zeros), sizeof(zeros));
+      }
+      LittleFS.end();
+      return;
+    }
+    LittleFS.end();
+  }
+  nativeServer->sendHeader("Location", "/backup", true);
+  nativeServer->send(303, "text/plain", "");
+}
+
+void BackupRestore::upload() {
+  if (!server)
+    return;
+  auto *nativeServer = server->getServerPtr();
+  HTTPUpload &input = nativeServer->upload();
+  switch (input.status) {
+    case UPLOAD_FILE_START: {
+      uploadAuthorized = server->checkAuth();
+      uploadStarted = false;
+      uploadFailed = !uploadAuthorized || !hasArchiveExtension(input.filename.c_str());
+      if (uploadFailed || !LittleFS.begin()) {
+        uploadFailed = true;
+        break;
+      }
+      LittleFS.remove(kIncomingArchive);
+      File file = LittleFS.open(kIncomingArchive, "w");
+      uploadStarted = static_cast<bool>(file);
+      uploadFailed = !uploadStarted;
+      file.close();
+      LittleFS.end();
+      break;
+    }
+    case UPLOAD_FILE_WRITE: {
+      if (!uploadAuthorized || !uploadStarted || uploadFailed || !LittleFS.begin()) {
+        uploadFailed = true;
+        break;
+      }
+      File file = LittleFS.open(kIncomingArchive, "a");
+      if (!file || file.size() + input.currentSize > kMaxArchiveSize ||
+          file.write(input.buf, input.currentSize) != input.currentSize) {
+        uploadFailed = true;
+      }
+      file.close();
+      LittleFS.end();
+      break;
+    }
+    case UPLOAD_FILE_END: {
+      bool restored = false;
+      if (uploadAuthorized && uploadStarted && !uploadFailed && LittleFS.begin()) {
+        File inputFile = LittleFS.open(kIncomingArchive, "r");
+        const size_t size = inputFile ? inputFile.size() : 0;
+        inputFile.close();
+        if (size && size <= kMaxArchiveSize)
+          restored = restoreArchive(kIncomingArchive);
+        LittleFS.remove(kIncomingArchive);
+        LittleFS.end();
+      }
+      if (restored) {
+        WebMessage::success("Configuration restored. Rebooting...", true, "/backup");
+        SuplaDevice.scheduleSoftRestart(5000);
+      } else {
+        WebMessage::error("Configuration restore failed");
+      }
+      uploadStarted = false;
+      break;
+    }
+    case UPLOAD_FILE_ABORTED:
+      uploadStarted = false;
+      uploadFailed = true;
+      break;
+    default:
+      break;
+  }
+}
+
+}  // namespace Html
+}  // namespace Supla
+
+#endif  // SUPLA_BACKUP

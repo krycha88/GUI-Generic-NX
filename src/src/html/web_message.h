@@ -13,7 +13,8 @@ class WebSender;
 
 class WebMessage {
  public:
-  static void success(const char *msg, bool waitForRestart = false);
+  static void success(const char *msg, bool waitForRestart = false,
+                      const char *restartUrl = "/");
   static void error(const char *msg, bool waitForRestart = false);
   static void info(const char *msg, bool waitForRestart = false);
 
@@ -24,6 +25,7 @@ class WebMessage {
 
   static uint8_t count;
   static bool waitForRestart;
+  static char restartUrl[16];
   static uint8_t types[WEB_MESSAGE_MAX];
 
   static char messages[WEB_MESSAGE_MAX][WEB_MESSAGE_LEN];
