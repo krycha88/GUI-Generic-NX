@@ -1,7 +1,7 @@
 #pragma once
 #include "device_config.h"
 #include "channel_manager_config.h"
-#include "../sensor/i2c_sensor_parameter.h"
+#include "../sensors/i2c_sensor_parameter.h"
 
 #include <Embedded_Template_Library.h>
 #include <etl/flat_map.h>

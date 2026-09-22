@@ -9,7 +9,7 @@
 #endif
 #include "../network/custom_html_element.h"
 #include "../network/flash_web.h"
-#include "../html/web_message.h"
+#include "../web/web_message.h"
 #include <supla/channel_element.h>
 #include <supla/log_wrapper.h>
 #include <supla/network/network.h>

@@ -5,7 +5,7 @@
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
-#include "../html/web_message.h"
+#include "../web/web_message.h"
 
 #include <Arduino.h>
 #include <SuplaDevice.h>

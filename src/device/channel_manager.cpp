@@ -1,6 +1,6 @@
 #include "channel_manager.h"
 #include "../display/oled.h"
-#include "../sensor/i2c_sensor_parameter.h"
+#include "../sensors/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
 #include "device_utils.h"
 #include "storage.h"
@@ -12,11 +12,11 @@
 #include <supla/network/html/hvac_parameters.h>
 #endif
 
-#if defined(SUPLA_RGBW) && defined(CONFIG_IDF_TARGET_ESP32S2)
+#if defined(SUPLA_RGBW) && defined(CONFIG_IDF_TARGET_ESP32C3)
 namespace {
-class Esp32S2DimmerLeds : public Supla::Control::DimmerLeds {
+class Esp32C3DimmerLeds : public Supla::Control::DimmerLeds {
  public:
-  explicit Esp32S2DimmerLeds(int brightnessPin) : DimmerLeds(brightnessPin) {}
+  explicit Esp32C3DimmerLeds(int brightnessPin) : DimmerLeds(brightnessPin) {}
 
   void onInit() override {
     setPwmResolutionBits(10);
@@ -631,8 +631,8 @@ void ChannelManager::initLeds() {
       ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
     }
     else if (isDimmerConfigured) {
-#if defined(CONFIG_IDF_TARGET_ESP32S2)
-      ledConfig.ptr = new Esp32S2DimmerLeds(ledConfig.dim);
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+      ledConfig.ptr = new Esp32C3DimmerLeds(ledConfig.dim);
 #else
       ledConfig.ptr = new Supla::Control::DimmerLeds(ledConfig.dim);
 #endif
