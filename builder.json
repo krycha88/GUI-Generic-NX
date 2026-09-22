@@ -168,6 +168,15 @@
 				"alertOff": "Désactiver cette option désactive la mise à jour du firmware via HTTP."
 			}
 		},
+		"SUPLA_BACKUP": {
+			"name": "Kopia zapasowa konfiguracji",
+			"desc": "Udostępnia w interfejsie WWW stronę eksportu i przywracania kopii zapasowej konfiguracji urządzenia zapisanej w LittleFS.",
+			"defOn": true,
+			"en": {
+				"name": "Configuration backup",
+				"desc": "Adds a web interface page for exporting and restoring a backup of the device configuration stored in LittleFS."
+			}
+		},
 		"SUPLA_IMPROV_SERIAL": {
 			"name": "Improv Serial (provisioning Wi-Fi)",
 			"desc": "Udostępnia przez UART zgodny z ESPHome protokół Improv Serial do wykrywania urządzenia i konfiguracji danych Wi-Fi. Opcja jest domyślnie zawsze włączona w buildzie.",
