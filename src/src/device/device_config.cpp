@@ -1,5 +1,5 @@
 #include "device_config.h"
-#include "../sensors/i2c_sensor_parameter.h"
+#include "../sensor/i2c_sensor_parameter.h"
 
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>

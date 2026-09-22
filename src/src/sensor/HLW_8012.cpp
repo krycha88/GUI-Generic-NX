@@ -17,7 +17,7 @@
 #ifdef SUPLA_HLW8012
 
 #include "HLW_8012.h"
-#include "../web/web_message.h"
+#include "../html/web_message.h"
 #include <supla/log_wrapper.h>
 
 namespace Supla {

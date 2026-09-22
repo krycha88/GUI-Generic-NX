@@ -67,11 +67,11 @@
 #endif
 
 #ifdef SUPLA_HLW8012
-#include "../sensors/HLW_8012.h"
+#include "../sensor/HLW_8012.h"
 #endif
 
 #ifdef SUPLA_CSE7766
-#include "sensors/CSE_7766.h"
+#include "src/sensor/CSE_7766.h"
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH

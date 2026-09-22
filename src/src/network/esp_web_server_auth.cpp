@@ -1,7 +1,7 @@
 #include "esp_web_server_auth.h"
 #include "custom_html_element.h"
 
-#include "../web/custom_html_generator.h"
+#include "../html/custom_html_generator.h"
 
 #include <supla/log_wrapper.h>
 #include <supla/storage/storage.h>

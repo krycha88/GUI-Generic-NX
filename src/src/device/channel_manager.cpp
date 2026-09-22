@@ -1,6 +1,6 @@
 #include "channel_manager.h"
 #include "../display/oled.h"
-#include "../sensors/i2c_sensor_parameter.h"
+#include "../sensor/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
 #include "device_utils.h"
 #include "storage.h"

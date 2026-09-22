@@ -5,7 +5,7 @@
 #include <supla/network/html/i2cscanner.h>
 #include <supla/network/html/button_multiclick_parameters.h>
 #include <supla/network/esp_wifi.h>
-#include "network/lan_config.h"
+#include "src/network/lan_config.h"
 #if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_LAN8720)
 #error "Select only one LAN module"
 #endif
@@ -39,29 +39,29 @@
 #include <supla/protocol/supla_srpc.h>
 #include <supla/actions.h>
 
-#include "device/storage.h"
-#include "device/device_utils.h"
-#include "device/channel_manager.h"
+#include "src/device/storage.h"
+#include "src/device/device_utils.h"
+#include "src/device/channel_manager.h"
 
-#include "templates/template_board.h"
-#include "web/device_parameter.h"
-#include "web/button_parameter.h"
-#include "web/free_memory_display.h"
-#include "web/auth_parameters.h"
-#include "web/custom_html_generator.h"
-#include "web/HLWCalibrationParameters.h"
-#include "web/local_web_server_parameter.h"
-#include "sensors/i2c_sensor_parameter.h"
+#include "src/template/template_board.h"
+#include "src/html/device_parameter.h"
+#include "src/html/button_parameter.h"
+#include "src/html/free_memory_display.h"
+#include "src/html/auth_parameters.h"
+#include "src/html/custom_html_generator.h"
+#include "src/html/HLWCalibrationParameters.h"
+#include "src/html/local_web_server_parameter.h"
+#include "src/sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_HTTP_UPDATE
-#include "update/HTTPUpdateServer.h"
+#include "src/update/HTTPUpdateServer.h"
 #endif
 #ifdef SUPLA_DIRECT_LINKS
-#include "sensors/direct_links.h"
+#include "src/sensor/direct_links.h"
 #endif
-#include "display/oled.h"
-#include "network/esp_web_server_auth.h"
+#include "src/display/oled.h"
+#include "src/network/esp_web_server_auth.h"
 #ifdef SUPLA_IMPROV_SERIAL
-#include "network/improv_serial.h"
+#include "src/network/improv_serial.h"
 #endif
 
 // #define LOOP_INTERVAL 16

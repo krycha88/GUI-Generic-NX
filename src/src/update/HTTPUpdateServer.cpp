@@ -6,7 +6,7 @@
 #include "UpdateBuilder.h"
 #include "SuplaUpdateCommon.h"
 #include "../device/device_config.h"
-#include "../web/web_message.h"
+#include "../html/web_message.h"
 #include <supla/network/html_element.h>
 #include <supla/log_wrapper.h>
 #include <SuplaDevice.h>
