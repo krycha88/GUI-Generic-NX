@@ -1506,34 +1506,25 @@
 		}
 	},
 	"OTHER": {
-		"SUPLA_CCT": {
-			"name": "CCT (regulowana temperatura barwowa)",
-			"desc": "Opcjonalna obsługa oświetlenia CCT z diodami Warm White i Cold White. Wymaga dwóch wyjść PWM oraz umożliwia regulację jasności i temperatury barwowej dzięki wbudowanej obsłudze SUPLA Device. Przyciski fizyczne obsługują włączanie, wyłączanie i jasność; temperaturę barwową reguluje się w aplikacjach SUPLA.",
-			"defOn": false,
-			"en": {
-				"name": "CCT (Tunable White)",
-				"desc": "Optional CCT lighting support for Warm White and Cold White LEDs. Requires two PWM outputs and provides adjustable brightness and colour temperature using built-in SUPLA Device support. Physical buttons control on/off and brightness; adjust colour temperature in SUPLA applications."
-			}
-		},
 		"SUPLA_RGBW": {
-			"name": "RGBW, RGB, Dimmer",
-			"desc": "Ustawienia urządzenia->Inne. Umożliwia obsługę urządzeń RGBW, RGB i ściemniaczy.",
+			"name": "Oświetlenie PWM",
+			"desc": "Dodaje obsługę Dimmer, CCT, RGB, RGBW i RGBCCT przy użyciu wyjść PWM GPIO lub PCA9685.",
 			"defOn": false,
 			"en": {
-				"name": "RGBW, RGB, Dimmer",
-				"desc": "Device settings->Other. Enables support for RGBW, RGB devices and dimmers."
+				"name": "PWM lighting",
+				"desc": "Adds Dimmer, CCT, RGB, RGBW and RGBCCT support using GPIO or PCA9685 PWM outputs."
 			},
 			"es": {
-				"name": "RGBW, RGB, atenuador",
-				"desc": "Configuración del dispositivo->Otro. Permite la compatibilidad con reguladores y dispositivos RGBW, RGB."
+				"name": "Iluminación PWM",
+				"desc": "Añade compatibilidad con Dimmer, CCT, RGB, RGBW y RGBCCT mediante salidas PWM GPIO o PCA9685."
 			},
 			"de": {
-				"name": "RGBW, RGB, Dimmer",
-				"desc": "Geräteeinstellungen->Andere. Aktiviert die Unterstützung für RGBW, RGB-Geräte und Dimmer."
+				"name": "PWM-Beleuchtung",
+				"desc": "Fügt Unterstützung für Dimmer, CCT, RGB, RGBW und RGBCCT über GPIO- oder PCA9685-PWM-Ausgänge hinzu."
 			},
 			"fr": {
-				"name": "RGBW, RGB, Gradateur",
-				"desc": "Paramètres de l´appareil->Autre. Active la prise en charge des périphériques RGBW, RGB et des gradateurs."
+				"name": "Éclairage PWM",
+				"desc": "Ajoute la prise en charge de Dimmer, CCT, RGB, RGBW et RGBCCT via les sorties PWM GPIO ou PCA9685."
 			}
 		},
 		"SUPLA_HC_SR04": {

@@ -214,27 +214,18 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       Supla::sendFlash(sender, PSTR("</option>"));
     }
     Supla::sendFlash(sender, PSTR("</select>"));
-    Supla::sendFlash(sender, PSTR("<select name=\"num"));
+    Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"1\" max=\""));
+    sender->send(MAX_CONTROL_GROUPS);
+    Supla::sendFlash(sender, PSTR("\" step=\"1\" name=\"num"));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" id=\"num"));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" style=\"width:60px;margin-left:10px;"));
     if (!selectedHasNumber)
       Supla::sendFlash(sender, PSTR("display:none;"));
+    Supla::sendFlash(sender, PSTR("\" value=\""));
+    sender->send(selectedNumber);
     Supla::sendFlash(sender, PSTR("\">"));
-    for (uint8_t n = 1; n <= MAX_CONTROL_GROUPS; n++) {
-      char buf[4];
-      snprintf(buf, sizeof(buf), "%d", n);
-      Supla::sendFlash(sender, PSTR("<option value=\""));
-      sender->send(buf);
-      Supla::sendFlash(sender, PSTR("\""));
-      if (selectedNumber == n)
-        Supla::sendFlash(sender, PSTR(" selected"));
-      Supla::sendFlash(sender, PSTR(">"));
-      sender->send(buf);
-      Supla::sendFlash(sender, PSTR("</option>"));
-    }
-    Supla::sendFlash(sender, PSTR("</select>"));
     Supla::sendFlash(sender, PSTR("</div>"));
   }
 

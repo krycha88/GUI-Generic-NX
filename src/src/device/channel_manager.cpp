@@ -15,25 +15,6 @@
 #include <supla/network/html/hvac_parameters.h>
 #endif
 
-#if defined(SUPLA_RGBW) && defined(CONFIG_IDF_TARGET_ESP32C3)
-namespace {
-class Esp32C3DimmerLeds : public Supla::Control::DimmerLeds {
- public:
-  explicit Esp32C3DimmerLeds(int brightnessPin) : DimmerLeds(brightnessPin) {}
-
-  void onInit() override {
-    setPwmResolutionBits(10);
-    setPwmFrequency(5000);
-    brightnessPin.setPwmResolutionBits(getPwmResolutionBits());
-    brightnessPin.setPwmFrequency(getPwmFrequency());
-    brightnessPin.configureAnalogOutput();
-    brightnessPin.pinMode();
-    Supla::Control::DimmerBase::onInit();
-  }
-};
-}  // namespace
-#endif
-
 // ======================================================================
 //   1. PROCESS CHANNELS
 // ======================================================================
@@ -79,21 +60,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
-#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
 #ifdef SUPLA_RGBW
       case CHANNEL_RGB_R:
       case CHANNEL_RGB_G:
       case CHANNEL_RGB_B:
-      case CHANNEL_RGBW_R:
-      case CHANNEL_RGBW_G:
-      case CHANNEL_RGBW_B:
-      case CHANNEL_RGBW_W:
-      case CHANNEL_DIMMER_W:
-#endif
-#ifdef SUPLA_CCT
       case CHANNEL_CCT_WARM:
       case CHANNEL_CCT_COLD:
-#endif
         processLed(c);
         break;
 #endif
@@ -363,41 +335,29 @@ void ChannelManager::processBinarySensor(const ChannelConfig &c) {
 //   LED / RGB / DIMMER
 // ======================================================================
 
-#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
+#ifdef SUPLA_RGBW
 void ChannelManager::processLed(const ChannelConfig &c) {
-  auto &E = leds[c.suplaChannelNumber];
+  auto &E = leds[c.group];
   E.index = c.group;
-  E.suplaChannel = c.suplaChannelNumber;
+  if (E.suplaChannel < 0 || c.suplaChannelNumber < E.suplaChannel)
+    E.suplaChannel = c.suplaChannelNumber;
 
   switch (c.type) {
-#ifdef SUPLA_RGBW
     case CHANNEL_RGB_R:
-    case CHANNEL_RGBW_R:
       E.r = c.gpio;
       break;
     case CHANNEL_RGB_G:
-    case CHANNEL_RGBW_G:
       E.g = c.gpio;
       break;
     case CHANNEL_RGB_B:
-    case CHANNEL_RGBW_B:
       E.b = c.gpio;
       break;
-    case CHANNEL_RGBW_W:
-      E.w = c.gpio;
-      break;
-    case CHANNEL_DIMMER_W:
-      E.dim = c.gpio;
-      break;
-#endif
-#ifdef SUPLA_CCT
     case CHANNEL_CCT_WARM:
       E.warm = c.gpio;
       break;
     case CHANNEL_CCT_COLD:
       E.cold = c.gpio;
       break;
-#endif
     default:
       break;
   }
@@ -563,7 +523,7 @@ void ChannelManager::initializeAll() {
   initRelays();
 #endif
 
-#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
+#ifdef SUPLA_RGBW
   initLeds();
 #endif
 
@@ -613,49 +573,31 @@ void ChannelManager::initRelays() {
 }
 #endif
 
-#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
+#ifdef SUPLA_RGBW
 void ChannelManager::initLeds() {
   for (auto &ledEntry : leds) {
     auto &ledConfig = ledEntry.second;
+    const bool anyRgb = ledConfig.r >= 0 || ledConfig.g >= 0 || ledConfig.b >= 0;
+    const bool completeRgb = ledConfig.r >= 0 && ledConfig.g >= 0 && ledConfig.b >= 0;
+    const bool hasWarm = ledConfig.warm >= 0;
+    const bool hasCold = ledConfig.cold >= 0;
+    if ((anyRgb && !completeRgb) || (hasCold && !hasWarm) ||
+        (!completeRgb && !hasWarm)) continue;
 
-#ifdef SUPLA_RGBW
-    bool isRgbConfigured = (ledConfig.r >= 0 && ledConfig.g >= 0 && ledConfig.b >= 0);
-    bool isRgbwConfigured = (ledConfig.w >= 0);
-    bool isDimmerConfigured = (ledConfig.dim >= 0);
-
-    if (isRgbConfigured && isRgbwConfigured) {
-      ledConfig.ptr = new Supla::Control::RGBWLeds(ledConfig.r, ledConfig.g, ledConfig.b, ledConfig.w);
-      ledConfig.ptr->setStep(1);
-      ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGBW;
-    }
-    else if (isRgbConfigured) {
-      ledConfig.ptr = new Supla::Control::RGBLeds(ledConfig.r, ledConfig.g, ledConfig.b);
-      ledConfig.ptr->setStep(1);
-      ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_RGB;
-    }
-    else if (isDimmerConfigured) {
-#if defined(CONFIG_IDF_TARGET_ESP32C3)
-      ledConfig.ptr = new Esp32C3DimmerLeds(ledConfig.dim);
-#else
-      ledConfig.ptr = new Supla::Control::DimmerLeds(ledConfig.dim);
-#endif
-      ledConfig.ptr->setStep(1);
-      ledConfig.ctrlType = Supla::Control::RGBWBase::BUTTON_FOR_W;
-    }
-#endif
-
-#ifdef SUPLA_CCT
-    bool isCctConfigured = (ledConfig.warm >= 0 && ledConfig.cold >= 0);
-
-    if (isCctConfigured) {
-      ledConfig.ptr = new Supla::Control::LightingPwmLeds(nullptr, ledConfig.warm, ledConfig.cold, -1, -1, -1);
-      ledConfig.ptr->setStep(1);
-      ledConfig.ctrlType = Supla::Control::LightingPwmBase::BUTTON_FOR_W;
-    }
-#endif
-
-    if (ledConfig.ptr != nullptr)
-      ledConfig.ptr->getChannel()->setChannelNumber(ledConfig.suplaChannel);
+    int outputs[5] = {ledConfig.r, ledConfig.g, ledConfig.b,
+                      ledConfig.warm, ledConfig.cold};
+    int compact[5] = {-1, -1, -1, -1, -1};
+    uint8_t outputCount = 0;
+    for (uint8_t i = 0; i < 5; ++i)
+      if (outputs[i] >= 0) compact[outputCount++] = outputs[i];
+    auto *lighting = new Supla::Control::LightingPwmLeds(
+        nullptr, compact[0], compact[1], compact[2], compact[3], compact[4]);
+    lighting->setStep(1);
+    lighting->getChannel()->setChannelNumber(ledConfig.suplaChannel);
+    ledConfig.pwm[0] = lighting;
+    ledConfig.ptr = lighting;
+    ledConfig.pwmCount = 1;
+    ledConfig.ctrlType = Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW;
   }
 }
 #endif
@@ -688,15 +630,17 @@ void ChannelManager::attachButtonToTargets(
     actionTrigger->setRelatedChannel(rollerConfig.ptr);
   }
 #endif
-#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
+#ifdef SUPLA_RGBW
   auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
   uint8_t rgbGroupIndex = 0;
   for (auto &ledEntry : leds) {
     auto &ledConfig = ledEntry.second;
     if (ledConfig.index == group && ledConfig.ptr) {
-      rgbGroup->addToGroup(ledConfig.ptr);
-      rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
-      actionTrigger->setRelatedChannel(ledConfig.ptr);
+      for (uint8_t i = 0; i < ledConfig.pwmCount; ++i) {
+        rgbGroup->addToGroup(ledConfig.pwm[i]);
+        rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
+      }
+      actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
     }
   }
   rgbGroup->attach(button);
@@ -747,7 +691,7 @@ void ChannelManager::initButtons() {
     // --------------------------
     // RGB / DIMMER / RGBW GROUP
     // --------------------------
-#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
+#ifdef SUPLA_RGBW
     auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
     uint8_t rgbGroupIndex = 0;
 
@@ -758,9 +702,11 @@ void ChannelManager::initButtons() {
       bool initialized = (ledConfig.ptr != nullptr);
 
       if (sameGroup && initialized) {
-        rgbGroup->addToGroup(ledConfig.ptr);
-        rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
-        actionTrigger->setRelatedChannel(ledConfig.ptr);
+        for (uint8_t i = 0; i < ledConfig.pwmCount; ++i) {
+          rgbGroup->addToGroup(ledConfig.pwm[i]);
+          rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
+        }
+        actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
       }
     }
         rgbGroup->attach(button);

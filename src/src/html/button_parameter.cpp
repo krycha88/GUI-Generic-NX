@@ -64,7 +64,8 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/buttons").close();
-  sender->tag("style").body(".button-settings .form-field{border-top:0}");
+  sender->tag("style").body(
+      ".button-settings h4+.form-field{border-top:0}");
 
 #if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
   constexpr bool showButtonFunctions = true;
@@ -74,8 +75,6 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
     auto box = sender->tag("div");
     box.attr("class", "box").close();
     sender->tag("h3").body("Button Parameters");
-
-    bool firstNormalButton = true;
 
     for (size_t i = 0; i < gpioListSize; i++) {
       const auto g = getGpioInfo(i);
@@ -98,19 +97,19 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
           selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
         auto buttonSettings = sender->tag("div");
         buttonSettings.attr("class", "button-settings");
-        buttonSettings
-            .attr("style", firstNormalButton ? "margin:0 -10px;padding:0 10px" : "border-top:1px solid #00d150;margin:0 -10px;padding:0 10px")
-            .close();
+        buttonSettings.attr("style", "margin:0 -10px;padding:0 10px").close();
+
+        char labelBuf[64];
+        snprintf(labelBuf, sizeof(labelBuf), "GPIO %d", g.gpio);
+        sender->tag("h4").body(labelBuf);
 
         const bool useConfigMode = (selectedButtonType & BUTTON_CONFIG_DISABLED) == 0;
         selectedButtonType &= BUTTON_TYPE_MASK;
         char name[20];
         snprintf(name, sizeof(name), "btnType%d", g.gpio);
 
-        char labelBuf[64];
-        snprintf(labelBuf, sizeof(labelBuf), "GPIO %d type", g.gpio);
         sender->labeledField(
-            name, labelBuf,
+            name, "Type",
             [&]() {
               sender->selectInput(name, name, [&]() {
                 const char *names[] = {
@@ -129,9 +128,8 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 #if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
         if (showButtonFunctions) {
           snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
-          snprintf(labelBuf, sizeof(labelBuf), "GPIO %d function", g.gpio);
           sender->labeledField(
-              name, labelBuf,
+              name, "Function",
               [&]() {
                 sender->selectInput(name, name, [&]() {
                   const auto selectedFunction = getButtonFunction(g.gpio);
@@ -157,9 +155,8 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 #endif
         if (!panelButton) {
           snprintf(name, sizeof(name), "btnConfig%d", g.gpio);
-          snprintf(labelBuf, sizeof(labelBuf), "GPIO %d configuration mode access", g.gpio);
           sender->labeledField(
-              name, labelBuf,
+              name, "Config mode",
               [&]() {
                 sender->selectInput(name, name, [&]() {
                   sender->selectOption(1, "Enabled", useConfigMode);
@@ -170,7 +167,6 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
         }
 #endif
         buttonSettings.end();
-        firstNormalButton = false;
       }
     }
 

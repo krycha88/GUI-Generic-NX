@@ -12,15 +12,10 @@
 #include <supla/control/action_trigger.h>
 #include <supla/control/button.h>
 #include <supla/control/relay.h>
-#if defined(SUPLA_PCA9685) && (defined(SUPLA_RGBW) || defined(SUPLA_CCT))
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
 #include <supla/control/group_button_control_rgbw.h>
 #endif
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-#include <supla/control/dimmer_leds.h>
-#include <supla/control/rgb_leds.h>
-#include <supla/control/rgbw_leds.h>
-#endif
-#if defined(SUPLA_PCA9685) && defined(SUPLA_CCT)
 #include <supla/control/lighting_pwm_leds.h>
 #endif
 #ifdef SUPLA_ROLLERSHUTTER
@@ -70,8 +65,9 @@ struct ExpanderButton {
 ExpanderButton expanderButtons[MAX_PINS] = {};
 uint8_t expanderButtonCount = 0;
 bool buttonParametersChanged = false;
-#if defined(SUPLA_PCA9685) && (defined(SUPLA_RGBW) || defined(SUPLA_CCT))
-Supla::Control::LightingPwmBase *lightingByGroup[33] = {};
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+Supla::Control::LightingPwmBase *lightingByGroup[33][1] = {};
+uint8_t lightingCountByGroup[33] = {};
 Supla::Control::LightingPwmBase::ButtonControlType lightingControlByGroup[33] = {};
 #endif
 
@@ -147,18 +143,11 @@ const char *functionName(PinFunction function) {
   if (function == PIN_ROLLER_SHUTTER_DOWN) return "Roller shutter motor DOWN";
 #endif
 #ifdef SUPLA_RGBW
-  if (function == PIN_DIMMER) return "Dimmer";
-  if (function == PIN_RGB_R) return "RGB Red";
-  if (function == PIN_RGB_G) return "RGB Green";
-  if (function == PIN_RGB_B) return "RGB Blue";
-  if (function == PIN_RGBW_R) return "RGBW Red";
-  if (function == PIN_RGBW_G) return "RGBW Green";
-  if (function == PIN_RGBW_B) return "RGBW Blue";
-  if (function == PIN_RGBW_W) return "RGBW White";
-#endif
-#ifdef SUPLA_CCT
-  if (function == PIN_CCT_WARM) return "CCT Warm";
-  if (function == PIN_CCT_COLD) return "CCT Cold";
+  if (function == PIN_RGB_R) return "Red";
+  if (function == PIN_RGB_G) return "Green";
+  if (function == PIN_RGB_B) return "Blue";
+  if (function == PIN_CCT_WARM) return "Warm white";
+  if (function == PIN_CCT_COLD) return "Cold white";
 #endif
   return "None";
 }
@@ -201,12 +190,8 @@ SuplaBase baseForFunction(PinFunction function) {
   if (isRollerFunction(function)) return BASE_ROLLER_SHUTTER;
 #endif
 #ifdef SUPLA_RGBW
-  if (function == PIN_DIMMER) return BASE_DIMMER;
-  if (isRgbFunction(function)) return BASE_RGB;
-  if (isRgbwFunction(function)) return BASE_RGBW;
-#endif
-#ifdef SUPLA_CCT
-  if (isCctFunction(function)) return BASE_CCT;
+  if (isRgbFunction(function)) return BASE_RGBW;
+  if (isCctFunction(function)) return BASE_RGBW;
 #endif
   return BASE_NONE;
 }
@@ -217,10 +202,7 @@ bool isFunctionEnabled(PinFunction function) {
   if (isRollerFunction(function)) return true;
 #endif
 #ifdef SUPLA_RGBW
-  if (function == PIN_DIMMER || isRgbFunction(function) ||
-      isRgbwFunction(function)) return true;
-#endif
-#ifdef SUPLA_CCT
+  if (isRgbFunction(function)) return true;
   if (isCctFunction(function)) return true;
 #endif
   return false;
@@ -280,9 +262,11 @@ bool validate() {
       if (!rollerPair && !pwmGroup) return false;
     }
     if (pins[i].suplaChannel >= SUPLA_CHANNELMAXCOUNT) return false;
-    for (uint8_t j = 0; j < config.channelCount; ++j)
-      if (config.channels[j].type != CHANNEL_NONE &&
-          pins[i].suplaChannel == config.channels[j].suplaChannelNumber) return false;
+    for (uint8_t j = 0; j < config.channelCount; ++j) {
+      if (config.channels[j].type == CHANNEL_NONE) continue;
+      if (pins[i].suplaChannel == config.channels[j].suplaChannelNumber)
+        return false;
+    }
   }
   return true;
 }
@@ -333,10 +317,10 @@ bool preparePwmGroups() {
       complete = counts[4] == 1 && counts[5] == 1 &&
                  counts[6] == 1 && counts[7] == 1;
     if (typeMask == 0x08)
-      complete = counts[8] == 1 && counts[9] == 1;
+      complete = counts[8] == 1;
     if (typeMask == 0x0A)
       complete = counts[1] == 1 && counts[2] == 1 &&
-                 counts[3] == 1 && counts[8] == 1 && counts[9] == 1;
+                 counts[3] == 1 && counts[8] == 1;
     if (!complete) return false;
     for (uint8_t i = 0; i < pinCount; ++i)
       if (pins[i].group == group && isPwmFunction(pins[i].function))
@@ -372,7 +356,8 @@ void load() {
 
 bool isChannelUsed(uint8_t channel) {
   for (uint8_t i = 0; i < pinCount; ++i)
-    if (pins[i].function != PIN_NONE && pins[i].suplaChannel == channel) return true;
+    if (pins[i].function != PIN_NONE && pins[i].suplaChannel == channel)
+      return true;
   return false;
 }
 
@@ -421,64 +406,37 @@ void setup() {
   }
 #endif
 
-#if defined(SUPLA_PCA9685) && (defined(SUPLA_RGBW) || defined(SUPLA_CCT))
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
   for (uint8_t group = 1; group <= 32; ++group) {
-    Supla::Control::LightingPwmBase *lighting = nullptr;
+    Supla::Io::IoPin outputs[5] = {};
+    uint8_t outputCount = 0;
     const PinConfig *channelConfig = nullptr;
-#ifdef SUPLA_CCT
-    const auto *warm = findGroupedPin(group, PIN_CCT_WARM);
-#endif
-#ifdef SUPLA_RGBW
-    const auto *dimmer = findGroupedPin(group, PIN_DIMMER);
-    const auto *rgbR = findGroupedPin(group, PIN_RGB_R);
-    const auto *rgbwR = findGroupedPin(group, PIN_RGBW_R);
-    if (dimmer) {
-      lighting = new Supla::Control::DimmerLeds(makeIoPin(dimmer));
-      channelConfig = dimmer;
+    const PinFunction rgbFunctions[] = {PIN_RGB_R, PIN_RGB_G, PIN_RGB_B};
+    for (const auto function : rgbFunctions) {
+      const auto *pin = findGroupedPin(group, function);
+      if (pin) {
+        if (!channelConfig) channelConfig = pin;
+        outputs[outputCount++] = makeIoPin(pin);
+      }
     }
-#ifdef SUPLA_CCT
-    else if (rgbR && warm) {
-      lighting = new Supla::Control::LightingPwmLeds(
-          nullptr, makeIoPin(rgbR),
-          makeIoPin(findGroupedPin(group, PIN_RGB_G)),
-          makeIoPin(findGroupedPin(group, PIN_RGB_B)), makeIoPin(warm),
-          makeIoPin(findGroupedPin(group, PIN_CCT_COLD)));
-      channelConfig = rgbR;
+    const PinFunction whiteFunctions[] = {PIN_CCT_WARM, PIN_CCT_COLD};
+    for (const auto function : whiteFunctions) {
+      const auto *pin = findGroupedPin(group, function);
+      if (pin) {
+        if (!channelConfig) channelConfig = pin;
+        outputs[outputCount++] = makeIoPin(pin);
+      }
     }
-#endif
-    else if (rgbR) {
-      lighting = new Supla::Control::RGBLeds(
-          makeIoPin(rgbR), makeIoPin(findGroupedPin(group, PIN_RGB_G)),
-          makeIoPin(findGroupedPin(group, PIN_RGB_B)));
-      channelConfig = rgbR;
-    } else if (rgbwR) {
-      lighting = new Supla::Control::RGBWLeds(
-          makeIoPin(rgbwR), makeIoPin(findGroupedPin(group, PIN_RGBW_G)),
-          makeIoPin(findGroupedPin(group, PIN_RGBW_B)),
-          makeIoPin(findGroupedPin(group, PIN_RGBW_W)));
-      channelConfig = rgbwR;
-    }
-#endif
-#ifdef SUPLA_CCT
-    if (!lighting && warm) {
-      lighting = new Supla::Control::LightingPwmLeds(
-          nullptr, makeIoPin(warm),
-          makeIoPin(findGroupedPin(group, PIN_CCT_COLD)));
-      channelConfig = warm;
-    }
-#endif
-    if (lighting && channelConfig) {
+    if (outputCount) {
+      auto *lighting = new Supla::Control::LightingPwmLeds(
+          nullptr, outputs[0], outputs[1], outputs[2], outputs[3], outputs[4]);
       lighting->setStep(1);
       lighting->getChannel()->setChannelNumber(channelConfig->suplaChannel);
-      lightingByGroup[group] = lighting;
-      const bool hasRgb = findGroupedPin(group, PIN_RGB_R);
-      const bool hasRgbw = findGroupedPin(group, PIN_RGBW_R);
-      const bool hasCct = findGroupedPin(group, PIN_CCT_WARM);
-      lightingControlByGroup[group] = hasRgbw || (hasRgb && hasCct)
-          ? Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW
-          : hasRgb ? Supla::Control::LightingPwmBase::BUTTON_FOR_RGB
-                   : Supla::Control::LightingPwmBase::BUTTON_FOR_W;
+      lightingByGroup[group][0] = lighting;
+      lightingCountByGroup[group] = 1;
     }
+    lightingControlByGroup[group] =
+        Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW;
   }
 #endif
 
@@ -542,13 +500,15 @@ bool attachButtonToTargets(uint8_t group,
     attached = true;
   }
 #endif
-#if defined(SUPLA_PCA9685) && (defined(SUPLA_RGBW) || defined(SUPLA_CCT))
-  if (lightingByGroup[group]) {
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+  if (lightingCountByGroup[group]) {
     auto *control = new Supla::Control::GroupButtonControlRgbw;
-    control->addToGroup(lightingByGroup[group]);
-    control->setButtonControlType(0, lightingControlByGroup[group]);
+    for (uint8_t i = 0; i < lightingCountByGroup[group]; ++i) {
+      control->addToGroup(lightingByGroup[group][i]);
+      control->setButtonControlType(i, lightingControlByGroup[group]);
+    }
     control->attach(button);
-    actionTrigger->setRelatedChannel(lightingByGroup[group]);
+    actionTrigger->setRelatedChannel(lightingByGroup[group][0]);
     attached = true;
   }
 #endif
@@ -582,6 +542,9 @@ void sendButtonParameters(Supla::WebSender *sender) {
     if (pin.function != PIN_BUTTON) continue;
     const auto *device = findDevice(pin.deviceSlot);
     if (!device) continue;
+    auto buttonSettings = sender->tag("div");
+    buttonSettings.attr("class", "button-settings");
+    buttonSettings.attr("style", "margin:0 -10px;padding:0 10px").close();
     char key[20], label[48];
     snprintf(label, sizeof(label), "%s 0x%02X P%u", deviceName(device->type),
              device->address, pin.pin);
@@ -595,7 +558,7 @@ void sendButtonParameters(Supla::WebSender *sender) {
         sender->selectOption(1, "Bistable", selected == 1);
         sender->selectOption(2, "Motion sensor", selected == 2);
       });
-    });
+    }, "form-field button-settings-field");
     snprintf(key, sizeof(key), "xb%u_%u_f", pin.deviceSlot, pin.pin);
     sender->labeledField(key, "Function", [&]() {
       sender->selectInput(key, key, [&]() {
@@ -613,7 +576,8 @@ void sendButtonParameters(Supla::WebSender *sender) {
                              selected == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
       });
-    });
+    }, "form-field button-settings-field");
+    buttonSettings.end();
   }
   box.end();
 }
@@ -721,15 +685,10 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       });
       snprintf(key, sizeof(key), "ep%u_%u_g", slot, pin);
       sender->labeledField(key, "Device group", [&]() {
-        sender->selectInput(key, key, [&]() {
-          sender->selectOption(0, "None", !pinCfg || !pinCfg->group);
-          char groupLabel[12];
-          for (uint8_t group = 1; group <= 32; ++group) {
-            snprintf(groupLabel, sizeof(groupLabel), "Group %u", group);
-            sender->selectOption(group, groupLabel,
-                                 pinCfg && pinCfg->group == group);
-          }
-        });
+        const uint8_t group = pinCfg ? pinCfg->group : pin + 1;
+        sender->numberInput(
+            key, {Supla::fixed(0, 0), Supla::fixed(32, 0),
+                  Supla::fixed(group, 0), Supla::fixed(1, 0)});
       });
       snprintf(key, sizeof(key), "ep%u_%u_i", slot, pin);
       sender->labeledField(key, "Inverted", [&]() {
@@ -789,7 +748,13 @@ bool Parameter::handleResponse(const char *key, const char *value) {
       }
     }
   }
-  else if (field == 'g') cfg->group = atoi(value);
+  else if (field == 'g') {
+    const int group = atoi(value);
+    if (group < 0 || group > 32)
+      invalid = true;
+    else
+      cfg->group = group;
+  }
   else if (field == 'i') {
     if (atoi(value)) cfg->flags |= FLAG_INVERTED;
     else cfg->flags &= ~FLAG_INVERTED;
@@ -811,14 +776,26 @@ void Parameter::onProcessingEnd() {
     memmove(&pins[i], &pins[i + 1], (pinCount - i - 1) * sizeof(pins[0]));
     --pinCount;
   }
-  if (changed && (invalid || !prepareRollerShutters() ||
-                  !preparePwmGroups() || !validate())) {
-    WebMessage::error("Invalid expander configuration");
-  } else if (changed && save()) {
-    WebMessage::success("Expander configuration saved. Rebooting...", true, "/expanders");
-    SuplaDevice.scheduleSoftRestart(5000);
-  } else if (changed) {
-    WebMessage::error("Expander configuration save failed");
+  if (changed) {
+    const char *error = nullptr;
+    if (invalid)
+      error = "Invalid value or no free SUPLA channel";
+    else if (!prepareRollerShutters())
+      error = "Roller shutter group requires one UP and one DOWN output";
+    else if (!preparePwmGroups())
+      error = "PWM group requires RGB, Warm, Warm + Cold, or RGB + white";
+    else if (!validate())
+      error = "Address, pin, group, or SUPLA channel is already in use";
+
+    if (error) {
+      WebMessage::error(error);
+    } else if (save()) {
+      WebMessage::success(
+          "Expander configuration saved. Rebooting...", true, "/expanders");
+      SuplaDevice.scheduleSoftRestart(5000);
+    } else {
+      WebMessage::error("Could not save expander configuration");
+    }
   }
   changed = false;
   invalid = false;

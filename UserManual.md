@@ -13,13 +13,13 @@ DOWN functions are also available. Assign one UP and one DOWN output to the
 same non-zero group to create a roller shutter. The outputs may be located on
 different expanders. Saving the page restarts the device.
 
-With `SUPLA_PCA9685`, PWM outputs can be configured as Dimmer, RGB, RGBW or
-CCT. All components of one light use the same non-zero group. RGB requires
-Red, Green and Blue; RGBW additionally requires White; CCT requires Warm and
-Cold. A group containing Red, Green, Blue, Warm and Cold creates one RGBCCT
-channel. PWM functions are available only when the corresponding
-`SUPLA_RGBW` or `SUPLA_CCT` flag is enabled. PCA9685 outputs use a shared
-1000 Hz frequency.
+With `SUPLA_PCA9685`, PWM outputs are configured as Red, Green, Blue, Warm
+white and Cold white. The same color model is used for GPIO PWM outputs. All
+colors of one light use the same non-zero group. Each group creates one SUPLA
+channel: Warm white alone is a Dimmer, Warm white with Cold white is CCT,
+Red/Green/Blue is RGB, and all five colors are RGBCCT. PWM functions are
+available when `SUPLA_RGBW` is enabled. PCA9685 outputs use a shared 1000 Hz
+frequency.
 
 The Device group list links outputs and buttons to a device. PCF8574 and
 MCP23017 pins are marked as Button and assigned to a group on the I/O

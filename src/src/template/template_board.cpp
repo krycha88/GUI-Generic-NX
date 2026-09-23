@@ -190,7 +190,7 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewCSE7766Rx:
       return getFunctionByType(CHANNEL_CSE7766_RX);
 
-#ifdef SUPLA_CCT
+#ifdef SUPLA_RGBW
     case PWM1:
     case NewPWM1:
       return getFunctionByType(CHANNEL_CCT_WARM);
@@ -250,8 +250,6 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewPWM3;
     case CHANNEL_RGBW_W:
       return NewPWM4;
-#endif
-#ifdef SUPLA_CCT
     case CHANNEL_CCT_WARM:
       return NewPWM1;
     case CHANNEL_CCT_COLD:
@@ -438,8 +436,6 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           else if (gpioJSON == NewPWM4)
             func = getFunctionByType(CHANNEL_RGBW_W);
         }
-#endif
-#ifdef SUPLA_CCT
         if (pwmCount == 2) {
           if (gpioJSON == NewPWM1)
             func = getFunctionByType(CHANNEL_CCT_WARM);

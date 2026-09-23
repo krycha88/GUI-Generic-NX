@@ -6,6 +6,7 @@
 
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
+#include <supla-common/proto.h>
 
 // ===================== DEFINICJE GLOBALNE =====================
 
@@ -26,18 +27,11 @@ static const char gpioFunctionsText12[] PROGMEM = "PZEM TX";
 static const char gpioFunctionsText13[] PROGMEM = "PZEM RX";
 static const char gpioFunctionsText14[] PROGMEM = "I2C SCL";
 static const char gpioFunctionsText15[] PROGMEM = "I2C SDA";
-static const char gpioFunctionsText16[] PROGMEM = "RGB Red";
-static const char gpioFunctionsText17[] PROGMEM = "RGB Green";
-static const char gpioFunctionsText18[] PROGMEM = "RGB Blue";
-static const char gpioFunctionsText19[] PROGMEM = "RGBW Red";
-static const char gpioFunctionsText20[] PROGMEM = "RGBW Green";
-static const char gpioFunctionsText21[] PROGMEM = "RGBW Blue";
-static const char gpioFunctionsText22[] PROGMEM = "RGBW White";
-static const char gpioFunctionsText23[] PROGMEM = "Dimmer";
-#ifdef SUPLA_CCT
-static const char gpioFunctionsText37[] PROGMEM = "CCT Warm White";
-static const char gpioFunctionsText38[] PROGMEM = "CCT Cold White";
-#endif
+static const char gpioFunctionsText16[] PROGMEM = "Red";
+static const char gpioFunctionsText17[] PROGMEM = "Green";
+static const char gpioFunctionsText18[] PROGMEM = "Blue";
+static const char gpioFunctionsText37[] PROGMEM = "Warm white";
+static const char gpioFunctionsText38[] PROGMEM = "Cold white";
 static const char gpioFunctionsText24[] PROGMEM = "Shutter motor up";
 static const char gpioFunctionsText25[] PROGMEM = "Shutter motor down";
 static const char gpioFunctionsText28[] PROGMEM = "Power CF";
@@ -90,21 +84,11 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_RGBW
-    {gpioFunctionsText16, CHANNEL_RGB_R, BASE_RGB, true, true},
-    {gpioFunctionsText17, CHANNEL_RGB_G, BASE_RGB, true, true},
-    {gpioFunctionsText18, CHANNEL_RGB_B, BASE_RGB, true, true},
-
-    {gpioFunctionsText19, CHANNEL_RGBW_R, BASE_RGBW, true, true},
-    {gpioFunctionsText20, CHANNEL_RGBW_G, BASE_RGBW, true, true},
-    {gpioFunctionsText21, CHANNEL_RGBW_B, BASE_RGBW, true, true},
-    {gpioFunctionsText22, CHANNEL_RGBW_W, BASE_RGBW, true, true},
-
-    {gpioFunctionsText23, CHANNEL_DIMMER_W, BASE_DIMMER, true, false},
-#endif
-
-#ifdef SUPLA_CCT
-    {gpioFunctionsText37, CHANNEL_CCT_WARM, BASE_CCT, true, true},
-    {gpioFunctionsText38, CHANNEL_CCT_COLD, BASE_CCT, true, true},
+    {gpioFunctionsText16, CHANNEL_RGB_R, BASE_RGBW, true, true},
+    {gpioFunctionsText17, CHANNEL_RGB_G, BASE_RGBW, true, true},
+    {gpioFunctionsText18, CHANNEL_RGB_B, BASE_RGBW, true, true},
+    {gpioFunctionsText37, CHANNEL_CCT_WARM, BASE_RGBW, true, true},
+    {gpioFunctionsText38, CHANNEL_CCT_COLD, BASE_RGBW, true, true},
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER
@@ -142,6 +126,7 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
 
   for (uint8_t offset = 0; offset < 16; offset++) {
     uint8_t candidate = base + offset;
+    if (candidate + channelCount > SUPLA_CHANNELMAXCOUNT) continue;
 
     bool used = false;
     for (uint8_t channelOffset = 0; channelOffset < channelCount && !used;
@@ -185,6 +170,16 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
+
+  if (base == BASE_RGBW) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto function = getFunctionByType(config.channels[i].type);
+      if (function.name && function.base == base &&
+          config.channels[i].group == group)
+        return config.channels[i].suplaChannelNumber;
+    }
+    return findLowestFreeSuplaChannel(base);
+  }
 
   uint8_t candidate = base + (group - 1);
 
