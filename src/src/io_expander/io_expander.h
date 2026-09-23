@@ -6,7 +6,13 @@
 
 #include <stdint.h>
 
+class ChannelManager;
+
 namespace Supla {
+namespace Control {
+class ActionTrigger;
+class Button;
+}
 namespace IoExpander {
 
 enum DeviceType : uint8_t {
@@ -59,7 +65,16 @@ constexpr uint8_t MAX_PINS = 32;
 
 void load();
 void setup();
+void connectButtons(ChannelManager &manager);
 bool isChannelUsed(uint8_t channel);
+bool attachButtonToTargets(uint8_t group,
+                           uint8_t function,
+                           Supla::Control::Button *button,
+                           Supla::Control::ActionTrigger *actionTrigger);
+bool hasButtons();
+void sendButtonParameters(Supla::WebSender *sender);
+bool handleButtonParameter(const char *key, const char *value);
+void saveButtonParameters();
 
 class Parameter : public Supla::CustomHtmlElement {
  public:

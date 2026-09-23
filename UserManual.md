@@ -21,5 +21,17 @@ channel. PWM functions are available only when the corresponding
 `SUPLA_RGBW` or `SUPLA_CCT` flag is enabled. PCA9685 outputs use a shared
 1000 Hz frequency.
 
+The Device group list links outputs and buttons to a device. PCF8574 and
+MCP23017 pins are marked as Button and assigned to a group on the I/O
+Expanders page, while their type and function are configured together with
+GPIO buttons on the Buttons page.
+A GPIO, PCF8574 or MCP23017 button controls PCA9685 lighting when both use the
+same group.
+
+Groups work across GPIO and all supported expanders. A GPIO button can control
+a PCF8574 or MCP23017 relay, and an expander button can control a GPIO relay or
+lighting output. Roller shutters use the dedicated Roller shutter Up and Down
+button functions so the direction remains explicit.
+
 Only configured expanders and pins are stored. Expander addresses and SUPLA
 channel numbers must be unique.

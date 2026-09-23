@@ -14,6 +14,7 @@ class ButtonParameter : public Supla::CustomHtmlElement {
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
+  void onProcessingEnd() override;
 };
 
 }  // namespace Html

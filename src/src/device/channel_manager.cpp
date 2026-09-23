@@ -1,4 +1,7 @@
 #include "channel_manager.h"
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#include "../io_expander/io_expander.h"
+#endif
 #include "../display/oled.h"
 #include "../sensor/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
@@ -658,6 +661,48 @@ void ChannelManager::initLeds() {
 #endif
 
 #ifdef SUPLA_BUTTON
+void ChannelManager::attachButtonToTargets(
+    uint8_t group,
+    uint8_t function,
+    Supla::Control::Button *button,
+    Supla::Control::ActionTrigger *actionTrigger) {
+#ifdef SUPLA_RELAY
+  for (auto &relayEntry : relays) {
+    auto &relayConfig = relayEntry.second;
+    if (relayConfig.index == group && relayConfig.ptr) {
+      relayConfig.ptr->attach(button);
+      actionTrigger->setRelatedChannel(relayConfig.ptr);
+    }
+  }
+#endif
+#ifdef SUPLA_ROLLERSHUTTER
+  for (auto &rollerEntry : rollers) {
+    auto &rollerConfig = rollerEntry.second;
+    if (rollerConfig.index != group || !rollerConfig.ptr) continue;
+    if (function == BUTTON_FUNCTION_ROLLER_UP)
+      rollerConfig.ptr->attach(button, true, true);
+    else if (function == BUTTON_FUNCTION_ROLLER_DOWN)
+      rollerConfig.ptr->attach(button, false, true);
+    else
+      continue;
+    actionTrigger->setRelatedChannel(rollerConfig.ptr);
+  }
+#endif
+#if defined(SUPLA_RGBW) || defined(SUPLA_CCT)
+  auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
+  uint8_t rgbGroupIndex = 0;
+  for (auto &ledEntry : leds) {
+    auto &ledConfig = ledEntry.second;
+    if (ledConfig.index == group && ledConfig.ptr) {
+      rgbGroup->addToGroup(ledConfig.ptr);
+      rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
+      actionTrigger->setRelatedChannel(ledConfig.ptr);
+    }
+  }
+  rgbGroup->attach(button);
+#endif
+}
+
 void ChannelManager::initButtons() {
   for (auto &buttonEntry : buttons) {
     auto &buttonConfig = buttonEntry.second;
@@ -721,6 +766,10 @@ void ChannelManager::initButtons() {
         rgbGroup->attach(button);
 
 #endif  // SUPLA_RGBW
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+    Supla::IoExpander::attachButtonToTargets(
+        buttonConfig.index, buttonConfig.function, button, actionTrigger);
+#endif
   }
 }
 #endif  // SUPLA_BUTTON

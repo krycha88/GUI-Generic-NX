@@ -171,9 +171,12 @@ void setup() {
   }
 
   cm.processAllChannels(config.channels, config.channelCount);
-  cm.initializeAll();
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   Supla::IoExpander::setup();
+#endif
+  cm.initializeAll();
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  Supla::IoExpander::connectButtons(cm);
 #endif
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();
