@@ -208,19 +208,15 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
 int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const uint8_t group = channel.group ? channel.group : 1;
-  switch (channel.type) {
+  const ChannelType type = channelBase(channel.type);
+  const bool inverted = channelIsInverted(channel.type);
+  switch (type) {
     case CHANNEL_RELAY:
-      return group <= 8 ? NewRelay1 + group - 1 : NewNone;
-    case CHANNEL_RELAY_INVERTED:
-      return group <= 8 ? NewRelay1i + group - 1 : NewNone;
+      return group <= 8 ? (inverted ? NewRelay1i : NewRelay1) + group - 1 : NewNone;
     case CHANNEL_BUTTON:
-      return group <= 8 ? NewButton1 + group - 1 : NewNone;
-    case CHANNEL_BUTTON_INVERTED:
-      return group <= 4 ? NewButton1n + group - 1 : NewNone;
+      return inverted ? (group <= 4 ? NewButton1n + group - 1 : NewNone) : (group <= 8 ? NewButton1 + group - 1 : NewNone);
     case CHANNEL_LED:
-      return group <= 4 ? NewLed1 + group - 1 : NewNone;
-    case CHANNEL_LED_INVERTED:
-      return group <= 4 ? NewLed1i + group - 1 : NewNone;
+      return group <= 4 ? (inverted ? NewLed1i : NewLed1) + group - 1 : NewNone;
     case CHANNEL_DS18X20:
       return NewDS18x20;
     case CHANNEL_DHT22:

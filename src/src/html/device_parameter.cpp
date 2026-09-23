@@ -45,21 +45,15 @@ static const char* lanPinFunction(int gpio) {
 }
 
 static bool sameChannelFamily(ChannelType first, ChannelType second) {
-  const bool firstRelay = first == CHANNEL_RELAY || first == CHANNEL_RELAY_INVERTED;
-  const bool secondRelay = second == CHANNEL_RELAY || second == CHANNEL_RELAY_INVERTED;
+  first = channelBase(first);
+  second = channelBase(second);
+  const bool firstRelay = first == CHANNEL_RELAY;
+  const bool secondRelay = second == CHANNEL_RELAY;
   if (firstRelay || secondRelay)
     return firstRelay && secondRelay;
 
-  const bool firstButton = first == CHANNEL_BUTTON ||
-                           first == CHANNEL_BUTTON_INVERTED ||
-                           first == CHANNEL_BUTTON_NOPULLUP ||
-                           first == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
-                           first == CHANNEL_BUTTON_RESISTOR_LADDER;
-  const bool secondButton = second == CHANNEL_BUTTON ||
-                            second == CHANNEL_BUTTON_INVERTED ||
-                            second == CHANNEL_BUTTON_NOPULLUP ||
-                            second == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
-                            second == CHANNEL_BUTTON_RESISTOR_LADDER;
+  const bool firstButton = first == CHANNEL_BUTTON || first == CHANNEL_BUTTON_RESISTOR_LADDER;
+  const bool secondButton = second == CHANNEL_BUTTON || second == CHANNEL_BUTTON_RESISTOR_LADDER;
   if (firstButton || secondButton)
     return firstButton && secondButton;
 
@@ -67,6 +61,7 @@ static bool sameChannelFamily(ChannelType first, ChannelType second) {
 }
 
 static bool hasChannelCapacity(ChannelType type) {
+  type = channelBase(type);
   uint8_t count = 0;
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const ChannelType current = config.channels[i].type;
@@ -74,11 +69,9 @@ static bool hasChannelCapacity(ChannelType type) {
       count++;
   }
 
-  if (type == CHANNEL_RELAY || type == CHANNEL_RELAY_INVERTED)
+  if (type == CHANNEL_RELAY)
     return count < MAX_RELAY_CHANNELS;
-  if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED ||
-      type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
-      type == CHANNEL_BUTTON_RESISTOR_LADDER)
+  if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_RESISTOR_LADDER)
     return count < MAX_BUTTON_CHANNELS;
   if (type == CHANNEL_HVAC)
     return count < MAX_HVAC_CHANNELS;
@@ -186,6 +179,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     }
     Supla::sendFlash(sender, PSTR("</label>"));
 
+    const ChannelType selectedBase = channelBase(selectedType);
     bool selectedHasNumber = false;
     Supla::sendFlash(sender, PSTR("<select style=\"width:225px;\" name=\""));
     Supla::sendFlash(sender, g.gpioStr);
@@ -196,7 +190,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
-      if (f.type == selectedType)
+      if (f.type != channelBase(f.type))
+        continue;
+      if (f.type == selectedBase)
         selectedHasNumber = f.hasNumber;
 
       char buf[4];
@@ -205,7 +201,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       Supla::sendFlash(sender, PSTR("<option value=\""));
       sender->send(buf);
       Supla::sendFlash(sender, PSTR("\""));
-      if (f.type == selectedType)
+      if (f.type == selectedBase)
         Supla::sendFlash(sender, PSTR(" selected"));
       Supla::sendFlash(sender, PSTR(" data-hasnum=\""));
       sender->send(f.hasNumber ? "1" : "0");

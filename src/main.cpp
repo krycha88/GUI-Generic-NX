@@ -2,8 +2,10 @@
 
 #include <supla/network/esp_web_server.h>
 #include <supla/network/html/wifi_parameters.h>
-#include <supla/network/html/i2cscanner.h>
+#ifdef SUPLA_BUTTON
 #include <supla/network/html/button_multiclick_parameters.h>
+#include <supla/network/html/button_hold_time_parameters.h>
+#endif
 #include <supla/network/esp_wifi.h>
 #include "src/network/lan_config.h"
 #if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_LAN8720)
@@ -34,8 +36,6 @@
 #ifdef SUPLA_HTTP_UPDATE
 #include <supla/network/html/button_update.h>
 #endif
-#include <supla/network/html/button_type_parameters.h>
-#include <supla/network/html/button_hold_time_parameters.h>
 #include <supla/protocol/supla_srpc.h>
 #include <supla/actions.h>
 
@@ -45,13 +45,17 @@
 
 #include "src/template/template_board.h"
 #include "src/html/device_parameter.h"
+#ifdef SUPLA_BUTTON
 #include "src/html/button_parameter.h"
+#endif
+#include "src/html/gpio_parameter.h"
 #include "src/html/free_memory_display.h"
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
-#include "src/html/HLWCalibrationParameters.h"
 #include "src/html/local_web_server_parameter.h"
+#ifdef SUPLA_I2C_SENSOR_UI
 #include "src/sensor/i2c_sensor_parameter.h"
+#endif
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #include "src/io_expander/io_expander.h"
 #endif
@@ -64,7 +68,9 @@
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
 #endif
+#ifdef SUPLA_OLED
 #include "src/display/oled.h"
+#endif
 #include "src/network/esp_web_server_auth.h"
 #ifdef SUPLA_IMPROV_SERIAL
 #include "src/network/improv_serial.h"
@@ -137,6 +143,9 @@ void setup() {
 
 #ifdef SUPLA_BUTTON
   new Supla::Html::ButtonParameter;
+#endif
+#ifdef SUPLA_GPIO_PARAMETERS
+  new Supla::Html::GpioParameter;
 #endif
 
 #ifdef SUPLA_I2C_SENSOR_UI

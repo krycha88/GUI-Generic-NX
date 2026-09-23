@@ -106,6 +106,29 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
         const bool useConfigMode = (selectedButtonType & BUTTON_CONFIG_DISABLED) == 0;
         selectedButtonType &= BUTTON_TYPE_MASK;
         char name[20];
+
+        snprintf(name, sizeof(name), "btnLevel%d", g.gpio);
+        sender->labeledField(
+            name, "Active state",
+            [&]() {
+              sender->selectInput(name, name, [&]() {
+                sender->selectOption(0, "Active LOW", !channelIsInverted(selectedType));
+                sender->selectOption(1, "Active HIGH", channelIsInverted(selectedType));
+              });
+            },
+            "form-field button-settings-field");
+
+        snprintf(name, sizeof(name), "btnPullup%d", g.gpio);
+        sender->labeledField(
+            name, "Internal pull-up",
+            [&]() {
+              sender->selectInput(name, name, [&]() {
+                sender->selectOption(1, "Enabled", channelUsesPullup(selectedType));
+                sender->selectOption(0, "Disabled", !channelUsesPullup(selectedType));
+              });
+            },
+            "form-field button-settings-field");
+
         snprintf(name, sizeof(name), "btnType%d", g.gpio);
 
         sender->labeledField(
@@ -344,6 +367,24 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
   } ladderField = LADDER_NONE;
   int minValue = 0;
   int maxValue = 0;
+  if (strncmp(key, "btnLevel", 8) == 0 || strncmp(key, "btnPullup", 9) == 0) {
+    const bool isLevel = key[3] == 'L';
+    gpio = atoi(key + (isLevel ? 8 : 9));
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      auto &channel = config.channels[i];
+      if (channel.gpio != gpio || channelBase(channel.type) != CHANNEL_BUTTON)
+        continue;
+      uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
+      if ((isLevel && atoi(value) != 0) || (!isLevel && atoi(value) == 0))
+        flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
+      else
+        flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
+      channel.type = makeChannelType(CHANNEL_BUTTON, flags);
+      saveChannels();
+      return true;
+    }
+    return true;
+  }
   if (sscanf(key, "ladderCount%d", &gpio) == 1) {
     ladderField = LADDER_COUNT;
     minValue = 1;

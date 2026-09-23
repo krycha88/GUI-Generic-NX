@@ -1,5 +1,9 @@
 # SuplaDeviceGUI user manual
 
+`SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or
+`SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**
+page for relay, LED and binary-sensor active-state and pull-up settings.
+
 ## I/O expanders
 
 `SUPLA_PCF8574` enables PCF8574/A expanders, `SUPLA_MCP23017` enables

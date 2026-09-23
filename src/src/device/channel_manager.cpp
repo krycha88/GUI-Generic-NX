@@ -26,12 +26,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
     if (c.gpio < 0)
       continue;
 
-    switch (c.type) {
+    switch (channelBase(c.type)) {
 #ifdef SUPLA_BUTTON
       case CHANNEL_BUTTON:
-      case CHANNEL_BUTTON_INVERTED:
-      case CHANNEL_BUTTON_NOPULLUP:
-      case CHANNEL_BUTTON_INVERTED_NOPULLUP:
       case CHANNEL_BUTTON_RESISTOR_LADDER:
         processButton(c);
         break;
@@ -39,23 +36,18 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_RELAY
       case CHANNEL_RELAY:
-      case CHANNEL_RELAY_INVERTED:
         processRelay(c);
         break;
 #endif
 
 #ifdef SUPLA_RELAY
       case CHANNEL_LED:
-      case CHANNEL_LED_INVERTED:
         processLedStatus(c);
         break;
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH
       case CHANNEL_BINARY_SENSOR:
-      case CHANNEL_BINARY_SENSOR_INVERTED:
-      case CHANNEL_BINARY_SENSOR_NOPULLUP:
-      case CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP:
         processBinarySensor(c);
         break;
 #endif
@@ -141,7 +133,7 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
   RelayEntry relayEntry;
   relayEntry.index = c.group;
   relayEntry.relayGpio = c.gpio;
-  relayEntry.activeLow = (c.type == CHANNEL_RELAY);
+  relayEntry.activeLow = !channelIsInverted(c.type);
 
   relays[c.suplaChannelNumber] = relayEntry;
 }
@@ -153,8 +145,8 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
 
 #ifdef SUPLA_BUTTON
 void ChannelManager::processButton(const ChannelConfig &c) {
-  bool pullup = true;
-  bool activeLow = true;  // ESP default: przycisk active LOW
+  bool pullup = channelUsesPullup(c.type);
+  bool activeLow = !channelIsInverted(c.type);  // ESP default: przycisk active LOW
 
   if (c.type == CHANNEL_BUTTON_RESISTOR_LADDER) {
     const uint8_t count = getLadderButtonCount(c.gpio);
@@ -221,30 +213,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
     return;
   }
 
-  switch (c.type) {
-    case CHANNEL_BUTTON:
-      pullup = true;
-      activeLow = true;
-      break;
-
-    case CHANNEL_BUTTON_INVERTED:
-      pullup = true;
-      activeLow = false;
-      break;
-
-    case CHANNEL_BUTTON_NOPULLUP:
-      pullup = false;
-      activeLow = true;
-      break;
-
-    case CHANNEL_BUTTON_INVERTED_NOPULLUP:
-      pullup = false;
-      activeLow = false;
-      break;
-
-    default:
-      return;
-  }
+  if (channelBase(c.type) != CHANNEL_BUTTON)
+    return;
 
   if (buttons.size() >= MAX_BUTTON_CHANNELS)
     return;
@@ -296,33 +266,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
 
 #ifdef SUPLA_LIMIT_SWITCH
 void ChannelManager::processBinarySensor(const ChannelConfig &c) {
-  bool pullup = true;
-  bool activeLow = true;
-
-  switch (c.type) {
-    case CHANNEL_BINARY_SENSOR:
-      pullup = true;
-      activeLow = true;
-      break;
-
-    case CHANNEL_BINARY_SENSOR_INVERTED:
-      pullup = true;
-      activeLow = false;
-      break;
-
-    case CHANNEL_BINARY_SENSOR_NOPULLUP:
-      pullup = false;
-      activeLow = true;
-      break;
-
-    case CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP:
-      pullup = false;
-      activeLow = false;
-      break;
-
-    default:
-      break;
-  }
+  const bool pullup = channelUsesPullup(c.type);
+  const bool activeLow = !channelIsInverted(c.type);
 
   auto *sensor = new Supla::Sensor::Binary(c.gpio, pullup, activeLow);
 
@@ -365,7 +310,7 @@ void ChannelManager::processLed(const ChannelConfig &c) {
 #endif
 
 void ChannelManager::processLedStatus(const ChannelConfig &c) {
-  bool invert = (c.type == CHANNEL_LED_INVERTED);
+  bool invert = channelIsInverted(c.type);
 
   if (c.group == 1) {
     new Supla::Device::StatusLed(c.gpio, invert);

@@ -11,15 +11,10 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = "None";
-static const char gpioFunctionsText1[] PROGMEM = "Relay, active LOW";
-static const char gpioFunctionsText2[] PROGMEM = "Relay, active HIGH";
-static const char gpioFunctionsText3[] PROGMEM = "Button, active LOW, internal pull-up";
-static const char gpioFunctionsText4[] PROGMEM = "Button, active HIGH, internal pull-up";
-static const char gpioFunctionsText5[] PROGMEM = "Button, active LOW, no internal pull-up";
-static const char gpioFunctionsText6[] PROGMEM = "Button, active HIGH, no internal pull-up";
+static const char gpioFunctionsText1[] PROGMEM = "Relay";
+static const char gpioFunctionsText3[] PROGMEM = "Button";
 static const char gpioFunctionsText36[] PROGMEM = "Button, resistor ladder";
-static const char gpioFunctionsText7[] PROGMEM = "LED, active LOW";
-static const char gpioFunctionsText8[] PROGMEM = "LED, active HIGH";
+static const char gpioFunctionsText7[] PROGMEM = "LED";
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
 static const char gpioFunctionsText11[] PROGMEM = "HVAC thermostat output";
@@ -38,28 +33,25 @@ static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
-static const char gpioFunctionsText32[] PROGMEM = "Binary sensor, active LOW, internal pull-up";
-static const char gpioFunctionsText33[] PROGMEM = "Binary sensor, active HIGH, internal pull-up";
-static const char gpioFunctionsText34[] PROGMEM = "Binary sensor, active LOW, no internal pull-up";
-static const char gpioFunctionsText35[] PROGMEM = "Binary sensor, active HIGH, no internal pull-up";
+static const char gpioFunctionsText32[] PROGMEM = "Binary sensor";
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
 
 #ifdef SUPLA_RELAY
     {gpioFunctionsText1, CHANNEL_RELAY, BASE_RELAY, true, false},
-    {gpioFunctionsText2, CHANNEL_RELAY_INVERTED, BASE_RELAY, true, false},
+    {gpioFunctionsText1, CHANNEL_RELAY_INVERTED, BASE_RELAY, true, false},
 #endif
 
 #ifdef SUPLA_BUTTON
     {gpioFunctionsText3, CHANNEL_BUTTON, BASE_BUTTON, true, false},
-    {gpioFunctionsText4, CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
-    {gpioFunctionsText5, CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
-    {gpioFunctionsText6, CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
+    {gpioFunctionsText3, CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
+    {gpioFunctionsText3, CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
+    {gpioFunctionsText3, CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
     {gpioFunctionsText36, CHANNEL_BUTTON_RESISTOR_LADDER, BASE_BUTTON, true, false},
 #endif
 
     {gpioFunctionsText7, CHANNEL_LED, BASE_LED, true, false},
-    {gpioFunctionsText8, CHANNEL_LED_INVERTED, BASE_LED, true, false},
+    {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_LED, true, false},
 
 #ifdef SUPLA_DS18B20
     {gpioFunctionsText9, CHANNEL_DS18X20, BASE_DS18X20, false, false},
@@ -108,9 +100,9 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_LIMIT_SWITCH
     {gpioFunctionsText32, CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText33, CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText34, CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText35, CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
+    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
+    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
+    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
 #endif
 };
 

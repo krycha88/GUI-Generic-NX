@@ -7,15 +7,8 @@ enum ChannelType : uint8_t
   CHANNEL_NONE = 0,
 
   CHANNEL_RELAY,
-  CHANNEL_RELAY_INVERTED,
-
   CHANNEL_BUTTON,
-  CHANNEL_BUTTON_INVERTED,
-  CHANNEL_BUTTON_NOPULLUP,
-  CHANNEL_BUTTON_INVERTED_NOPULLUP,
-
   CHANNEL_LED,
-  CHANNEL_LED_INVERTED,
 
   CHANNEL_ROLLER_SHUTTER_MOTOR_UP,
   CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN,
@@ -51,15 +44,50 @@ enum ChannelType : uint8_t
   CHANNEL_CSE7766_RX,
 
   CHANNEL_BINARY_SENSOR,
-  CHANNEL_BINARY_SENSOR_INVERTED,
-  CHANNEL_BINARY_SENSOR_NOPULLUP,
-  CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP,
-
   CHANNEL_BUTTON_RESISTOR_LADDER,
 
   CHANNEL_CCT_WARM,
   CHANNEL_CCT_COLD,
 };
+
+static_assert(CHANNEL_CCT_COLD <= 0x3F, "Channel type bits overlap channel flags");
+
+constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
+constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;
+constexpr uint8_t CHANNEL_FLAG_NO_PULLUP = 0x80;
+
+constexpr ChannelType makeChannelType(ChannelType type, uint8_t flags = 0) {
+  return static_cast<ChannelType>(static_cast<uint8_t>(type) | flags);
+}
+
+constexpr ChannelType channelInverted(ChannelType type) {
+  return makeChannelType(type, CHANNEL_FLAG_INVERTED);
+}
+
+constexpr ChannelType channelWithoutPullup(ChannelType type) {
+  return makeChannelType(type, CHANNEL_FLAG_NO_PULLUP);
+}
+
+constexpr ChannelType channelBase(ChannelType type) {
+  return static_cast<ChannelType>(static_cast<uint8_t>(type) & CHANNEL_TYPE_MASK);
+}
+
+constexpr bool channelIsInverted(ChannelType type) {
+  return (static_cast<uint8_t>(type) & CHANNEL_FLAG_INVERTED) != 0;
+}
+
+constexpr bool channelUsesPullup(ChannelType type) {
+  return (static_cast<uint8_t>(type) & CHANNEL_FLAG_NO_PULLUP) == 0;
+}
+
+constexpr ChannelType CHANNEL_RELAY_INVERTED = channelInverted(CHANNEL_RELAY);
+constexpr ChannelType CHANNEL_BUTTON_INVERTED = channelInverted(CHANNEL_BUTTON);
+constexpr ChannelType CHANNEL_BUTTON_NOPULLUP = channelWithoutPullup(CHANNEL_BUTTON);
+constexpr ChannelType CHANNEL_BUTTON_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BUTTON));
+constexpr ChannelType CHANNEL_LED_INVERTED = channelInverted(CHANNEL_LED);
+constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED = channelInverted(CHANNEL_BINARY_SENSOR);
+constexpr ChannelType CHANNEL_BINARY_SENSOR_NOPULLUP = channelWithoutPullup(CHANNEL_BINARY_SENSOR);
+constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BINARY_SENSOR));
 
 enum SuplaBase : uint8_t
 {
