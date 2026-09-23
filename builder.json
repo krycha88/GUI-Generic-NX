@@ -585,25 +585,36 @@
 		}
 	},
 	"EXPANDERS": {
+		"SUPLA_PCA9685": {
+			"name": "PCA9685 PWM",
+			"desc": "Dodaje stronę I/O Expanders i obsługę 16-kanałowego sterownika PWM PCA9685 dla funkcji Dimmer, RGB, RGBW i CCT.",
+			"defOn": false,
+			"new": true,
+			"en": {
+				"name": "PCA9685 PWM",
+				"desc": "Adds the I/O Expanders page and support for the 16-channel PCA9685 PWM controller for Dimmer, RGB, RGBW and CCT functions."
+			}
+		},
 		"SUPLA_MCP23017": {
 			"name": "MCP23017",
-			"desc": "Ustawienia urządzenia->I2C. Umożliwia obsługę rozszerzenia portów x16 MCP2317.",
+			"desc": "Dodaje stronę I/O Expanders i obsługę 16 cyfrowych wejść lub wyjść ekspandera MCP23017.",
 			"defOn": false,
+			"new": true,
 			"en": {
 				"name": "MCP23017",
-				"desc": "Device settings->I2C. Supports MCP2317 x16 port expansion."
+				"desc": "Adds the I/O Expanders page and support for 16 digital inputs or outputs of the MCP23017 expander."
 			},
 			"es": {
 				"name": "MCP23017",
-				"desc": "Configuración del dispositivo->I2C. Admite expansión de puertos MCP2317 x16."
+				"desc": "Añade la página I/O Expanders y admite 16 entradas o salidas digitales del expansor MCP23017."
 			},
 			"de": {
 				"name": "MCP23017",
-				"desc": "Geräteeinstellungen->I2C. Unterstützt die Erweiterung des MCP2317 x16-Ports."
+				"desc": "Fügt die Seite I/O Expanders und Unterstützung für 16 digitale Ein- oder Ausgänge des MCP23017-Expanders hinzu."
 			},
 			"fr": {
 				"name": "MCP23017",
-				"desc": "Paramètres de l´appareil->I2C. Prend en charge l´extension de port MCP2317 x16."
+				"desc": "Ajoute la page I/O Expanders et la prise en charge de 16 entrées ou sorties numériques de l'extenseur MCP23017."
 			}
 		},
 		"SUPLA_PCF8575": {
@@ -629,23 +640,24 @@
 		},
 		"SUPLA_PCF8574": {
 			"name": "PCF8574/A",
-			"desc": "Ustawienia urządzenia->I2C. Umożliwia obsługę rozszerzenia portów x8 PCF8574/A.",
+			"desc": "Dodaje stronę I/O Expanders i obsługę 8 cyfrowych wejść lub wyjść ekspandera PCF8574/A.",
 			"defOn": false,
+			"new": true,
 			"en": {
 				"name": "PCF8574/A",
-				"desc": "Device settings->I2C. Supports PCF8574/A x8 port expansion."
+				"desc": "Adds the I/O Expanders page and support for 8 digital inputs or outputs of the PCF8574/A expander."
 			},
 			"es": {
 				"name": "PCF8574/A",
-				"desc": "Configuración del dispositivo->I2C. Admite expansión de puertos PCF8574 x8."
+				"desc": "Añade la página I/O Expanders y admite 8 entradas o salidas digitales del expansor PCF8574/A."
 			},
 			"de": {
 				"name": "PCF8574/A",
-				"desc": "Geräteeinstellungen->I2C. Unterstützt die Erweiterung des PCF8574/A x8-Ports."
+				"desc": "Fügt die Seite I/O Expanders und Unterstützung für 8 digitale Ein- oder Ausgänge des PCF8574/A-Expanders hinzu."
 			},
 			"fr": {
 				"name": "PCF8574/A",
-				"desc": "Paramètres de l´appareil->I2C. Prend en charge l´extension de port PCF8574/A x8."
+				"desc": "Ajoute la page I/O Expanders et la prise en charge de 8 entrées ou sorties numériques de l'extenseur PCF8574/A."
 			}
 		}
 	},

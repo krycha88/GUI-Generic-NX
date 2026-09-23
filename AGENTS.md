@@ -108,6 +108,10 @@ The goal is to minimize token consumption and context usage.
 
 Configuration storage is limited and must be treated as a scarce resource.
 
+Every new persistent configuration key or blob stored outside
+`/supla-dev.cfg` must also be added to the export list in
+`src/src/backup/backup_restore.cpp`. Verify that restore accepts the same path.
+
 Before adding any new persistent configuration:
 
 1. Estimate the serialized size impact.

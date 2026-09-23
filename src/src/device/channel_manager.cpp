@@ -827,6 +827,7 @@ void ChannelManager::initI2C() {
 
   Wire.begin(sdaPin, sclPin);
 
+#ifdef SUPLA_I2C_SENSOR_UI
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     auto &cfg = config.i2cSensors[i];
 
@@ -890,5 +891,6 @@ void ChannelManager::initI2C() {
         break;
     }
   }
+#endif
 }
 #endif

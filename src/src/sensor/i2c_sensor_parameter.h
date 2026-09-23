@@ -5,13 +5,17 @@
 #include "../device/device_types.h"
 
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED)
+#define SUPLA_I2C_SENSOR_UI
+#endif
+
+#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #define SUPLA_I2C
 #endif
 
 // ======================================================================
 //   STRUKTURY OPISUJĄCE CZUJNIKI
 // ======================================================================
-#ifdef SUPLA_I2C
+#ifdef SUPLA_I2C_SENSOR_UI
 struct I2CSensorDesc {
   I2CSensorType type;
   uint8_t address;
@@ -41,4 +45,4 @@ class I2CSensorParameter : public Supla::CustomHtmlElement {
 
 }  // namespace Html
 }  // namespace Supla
-#endif
+#endif  // SUPLA_I2C_SENSOR_UI

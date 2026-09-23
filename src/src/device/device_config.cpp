@@ -1,5 +1,8 @@
 #include "device_config.h"
 #include "../sensor/i2c_sensor_parameter.h"
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#include "../io_expander/io_expander.h"
+#endif
 
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
@@ -165,6 +168,11 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
           break;
         }
       }
+
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+      if (Supla::IoExpander::isChannelUsed(channelNumber))
+        used = true;
+#endif
     }
 
     if (!used)
@@ -179,6 +187,11 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
     return (base == BASE_NONE) ? 0xFF : base;
 
   uint8_t candidate = base + (group - 1);
+
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  if (Supla::IoExpander::isChannelUsed(candidate))
+    return findLowestFreeSuplaChannel(base);
+#endif
 
   for (uint8_t i = 0; i < config.channelCount; i++) {
     auto &c = config.channels[i];

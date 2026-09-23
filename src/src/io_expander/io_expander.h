@@ -1,0 +1,80 @@
+#pragma once
+
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+
+#include "../network/custom_html_element.h"
+
+#include <stdint.h>
+
+namespace Supla {
+namespace IoExpander {
+
+enum DeviceType : uint8_t {
+  DEVICE_NONE = 0,
+  DEVICE_PCF8574,
+  DEVICE_MCP23017,
+  DEVICE_PCA9685,
+};
+
+enum PinFunction : uint8_t {
+  PIN_NONE = 0,
+  PIN_RELAY,
+  PIN_BUTTON,
+  PIN_BINARY_SENSOR,
+  PIN_ROLLER_SHUTTER_UP,
+  PIN_ROLLER_SHUTTER_DOWN,
+  PIN_DIMMER,
+  PIN_RGB_R,
+  PIN_RGB_G,
+  PIN_RGB_B,
+  PIN_RGBW_R,
+  PIN_RGBW_G,
+  PIN_RGBW_B,
+  PIN_RGBW_W,
+  PIN_CCT_WARM,
+  PIN_CCT_COLD,
+};
+
+struct __attribute__((packed)) DeviceConfig {
+  uint8_t slot;
+  DeviceType type;
+  uint8_t address;
+};
+
+struct __attribute__((packed)) PinConfig {
+  uint8_t deviceSlot;
+  uint8_t pin;
+  PinFunction function;
+  uint8_t group;
+  uint8_t suplaChannel;
+  uint8_t flags;
+};
+
+constexpr uint8_t MAX_DEVICES = 4;
+#ifdef ARDUINO_ARCH_ESP8266
+constexpr uint8_t MAX_PINS = 16;
+#else
+constexpr uint8_t MAX_PINS = 32;
+#endif
+
+void load();
+void setup();
+bool isChannelUsed(uint8_t channel);
+
+class Parameter : public Supla::CustomHtmlElement {
+ public:
+  Parameter();
+  void send(Supla::WebSender *sender) override;
+  void sendCustom(Supla::WebSender *sender) override;
+  bool handleResponse(const char *key, const char *value) override;
+  void onProcessingEnd() override;
+
+ private:
+  bool changed = false;
+  bool invalid = false;
+};
+
+}  // namespace IoExpander
+}  // namespace Supla
+
+#endif

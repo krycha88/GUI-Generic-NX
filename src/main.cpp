@@ -52,6 +52,9 @@
 #include "src/html/HLWCalibrationParameters.h"
 #include "src/html/local_web_server_parameter.h"
 #include "src/sensor/i2c_sensor_parameter.h"
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#include "src/io_expander/io_expander.h"
+#endif
 #ifdef SUPLA_HTTP_UPDATE
 #include "src/update/HTTPUpdateServer.h"
 #endif
@@ -96,6 +99,9 @@ DeviceUtils::ImprovSerial improvSerial;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  Supla::IoExpander::load();
+#endif
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
 
 #if defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B)
@@ -133,8 +139,12 @@ void setup() {
   new Supla::Html::ButtonParameter;
 #endif
 
-#ifdef SUPLA_I2C
+#ifdef SUPLA_I2C_SENSOR_UI
   new Supla::Html::I2CSensorParameter;
+#endif
+
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  new Supla::IoExpander::Parameter;
 #endif
 
 #ifdef SUPLA_OLED
@@ -162,6 +172,9 @@ void setup() {
 
   cm.processAllChannels(config.channels, config.channelCount);
   cm.initializeAll();
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  Supla::IoExpander::setup();
+#endif
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();
 #endif
