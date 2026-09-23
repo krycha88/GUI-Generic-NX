@@ -1507,24 +1507,24 @@
 	},
 	"OTHER": {
 		"SUPLA_RGBW": {
-			"name": "Oświetlenie PWM",
-			"desc": "Dodaje obsługę Dimmer, CCT, RGB, RGBW i RGBCCT przy użyciu wyjść PWM GPIO lub PCA9685.",
+			"name": "Taśmy LED PWM (Dimmer/RGB/CCT)",
+			"desc": "Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.",
 			"defOn": false,
 			"en": {
-				"name": "PWM lighting",
-				"desc": "Adds Dimmer, CCT, RGB, RGBW and RGBCCT support using GPIO or PCA9685 PWM outputs."
+				"name": "PWM LED strips (Dimmer/RGB/CCT)",
+				"desc": "Adds control of standard LED strips: single-color (Dimmer), CCT, RGB, RGBW and RGBCCT. Outputs can use GPIO or a PCA9685 expander."
 			},
 			"es": {
-				"name": "Iluminación PWM",
-				"desc": "Añade compatibilidad con Dimmer, CCT, RGB, RGBW y RGBCCT mediante salidas PWM GPIO o PCA9685."
+				"name": "Tiras LED PWM (Dimmer/RGB/CCT)",
+				"desc": "Añade control de tiras LED estándar: monocolor (Dimmer), CCT, RGB, RGBW y RGBCCT mediante GPIO o un expansor PCA9685."
 			},
 			"de": {
-				"name": "PWM-Beleuchtung",
-				"desc": "Fügt Unterstützung für Dimmer, CCT, RGB, RGBW und RGBCCT über GPIO- oder PCA9685-PWM-Ausgänge hinzu."
+				"name": "PWM-LED-Streifen (Dimmer/RGB/CCT)",
+				"desc": "Ermöglicht die Steuerung von einfarbigen (Dimmer), CCT-, RGB-, RGBW- und RGBCCT-LED-Streifen über GPIO oder einen PCA9685-Expander."
 			},
 			"fr": {
-				"name": "Éclairage PWM",
-				"desc": "Ajoute la prise en charge de Dimmer, CCT, RGB, RGBW et RGBCCT via les sorties PWM GPIO ou PCA9685."
+				"name": "Rubans LED PWM (Dimmer/RGB/CCT)",
+				"desc": "Ajoute le contrôle des rubans LED monochromes (Dimmer), CCT, RGB, RGBW et RGBCCT via GPIO ou un expandeur PCA9685."
 			}
 		},
 		"SUPLA_HC_SR04": {
