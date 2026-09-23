@@ -326,7 +326,6 @@ Rules:
 5. New configuration features should be placed in the most appropriate existing section before creating a new page.
 6. Consistency with Button Parameters UI takes precedence over ad-hoc layouts.
 
-
 ## Logging Policy
 
 The project uses the SUPLA logging framework as the single source of diagnostic logging.
@@ -359,3 +358,19 @@ SUPLA_LOG_INFO("WiFi connected");
 SUPLA_LOG_WARNING("Configuration migration required");
 SUPLA_LOG_ERROR("OTA update failed");
 ```
+
+
+## Tryb analityczny
+
+Jeżeli użytkownik prosi o analizę, audyt, diagnostykę,
+analizę git diff lub raport, zastosuj procedurę analityczną
+opisaną w `.codex/analyst.md`.
+
+Nie modyfikuj kodu podczas analizy, chyba że użytkownik
+wyraźnie o to poprosi.
+
+## Language
+
+Respond in the same language as the user's request.
+If the user writes in Polish, respond in Polish.
+If the user writes in English, respond in English.
