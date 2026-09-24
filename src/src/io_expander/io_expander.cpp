@@ -685,7 +685,8 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       });
       snprintf(key, sizeof(key), "ep%u_%u_g", slot, pin);
       sender->labeledField(key, "Device group", [&]() {
-        const uint8_t group = pinCfg ? pinCfg->group : pin + 1;
+        const uint8_t group = pinCfg ? pinCfg->group :
+            (device->type == DEVICE_PCA9685 ? 1 : pin + 1);
         sender->numberInput(
             key, {Supla::fixed(0, 0), Supla::fixed(32, 0),
                   Supla::fixed(group, 0), Supla::fixed(1, 0)});

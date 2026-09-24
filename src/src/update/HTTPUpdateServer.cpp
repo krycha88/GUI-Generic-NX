@@ -25,7 +25,7 @@
 #endif
 
 #include <supla/network/web_server.h>
-#include "../../../update/stage2/src/ota_contract.h"
+#include "ota_contract.h"
 
 #define OTA_STAGE2_URL "http://gui-generic-builder-dev.supla.io/files/Stage2FirmwareUpdater.bin"
 
