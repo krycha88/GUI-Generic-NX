@@ -4,6 +4,7 @@
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#include "web_message.h"
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
 #include "../io_expander/io_expander.h"
 #endif
@@ -522,7 +523,8 @@ bool ButtonParameter::handleResponse(const char *key, const char *value) {
 
 void ButtonParameter::onProcessingEnd() {
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  Supla::IoExpander::saveButtonParameters();
+  if (!Supla::IoExpander::saveButtonParameters())
+    WebMessage::error("Could not save expander button parameters");
 #endif
 }
 

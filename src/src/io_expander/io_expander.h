@@ -74,7 +74,7 @@ bool attachButtonToTargets(uint8_t group,
 bool hasButtons();
 void sendButtonParameters(Supla::WebSender *sender);
 bool handleButtonParameter(const char *key, const char *value);
-void saveButtonParameters();
+bool saveButtonParameters();
 
 class Parameter : public Supla::CustomHtmlElement {
  public:
