@@ -323,7 +323,15 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         return false;
       }
 
-      ch.type = newFunc.type;
+      const ChannelType oldBase = channelBase(ch.type);
+      const ChannelType newBase = channelBase(newFunc.type);
+      if (oldBase == newBase) {
+        const uint8_t flags = static_cast<uint8_t>(ch.type) & ~CHANNEL_TYPE_MASK;
+        ch.type = makeChannelType(newBase, flags);
+      }
+      else {
+        ch.type = newFunc.type;
+      }
 
       if (newFunc.grouped) {
         ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, newFunc.base);
