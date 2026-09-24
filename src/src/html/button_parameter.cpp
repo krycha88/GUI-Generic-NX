@@ -13,25 +13,22 @@ namespace Html {
 
 static void sendResistorLadderParameters(Supla::WebSender *sender);
 
-ButtonParameter::ButtonParameter() : Supla::CustomHtmlElement("/buttons", HTML_SECTION_BUTTON_AFTER) {
-}
-
-void ButtonParameter::send(Supla::WebSender *sender) {
+bool ButtonParameter::isAvailable() {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto type = config.channels[i].type;
     if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED || type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
         type == CHANNEL_BUTTON_RESISTOR_LADDER) {
-      sender->tag("button").attr("type", "button").attr("onclick", "location.href='/buttons'").body("Button Parameters");
-      return;
+      return true;
     }
   }
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  sender->tag("button").attr("type", "button")
-      .attr("onclick", "location.href='/buttons'").body("Button Parameters");
+  return Supla::IoExpander::hasButtons();
+#else
+  return false;
 #endif
 }
 
-void ButtonParameter::sendCustom(Supla::WebSender *sender) {
+void ButtonParameter::send(Supla::WebSender *sender) {
   bool anyButton = false;
   bool anyNormalButton = false;
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
@@ -61,11 +58,6 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 #endif
     return;
   }
-
-  auto form = sender->tag("form");
-  form.attr("method", "POST").attr("action", "/buttons").close();
-  sender->tag("style").body(
-      ".button-settings h4+.form-field{border-top:0}");
 
 #if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
   constexpr bool showButtonFunctions = true;
@@ -201,8 +193,6 @@ void ButtonParameter::sendCustom(Supla::WebSender *sender) {
 #endif
 
   sendResistorLadderParameters(sender);
-  sender->tag("button").attr("type", "submit").body("Save");
-  form.end();
 }
 
 static void sendResistorLadderParameters(Supla::WebSender *sender) {

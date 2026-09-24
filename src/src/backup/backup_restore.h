@@ -1,17 +1,17 @@
 #pragma once
 
-#include "../network/custom_html_element.h"
 #include "../network/esp_web_server_auth.h"
+
+#include <supla/network/web_sender.h>
 
 namespace Supla {
 namespace Html {
 
-class BackupRestore : public Supla::CustomHtmlElement {
+class BackupRestore {
  public:
   explicit BackupRestore(Supla::EspWebServerAuth *server);
 
-  void send(Supla::WebSender *sender) override;
-  void sendCustom(Supla::WebSender *sender) override;
+  void sendSection(Supla::WebSender *sender);
 
  private:
   void download();

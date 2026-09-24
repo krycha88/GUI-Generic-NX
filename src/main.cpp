@@ -44,10 +44,8 @@
 #include "src/device/channel_manager.h"
 
 #include "src/template/template_board.h"
+#include "src/html/tools_parameter.h"
 #include "src/html/device_parameter.h"
-#ifdef SUPLA_BUTTON
-#include "src/html/button_parameter.h"
-#endif
 #include "src/html/gpio_parameter.h"
 #include "src/html/free_memory_display.h"
 #include "src/html/auth_parameters.h"
@@ -58,12 +56,6 @@
 #endif
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #include "src/io_expander/io_expander.h"
-#endif
-#ifdef SUPLA_HTTP_UPDATE
-#include "src/update/HTTPUpdateServer.h"
-#endif
-#ifdef SUPLA_BACKUP
-#include "src/backup/backup_restore.h"
 #endif
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
@@ -141,11 +133,8 @@ void setup() {
   new Supla::Html::StatusLedParameters;
   new Supla::Html::LocalWebServerParameter;
 
-#ifdef SUPLA_BUTTON
-  new Supla::Html::ButtonParameter;
-#endif
-#ifdef SUPLA_GPIO_PARAMETERS
-  new Supla::Html::GpioParameter;
+#ifdef SUPLA_IO_PARAMETERS
+  new Supla::Html::IoParameter;
 #endif
 
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -162,23 +151,13 @@ void setup() {
 
   new Supla::Html::AuthParameters;
 
-  Supla::CustomHtmlElement *updatePage = nullptr;
-#ifdef SUPLA_HTTP_UPDATE
-  updatePage = new Supla::Html::HTTPUpdateServer(&authServer);
-#endif
-  Supla::CustomHtmlElement *backupPage = nullptr;
-#ifdef SUPLA_BACKUP
-  backupPage = new Supla::Html::BackupRestore(&authServer);
-#endif
-
-  auto templateParameter = new Supla::Html::TemplateParameter(backupPage, updatePage);
-  authServer.addPage("/template", templateParameter);
+  new Supla::Html::ToolsParameter(&authServer);
 
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON
-    templateParameter->applyTemplateToChannels(TEMPLATE_JSON);
+    Supla::Html::TemplateParameter::applyTemplateToChannels(TEMPLATE_JSON);
 #else
-    templateParameter->applyTemplateToChannels("{\"GPIO\":[0,0,288]}");
+    Supla::Html::TemplateParameter::applyTemplateToChannels("{\"GPIO\":[0,0,288]}");
 #endif
   }
 

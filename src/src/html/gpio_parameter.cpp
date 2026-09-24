@@ -1,13 +1,17 @@
 #include "gpio_parameter.h"
 
-#ifdef SUPLA_GPIO_PARAMETERS
+#ifdef SUPLA_IO_PARAMETERS
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#ifdef SUPLA_BUTTON
+#include "button_parameter.h"
+#endif
 
 namespace Supla {
 namespace Html {
 
+#ifdef SUPLA_GPIO_PARAMETERS
 static bool isElectricalGpio(ChannelType type) {
   type = channelBase(type);
   return type == CHANNEL_RELAY || type == CHANNEL_LED ||
@@ -25,20 +29,31 @@ static const char *electricalTypeName(ChannelType type) {
     default: return "";
   }
 }
+#endif
 
-GpioParameter::GpioParameter() : Supla::CustomHtmlElement("/gpio-parameters", HTML_SECTION_BUTTON_AFTER) {
+IoParameter::IoParameter() : Supla::CustomHtmlElement("/io-parameters", HTML_SECTION_BUTTON_AFTER) {
 }
 
-void GpioParameter::send(Supla::WebSender *sender) {
+void IoParameter::send(Supla::WebSender *sender) {
+#ifdef SUPLA_BUTTON
+  if (ButtonParameter::isAvailable()) {
+    sender->tag("button").attr("type", "button")
+        .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
+    return;
+  }
+#endif
+#ifdef SUPLA_GPIO_PARAMETERS
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     if (isElectricalGpio(config.channels[i].type)) {
       sender->tag("button").attr("type", "button")
-          .attr("onclick", "location.href='/gpio-parameters'").body("GPIO Electrical Parameters");
+          .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
       return;
     }
   }
+#endif
 }
 
+#ifdef SUPLA_GPIO_PARAMETERS
 static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -96,23 +111,35 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
   }
   box.end();
 }
+#endif
 
-void GpioParameter::sendCustom(Supla::WebSender *sender) {
+void IoParameter::sendCustom(Supla::WebSender *sender) {
   auto form = sender->tag("form");
-  form.attr("method", "POST").attr("action", "/gpio-parameters").close();
-  sender->tag("style").body(".gpio-settings h4+.form-field{border-top:0}");
+  form.attr("method", "POST").attr("action", "/io-parameters").close();
+  sender->tag("style").body(
+      ".button-settings h4+.form-field,.gpio-settings h4+.form-field{border-top:0}");
 
+#ifdef SUPLA_BUTTON
+  ButtonParameter::send(sender);
+#endif
+#ifdef SUPLA_GPIO_PARAMETERS
   sendElectricalSettings(sender, CHANNEL_RELAY);
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
   sendElectricalSettings(sender, CHANNEL_BINARY_SENSOR);
   sendElectricalSettings(sender, CHANNEL_HVAC);
+#endif
 
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
 
-bool GpioParameter::handleResponse(const char *key, const char *value) {
+bool IoParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_BUTTON
+  if (ButtonParameter::handleResponse(key, value))
+    return true;
+#endif
+#ifdef SUPLA_GPIO_PARAMETERS
   const bool isLevel = strncmp(key, "gpioLevel", 9) == 0;
   const bool isPullup = strncmp(key, "gpioPullup", 10) == 0;
   if (!isLevel && !isPullup)
@@ -135,9 +162,18 @@ bool GpioParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   return true;
+#else
+  return false;
+#endif
+}
+
+void IoParameter::onProcessingEnd() {
+#ifdef SUPLA_BUTTON
+  ButtonParameter::onProcessingEnd();
+#endif
 }
 
 }  // namespace Html
 }  // namespace Supla
 
-#endif  // SUPLA_GPIO_PARAMETERS
+#endif  // SUPLA_IO_PARAMETERS

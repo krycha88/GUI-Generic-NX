@@ -92,7 +92,7 @@ static bool saveBuilderStage2Contract(const char *optionsHash) {
 #endif
 
 HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServerAuth *server, bool serial_debug)
-    : Supla::CustomHtmlElement("/update", HTML_SECTION_BUTTON_AFTER), _server(server), _serial_output(serial_debug) {
+    : _server(server), _serial_output(serial_debug) {
   auto *nativeServer = _server->getServerPtr();
 
   nativeServer->on(
@@ -117,11 +117,7 @@ HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServerAuth *server, bool serial_
 /* ============================================================
  *  HTML – strona OTA
  * ============================================================ */
-void HTTPUpdateServer::send(Supla::WebSender *sender) {
-  (void)sender;
-}
-
-void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
+void HTTPUpdateServer::sendSection(Supla::WebSender *sender) {
   if (!sender)
     return;
 

@@ -1,5 +1,4 @@
 #pragma once
-#include "../network/custom_html_element.h"
 #include "../network/esp_web_server_auth.h"
 
 #include <Arduino.h>
@@ -9,12 +8,11 @@
 namespace Supla {
 namespace Html {
 
-class HTTPUpdateServer : public Supla::CustomHtmlElement {
+class HTTPUpdateServer {
  public:
   HTTPUpdateServer(Supla::EspWebServerAuth *server, bool serial_debug = false);
 
-  void send(Supla::WebSender *sender) override;
-  void sendCustom(Supla::WebSender *sender) override;
+  void sendSection(Supla::WebSender *sender);
   void handleOnlineUpdate(bool doUpdate);
 
  protected:

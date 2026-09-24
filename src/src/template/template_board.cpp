@@ -71,13 +71,6 @@ void importTemplateName(const char *board) {
 }
 }  // namespace
 
-TemplateParameter::TemplateParameter(Supla::CustomHtmlElement *backupPage,
-    Supla::CustomHtmlElement *updatePage)
-    : Supla::CustomHtmlElement("/tools", HTML_SECTION_BUTTON_AFTER),
-      backupPage(backupPage),
-      updatePage(updatePage) {
-}
-
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 #ifdef ARDUINO_ARCH_ESP8266
   if (gpio == 6 || gpio == 7)
@@ -282,7 +275,7 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
   }
 }
 
-void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
+bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
 #ifdef ARDUINO_ARCH_ESP32
   constexpr uint8_t kGpioSlots = 36;
 #else
@@ -316,8 +309,7 @@ void TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   }
   Supla::sendFlash(sender, PSTR("]}"));
 
-  if (unsupported)
-    WebMessage::info("Some configured channels are not supported by the Tasmota template format");
+  return unsupported;
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
@@ -675,10 +667,6 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/tools'\">TOOLS</button>"));
-}
-
-void TemplateParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<h3>Template Import</h3>"));
@@ -699,15 +687,14 @@ void TemplateParameter::sendCustom(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("</textarea>"));
   Supla::sendFlash(sender, PSTR("<h3>Current Template</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
-  sendTemplateJson(sender);
+  const bool unsupported = sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
+  if (unsupported) {
+    sender->tag("div").attr("class", "info")
+        .body("Some configured channels are not supported by the Tasmota template format");
+  }
   Supla::sendFlash(sender, PSTR("<button type='submit'>Apply template</button></div></form>"));
 
-  if (backupPage)
-    backupPage->sendCustom(sender);
-
-  if (updatePage)
-    updatePage->sendCustom(sender);
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)

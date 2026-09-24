@@ -130,7 +130,7 @@ size_t readOctal(const char *value, size_t length, bool *valid) {
 }  // namespace
 
 BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
-    : Supla::CustomHtmlElement("/backup", HTML_SECTION_BUTTON_AFTER), server(webServer) {
+    : server(webServer) {
   if (!server)
     return;
   auto *nativeServer = server->getServerPtr();
@@ -145,11 +145,7 @@ BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
       }, [this]() { upload(); });
 }
 
-void BackupRestore::send(Supla::WebSender *sender) {
-  (void)sender;
-}
-
-void BackupRestore::sendCustom(Supla::WebSender *sender) {
+void BackupRestore::sendSection(Supla::WebSender *sender) {
   auto box = sender->tag("div");
   box.attr("class", "box").body([&]() {
     sender->tag("h3").body("Backup / Restore");

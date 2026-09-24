@@ -27,7 +27,7 @@ class CustomHtmlElement : public HtmlElement {
   }
 
  private:
-  static constexpr uint8_t MAX_ELEMENTS = 11;
+  static constexpr uint8_t MAX_ELEMENTS = 8;
 
   const char *url_;
 

@@ -2,19 +2,16 @@
 
 #include <supla/network/web_sender.h>
 #include <supla/tools.h>
-#include "../network/custom_html_element.h"
 
 namespace Supla {
 namespace Html {
 
-class ButtonParameter : public Supla::CustomHtmlElement {
+class ButtonParameter {
  public:
-  ButtonParameter();
-
-  void send(Supla::WebSender *sender) override;
-  void sendCustom(Supla::WebSender *sender) override;
-  bool handleResponse(const char *key, const char *value) override;
-  void onProcessingEnd() override;
+  static bool isAvailable();
+  static void send(Supla::WebSender *sender);
+  static bool handleResponse(const char *key, const char *value);
+  static void onProcessingEnd();
 };
 
 }  // namespace Html
