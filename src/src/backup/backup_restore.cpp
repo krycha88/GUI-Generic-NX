@@ -154,9 +154,9 @@ void BackupRestore::sendCustom(Supla::WebSender *sender) {
   box.attr("class", "box").body([&]() {
     sender->tag("h3").body("Backup / Restore");
     sender->tag("p").body("Backup contains the device configuration, including credentials.");
-    auto download = sender->tag("a");
-    download.attr("href", "/backup/download").body([&]() {
-      sender->tag("button").attr("type", "button").body("Download backup");
+    auto download = sender->tag("form");
+    download.attr("method", "GET").attr("action", "/backup/download").body([&]() {
+      sender->tag("button").attr("type", "submit").body("Download backup");
     });
     auto form = sender->tag("form");
     form.attr("method", "POST").attr("action", "/backup/restore")
