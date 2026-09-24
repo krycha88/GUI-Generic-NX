@@ -369,6 +369,13 @@ opisaną w `.codex/analyst.md`.
 Nie modyfikuj kodu podczas analizy, chyba że użytkownik
 wyraźnie o to poprosi.
 
+### Lokalizacja raportow analitycznych
+
+* Wszystkie nowe raporty analityczne Markdown zapisuj w folderze `analiz/`.
+* Nie zapisuj plikow `ANALIZA*.md`, `analysis*.md` ani innych raportow w katalogu glownym repozytorium.
+* Jezeli procedura z `.codex/analyst.md` wymaga utworzenia raportu, sciezka `analiz/<nazwa_raportu>.md` jest obowiazkowa i ma pierwszenstwo przed przykladowa sciezka bez folderu.
+* Przed utworzeniem raportu sprawdz, czy plik o tej nazwie istnieje juz w `analiz/`; kolejne iteracje dopisuj do istniejacego pliku zgodnie z procedura analityczna.
+
 ## Language
 
 Respond in the same language as the user's request.
