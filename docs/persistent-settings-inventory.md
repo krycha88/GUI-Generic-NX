@@ -211,7 +211,7 @@ the component `onSaveState`/`onLoadState` methods linked above,
 [CSE_7766.cpp](../src/src/sensor/CSE_7766.cpp),
 [PzemV3.h](../lib/supla-device/src/supla/sensor/PzemV3.h),
 [HTTPUpdateServer.cpp](../src/src/update/HTTPUpdateServer.cpp),
-[ota_contract.h](../src/src/update/ota_contract.h).
+[ota_contract.h](../update/stage2/src/ota_contract.h).
 
 `Eeprom::init()` calls `EEPROM.begin(1024)` on ESP8266 and `EEPROM.begin(512)`
 on ESP32 when no size override is supplied. `main.cpp` supplies only starting

@@ -33,7 +33,7 @@ physical addresses must never be assumed for ESP32.
 Sources: [storage.h](../lib/supla-device/src/supla/storage/storage.h),
 [simple_state.cpp](../lib/supla-device/src/supla/storage/simple_state.cpp),
 [eeprom.cpp](../lib/supla-device/src/supla/storage/eeprom.cpp),
-[main.cpp](../src/main.cpp), [ota_contract.h](../src/src/update/ota_contract.h).
+[main.cpp](../src/main.cpp), [ota_contract.h](../update/stage2/src/ota_contract.h).
 
 ## Proposed memory layout and ownership
 

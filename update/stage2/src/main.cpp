@@ -1,10 +1,10 @@
 /*
  * ESP8285 1 MiB recovery-only Stage2 downloader.
  *
- * This program intentionally has no independent OTA format. The main
- * firmware owns ota_contract.h and writes the only accepted record. It is
- * never installed automatically because a 1 MiB part cannot preserve the
- * main image, a full staging image, and LittleFS simultaneously.
+ * This program intentionally has no independent OTA format. Both firmware
+ * stages share ota_contract.h and the main firmware writes the record. The
+ * temporary image is staged below LittleFS so configuration survives when
+ * the downloaded image fits in that reduced area.
  */
 #include <Arduino.h>
 #ifdef SUPLA_STAGE2_RECOVERY
@@ -57,9 +57,10 @@ static uint8_t sector_buffer[OTA_STAGE2_FLASH_SECTOR_SIZE] __attribute__((aligne
 static uint16_t sector_used;
 static uint32_t content_length;
 static uint32_t received;
-// End of the temporary download area. The target firmware layout always
-// remains 1 MiB; on larger chips staging is placed above that first MiB.
-static uint32_t stage_storage_end = OTA_STAGE2_APP_AREA_END;
+// End of the temporary download area. On 1 MiB parts staging must stop before
+// LittleFS; on larger chips it is placed above the target's first MiB.
+static uint32_t stage_storage_end = OTA_STAGE2_FILESYSTEM_START;
+static uint32_t stage_storage_start = OTA_STAGE2_LOADER_IMAGE_END;
 static uint32_t stage_start;
 static uint32_t write_address;
 static bool headers_done;
@@ -154,6 +155,8 @@ static void start_recovery(const char *reason) {
 
 static_assert(OTA_STAGE2_APP_AREA_END <= OTA_STAGE2_EEPROM_FLASH_OFFSET,
               "Stage2 application area overlaps EEPROM");
+static_assert(OTA_STAGE2_LOADER_IMAGE_END < OTA_STAGE2_FILESYSTEM_START,
+              "Stage2 leaves no staging area before LittleFS");
 static_assert(OTA_STAGE2_EEPROM_FLASH_OFFSET < OTA_STAGE2_RF_CAL_FLASH_OFFSET,
               "Stage2 EEPROM overlaps RF calibration");
 static_assert(OTA_STAGE2_RF_CAL_FLASH_OFFSET < OTA_STAGE2_SDK_FLASH_OFFSET,
@@ -277,6 +280,13 @@ static bool option_hash_is_valid() {
 }
 
 static bool verify_flash_size() {
+  const uint32_t sketch_size = ESP.getSketchSize();
+  if (!sketch_size) return false;
+  stage_storage_start = align_up(sketch_size);
+  if (stage_storage_start > OTA_STAGE2_LOADER_IMAGE_END ||
+      stage_storage_start >= OTA_STAGE2_FILESYSTEM_START) return false;
+  Serial.print("Stage2 image end: 0x"); Serial.println(stage_storage_start, HEX);
+
   uint32_t flash_id = spi_flash_get_id();
   uint8_t capacity = static_cast<uint8_t>((flash_id >> 16) & 0xffU);
   Serial.print("Stage2 flash ID: 0x"); Serial.println(flash_id, HEX);
@@ -296,7 +306,7 @@ static bool verify_flash_size() {
     Serial.print("Stage2 staging above 1 MiB; staging end: 0x");
     Serial.println(stage_storage_end, HEX);
   } else {
-    Serial.println("Stage2 staging in 1 MiB recovery area; LittleFS cannot be preserved");
+    Serial.println("Stage2 staging below LittleFS in 1 MiB recovery area");
   }
   return true;
 }
@@ -347,7 +357,7 @@ static bool parse_headers() {
   if (*value != '\r' && *value != '\n') return false;
   const uint32_t stage_floor = stage_storage_end > OTA_STAGE2_FLASH_SIZE_BYTES
                                    ? OTA_STAGE2_FLASH_SIZE_BYTES
-                                   : OTA_STAGE2_LOADER_IMAGE_END;
+                                   : stage_storage_start;
   const uint32_t max_image_size = stage_storage_end - stage_floor;
   if (length < OTA_STAGE2_MIN_IMAGE_SIZE || length > max_image_size) return false;
   content_length = length;
@@ -419,7 +429,8 @@ static bool validate_image() {
     if (!segment.size || segment.size > content_length - position) return false;
     if (segment.address >= 0x40200000UL && segment.address < 0x40300000UL) {
       uint32_t flash_offset = segment.address - 0x40200000UL;
-      if (flash_offset >= OTA_STAGE2_APP_AREA_END || segment.size > OTA_STAGE2_APP_AREA_END - flash_offset) return false;
+      if (flash_offset >= OTA_STAGE2_FILESYSTEM_START ||
+          segment.size > OTA_STAGE2_FILESYSTEM_START - flash_offset) return false;
       has_irom = true;
     }
     else if (!((segment.address >= 0x3ffe8000UL && segment.address <= 0x3fffffffUL && segment.size <= 0x40000000UL - segment.address) ||
@@ -570,7 +581,7 @@ void setup() {
     fail("invalid required OTA fields");
     return;
   }
-  Serial.println("WARNING: this is recovery-only; the 64 KiB LittleFS region cannot be preserved on 1 MiB flash.");
+  Serial.println("Stage2 will preserve the 64 KiB LittleFS region.");
   if (!verify_flash_size()) {
     fail("unsupported flash size; expected 1 MiB");
     return;
