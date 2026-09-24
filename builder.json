@@ -1,5 +1,5 @@
 {
-	"version": "6.1.0",
+	"version": "26.09.24",
 	"Opis struktury": {
 		"flagi techniczne build_flags": {
 			"-Wall": "Podstawowy zestaw ostrzeżeń kompilatora.",
