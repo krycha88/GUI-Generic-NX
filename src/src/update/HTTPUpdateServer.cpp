@@ -37,8 +37,16 @@ static bool getStage2ActivityLedGpio(uint8_t *gpio) {
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const ChannelConfig &channel = config.channels[i];
-    if (channel.group == 1 &&
-        (channel.type == CHANNEL_LED || channel.type == CHANNEL_LED_INVERTED) &&
+    if (channelBase(channel.type) == CHANNEL_STATUS_LED &&
+        channel.gpio >= 0 && channel.gpio <= 16) {
+      *gpio = static_cast<uint8_t>(channel.gpio);
+      return true;
+    }
+  }
+
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const ChannelConfig &channel = config.channels[i];
+    if (channel.group == 1 && channelBase(channel.type) == CHANNEL_LED &&
         channel.gpio >= 0 && channel.gpio <= 16) {
       *gpio = static_cast<uint8_t>(channel.gpio);
       return true;
@@ -110,9 +118,7 @@ HTTPUpdateServer::HTTPUpdateServer(Supla::EspWebServerAuth *server, bool serial_
  *  HTML – strona OTA
  * ============================================================ */
 void HTTPUpdateServer::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type=\"button\" onclick=\"location.href='/update';\">"
-      "UPDATE"
-      "</button>"));
+  (void)sender;
 }
 
 void HTTPUpdateServer::sendCustom(Supla::WebSender *sender) {
@@ -224,8 +230,8 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
             UpdateURL stage2Update(OTA_STAGE2_URL);
             if (stage2Update.update() == HTTP_UPDATE_OK &&
                 saveBuilderStage2Contract(_optionsHash)) {
-              WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true, "/update");
-              nativeServer->sendHeader(F("Location"), F("/update"), true);
+              WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true, "/tools");
+              nativeServer->sendHeader(F("Location"), F("/tools"), true);
               nativeServer->send(303, F("text/plain"), "");
               SUPLA_LOG_INFO("Rebooting into Stage2");
               SuplaDevice.scheduleSoftRestart(5000);
@@ -244,8 +250,8 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
           break;
 
         case HTTP_UPDATE_OK:
-          WebMessage::success("Update successful. Rebooting...", true, "/update");
-          nativeServer->sendHeader(F("Location"), F("/update"), true);
+          WebMessage::success("Update successful. Rebooting...", true, "/tools");
+          nativeServer->sendHeader(F("Location"), F("/tools"), true);
           nativeServer->send(303, F("text/plain"), "");
           SuplaDevice.scheduleSoftRestart(5000);
           break;
@@ -259,7 +265,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
   }
 
   // zawsze redirect
-  nativeServer->sendHeader("Location", "/update", true);
+  nativeServer->sendHeader("Location", "/tools", true);
   nativeServer->send(303, "text/plain", "");
 
 #endif
@@ -368,14 +374,14 @@ void HTTPUpdateServer::successUpdateManualRefresh() {
     return;
 
   if (!_uploadAuthorized || !_manualUpdateSuccessful) {
-    nativeServer->sendHeader("Location", "/update", true);
+    nativeServer->sendHeader("Location", "/tools", true);
     nativeServer->send(303, "text/plain", "");
     return;
   }
 
   WebMessage::success("Firmware uploaded. Rebooting...");
   SuplaDevice.scheduleSoftRestart(5000);
-  nativeServer->sendHeader("Location", "/update", true);
+  nativeServer->sendHeader("Location", "/tools", true);
   nativeServer->send(303, "text/plain", "");
 }
 

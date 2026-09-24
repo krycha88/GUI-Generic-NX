@@ -15,6 +15,7 @@ static const char gpioFunctionsText1[] PROGMEM = "Relay";
 static const char gpioFunctionsText3[] PROGMEM = "Button";
 static const char gpioFunctionsText36[] PROGMEM = "Button, resistor ladder";
 static const char gpioFunctionsText7[] PROGMEM = "LED";
+static const char gpioFunctionsText39[] PROGMEM = "Status LED";
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
 static const char gpioFunctionsText11[] PROGMEM = "HVAC thermostat output";
@@ -52,6 +53,8 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
     {gpioFunctionsText7, CHANNEL_LED, BASE_LED, true, false},
     {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_LED, true, false},
+    {gpioFunctionsText39, CHANNEL_STATUS_LED, BASE_LED, false, false},
+    {gpioFunctionsText39, CHANNEL_STATUS_LED_INVERTED, BASE_LED, false, false},
 
 #ifdef SUPLA_DS18B20
     {gpioFunctionsText9, CHANNEL_DS18X20, BASE_DS18X20, false, false},

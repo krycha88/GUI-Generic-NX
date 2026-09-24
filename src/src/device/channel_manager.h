@@ -84,6 +84,7 @@ class ChannelManager {
 #endif
 
   void processLedStatus(const ChannelConfig &c);
+  void processStatusLed(const ChannelConfig &c);
 
 #ifdef SUPLA_ROLLERSHUTTER
   void processRoller(const ChannelConfig &c);

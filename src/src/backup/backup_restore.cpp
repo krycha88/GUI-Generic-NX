@@ -140,13 +140,13 @@ BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
         if (!server->checkAuth())
           return;
         auto *nativeServer = server->getServerPtr();
-        nativeServer->sendHeader("Location", "/backup", true);
+        nativeServer->sendHeader("Location", "/tools", true);
         nativeServer->send(303, "text/plain", "");
       }, [this]() { upload(); });
 }
 
 void BackupRestore::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/backup'\">BACKUP</button>"));
+  (void)sender;
 }
 
 void BackupRestore::sendCustom(Supla::WebSender *sender) {
@@ -257,7 +257,7 @@ void BackupRestore::download() {
     }
     LittleFS.end();
   }
-  nativeServer->sendHeader("Location", "/backup", true);
+  nativeServer->sendHeader("Location", "/tools", true);
   nativeServer->send(303, "text/plain", "");
 }
 
@@ -309,7 +309,7 @@ void BackupRestore::upload() {
         LittleFS.end();
       }
       if (restored) {
-        WebMessage::success("Configuration restored. Rebooting...", true, "/backup");
+        WebMessage::success("Configuration restored. Rebooting...", true, "/tools");
         SuplaDevice.scheduleSoftRestart(5000);
       } else {
         WebMessage::error("Configuration restore failed");

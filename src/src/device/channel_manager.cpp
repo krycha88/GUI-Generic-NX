@@ -46,6 +46,10 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
+      case CHANNEL_STATUS_LED:
+        processStatusLed(c);
+        break;
+
 #ifdef SUPLA_LIMIT_SWITCH
       case CHANNEL_BINARY_SENSOR:
         processBinarySensor(c);
@@ -130,12 +134,10 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_RELAY
 void ChannelManager::processRelay(const ChannelConfig &c) {
-  RelayEntry relayEntry;
+  auto &relayEntry = relays[c.suplaChannelNumber];
   relayEntry.index = c.group;
   relayEntry.relayGpio = c.gpio;
   relayEntry.activeLow = !channelIsInverted(c.type);
-
-  relays[c.suplaChannelNumber] = relayEntry;
 }
 #endif
 
@@ -313,14 +315,32 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
   bool invert = channelIsInverted(c.type);
 
   if (c.group == 1) {
-    new Supla::Device::StatusLed(c.gpio, invert);
+    bool hasDedicatedStatusLed = false;
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      if (channelBase(config.channels[i].type) == CHANNEL_STATUS_LED) {
+        hasDedicatedStatusLed = true;
+        break;
+      }
+    }
+    if (!hasDedicatedStatusLed)
+      new Supla::Device::StatusLed(c.gpio, invert);
   }
+
 #ifdef SUPLA_RELAY
-  if (relays.count(c.group)) {
-    relays[c.group].ledGpio = c.gpio;
-    relays[c.group].ledInverted = invert;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channelBase(channel.type) == CHANNEL_RELAY && channel.group == c.group) {
+      auto &relay = relays[channel.suplaChannelNumber];
+      relay.ledGpio = c.gpio;
+      relay.ledInverted = invert;
+      break;
+    }
   }
 #endif
+}
+
+void ChannelManager::processStatusLed(const ChannelConfig &c) {
+  new Supla::Device::StatusLed(c.gpio, channelIsInverted(c.type));
 }
 
 // ======================================================================

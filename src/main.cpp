@@ -160,16 +160,19 @@ void setup() {
   new Supla::Html::OledParameter;
 #endif
 
-  auto templateParameter = new Supla::Html::TemplateParameter;
-
   new Supla::Html::AuthParameters;
 
+  Supla::CustomHtmlElement *updatePage = nullptr;
 #ifdef SUPLA_HTTP_UPDATE
-  new Supla::Html::HTTPUpdateServer(&authServer);
+  updatePage = new Supla::Html::HTTPUpdateServer(&authServer);
 #endif
+  Supla::CustomHtmlElement *backupPage = nullptr;
 #ifdef SUPLA_BACKUP
-  new Supla::Html::BackupRestore(&authServer);
+  backupPage = new Supla::Html::BackupRestore(&authServer);
 #endif
+
+  auto templateParameter = new Supla::Html::TemplateParameter(backupPage, updatePage);
+  authServer.addPage("/template", templateParameter);
 
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON

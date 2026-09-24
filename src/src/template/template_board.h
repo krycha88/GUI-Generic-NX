@@ -13,7 +13,8 @@ namespace Supla {
 namespace Html {
 class TemplateParameter : public Supla::CustomHtmlElement {
  public:
-  TemplateParameter();
+  TemplateParameter(Supla::CustomHtmlElement *backupPage = nullptr,
+      Supla::CustomHtmlElement *updatePage = nullptr);
   int getOrCreateTemplateGroup(int base, int gpioJSON);
   int getFunctionIndexFromEnum(int id);
   uint8_t getGPIO(uint8_t gpio);
@@ -26,6 +27,10 @@ class TemplateParameter : public Supla::CustomHtmlElement {
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
+
+ private:
+  Supla::CustomHtmlElement *backupPage;
+  Supla::CustomHtmlElement *updatePage;
 };
 
 }  // namespace Html

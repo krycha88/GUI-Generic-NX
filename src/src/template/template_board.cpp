@@ -71,7 +71,11 @@ void importTemplateName(const char *board) {
 }
 }  // namespace
 
-TemplateParameter::TemplateParameter() : Supla::CustomHtmlElement("/template", HTML_SECTION_BUTTON_AFTER) {
+TemplateParameter::TemplateParameter(Supla::CustomHtmlElement *backupPage,
+    Supla::CustomHtmlElement *updatePage)
+    : Supla::CustomHtmlElement("/tools", HTML_SECTION_BUTTON_AFTER),
+      backupPage(backupPage),
+      updatePage(updatePage) {
 }
 
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
@@ -153,15 +157,19 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewLed2:
     case NewLed3:
     case NewLed4:
-    case NewLedLink:
       return getFunctionByType(CHANNEL_LED);
+
+    case NewLedLink:
+      return getFunctionByType(CHANNEL_STATUS_LED);
 
     case NewLed1i:
     case NewLed2i:
     case NewLed3i:
     case NewLed4i:
-    case NewLedLinki:
       return getFunctionByType(CHANNEL_LED_INVERTED);
+
+    case NewLedLinki:
+      return getFunctionByType(CHANNEL_STATUS_LED_INVERTED);
 
     case NewDS18x20:
       return getFunctionByType(CHANNEL_DS18X20);
@@ -217,6 +225,8 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return inverted ? (group <= 4 ? NewButton1n + group - 1 : NewNone) : (group <= 8 ? NewButton1 + group - 1 : NewNone);
     case CHANNEL_LED:
       return group <= 4 ? (inverted ? NewLed1i : NewLed1) + group - 1 : NewNone;
+    case CHANNEL_STATUS_LED:
+      return inverted ? NewLedLinki : NewLedLink;
     case CHANNEL_DS18X20:
       return NewDS18x20;
     case CHANNEL_DHT22:
@@ -665,11 +675,11 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/template'\">Template Tasmota</button>"));
+  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/tools'\">TOOLS</button>"));
 }
 
 void TemplateParameter::sendCustom(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/template'>"));
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<h3>Template Import</h3>"));
 
@@ -688,10 +698,16 @@ void TemplateParameter::sendCustom(Supla::WebSender *sender) {
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 
   Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>Current Template</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
+  Supla::sendFlash(sender, PSTR("<h3>Current Template</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
   sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("</div><button type='submit'>Apply template</button></form>"));
+  Supla::sendFlash(sender, PSTR("<button type='submit'>Apply template</button></div></form>"));
+
+  if (backupPage)
+    backupPage->sendCustom(sender);
+
+  if (updatePage)
+    updatePage->sendCustom(sender);
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)

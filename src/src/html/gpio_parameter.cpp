@@ -10,13 +10,15 @@ namespace Html {
 
 static bool isElectricalGpio(ChannelType type) {
   type = channelBase(type);
-  return type == CHANNEL_RELAY || type == CHANNEL_LED || type == CHANNEL_BINARY_SENSOR;
+  return type == CHANNEL_RELAY || type == CHANNEL_LED ||
+         type == CHANNEL_STATUS_LED || type == CHANNEL_BINARY_SENSOR;
 }
 
 static const char *electricalTypeName(ChannelType type) {
   switch (channelBase(type)) {
     case CHANNEL_RELAY: return "Relay";
     case CHANNEL_LED: return "LED";
+    case CHANNEL_STATUS_LED: return "Status LED";
     case CHANNEL_BINARY_SENSOR: return "Binary sensor";
     default: return "";
   }
@@ -100,6 +102,7 @@ void GpioParameter::sendCustom(Supla::WebSender *sender) {
 
   sendElectricalSettings(sender, CHANNEL_RELAY);
   sendElectricalSettings(sender, CHANNEL_LED);
+  sendElectricalSettings(sender, CHANNEL_STATUS_LED);
   sendElectricalSettings(sender, CHANNEL_BINARY_SENSOR);
 
   sender->tag("button").attr("type", "submit").body("Save");

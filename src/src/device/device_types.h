@@ -48,9 +48,10 @@ enum ChannelType : uint8_t
 
   CHANNEL_CCT_WARM,
   CHANNEL_CCT_COLD,
+  CHANNEL_STATUS_LED,
 };
 
-static_assert(CHANNEL_CCT_COLD <= 0x3F, "Channel type bits overlap channel flags");
+static_assert(CHANNEL_STATUS_LED <= 0x3F, "Channel type bits overlap channel flags");
 
 constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;
@@ -85,6 +86,7 @@ constexpr ChannelType CHANNEL_BUTTON_INVERTED = channelInverted(CHANNEL_BUTTON);
 constexpr ChannelType CHANNEL_BUTTON_NOPULLUP = channelWithoutPullup(CHANNEL_BUTTON);
 constexpr ChannelType CHANNEL_BUTTON_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BUTTON));
 constexpr ChannelType CHANNEL_LED_INVERTED = channelInverted(CHANNEL_LED);
+constexpr ChannelType CHANNEL_STATUS_LED_INVERTED = channelInverted(CHANNEL_STATUS_LED);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED = channelInverted(CHANNEL_BINARY_SENSOR);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_NOPULLUP = channelWithoutPullup(CHANNEL_BINARY_SENSOR);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BINARY_SENSOR));
