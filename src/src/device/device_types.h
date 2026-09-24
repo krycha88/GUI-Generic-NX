@@ -172,4 +172,4 @@ struct GpioFunction {
 #define MAX_HVAC_CHANNELS 4
 #endif
 
-constexpr uint8_t MAX_CONTROL_GROUPS = MAX_RELAY_CHANNELS;
+constexpr uint8_t MAX_CONTROL_GROUPS = 32;

@@ -178,6 +178,8 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   }
 
   uint8_t candidate = base + (group - 1);
+  if (candidate >= SUPLA_CHANNELMAXCOUNT)
+    return findLowestFreeSuplaChannel(base);
 
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   if (Supla::IoExpander::isChannelUsed(candidate))
