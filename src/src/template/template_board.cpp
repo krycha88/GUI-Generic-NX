@@ -250,9 +250,23 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_RGBW_W:
       return NewPWM4;
     case CHANNEL_CCT_WARM:
-      return NewPWM1;
-    case CHANNEL_CCT_COLD:
-      return NewPWM2;
+    case CHANNEL_CCT_COLD: {
+      bool hasRgb = false;
+      for (uint8_t i = 0; i < config.channelCount; ++i) {
+        const auto &candidate = config.channels[i];
+        const ChannelType candidateType = channelBase(candidate.type);
+        if (candidate.group == channel.group &&
+            (candidateType == CHANNEL_RGB_R ||
+             candidateType == CHANNEL_RGB_G ||
+             candidateType == CHANNEL_RGB_B)) {
+          hasRgb = true;
+          break;
+        }
+      }
+      if (type == CHANNEL_CCT_WARM)
+        return hasRgb ? NewPWM4 : NewPWM1;
+      return hasRgb ? NewPWM5 : NewPWM2;
+    }
 #endif
     case CHANNEL_BUTTON_RESISTOR_LADDER:
       return NewButtonResistorLadder;
@@ -385,7 +399,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     if (oldVersion)
       pwm = convertOldToNew(pwm);
 #endif
-    if (pwm >= NewPWM1 && pwm <= NewPWM4)
+    if (pwm >= NewPWM1 && pwm <= NewPWM5)
       ++pwmCount;
     pwmStart = strchr(pwmStart, ',');
     if (!pwmStart)
@@ -411,11 +425,11 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
     if (gpioJSON != NewNone && gpioJSON != NewUsers) {
-      GpioFunction func;
-      if (gpioJSON >= NewPWM1 && gpioJSON <= NewPWM4) {
+      GpioFunction func{};
+      if (gpioJSON >= NewPWM1 && gpioJSON <= NewPWM5) {
 #ifdef SUPLA_RGBW
         if (pwmCount == 1 && gpioJSON == NewPWM1)
-          func = getFunctionByType(CHANNEL_DIMMER_W);
+          func = getFunctionByType(CHANNEL_CCT_WARM);
         else if (pwmCount == 3) {
           if (gpioJSON == NewPWM1)
             func = getFunctionByType(CHANNEL_RGB_R);
@@ -426,13 +440,25 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         }
         else if (pwmCount == 4) {
           if (gpioJSON == NewPWM1)
-            func = getFunctionByType(CHANNEL_RGBW_R);
+            func = getFunctionByType(CHANNEL_RGB_R);
           else if (gpioJSON == NewPWM2)
-            func = getFunctionByType(CHANNEL_RGBW_G);
+            func = getFunctionByType(CHANNEL_RGB_G);
           else if (gpioJSON == NewPWM3)
-            func = getFunctionByType(CHANNEL_RGBW_B);
+            func = getFunctionByType(CHANNEL_RGB_B);
           else if (gpioJSON == NewPWM4)
-            func = getFunctionByType(CHANNEL_RGBW_W);
+            func = getFunctionByType(CHANNEL_CCT_WARM);
+        }
+        else if (pwmCount == 5) {
+          if (gpioJSON == NewPWM1)
+            func = getFunctionByType(CHANNEL_RGB_R);
+          else if (gpioJSON == NewPWM2)
+            func = getFunctionByType(CHANNEL_RGB_G);
+          else if (gpioJSON == NewPWM3)
+            func = getFunctionByType(CHANNEL_RGB_B);
+          else if (gpioJSON == NewPWM4)
+            func = getFunctionByType(CHANNEL_CCT_WARM);
+          else if (gpioJSON == NewPWM5)
+            func = getFunctionByType(CHANNEL_CCT_COLD);
         }
         if (pwmCount == 2) {
           if (gpioJSON == NewPWM1)
