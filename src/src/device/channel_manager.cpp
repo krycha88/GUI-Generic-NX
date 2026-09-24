@@ -390,6 +390,7 @@ void ChannelManager::processHvac(const ChannelConfig &c) {
   auto &entry = hvacs[c.suplaChannelNumber];
   entry.outputGpio = c.gpio;
   entry.thermometerChannel = findFirstThermometerChannel();
+  entry.highIsOn = channelIsInverted(c.type);
 }
 
 int16_t ChannelManager::findFirstThermometerChannel() const {
@@ -708,7 +709,8 @@ void ChannelManager::initHvacs() {
     if (hvacConfig.outputGpio < 0)
       continue;
 
-    auto *output = new Supla::Control::InternalPinOutput(hvacConfig.outputGpio);
+    auto *output = new Supla::Control::InternalPinOutput(
+        hvacConfig.outputGpio, hvacConfig.highIsOn);
     auto *hvac = new Supla::Control::HvacBase(output);
     hvac->getChannel()->setChannelNumber(entry.first);
     hvac->setHeatingAndCoolingSupported(true);

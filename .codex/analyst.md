@@ -102,7 +102,8 @@ Gdy analiza dochodzi do fazy wdrożenia (Krok 9), wygeneruj plan ściśle wedłu
 
 ## Zasady zapisu wyników:
 * Po zakończeniu analizy Twoim obowiązkiem jest wygenerowanie i zapisanie pełnego raportu w
-  pliku `*.md` (np. `ANALIZA.md` lub `analysis_<temat>.md`).
+  katalogu `analiz/`, w pliku `*.md` (np. `analiz/ANALIZA.md` lub `analiz/analysis_<temat>.md`).
+* Nigdy nie zapisuj raportów analitycznych w głównym katalogu projektu. Jeśli katalog `analiz/` nie istnieje, utwórz go przed zapisem raportu.
 * Użyj do tego narzędzia `write_to_file`. Zawsze weryfikuj istnienie pliku raportu przed zapisem. Jeśli plik istnieje i trwa kolejna iteracja, dopisuj wnioski na końcu dokumentu z nowym nagłówkiem czasu/iteracji, zamiast nadpisywać cały plik.
 * Raport musi mieć czytelną strukturę:
     - Cel i zakres analizy

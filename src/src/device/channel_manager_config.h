@@ -166,6 +166,7 @@ struct HvacEntry {
   Supla::Control::HvacBase *ptr = nullptr;
   int8_t outputGpio = -1;
   int8_t thermometerChannel = -1;
+  bool highIsOn = false;
 };
 #endif
 

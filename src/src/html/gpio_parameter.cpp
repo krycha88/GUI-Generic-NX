@@ -11,7 +11,8 @@ namespace Html {
 static bool isElectricalGpio(ChannelType type) {
   type = channelBase(type);
   return type == CHANNEL_RELAY || type == CHANNEL_LED ||
-         type == CHANNEL_STATUS_LED || type == CHANNEL_BINARY_SENSOR;
+         type == CHANNEL_STATUS_LED || type == CHANNEL_BINARY_SENSOR ||
+         type == CHANNEL_HVAC;
 }
 
 static const char *electricalTypeName(ChannelType type) {
@@ -20,6 +21,7 @@ static const char *electricalTypeName(ChannelType type) {
     case CHANNEL_LED: return "LED";
     case CHANNEL_STATUS_LED: return "Status LED";
     case CHANNEL_BINARY_SENSOR: return "Binary sensor";
+    case CHANNEL_HVAC: return "HVAC thermostat output";
     default: return "";
   }
 }
@@ -104,6 +106,7 @@ void GpioParameter::sendCustom(Supla::WebSender *sender) {
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
   sendElectricalSettings(sender, CHANNEL_BINARY_SENSOR);
+  sendElectricalSettings(sender, CHANNEL_HVAC);
 
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();

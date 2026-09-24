@@ -87,6 +87,7 @@ constexpr ChannelType CHANNEL_BUTTON_NOPULLUP = channelWithoutPullup(CHANNEL_BUT
 constexpr ChannelType CHANNEL_BUTTON_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BUTTON));
 constexpr ChannelType CHANNEL_LED_INVERTED = channelInverted(CHANNEL_LED);
 constexpr ChannelType CHANNEL_STATUS_LED_INVERTED = channelInverted(CHANNEL_STATUS_LED);
+constexpr ChannelType CHANNEL_HVAC_INVERTED = channelInverted(CHANNEL_HVAC);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED = channelInverted(CHANNEL_BINARY_SENSOR);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_NOPULLUP = channelWithoutPullup(CHANNEL_BINARY_SENSOR);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BINARY_SENSOR));

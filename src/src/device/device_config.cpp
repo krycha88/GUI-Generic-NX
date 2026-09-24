@@ -66,6 +66,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_HVAC
   {gpioFunctionsText11, CHANNEL_HVAC, BASE_THERMOSTAT, true, false},
+  {gpioFunctionsText11, CHANNEL_HVAC_INVERTED, BASE_THERMOSTAT, true, false},
 #endif
 
 #ifdef SUPLA_PZEM
