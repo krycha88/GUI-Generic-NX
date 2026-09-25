@@ -377,10 +377,7 @@
 			"name": "Przekaźniki",
 			"desc": "Ustawienia urządzenia->Przekaźniki. Umożliwia obsługę przekaźników.",
 			"defOn": false,
-			"depOn": [
-				"SUPLA_ROLLERSHUTTER",
-				"SUPLA_LED"
-			],
+			"depOn": ["SUPLA_ROLLERSHUTTER", "SUPLA_LED"],
 			"en": {
 				"name": "Relays",
 				"desc": "Device settings->Relays. It enables the operation of relays."
@@ -401,15 +398,8 @@
 		"SUPLA_BUTTON": {
 			"name": "Przyciski",
 			"desc": "Ustawienia urządzenia->Przyciski. Umożliwia obsługę przycisków wraz z innymi funkcjonalnościami.",
-			"depOn": [
-				"SUPLA_ROLLERSHUTTER",
-				"SUPLA_RGBW",
-				"SUPLA_ACTION_TRIGGER",
-				"SUPLA_OLED"
-			],
-			"depOpt": [
-				"SUPLA_ACTION_TRIGGER"
-			],
+			"depOn": ["SUPLA_ROLLERSHUTTER", "SUPLA_RGBW", "SUPLA_ACTION_TRIGGER", "SUPLA_OLED"],
+			"depOpt": ["SUPLA_ACTION_TRIGGER"],
 			"en": {
 				"name": "Buttons",
 				"desc": "Device settings->Buttons. It allows the operation of buttons along with other functionalities."
@@ -453,10 +443,7 @@
 			"desc": "Umożliwia sterowanie temperaturą przy użyciu czujnika temperatury oraz elementu wykonawczego (np. przekaźnika).",
 			"defOn": false,
 			"new": true,
-			"depOpt": [
-				"SUPLA_RELAY",
-				"SUPLA_LED"
-			],
+			"depOpt": ["SUPLA_RELAY", "SUPLA_LED"],
 			"en": {
 				"name": "Thermostat",
 				"desc": "Allows temperature control using a temperature sensor and an actuator (e.g. relay)."
@@ -1160,9 +1147,7 @@
 			"name": "Termistor NTC 10K",
 			"desc": "Ustawienia urządzenia->Analog. Umożliwia obsługę termistora NTC 10K.",
 			"defOn": false,
-			"depRel": [
-				"SUPLA_MPX_5XXX"
-			],
+			"depRel": ["SUPLA_MPX_5XXX"],
 			"en": {
 				"name": "NTC 10K thermistor",
 				"desc": "Device settings->Analog. Supports the NTC 10K thermistor."
@@ -1184,9 +1169,7 @@
 			"name": "Czujnik ciśnienia MPX5xxx",
 			"desc": "Ustawienia urządzenia->Analog. Umożliwia obsługę czujnika ciśnienia z serii MPX5xxx.",
 			"defOn": false,
-			"depRel": [
-				"SUPLA_NTC_10K"
-			],
+			"depRel": ["SUPLA_NTC_10K"],
 			"en": {
 				"name": "MPX5xxx pressure sensor",
 				"desc": "Device settings->Analog. Enables operation of pressure sensor from MPX5xxx series."
@@ -1211,20 +1194,20 @@
 			"desc": "Ustawienia urządzenia -> Inne. Włącza obsługę układów pomiaru energii HLW8012 / BL0937 oraz kompatybilnych klonów (BL0936, CSE7759, CSE7759B).",
 			"defOn": false,
 			"en": {
-			"name": "Energy meter HLW8012 / BL0937",
-			"desc": "Device settings -> Other. Enables support for HLW8012 / BL0937 energy metering IC and compatible clones (BL0936, CSE7759, CSE7759B)."
+				"name": "Energy meter HLW8012 / BL0937",
+				"desc": "Device settings -> Other. Enables support for HLW8012 / BL0937 energy metering IC and compatible clones (BL0936, CSE7759, CSE7759B)."
 			},
 			"es": {
-			"name": "Medidor de energía HLW8012 / BL0937",
-			"desc": "Configuración del dispositivo -> Otro. Habilita soporte para HLW8012 / BL0937 y clones compatibles (BL0936, CSE7759, CSE7759B)."
+				"name": "Medidor de energía HLW8012 / BL0937",
+				"desc": "Configuración del dispositivo -> Otro. Habilita soporte para HLW8012 / BL0937 y clones compatibles (BL0936, CSE7759, CSE7759B)."
 			},
 			"de": {
-			"name": "Energiezähler HLW8012 / BL0937",
-			"desc": "Geräteeinstellungen -> Andere. Aktiviert die Unterstützung für HLW8012 / BL0937 sowie kompatible Klone (BL0936, CSE7759, CSE7759B)."
+				"name": "Energiezähler HLW8012 / BL0937",
+				"desc": "Geräteeinstellungen -> Andere. Aktiviert die Unterstützung für HLW8012 / BL0937 sowie kompatible Klone (BL0936, CSE7759, CSE7759B)."
 			},
 			"fr": {
-			"name": "Compteur d’énergie HLW8012 / BL0937",
-			"desc": "Paramètres de l’appareil -> Autre. Active la prise en charge de HLW8012 / BL0937 et des clones compatibles (BL0936, CSE7759, CSE7759B)."
+				"name": "Compteur d’énergie HLW8012 / BL0937",
+				"desc": "Paramètres de l’appareil -> Autre. Active la prise en charge de HLW8012 / BL0937 et des clones compatibles (BL0936, CSE7759, CSE7759B)."
 			}
 		},
 		"SUPLA_PZEM_V_3": {
@@ -1612,9 +1595,7 @@
 			"name": "Linki bezpośrednie - odczyt temperatury (stare) ",
 			"desc": "Umożliwia odczytywanie temperatury za pomocą linków bezpośrednich.",
 			"defOn": false,
-			"depRel": [
-				"SUPLA_DIRECT_LINKS_MULTI_SENSOR"
-			],
+			"depRel": ["SUPLA_DIRECT_LINKS_MULTI_SENSOR"],
 			"en": {
 				"name": "Direct links - temperature reading",
 				"desc": "It allows you to read the temperature using direct links."
@@ -1636,9 +1617,7 @@
 			"name": "Linki bezpośrednie - odczyt wartości kanału",
 			"desc": "Umożliwia odczytywanie temperatury za pomocą linków bezpośrednich.",
 			"defOn": false,
-			"depRel": [
-				"SUPLA_DIRECT_LINKS_SENSOR_THERMOMETR"
-			],
+			"depRel": ["SUPLA_DIRECT_LINKS_SENSOR_THERMOMETR"],
 			"en": {
 				"name": "Direct links - reading the channel value",
 				"desc": "It allows you to read the temperature using direct links."
@@ -1776,9 +1755,7 @@
 			"name": "Wyłączenie wszystkich logów",
 			"desc": "Opcja pozwala na wyłączenie wszystkich komunikatów logowania wyświetlanych na interfejsie UART. Wyłączenie tej funkcji skutkuje mniejszym rozmiarem binarki. (SUPLA_DISABLE_LOGS)",
 			"defOn": true,
-			"depRel": [
-				"SUPLA_COMM_DEBUG"
-			],
+			"depRel": ["SUPLA_COMM_DEBUG"],
 			"en": {
 				"name": "Disable All Logs",
 				"desc": "This option allows for the disabling of all logging messages displayed on the UART interface. Disabling this feature results in a smaller binary size. (SUPLA_DISABLE_LOGS)"
