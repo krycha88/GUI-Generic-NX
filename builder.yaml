@@ -1,11 +1,10 @@
 # yaml-language-server: $schema=builder.schema.json
-# Opis opcji firmware dla GUI Generic Builder (źródło).
-# builder.json jest generowany z tego pliku: python3 tools/builder_yaml2json.py
-# Nie edytuj builder.json ręcznie. Każda zmiana wymaga podbicia "version" (format RR.MM.DD).
+# Opis opcji firmware dla GUI Generic Builder.
+# Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.09.25"
+version: "26.09.25.1"
 Opis struktury:
-  źródło: builder.json jest generowany z builder.yaml (tools/builder_yaml2json.py) i sprawdzany schematem builder.schema.json. Zmiany wprowadzaj w builder.yaml.
+  źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
     -Wall: Podstawowy zestaw ostrzeżeń kompilatora.
     -Wextra: Dodatkowe ostrzeżenia kompilatora.
@@ -39,7 +38,7 @@ Opis struktury:
       depRel: '[opcja] tablica SULPA_OPTION, które zostaną wyłączone po włączeniu danej opcji'
       depOpt: '[opcja] tablica SULPA_OPTION, które zostaną włączone po włączeniu danej opcji'
       soc: '[opcja] ograniczenie do układów: {"only": [...]} lub {"exclude": [...]}; identyfikatory: esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3. Brak pola = opcja dostępna wszędzie'
-      replaces: '[opcja] tablica SUPLA_OPTION usuniętych z builder.json, które zastępuje dana opcja; przy ponowieniu zamówienia builder zaznacza następcę'
+      replaces: '[opcja] tablica SUPLA_OPTION usuniętych z builder.yaml, które zastępuje dana opcja; przy ponowieniu zamówienia builder zaznacza następcę'
       new: '[opcja] true - oznacz opcję jako nową, false - nie oznaczaj jako nową (domyślnie)'
       test: '[opcja] true - oznacz opcję jako testową, false - nie oznaczaj jako testową (domyślnie)'
       en:

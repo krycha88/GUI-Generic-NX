@@ -1,7 +1,7 @@
 {
 	"$schema": "https://json-schema.org/draft/2020-12/schema",
 	"title": "Opis opcji firmware dla GUI Generic Builder",
-	"description": "Schemat builder.yaml (źródło) i generowanego z niego builder.json.",
+	"description": "Schemat builder.yaml: opisu opcji firmware czytanego przez builder.",
 	"type": "object",
 	"required": ["version", "SECTIONS"],
 	"properties": {
