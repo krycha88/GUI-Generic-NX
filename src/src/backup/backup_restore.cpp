@@ -7,6 +7,8 @@
 
 #include <LittleFS.h>
 #include <SuplaDevice.h>
+#include <supla/storage/key_value.h>
+#include <supla/storage/storage.h>
 
 namespace Supla {
 namespace Html {
@@ -304,6 +306,15 @@ void BackupRestore::upload() {
           restored = restoreArchive(kIncomingArchive);
         LittleFS.remove(kIncomingArchive);
         LittleFS.end();
+      }
+      if (restored) {
+        auto *cfg = Supla::Storage::ConfigInstance();
+        if (cfg) {
+          static_cast<Supla::KeyValue *>(cfg)->removeAllMemory();
+          restored = cfg->init();
+        } else {
+          restored = false;
+        }
       }
       if (restored) {
         WebMessage::success("Configuration restored. Rebooting...", true, "/tools");
