@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.09.25.1"
+version: "26.09.25.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -87,19 +87,43 @@ BASIC:
       name: LAN W5500 (SPI, ESP32)
       desc: 'W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Requires wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.'
       alertOn: 'ESP32 only. Required SPI pins: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+    es:
+      name: LAN W5500 (SPI, ESP32)
+      desc: 'Ethernet W5500 por SPI en ESP32, manteniendo el Wi-Fi. Requiere conexión: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST sin conectar). Incluye configuración DHCP e IPv4 estática. Los pines LAN en la GUI son de solo lectura.'
+      alertOn: 'Solo ESP32. Pines SPI necesarios: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+    de:
+      name: LAN W5500 (SPI, ESP32)
+      desc: 'W5500-Ethernet über SPI auf dem ESP32, WLAN bleibt erhalten. Erforderliche Verdrahtung: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST nicht angeschlossen). Enthält DHCP- und statische IPv4-Einstellungen. LAN-Pins sind in der GUI schreibgeschützt.'
+      alertOn: 'Nur ESP32. Erforderliche SPI-Pins: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+    fr:
+      name: LAN W5500 (SPI, ESP32)
+      desc: 'Ethernet W5500 via SPI sur ESP32, en conservant le Wi-Fi. Câblage requis : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST non connecté). Inclut les réglages DHCP et IPv4 statique. Les broches LAN sont en lecture seule dans la GUI.'
+      alertOn: 'ESP32 uniquement. Broches SPI requises : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
   SUPLA_LAN_LAN8720:
     name: LAN LAN8720 (RMII, ESP32)
     desc: 'Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Konfiguracja: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, zewnętrzny zegar 50 MHz na GPIO0 (brak sterowania zasilaniem POWER). Szyna RMII zajmuje GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.'
     soc:
       only: [esp32]
-    alertOn: 'Wymaga klasycznego ESP32 z RMII oraz podłączenia: MDC=GPIO23, MDIO=GPIO18, CLK 50 MHz na GPIO0 oraz linii RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). Nie obsługuje ESP8266, C3, S2 ani S3.'
+    alertOn: 'Wymaga klasycznego ESP32 z RMII oraz podłączenia: MDC=GPIO23, MDIO=GPIO18, CLK 50 MHz na GPIO0 oraz linii RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). Nie obsługuje ESP8266, C3, C5, C6, S2 ani S3.'
     defOn: false
     depRel: [SUPLA_LAN_W5500]
     replaces: [SUPLA_ETH01_LAN8720]
     en:
       name: LAN LAN8720 (RMII, ESP32)
       desc: 'LAN8720 Ethernet on classic ESP32 with RMII, retaining Wi-Fi. Configuration: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, external 50 MHz clock on GPIO0 (POWER control disabled). RMII interface uses GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.'
-      alertOn: 'Requires classic ESP32 with RMII and wiring: MDC=GPIO23, MDIO=GPIO18, 50 MHz CLK on GPIO0, and RMII bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, S2 and S3 are unsupported.'
+      alertOn: 'Requires classic ESP32 with RMII and wiring: MDC=GPIO23, MDIO=GPIO18, 50 MHz CLK on GPIO0, and RMII bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 and S3 are unsupported.'
+    es:
+      name: LAN LAN8720 (RMII, ESP32)
+      desc: 'Ethernet LAN8720 en ESP32 clásico con RMII, manteniendo el Wi-Fi. Configuración: dirección PHY=0, MDC=GPIO23, MDIO=GPIO18, reloj externo de 50 MHz en GPIO0 (control POWER desactivado). La interfaz RMII usa GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Incluye configuración DHCP e IPv4 estática. Los pines LAN en la GUI son de solo lectura.'
+      alertOn: 'Requiere ESP32 clásico con RMII y conexión: MDC=GPIO23, MDIO=GPIO18, reloj de 50 MHz en GPIO0 y bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 y S3 no son compatibles.'
+    de:
+      name: LAN LAN8720 (RMII, ESP32)
+      desc: 'LAN8720-Ethernet auf dem klassischen ESP32 mit RMII, WLAN bleibt erhalten. Konfiguration: PHY-Adresse=0, MDC=GPIO23, MDIO=GPIO18, externer 50-MHz-Takt an GPIO0 (POWER-Steuerung deaktiviert). Die RMII-Schnittstelle nutzt GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Enthält DHCP- und statische IPv4-Einstellungen. LAN-Pins sind in der GUI schreibgeschützt.'
+      alertOn: 'Erfordert einen klassischen ESP32 mit RMII und Verdrahtung: MDC=GPIO23, MDIO=GPIO18, 50-MHz-Takt an GPIO0 und RMII-Bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 und S3 werden nicht unterstützt.'
+    fr:
+      name: LAN LAN8720 (RMII, ESP32)
+      desc: 'Ethernet LAN8720 sur ESP32 classique avec RMII, en conservant le Wi-Fi. Configuration : adresse PHY=0, MDC=GPIO23, MDIO=GPIO18, horloge externe 50 MHz sur GPIO0 (commande POWER désactivée). L''interface RMII utilise GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Inclut les réglages DHCP et IPv4 statique. Les broches LAN sont en lecture seule dans la GUI.'
+      alertOn: 'Nécessite un ESP32 classique avec RMII et le câblage : MDC=GPIO23, MDIO=GPIO18, horloge 50 MHz sur GPIO0 et bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 et S3 ne sont pas pris en charge.'
   SUPLA_HTTP_UPDATE:
     name: Aktualizacja przez HTTP
     desc: Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.
@@ -129,6 +153,15 @@ BASIC:
     en:
       name: Configuration backup
       desc: Adds a web interface page for exporting and restoring a backup of the device configuration stored in LittleFS.
+    es:
+      name: Copia de seguridad de la configuración
+      desc: Añade una página en la interfaz web para exportar y restaurar una copia de seguridad de la configuración del dispositivo almacenada en LittleFS.
+    de:
+      name: Konfigurationssicherung
+      desc: Fügt der Weboberfläche eine Seite zum Exportieren und Wiederherstellen einer Sicherung der in LittleFS gespeicherten Gerätekonfiguration hinzu.
+    fr:
+      name: Sauvegarde de la configuration
+      desc: Ajoute une page à l'interface web pour exporter et restaurer une sauvegarde de la configuration de l'appareil stockée dans LittleFS.
   SUPLA_IMPROV_SERIAL:
     name: Improv Serial (provisioning Wi-Fi)
     desc: Udostępnia przez UART zgodny z ESPHome protokół Improv Serial do wykrywania urządzenia i konfiguracji danych Wi-Fi. Opcja jest domyślnie zawsze włączona w buildzie.
@@ -138,6 +171,18 @@ BASIC:
       name: Improv Serial (Wi-Fi provisioning)
       desc: Provides the ESPHome-compatible Improv Serial protocol over UART for device discovery and Wi-Fi credential provisioning. This option is enabled by default in every build.
       alertOff: Disabling this option prevents Builder from provisioning Wi-Fi through Improv Serial.
+    es:
+      name: Improv Serial (configuración de Wi-Fi)
+      desc: Proporciona el protocolo Improv Serial compatible con ESPHome a través de UART para detectar el dispositivo y configurar las credenciales Wi-Fi. Esta opción está activada por defecto en cada compilación.
+      alertOff: Desactivar esta opción impide que el Builder configure el Wi-Fi mediante Improv Serial.
+    de:
+      name: Improv Serial (WLAN-Einrichtung)
+      desc: Stellt das ESPHome-kompatible Improv-Serial-Protokoll über UART bereit, um das Gerät zu erkennen und WLAN-Zugangsdaten zu übertragen. Diese Option ist in jedem Build standardmäßig aktiviert.
+      alertOff: Wenn diese Option deaktiviert wird, kann der Builder das WLAN nicht über Improv Serial einrichten.
+    fr:
+      name: Improv Serial (configuration Wi-Fi)
+      desc: Fournit le protocole Improv Serial compatible ESPHome via UART pour la détection de l'appareil et la configuration des identifiants Wi-Fi. Cette option est activée par défaut dans chaque compilation.
+      alertOff: Désactiver cette option empêche le Builder de configurer le Wi-Fi via Improv Serial.
 CONTROL:
   SUPLA_HVAC:
     name: Ogrzewanie i chłodzenie (HVAC)
@@ -147,6 +192,15 @@ CONTROL:
     en:
       name: Heating and cooling (HVAC)
       desc: Enables HVAC for heating and cooling control. Configure functions and GPIOs in the device GUI.
+    es:
+      name: Calefacción y refrigeración (HVAC)
+      desc: Activa el HVAC para controlar la calefacción y la refrigeración. Las funciones y los GPIO se configuran en la GUI del dispositivo.
+    de:
+      name: Heizen und Kühlen (HVAC)
+      desc: Aktiviert HVAC zur Steuerung von Heizung und Kühlung. Funktionen und GPIOs werden in der Geräte-GUI konfiguriert.
+    fr:
+      name: Chauffage et refroidissement (HVAC)
+      desc: Active le HVAC pour la commande du chauffage et du refroidissement. Les fonctions et les GPIO se configurent dans la GUI de l'appareil.
   SUPLA_RELAY:
     name: Przekaźniki
     desc: Ustawienia urządzenia->Przekaźniki. Umożliwia obsługę przekaźników.
@@ -224,6 +278,15 @@ EXPANDERS:
     en:
       name: PCA9685 PWM
       desc: Adds the I/O Expanders page and support for the 16-channel PCA9685 PWM controller for Dimmer, RGB, RGBW and CCT functions.
+    es:
+      name: PCA9685 PWM
+      desc: Añade la página I/O Expanders y el soporte del controlador PWM de 16 canales PCA9685 para las funciones Dimmer, RGB, RGBW y CCT.
+    de:
+      name: PCA9685 PWM
+      desc: Fügt die Seite I/O Expanders und die Unterstützung des 16-Kanal-PWM-Controllers PCA9685 für die Funktionen Dimmer, RGB, RGBW und CCT hinzu.
+    fr:
+      name: PCA9685 PWM
+      desc: Ajoute la page I/O Expanders et la prise en charge du contrôleur PWM PCA9685 à 16 canaux pour les fonctions Dimmer, RGB, RGBW et CCT.
   SUPLA_MCP23017:
     name: MCP23017
     desc: Dodaje stronę I/O Expanders i obsługę 16 cyfrowych wejść lub wyjść ekspandera MCP23017.
@@ -301,6 +364,15 @@ I2C:
     en:
       name: BH1750 — illuminance
       desc: Enables the BH1750 I2C illuminance sensor. Assign SDA and SCL pins in the GUI.
+    es:
+      name: BH1750 — iluminancia
+      desc: Activa el sensor de iluminancia I2C BH1750. Asigna los pines SDA y SCL en la GUI.
+    de:
+      name: BH1750 — Beleuchtungsstärke
+      desc: Aktiviert den I2C-Beleuchtungsstärkesensor BH1750. SDA- und SCL-Pins werden in der GUI zugewiesen.
+    fr:
+      name: BH1750 — éclairement
+      desc: Active le capteur d'éclairement I2C BH1750. Attribuez les broches SDA et SCL dans la GUI.
   SUPLA_BME280:
     name: BME280 — temperatura, wilgotność i ciśnienie
     desc: Czujnik środowiskowy BME280 przez I2C (adres 0x76 lub 0x77). Udostępnia temperaturę, wilgotność i ciśnienie; w GUI przypisz piny SDA oraz SCL, a następnie włącz BME280 w I2C Sensors.
