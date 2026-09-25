@@ -4,6 +4,37 @@
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**
 page for relay, LED and binary-sensor active-state and pull-up settings.
 
+## Output protection
+
+`SUPLA_OUTPUT_PROTECTION` enables the **Output protection** section on the
+I/O Parameters page. It applies to relay and RGB/CCT outputs created from GPIO
+or supported I/O expanders. Each output can use **Turn off above**, **Turn on
+below**, or both thresholds for the same measurement in one form. Sources are
+local temperature or humidity from a temperature/humidity channel, a local
+temperature channel, or phase 1 current, active power or voltage from a local
+electricity meter.
+Choose the source and threshold for each enabled rule, then save the page.
+The page groups both thresholds into one displayed rule when they use the same
+output and measurement. It lists configured rules and one form for adding a
+rule, so the form does not grow with the number of unused outputs. To change a
+rule, remove it and add the replacement.
+
+SuplaDevice conditions send `TURN_OFF` above the upper threshold and `TURN_ON`
+below the lower threshold. An invalid measurement turns the output off when
+the **Turn off above** rule is enabled; it does not turn the output on when
+only **Turn on below** is enabled. Conditions are evaluated when bound at
+startup and on measurement changes. They send an action on entering the
+matching range, rather than continuously enforcing the output state. There
+is no persistent lock, manual reset or release delay. Set the lower threshold
+below the upper threshold to avoid repeated switching near one value.
+Rules using another relay or binary sensor are currently unsupported. The
+configuration stores only enabled rules. The feature can be removed from the
+firmware by disabling `SUPLA_OUTPUT_PROTECTION` in `platformio.ini`.
+Settings saved by older Output protection formats are not imported; configure
+the rules again after updating the firmware.
+Changing GPIO assignments on the main page restarts the device so the I/O
+Parameters page shows the updated outputs.
+
 ## I/O expanders
 
 `SUPLA_PCF8574` enables PCF8574/A expanders, `SUPLA_MCP23017` enables

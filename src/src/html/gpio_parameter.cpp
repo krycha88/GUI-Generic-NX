@@ -4,6 +4,9 @@
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#ifdef SUPLA_OUTPUT_PROTECTION
+#include "../device/output_protection.h"
+#endif
 #ifdef SUPLA_BUTTON
 #include "button_parameter.h"
 #endif
@@ -49,6 +52,13 @@ void IoParameter::send(Supla::WebSender *sender) {
           .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
       return;
     }
+  }
+#endif
+#ifdef SUPLA_OUTPUT_PROTECTION
+  if (OutputProtection::hasOutputs()) {
+    sender->tag("button").attr("type", "button")
+        .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
+    return;
   }
 #endif
 }
@@ -130,11 +140,18 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   sendElectricalSettings(sender, CHANNEL_HVAC);
 #endif
 
+#ifdef SUPLA_OUTPUT_PROTECTION
+  OutputProtection::send(sender);
+#endif
+
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_OUTPUT_PROTECTION
+  if (OutputProtection::handle(key, value)) return true;
+#endif
 #ifdef SUPLA_BUTTON
   if (ButtonParameter::handleResponse(key, value))
     return true;
@@ -168,6 +185,9 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
+#ifdef SUPLA_OUTPUT_PROTECTION
+  OutputProtection::save();
+#endif
 #ifdef SUPLA_BUTTON
   ButtonParameter::onProcessingEnd();
 #endif

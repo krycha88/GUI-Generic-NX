@@ -16,6 +16,19 @@
 namespace Supla {
 namespace Html {
 
+#ifdef SUPLA_OUTPUT_PROTECTION
+static bool gpioChangePendingRestart = false;
+#endif
+
+static void saveGpioConfiguration(bool changed) {
+  saveChannels();
+#ifdef SUPLA_OUTPUT_PROTECTION
+  if (changed) gpioChangePendingRestart = true;
+#else
+  (void)changed;
+#endif
+}
+
 static const char* lanPinFunction(int gpio) {
   if (gpio < 0) {
     return nullptr;
@@ -261,6 +274,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     for (uint8_t i = 0; i < config.channelCount; i++) {
       auto& ch = config.channels[i];
       if (ch.gpio == gpio) {
+        const uint8_t oldGroup = ch.group;
+        const uint8_t oldChannel = ch.suplaChannelNumber;
         ch.group = number;
 
         auto f = getFunctionByType(ch.type);
@@ -268,7 +283,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
           ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base);
         }
 
-        saveChannels();
+        saveGpioConfiguration(oldGroup != ch.group || oldChannel != ch.suplaChannelNumber);
         SUPLA_LOG_DEBUG("[GROUP] GPIO=%d group=%d supla=%d", gpio, number, ch.suplaChannelNumber);
         return true;
       }
@@ -306,7 +321,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         last.suplaChannelNumber = 0xFF;
 
         config.channelCount--;
-        saveChannels();
+        saveGpioConfiguration(true);
         SUPLA_LOG_DEBUG("[REMOVE] GPIO=%d removed", gpio);
         return true;
       }
@@ -329,6 +344,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     auto& ch = config.channels[i];
     if (ch.gpio == gpio) {
+      const ChannelType oldType = ch.type;
+      const uint8_t oldChannel = ch.suplaChannelNumber;
       auto oldFunc = getFunctionByType(ch.type);
 
       if (!sameChannelFamily(ch.type, newFunc.type) &&
@@ -355,7 +372,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         }
       }
 
-      saveChannels();
+      saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber);
       SUPLA_LOG_DEBUG("[UPDATE] GPIO=%d type=%d group=%d supla=%d", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;
     }
@@ -386,10 +403,20 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
 
   config.channelCount++;
-  saveChannels();
+  saveGpioConfiguration(true);
   SUPLA_LOG_DEBUG("[NEW] GPIO=%d type=%d group=%d supla=%d", gpio, newCh.type, newCh.group, newCh.suplaChannelNumber);
 
   return true;
+}
+
+void DeviceParameter::onProcessingEnd() {
+#ifdef SUPLA_OUTPUT_PROTECTION
+  if (gpioChangePendingRestart) {
+    WebMessage::success("GPIO configuration saved. Rebooting...", true, "/");
+    SuplaDevice.scheduleSoftRestart(5000);
+    gpioChangePendingRestart = false;
+  }
+#endif
 }
 
 }  // namespace Html

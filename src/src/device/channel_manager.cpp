@@ -8,6 +8,9 @@
 #include "device_utils.h"
 #include "storage.h"
 #include "resistor_ladder_input.h"
+#ifdef SUPLA_OUTPUT_PROTECTION
+#include "output_protection.h"
+#endif
 
 #include <HardwareSerial.h>
 
@@ -532,6 +535,9 @@ void ChannelManager::initRelays() {
     relay->getChannel()->setChannelNumber(entry.first);
 
     relayEntry.ptr = relay;
+#ifdef SUPLA_OUTPUT_PROTECTION
+    OutputProtection::registerOutput(entry.first, relay);
+#endif
 
     if (relayEntry.ledGpio != -1)
       new Supla::Control::PinStatusLed(relayEntry.relayGpio, relayEntry.ledGpio, relayEntry.ledInverted);
@@ -562,6 +568,9 @@ void ChannelManager::initLeds() {
     lighting->getChannel()->setChannelNumber(ledConfig.suplaChannel);
     ledConfig.pwm[0] = lighting;
     ledConfig.ptr = lighting;
+#ifdef SUPLA_OUTPUT_PROTECTION
+    OutputProtection::registerOutput(ledConfig.suplaChannel, lighting);
+#endif
     ledConfig.pwmCount = 1;
     ledConfig.ctrlType = Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW;
   }

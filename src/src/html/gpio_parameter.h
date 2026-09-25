@@ -4,7 +4,7 @@
 #define SUPLA_GPIO_PARAMETERS
 #endif
 
-#if defined(SUPLA_GPIO_PARAMETERS) || defined(SUPLA_BUTTON)
+#if defined(SUPLA_GPIO_PARAMETERS) || defined(SUPLA_BUTTON) || defined(SUPLA_OUTPUT_PROTECTION)
 #define SUPLA_IO_PARAMETERS
 #endif
 

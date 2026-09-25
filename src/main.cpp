@@ -42,6 +42,9 @@
 #include "src/device/storage.h"
 #include "src/device/device_utils.h"
 #include "src/device/channel_manager.h"
+#ifdef SUPLA_OUTPUT_PROTECTION
+#include "src/device/output_protection.h"
+#endif
 
 #include "src/template/template_board.h"
 #include "src/html/tools_parameter.h"
@@ -161,6 +164,10 @@ void setup() {
 #endif
   }
 
+#ifdef SUPLA_OUTPUT_PROTECTION
+  OutputProtection::load();
+#endif
+
   cm.processAllChannels(config.channels, config.channelCount);
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   Supla::IoExpander::setup();
@@ -180,6 +187,9 @@ void setup() {
 
   SuplaDevice.setSwVersion(BUILD_VERSION);
   SuplaDevice.begin();
+#ifdef SUPLA_OUTPUT_PROTECTION
+  OutputProtection::bind();
+#endif
 
   DeviceUtils::setupWiFiStability();
 #ifdef SUPLA_IMPROV_SERIAL

@@ -237,7 +237,8 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
-                    sendExistingArchiveFile(nativeServer, "/supla/ioExpanders");
+                    sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
+                    sendExistingArchiveFile(nativeServer, "/supla/outProtect");
       for (uint8_t slot = 0; result && slot < 4; ++slot) {
         char path[16] = {};
         snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);

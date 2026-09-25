@@ -6,6 +6,9 @@
 #include "../device/device_config.h"
 #include "../device/channel_manager.h"
 #include "../device/storage.h"
+#ifdef SUPLA_OUTPUT_PROTECTION
+#include "../device/output_protection.h"
+#endif
 
 #include <SuplaDevice.h>
 #include <supla/actions.h>
@@ -427,6 +430,9 @@ void setup() {
           nullptr, outputs[0], outputs[1], outputs[2], outputs[3], outputs[4]);
       lighting->setStep(1);
       lighting->getChannel()->setChannelNumber(channelConfig->suplaChannel);
+#ifdef SUPLA_OUTPUT_PROTECTION
+      OutputProtection::registerOutput(channelConfig->suplaChannel, lighting);
+#endif
       lightingByGroup[group][0] = lighting;
       lightingCountByGroup[group] = 1;
     }
@@ -444,6 +450,9 @@ void setup() {
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
     relay->getChannel()->setChannelNumber(pin.suplaChannel);
+#ifdef SUPLA_OUTPUT_PROTECTION
+    OutputProtection::registerOutput(pin.suplaChannel, relay);
+#endif
     if (pin.group && pin.group < 33) relayByGroup[pin.group] = relay;
   }
   for (uint8_t i = 0; i < pinCount; ++i) {

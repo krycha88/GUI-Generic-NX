@@ -19,6 +19,7 @@ class DeviceParameter : public Supla::HtmlElement {
 
   void send(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
+  void onProcessingEnd() override;
 };
 
 }  // namespace Html
