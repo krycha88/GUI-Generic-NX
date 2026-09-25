@@ -1,0 +1,118 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Opis opcji firmware dla GUI Generic Builder",
+	"description": "Schemat builder.yaml: opisu opcji firmware czytanego przez builder.",
+	"type": "object",
+	"required": ["version", "SECTIONS"],
+	"properties": {
+		"version": {
+			"description": "Wersja pliku (RR.MM.DD, kolejna zmiana tego samego dnia: RR.MM.DD.N). Builder odświeża opis opcji tylko po zmianie wersji.",
+			"type": "string",
+			"pattern": "^[0-9]{2}\\.[0-9]{2}\\.[0-9]{2}(\\.[0-9]+)?$"
+		},
+		"Opis struktury": {
+			"description": "Opis pól dla ludzi; builder go nie interpretuje.",
+			"type": "object"
+		},
+		"BOARDS": {
+			"description": "Układy obsługiwane przez firmware, pokazywane w builderze. Brak sekcji = domyślna lista buildera.",
+			"type": "object",
+			"propertyNames": {"$ref": "#/$defs/socId"},
+			"additionalProperties": {
+				"type": "object",
+				"properties": {
+					"fqbn": {
+						"description": "Płytka arduino-cli, gdy domyślna nie pasuje.",
+						"type": "string",
+						"minLength": 1
+					}
+				},
+				"additionalProperties": false
+			}
+		},
+		"SECTIONS": {
+			"description": "Sekcje formularza buildera i tłumaczenia ich nazw.",
+			"type": "object",
+			"propertyNames": {"pattern": "^[A-Z0-9_]+$"},
+			"additionalProperties": {
+				"type": "object",
+				"required": ["pl", "en"],
+				"properties": {
+					"pl": {"type": "string"},
+					"en": {"type": "string"},
+					"es": {"type": "string"},
+					"de": {"type": "string"},
+					"fr": {"type": "string"}
+				},
+				"additionalProperties": false
+			}
+		}
+	},
+	"additionalProperties": {"$ref": "#/$defs/section"},
+	"$defs": {
+		"socId": {
+			"enum": ["esp8266", "esp8285", "esp32", "esp32c3", "esp32c5", "esp32c6", "esp32s2", "esp32s3"]
+		},
+		"optionName": {
+			"type": "string",
+			"pattern": "^SUPLA_[A-Za-z0-9_]+$"
+		},
+		"optionList": {
+			"type": "array",
+			"items": {"$ref": "#/$defs/optionName"},
+			"uniqueItems": true
+		},
+		"section": {
+			"description": "Sekcja opcji; klucz sekcji musi mieć wpis w SECTIONS.",
+			"type": "object",
+			"propertyNames": {"$ref": "#/$defs/optionName"},
+			"additionalProperties": {"$ref": "#/$defs/option"}
+		},
+		"translation": {
+			"type": "object",
+			"required": ["name", "desc"],
+			"properties": {
+				"name": {"type": "string", "minLength": 1},
+				"desc": {"type": "string"},
+				"alertOn": {"type": "string"},
+				"alertOff": {"type": "string"}
+			},
+			"additionalProperties": false
+		},
+		"option": {
+			"type": "object",
+			"required": ["name", "desc", "en"],
+			"properties": {
+				"name": {"description": "Polska nazwa opcji.", "type": "string", "minLength": 1},
+				"desc": {"description": "Polski opis opcji.", "type": "string"},
+				"alertOn": {"description": "Komunikat przy włączeniu opcji.", "type": "string"},
+				"alertOff": {"description": "Komunikat przy wyłączeniu opcji.", "type": "string"},
+				"defOn": {"description": "Opcja domyślnie włączona.", "type": "boolean"},
+				"new": {"description": "Oznaczenie opcji jako nowej.", "type": "boolean"},
+				"test": {"description": "Oznaczenie opcji jako testowej.", "type": "boolean"},
+				"depOn": {"description": "Włączenie którejkolwiek z tych opcji włącza daną opcję.", "$ref": "#/$defs/optionList"},
+				"depOff": {"description": "Gdy żadna z tych opcji nie jest włączona, danej opcji nie można włączyć.", "$ref": "#/$defs/optionList"},
+				"depRel": {"description": "Opcje wyłączane po włączeniu danej opcji.", "$ref": "#/$defs/optionList"},
+				"depOpt": {"description": "Opcje włączane po włączeniu danej opcji.", "$ref": "#/$defs/optionList"},
+				"replaces": {"description": "Usunięte opcje, które zastępuje dana opcja; przy ponowieniu zamówienia builder zaznacza następcę.", "$ref": "#/$defs/optionList"},
+				"soc": {
+					"description": "Ograniczenie do układów. Brak pola = opcja dostępna wszędzie. Przy obu polach wygrywa only.",
+					"type": "object",
+					"properties": {
+						"only": {"type": "array", "items": {"$ref": "#/$defs/socId"}, "minItems": 1, "uniqueItems": true},
+						"exclude": {"type": "array", "items": {"$ref": "#/$defs/socId"}, "minItems": 1, "uniqueItems": true}
+					},
+					"minProperties": 1,
+					"additionalProperties": false
+				},
+				"libs": {"description": "Biblioteki dla opcji. Builder ignoruje to pole.", "type": "string"},
+				"opts": {"description": "Dodatkowe definicje dla opcji. Builder ignoruje to pole.", "type": "string"},
+				"en": {"$ref": "#/$defs/translation"},
+				"es": {"$ref": "#/$defs/translation"},
+				"de": {"$ref": "#/$defs/translation"},
+				"fr": {"$ref": "#/$defs/translation"}
+			},
+			"additionalProperties": false
+		}
+	}
+}

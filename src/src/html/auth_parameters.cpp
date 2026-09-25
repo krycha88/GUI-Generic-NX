@@ -10,7 +10,8 @@
 namespace Supla {
 namespace Html {
 
-AuthParameters::AuthParameters() : CustomHtmlElement("/setup", HTML_SECTION_BUTTON_BEFORE) {
+AuthParameters::AuthParameters(Supla::EspWebServerAuth *server)
+    : CustomHtmlElement("/setup", HTML_SECTION_BUTTON_BEFORE), server(server) {
 }
 
 AuthParameters::~AuthParameters() {
@@ -33,7 +34,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<h3>User authentication</h3>"));
 
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/'>"));
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/setup'>"));
 
   char buf[128] = {};
 
@@ -87,6 +88,23 @@ bool AuthParameters::handleResponse(const char *key, const char *value) {
   }
 
   return false;
+}
+
+void AuthParameters::onProcessingEnd() {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) {
+    return;
+  }
+
+  cfg->saveWithDelay(1000);
+
+  if (server) {
+    char user[32] = {};
+    char pass[64] = {};
+    cfg->getString(Supla::AuthUserTag, user, sizeof(user));
+    cfg->getString(Supla::AuthPasswordTag, pass, sizeof(pass));
+    server->setAuth(user, pass);
+  }
 }
 
 }  // namespace Html

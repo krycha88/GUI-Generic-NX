@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../network/custom_html_element.h"
+#include "../network/esp_web_server_auth.h"
 
 namespace Supla {
 
@@ -11,12 +12,16 @@ namespace Html {
 
 class AuthParameters : public CustomHtmlElement {
  public:
-  AuthParameters();
+  explicit AuthParameters(Supla::EspWebServerAuth *server);
   virtual ~AuthParameters();
 
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
+  void onProcessingEnd() override;
+
+ private:
+  Supla::EspWebServerAuth *server = nullptr;
 };
 
 }  // namespace Html
