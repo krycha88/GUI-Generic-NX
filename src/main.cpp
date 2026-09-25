@@ -157,7 +157,7 @@ void setup() {
 #ifdef TEMPLATE_JSON
     Supla::Html::TemplateParameter::applyTemplateToChannels(TEMPLATE_JSON);
 #else
-    Supla::Html::TemplateParameter::applyTemplateToChannels("{\"GPIO\":[0,0,288]}");
+    Supla::Html::TemplateParameter::applyTemplateToChannels("{\"GPIO\":[0,0,544]}");
 #endif
   }
 
