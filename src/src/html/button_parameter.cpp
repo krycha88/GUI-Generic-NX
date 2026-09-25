@@ -498,7 +498,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     if (config.channels[i].gpio == gpio) {
       if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
           config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
-        if (btnType <= 3)
+        if (btnType >= 0 && btnType <= 2)
           config.channels[i].buttonType = (config.channels[i].buttonType & BUTTON_CONFIG_DISABLED) | btnType;
         else
           config.channels[i].buttonType &= BUTTON_CONFIG_DISABLED;
