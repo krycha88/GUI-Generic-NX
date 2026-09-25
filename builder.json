@@ -1,5 +1,5 @@
 {
-	"version": "6.1.0",
+	"version": "26.09.24",
 	"Opis struktury": {
 		"flagi techniczne build_flags": {
 			"-Wall": "Podstawowy zestaw ostrzeżeń kompilatora.",
@@ -34,6 +34,8 @@
 				"depOff": "[opcja] tablica SUPLA_OPTION, których wyłączenie nie pozwala włączyć danej opcji",
 				"depRel": "[opcja] tablica SULPA_OPTION, które zostaną wyłączone po włączeniu danej opcji",
 				"depOpt": "[opcja] tablica SULPA_OPTION, które zostaną włączone po włączeniu danej opcji",
+				"soc": "[opcja] ograniczenie do układów: {\"only\": [...]} lub {\"exclude\": [...]}; identyfikatory: esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3. Brak pola = opcja dostępna wszędzie",
+				"replaces": "[opcja] tablica SUPLA_OPTION usuniętych z builder.json, które zastępuje dana opcja; przy ponowieniu zamówienia builder zaznacza następcę",
 				"new": "[opcja] true - oznacz opcję jako nową, false - nie oznaczaj jako nową (domyślnie)",
 				"test": "[opcja] true - oznacz opcję jako testową, false - nie oznaczaj jako testową (domyślnie)",
 				"en": {
@@ -63,12 +65,26 @@
 			}
 		},
 		"dla SEKCJA": "Patrz element SECTIONS, gdzie jest SEKCJA i tłumaczenia jej nazwy",
-		"dla SUPLA_OPTION": "Identyfikatory opcji rozpoczynające się w GUI Generic od SUPLA_"
+		"dla SUPLA_OPTION": "Identyfikatory opcji rozpoczynające się w GUI Generic od SUPLA_",
+		"dla BOARDS": "Układy obsługiwane przez firmware, pokazywane w builderze: klucz = identyfikator układu (esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3 — jak w polu soc), wartość = {} albo {\"fqbn\": \"...\"}, gdy płytka arduino-cli ma być inna niż domyślna. Brak sekcji = domyślna lista buildera"
+	},
+	"BOARDS": {
+		"esp8266": {},
+		"esp8285": {},
+		"esp32": {
+			"fqbn": "esp32:esp32:d32"
+		},
+		"esp32c3": {},
+		"esp32c5": {},
+		"esp32c6": {},
+		"esp32s2": {},
+		"esp32s3": {}
 	},
 	"BASIC": {
 		"SUPLA_LAN_W5500": {
 			"name": "LAN W5500 (SPI, ESP32)",
 			"desc": "Ethernet W5500 przez SPI na ESP32, z zachowaniem Wi-Fi. Wymaga podłączenia: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST niepodłączony). Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.",
+			"soc": {"exclude": ["esp8266", "esp8285"]},
 			"alertOn": "Tylko ESP32. Wymagane piny SPI: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.",
 			"defOn": false,
 			"depRel": ["SUPLA_LAN_LAN8720"],
@@ -81,6 +97,7 @@
 		"SUPLA_LAN_LAN8720": {
 			"name": "LAN LAN8720 (RMII, ESP32)",
 			"desc": "Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Konfiguracja: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, zewnętrzny zegar 50 MHz na GPIO0 (brak sterowania zasilaniem POWER). Szyna RMII zajmuje GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.",
+			"soc": {"only": ["esp32"]},
 			"alertOn": "Wymaga klasycznego ESP32 z RMII oraz podłączenia: MDC=GPIO23, MDIO=GPIO18, CLK 50 MHz na GPIO0 oraz linii RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). Nie obsługuje ESP8266, C3, S2 ani S3.",
 			"defOn": false,
 			"depRel": ["SUPLA_LAN_W5500"],
@@ -1509,6 +1526,7 @@
 		"SUPLA_RGBW": {
 			"name": "Taśmy LED PWM (Dimmer/RGB/CCT)",
 			"desc": "Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.",
+			"replaces": ["SUPLA_CCT"],
 			"defOn": false,
 			"en": {
 				"name": "PWM LED strips (Dimmer/RGB/CCT)",
