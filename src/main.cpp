@@ -149,7 +149,7 @@ void setup() {
   new Supla::Html::OledParameter;
 #endif
 
-  new Supla::Html::AuthParameters;
+  new Supla::Html::AuthParameters(&authServer);
 
   new Supla::Html::ToolsParameter(&authServer);
 
