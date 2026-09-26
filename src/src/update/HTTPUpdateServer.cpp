@@ -27,7 +27,10 @@
 #include <supla/network/web_server.h>
 #include "ota_contract.h"
 
-#define OTA_STAGE2_URL "http://gui-generic-builder-dev.supla.io/files/Stage2FirmwareUpdater.bin"
+#define OTA_STAGE2_URL OTA_BUILDER_URL "files/Stage2FirmwareUpdater.bin"
+
+// _urlBuffer: OTA_BUILDER_URL + "test.php?firmware=" + 32-char hash + NUL
+static_assert(sizeof(OTA_BUILDER_URL) + 18 + 32 <= 128, "OTA_BUILDER_URL is too long");
 
 namespace Supla {
 namespace Html {
