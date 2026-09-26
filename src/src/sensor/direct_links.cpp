@@ -82,6 +82,7 @@ static bool parseAddress(const char *url, Address &out) {
     if (static_cast<unsigned char>(*p) <= 32 || static_cast<unsigned char>(*p) >= 127 || *p == '#') return false;
   const char *readPath = strstr(path, "/read?format=json");
   size_t pathLength = readPath ? static_cast<size_t>(readPath - path) : strlen(path);
+  if (!readPath && pathLength >= 5 && !strcmp(path + pathLength - 5, "/read")) pathLength -= 5;
   if ((readPath && readPath[17]) || (!readPath && strchr(path, '?')) || pathLength == 8 ||
       pathLength + 17 >= sizeof(out.path)) return false;
   memcpy(out.path, path, pathLength);
