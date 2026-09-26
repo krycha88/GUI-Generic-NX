@@ -16,6 +16,9 @@
 
 #include "UpdateURL.h"
 #include <supla/log_wrapper.h>
+#ifdef ARDUINO_ARCH_ESP32
+#include <WiFiClientSecure.h>
+#endif
 
 #ifdef SUPLA_HTTP_UPDATE
 UpdateURL::UpdateURL(const char* url) {
@@ -35,7 +38,16 @@ int UpdateURL::update() {
     SUPLA_LOG_ERROR("Invalid URL");
     return HTTP_UPDATE_FAILED;
   }
+#ifdef ARDUINO_ARCH_ESP32
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
+  const bool https = strcmp(parseURL->getProtocol(), "https") == 0;
+  if (https)
+    secureClient.setInsecure();
+  WiFiClient &client = https ? secureClient : plainClient;
+#else
   WiFiClient client;
+#endif
 
   SUPLA_LOG_INFO("Connecting to %s:%u", host, port);
 

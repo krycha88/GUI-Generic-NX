@@ -31,6 +31,8 @@
 
 // _urlBuffer: OTA_BUILDER_URL + "test.php?firmware=" + 32-char hash + NUL
 static_assert(sizeof(OTA_BUILDER_URL) + 18 + 32 <= 128, "OTA_BUILDER_URL is too long");
+// ParseURL::host[64]
+static_assert(sizeof(OTA_BUILDER_HOST) <= 64, "OTA_BUILDER_HOST is too long");
 
 namespace Supla {
 namespace Html {
