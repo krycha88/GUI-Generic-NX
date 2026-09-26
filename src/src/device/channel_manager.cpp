@@ -137,6 +137,10 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_RELAY
 void ChannelManager::processRelay(const ChannelConfig &c) {
+  if (relays.full() && relays.find(c.suplaChannelNumber) == relays.end()) {
+    SUPLA_LOG_WARNING("Relay map full, skipping channel %u", c.suplaChannelNumber);
+    return;
+  }
   auto &relayEntry = relays[c.suplaChannelNumber];
   relayEntry.index = c.group;
   relayEntry.relayGpio = c.gpio;
@@ -287,6 +291,10 @@ void ChannelManager::processBinarySensor(const ChannelConfig &c) {
 
 #ifdef SUPLA_RGBW
 void ChannelManager::processLed(const ChannelConfig &c) {
+  if (leds.full() && leds.find(c.group) == leds.end()) {
+    SUPLA_LOG_WARNING("LED map full, skipping group %u", c.group);
+    return;
+  }
   auto &E = leds[c.group];
   E.index = c.group;
   if (E.suplaChannel < 0 || c.suplaChannelNumber < E.suplaChannel)
@@ -333,6 +341,10 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
     if (channelBase(channel.type) == CHANNEL_RELAY && channel.group == c.group) {
+      if (relays.full() && relays.find(channel.suplaChannelNumber) == relays.end()) {
+        SUPLA_LOG_WARNING("Relay map full, skipping LED for channel %u", channel.suplaChannelNumber);
+        break;
+      }
       auto &relay = relays[channel.suplaChannelNumber];
       relay.ledGpio = c.gpio;
       relay.ledInverted = invert;
@@ -352,6 +364,10 @@ void ChannelManager::processStatusLed(const ChannelConfig &c) {
 
 #ifdef SUPLA_ROLLERSHUTTER
 void ChannelManager::processRoller(const ChannelConfig &c) {
+  if (rollers.full() && rollers.find(c.group) == rollers.end()) {
+    SUPLA_LOG_WARNING("Roller map full, skipping group %u", c.group);
+    return;
+  }
   auto &rs = rollers[c.group];
   rs.index = c.group;
 
@@ -390,6 +406,10 @@ void ChannelManager::processDs18(const ChannelConfig &c) {
 
 #ifdef SUPLA_HVAC
 void ChannelManager::processHvac(const ChannelConfig &c) {
+  if (hvacs.full() && hvacs.find(c.suplaChannelNumber) == hvacs.end()) {
+    SUPLA_LOG_WARNING("HVAC map full, skipping channel %u", c.suplaChannelNumber);
+    return;
+  }
   auto &entry = hvacs[c.suplaChannelNumber];
   entry.outputGpio = c.gpio;
   entry.thermometerChannel = findFirstThermometerChannel();
