@@ -105,11 +105,10 @@ void setup() {
 #endif
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
 
-#if defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B)
+#if defined(SUPLA_HLW8012) || defined(SUPLA_PZEM) || defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B)
   savePeriod = SAVE_PERIOD_METER;
-#else
-  eeprom.setStateSavePeriod(savePeriod);
 #endif
+  eeprom.setStateSavePeriod(savePeriod);
 
   // cleanupChannelsAndI2C();
 
