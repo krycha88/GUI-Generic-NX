@@ -15,7 +15,11 @@
 extern "C" {
 #include <c_types.h>
 #include <lwip/ip_addr.h>
+// espconn.h and lwIP2 dns.h both declare dns_found_callback with different
+// signatures; keep the SDK one under its own name.
+#define dns_found_callback espconn_dns_found_callback
 #include <espconn.h>
+#undef dns_found_callback
 #include <spi_flash.h>
 #include <user_interface.h>
 }
@@ -42,7 +46,8 @@ static Stage2NullSerial stage2_null_serial;
 
 // Checked by the Stage2 build size check; Stage2 must never stage over itself.
 
-static OtaStage2Settings settings;
+// spi_flash_read() requires a 4-byte aligned destination.
+static OtaStage2Settings settings __attribute__((aligned(4)));
 static struct espconn connection;
 static esp_tcp tcp;
 static os_timer_t timeout_timer;
