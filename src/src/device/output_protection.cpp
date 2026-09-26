@@ -27,7 +27,10 @@ constexpr char kKey[] = "outProtect";
 constexpr uint8_t kVersion = 3;
 
 enum Measure : uint8_t { Temperature, Current, Power, Voltage, Humidity };
-enum RuleMode : uint8_t { OffAbove, OnBelow };
+enum RuleMode : uint8_t { OffAbove, OnBelow, OnAbove, OffBelow };
+
+bool turnsOn(uint8_t mode) { return mode == OnBelow || mode == OnAbove; }
+bool tripsBelow(uint8_t mode) { return mode == OnBelow || mode == OffBelow; }
 
 struct __attribute__((packed)) Record {
   uint8_t target;
@@ -102,14 +105,14 @@ Supla::ConditionGetter *makeGetter(uint8_t measure) {
 
 Supla::Condition *makeCondition(const Record &record, bool invalid) {
   if (record.measure == Temperature)
-    return invalid ? OnInvalid() : record.mode == OnBelow ?
+    return invalid ? OnInvalid() : tripsBelow(record.mode) ?
         OnLess(record.limit100 / 100.0) : OnGreater(record.limit100 / 100.0);
   if (record.measure == Humidity)
-    return invalid ? OnInvalid(true) : record.mode == OnBelow ?
+    return invalid ? OnInvalid(true) : tripsBelow(record.mode) ?
         OnLess(record.limit100 / 100.0, true) : OnGreater(record.limit100 / 100.0, true);
   Supla::ConditionGetter *getter = makeGetter(record.measure);
   if (!getter) return nullptr;
-  return invalid ? OnInvalid(getter) : record.mode == OnBelow ?
+  return invalid ? OnInvalid(getter) : tripsBelow(record.mode) ?
       OnLess(record.limit100 / 100.0, getter) :
       OnGreater(record.limit100 / 100.0, getter);
 }
@@ -118,7 +121,7 @@ void unbind() {
   if (!bindings) return;
   for (uint8_t i = 0; i < count; ++i) {
     Binding &binding = bindings[i];
-    const uint16_t action = records[i].mode == OnBelow ? Supla::TURN_ON : Supla::TURN_OFF;
+    const uint16_t action = turnsOn(records[i].mode) ? Supla::TURN_ON : Supla::TURN_OFF;
     if (binding.source && binding.trip)
       Supla::LocalAction::DeleteAction(binding.source, binding.trip,
                                        Supla::ON_CHANGE, action);
@@ -202,7 +205,7 @@ void load() {
   for (uint8_t i = 0; i < blob[1]; ++i) {
     Record record = {};
     memcpy(&record, blob + 2 + i * sizeof(Record), sizeof(record));
-    if (record.measure > Humidity || record.mode > OnBelow ||
+    if (record.measure > Humidity || record.mode > OffBelow ||
         record.limit100 < -1000000 || record.limit100 > 10000000 ||
         record.source == record.target) continue;
     bool duplicate = false;
@@ -249,9 +252,9 @@ void bind() {
     auto *source = static_cast<Supla::ElementWithChannelActions *>(element);
     Binding &binding = bindings[i];
     binding.source = source->getChannel();
-    const uint16_t action = record.mode == OnBelow ? Supla::TURN_ON : Supla::TURN_OFF;
+    const uint16_t action = turnsOn(record.mode) ? Supla::TURN_ON : Supla::TURN_OFF;
     binding.trip = makeCondition(record, false);
-    if (record.mode == OffAbove) binding.invalid = makeCondition(record, true);
+    if (!turnsOn(record.mode)) binding.invalid = makeCondition(record, true);
     if (binding.trip) {
       source->addAction(action, target->output, Supla::ON_CHANGE,
                         binding.trip, true);
@@ -289,8 +292,8 @@ void send(Supla::WebSender *sender) {
       const Record &part = records[j];
       if (part.target == record.target && part.source == record.source &&
           part.measure == record.measure) {
-        if (part.mode == OffAbove) off = &part;
-        else on = &part;
+        if (turnsOn(part.mode)) on = &part;
+        else off = &part;
       }
     }
     char output[96], summary[192], name[24], onValue[20] = {}, offValue[20] = {};
@@ -298,8 +301,8 @@ void send(Supla::WebSender *sender) {
     if (on) formatLimit(on->limit100, onValue, sizeof(onValue));
     if (off) formatLimit(off->limit100, offValue, sizeof(offValue));
     snprintf(summary, sizeof(summary), "%s: %s - %s%s%s%s%s",
-             output, names[record.measure], on ? "ON below " : "", onValue,
-             on && off ? " / " : "", off ? "OFF above " : "", offValue);
+             output, names[record.measure], on ? (on->mode == OnAbove ? "ON above " : "ON below ") : "", onValue,
+             on && off ? " / " : "", off ? (off->mode == OffBelow ? "OFF below " : "OFF above ") : "", offValue);
     sender->tag("h4").body(summary);
     snprintf(name, sizeof(name), "protKeep%u", i);
     sender->labeledField(name, "Rule", [&]() {
@@ -341,13 +344,14 @@ void send(Supla::WebSender *sender) {
       sender->selectOption(1, "Turn off above", false);
       sender->selectOption(2, "Turn on below", false);
       sender->selectOption(3, "Turn on below and off above", false);
+      sender->selectOption(4, "Turn on above and off below", false);
     });
   });
-  sender->labeledField("protAddLimitOn", "ON below", [&]() {
+  sender->labeledField("protAddLimitOn", "ON threshold", [&]() {
     sender->numberInput("protAddLimitOn", {Supla::fixed(-10000, 0),
         Supla::fixed(100000, 0), Supla::fixed(500, 2), Supla::fixed(1, 2)});
   });
-  sender->labeledField("protAddLimitOff", "OFF above", [&]() {
+  sender->labeledField("protAddLimitOff", "OFF threshold", [&]() {
     sender->numberInput("protAddLimitOff", {Supla::fixed(-10000, 0),
         Supla::fixed(100000, 0), Supla::fixed(7000, 2), Supla::fixed(1, 2)});
   });
@@ -385,7 +389,7 @@ bool handle(const char *key, const char *value) {
     }
   } else if (strcmp(field, "Mode") == 0) {
     const int selected = atoi(value);
-    if (selected >= 0 && selected <= 3) addModes = selected;
+    if (selected >= 0 && selected <= 4) addModes = selected;
     else editError = true;
   } else if (strcmp(field, "LimitOn") == 0 || strcmp(field, "LimitOff") == 0) {
     const double parsed = atof(value) * 100;
@@ -409,10 +413,11 @@ bool save() {
   }
   if (addModes) {
     if (!findTarget(draft.target) || draft.target == draft.source ||
+        (addModes == 4 && draft.measure != Temperature && draft.measure != Humidity) ||
         !supportedSource(draft.source, draft.measure) ||
-        blob[1] + (addModes == 3 ? 2 : 1) > 2 * MAX_CHANNELS) editError = true;
-    for (uint8_t mode = OffAbove; mode <= OnBelow; ++mode) {
-      if (!(addModes & (1 << mode))) continue;
+        blob[1] + (addModes >= 3 ? 2 : 1) > 2 * MAX_CHANNELS) editError = true;
+    for (uint8_t mode = OffAbove; mode <= OffBelow; ++mode) {
+      if (!(addModes == 4 ? mode >= OnAbove : (addModes & (1 << mode)))) continue;
       for (uint8_t i = 0; i < blob[1]; ++i) {
         Record existing = {};
         memcpy(&existing, blob + 2 + i * sizeof(Record), sizeof(existing));
@@ -423,7 +428,7 @@ bool save() {
       if (!editError) {
         Record part = draft;
         part.mode = mode;
-        if (mode == OnBelow) part.limit100 = draftOnLimit100;
+        if (turnsOn(mode)) part.limit100 = draftOnLimit100;
         memcpy(blob + 2 + blob[1] * sizeof(Record), &part, sizeof(part));
         ++blob[1];
       }
@@ -432,13 +437,16 @@ bool save() {
   for (uint8_t i = 0; i < blob[1]; ++i) {
     Record first = {};
     memcpy(&first, blob + 2 + i * sizeof(Record), sizeof(first));
-    if (first.mode != OnBelow) continue;
+    if (!turnsOn(first.mode)) continue;
     for (uint8_t j = 0; j < blob[1]; ++j) {
       Record second = {};
       memcpy(&second, blob + 2 + j * sizeof(Record), sizeof(second));
-      if (second.mode == OffAbove && second.target == first.target &&
-          second.source == first.source && second.measure == first.measure &&
-          first.limit100 >= second.limit100) editError = true;
+      if (second.target == first.target && second.source == first.source &&
+          second.measure == first.measure && !turnsOn(second.mode) &&
+          (first.mode == OnBelow ?
+              (second.mode != OffAbove || first.limit100 >= second.limit100) :
+              (second.mode != OffBelow || first.limit100 <= second.limit100)))
+        editError = true;
     }
   }
   bool result = !editError;
