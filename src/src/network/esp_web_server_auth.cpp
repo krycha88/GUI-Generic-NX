@@ -139,13 +139,18 @@ void EspWebServerAuth::postLogoutHandlerAuth() {
   if (!instance->checkAuth())
     return;
 
-  if (instance->handlePost()) {
-    auto nativeServer = instance->getServerPtr();
-
-    nativeServer->sendHeader("WWW-Authenticate", "Basic realm=\"Login Required\"");
-
-    nativeServer->send(401, "text/plain", "Logged out");
+  auto nativeServer = instance->getServerPtr();
+  if (nativeServer->args() != 1 ||
+      nativeServer->argName(0) != "csrf" ||
+      !instance->isCsrfTokenValid(nativeServer->arg(0).c_str())) {
+    nativeServer->send(400, "text/plain", "Invalid POST request");
+    return;
   }
+
+  instance->notifyClientConnected(true);
+  nativeServer->sendHeader("WWW-Authenticate", "Basic realm=\"Login Required\"");
+
+  nativeServer->send(401, "text/plain", "Logged out");
 }
 
 void EspWebServerAuth::getFaviconAuth() {
