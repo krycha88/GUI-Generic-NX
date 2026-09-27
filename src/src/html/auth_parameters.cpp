@@ -47,7 +47,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
 
   if (cfg->getString(Supla::AuthUserTag, buf, sizeof(buf))) {
     Supla::sendFlash(sender, PSTR(" value=\""));
-    sender->send(buf);
+    sender->sendSafe(buf);
     Supla::sendFlash(sender, PSTR("\""));
   }
 

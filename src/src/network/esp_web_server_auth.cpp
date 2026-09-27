@@ -39,7 +39,7 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
       return;
 
     auto srvPtr = getServerPtr();
-    for (uint8_t i = 0; i < srvPtr->args(); i++) {
+    for (int i = 0; i < srvPtr->args(); i++) {
       element->handleResponse(srvPtr->argName(i).c_str(), srvPtr->arg(i).c_str());
     }
     element->onProcessingEnd();
@@ -215,5 +215,4 @@ void EspWebServerAuth::onLoadConfig(SuplaDeviceClass *sdc) {
   setAuth(user, pass);
 
   SUPLA_LOG_INFO("Auth user: %s", username);
-  SUPLA_LOG_INFO("Auth pass: %s", pass);
 };
