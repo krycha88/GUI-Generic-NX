@@ -177,7 +177,11 @@ BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
   nativeServer->on("/backup/download", HTTP_GET, [this]() { download(); });
   nativeServer->on("/backup/restore", HTTP_POST,
       [this]() {
-        if (!server->checkAuth())
+        // A successful restore schedules a restart, so checkAuth() no longer
+        // sees config mode; reuse the result checked at upload start.
+        const bool authorized = uploadAuthorized || server->checkAuth();
+        uploadAuthorized = false;
+        if (!authorized)
           return;
         auto *nativeServer = server->getServerPtr();
         nativeServer->sendHeader("Location", "/tools", true);
