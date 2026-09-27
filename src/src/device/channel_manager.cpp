@@ -609,6 +609,7 @@ void ChannelManager::attachButtonToTargets(
     uint8_t function,
     Supla::Control::Button *button,
     Supla::Control::ActionTrigger *actionTrigger) {
+  (void)function;
 #ifdef SUPLA_RELAY
   for (auto &relayEntry : relays) {
     auto &relayConfig = relayEntry.second;

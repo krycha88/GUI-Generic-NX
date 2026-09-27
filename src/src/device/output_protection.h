@@ -8,6 +8,26 @@
 namespace Supla { class WebSender; }
 
 namespace OutputProtection {
+struct Target {
+  uint8_t channel;
+  Supla::ActionHandler *output;
+};
+
+namespace Basic {
+void load();
+void bind();
+void registerOutput(uint8_t channel, Supla::ActionHandler *output);
+bool hasOutputs();
+void send(Supla::WebSender *sender);
+bool handle(const char *key, const char *value);
+bool save();
+Target *findTarget(uint8_t channel);
+#ifdef SUPLA_OUTPUT_CONDITIONS
+Target *&targetsRef();
+uint8_t &targetCountRef();
+#endif
+}  // namespace Basic
+
 void load();
 void bind();
 void registerOutput(uint8_t channel, Supla::ActionHandler *output);

@@ -66,6 +66,9 @@ constexpr uint8_t MAX_PINS = 32;
 void load();
 void setup();
 void connectButtons(ChannelManager &manager);
+#if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)
+Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);
+#endif
 bool isChannelUsed(uint8_t channel);
 bool attachButtonToTargets(uint8_t group,
                            uint8_t function,
