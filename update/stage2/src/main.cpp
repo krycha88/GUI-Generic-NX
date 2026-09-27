@@ -7,14 +7,10 @@
  * the downloaded image fits in that reduced area.
  */
 #include <Arduino.h>
-#ifdef SUPLA_STAGE2_RECOVERY
-#include <ESP8266WebServer.h>
-#include <ESP8266WiFi.h>
-#include <Updater.h>
-#endif
 extern "C" {
 #include <c_types.h>
 #include <lwip/ip_addr.h>
+#include <lwip/tcp.h>
 // espconn.h and lwIP2 dns.h both declare dns_found_callback with different
 // signatures; keep the SDK one under its own name.
 #define dns_found_callback espconn_dns_found_callback
@@ -42,14 +38,39 @@ class Stage2NullSerial {
 };
 static Stage2NullSerial stage2_null_serial;
 #define Serial stage2_null_serial
+
+// lwIP prints its diagnostics through printf; without UART output this only
+// pulls newlib stdio (~6 KiB) into the image.
+extern "C" int printf(const char *, ...) { return 0; }
 #endif
+
+// Stage2 is built without exceptions. The core registers unwind tables at
+// startup, which links libgcc's unwinder (~4 KiB) for nothing.
+extern "C" void __register_frame_info(const void *, void *) {}
+
+// Appends text to a NUL terminated buffer; false when it does not fit.
+static bool append_text(char *out, size_t size, size_t *used, const char *text) {
+  while (*text) {
+    if (*used + 1 >= size) {
+      out[*used] = '\0';
+      return false;
+    }
+    out[(*used)++] = *text++;
+  }
+  out[*used] = '\0';
+  return true;
+}
 
 // Checked by the Stage2 build size check; Stage2 must never stage over itself.
 
 // spi_flash_read() requires a 4-byte aligned destination.
 static OtaStage2Settings settings __attribute__((aligned(4)));
-static struct espconn connection;
-static esp_tcp tcp;
+// espconn never releases a closed client connection with the Arduino core,
+// so the WebGui download after a failed firmware download needs its own one.
+static struct espconn connections[2];
+static esp_tcp tcp_blocks[2];
+static struct espconn *connection = &connections[0];
+static esp_tcp *tcp = &tcp_blocks[0];
 static os_timer_t timeout_timer;
 static os_timer_t activity_led_timer;
 // Builder responses behind a reverse proxy can exceed the historical 512 B
@@ -83,79 +104,13 @@ static bool activity_led_configured;
 static bool activity_led_on;
 #ifndef SUPLA_STAGE2_RECOVERY
 static bool installing_webgui_updater;
-static const char webgui_updater_host[] = "gui-generic-builder-dev.supla.io";
 static const char webgui_updater_path[] = "/files/Stage2FirmwareUpdaterWebGui.bin.gz";
 #endif
 
 #ifdef SUPLA_STAGE2_RECOVERY
-static ESP8266WebServer recovery_server(80);
 static bool recovery_mode;
-static bool recovery_upload_started;
 static char recovery_reason[64];
-
-static void send_recovery_page() {
-  recovery_server.setContentLength(CONTENT_LENGTH_UNKNOWN);
-  recovery_server.send(200, "text/html", "");
-  recovery_server.sendContent_P(PSTR("<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><title>Supla recovery</title></head><body><h3>Supla Stage2 recovery</h3><p>"));
-  recovery_server.sendContent(recovery_reason);
-  recovery_server.sendContent_P(PSTR("</p><form method=POST action=/update enctype='multipart/form-data'><input type=file name=firmware accept='.bin' required><button type=submit>Upload firmware</button></form></body></html>"));
-}
-
-static void handle_recovery_upload() {
-  HTTPUpload &upload = recovery_server.upload();
-  switch (upload.status) {
-    case UPLOAD_FILE_START: {
-      recovery_upload_started = false;
-      uint32_t free_space = ESP.getFreeSketchSpace();
-      if (free_space > OTA_STAGE2_FLASH_SECTOR_SIZE &&
-          Update.begin((free_space - OTA_STAGE2_FLASH_SECTOR_SIZE) & 0xFFFFF000UL)) {
-        recovery_upload_started = true;
-      }
-      break;
-    }
-    case UPLOAD_FILE_WRITE:
-      if (recovery_upload_started && Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-        Update.end();
-        recovery_upload_started = false;
-      }
-      break;
-    case UPLOAD_FILE_END:
-      if (recovery_upload_started && Update.end(true)) {
-        recovery_server.send(200, "text/plain", "Firmware uploaded. Rebooting...");
-        system_restart();
-      }
-      recovery_upload_started = false;
-      break;
-    case UPLOAD_FILE_ABORTED:
-      if (recovery_upload_started) Update.end();
-      recovery_upload_started = false;
-      break;
-    default:
-      break;
-  }
-}
-
-static void start_recovery(const char *reason) {
-  if (recovery_mode) return;
-  recovery_mode = true;
-  snprintf(recovery_reason, sizeof(recovery_reason), "%s", reason);
-  uint8_t mac[6];
-  wifi_get_macaddr(SOFTAP_IF, mac);
-  char ssid[24];
-  snprintf(ssid, sizeof(ssid), "SUPLA-RECOVERY-%02X%02X", mac[4], mac[5]);
-  WiFi.mode(WIFI_AP);
-  WiFi.softAPConfig(IPAddress(192, 168, 4, 1), IPAddress(192, 168, 4, 1), IPAddress(255, 255, 255, 0));
-  WiFi.softAP(ssid);
-  recovery_server.on("/", HTTP_GET, send_recovery_page);
-  recovery_server.on("/update", HTTP_POST, []() {
-    if (!recovery_upload_started) recovery_server.send(500, "text/plain", "Firmware update failed");
-  }, handle_recovery_upload);
-  recovery_server.onNotFound(send_recovery_page);
-  recovery_server.begin();
-  Serial.print("Recovery AP started: ");
-  Serial.println(ssid);
-  Serial.println("Recovery page: http://192.168.4.1/");
-}
+static void start_recovery(const char *reason);
 #endif
 
 static_assert(OTA_STAGE2_APP_AREA_END <= OTA_STAGE2_EEPROM_FLASH_OFFSET,
@@ -199,9 +154,11 @@ static void stop_activity_led() {
 #ifndef SUPLA_STAGE2_RECOVERY
 static void install_webgui_updater() {
   installing_webgui_updater = true;
-  snprintf(builder_host, sizeof(builder_host), "%s", webgui_updater_host);
-  snprintf(builder_path, sizeof(builder_path), "%s", webgui_updater_path);
-  builder_port = 80;
+  connection = &connections[1];
+  tcp = &tcp_blocks[1];
+  // Same builder host and port as the firmware download (from the contract).
+  size_t used = 0;
+  append_text(builder_path, sizeof(builder_path), &used, webgui_updater_path);
   header_used = 0;
   sector_used = 0;
   content_length = 0;
@@ -222,7 +179,7 @@ static void fail(const char *reason) {
   failed = true;
   ++failure_count;
   os_timer_disarm(&timeout_timer);
-  if (tcp_connected) espconn_disconnect(&connection);
+  if (tcp_connected) espconn_disconnect(connection);
   Serial.print("Stage2 recovery stopped: ");
   Serial.println(reason);
   Serial.print("Stage2 failure count: ");
@@ -288,8 +245,12 @@ static bool verify_flash_size() {
   const uint32_t sketch_size = ESP.getSketchSize();
   if (!sketch_size) return false;
   stage_storage_start = align_up(sketch_size);
-  if (stage_storage_start > OTA_STAGE2_LOADER_IMAGE_END ||
-      stage_storage_start >= OTA_STAGE2_FILESYSTEM_START) return false;
+#ifndef SUPLA_STAGE2_RECOVERY
+  // Stage2 must leave the staging area promised to the main firmware. The
+  // WebGui image is larger by design and simply stages after itself.
+  if (stage_storage_start > OTA_STAGE2_LOADER_IMAGE_END) return false;
+#endif
+  if (stage_storage_start >= OTA_STAGE2_FILESYSTEM_START) return false;
   Serial.print("Stage2 image end: 0x"); Serial.println(stage_storage_start, HEX);
 
   uint32_t flash_id = spi_flash_get_id();
@@ -337,8 +298,30 @@ static bool parse_builder_url() {
   }
   const char *path = slash ? slash : "/";
   const char *separator = strchr(path, '?') ? "&" : "?";
-  int written = snprintf(builder_path, sizeof(builder_path), "%s%sfirmware=%s&type=gz", path, separator, settings.options_hash);
-  return written > 0 && static_cast<size_t>(written) < sizeof(builder_path);
+  size_t used = 0;
+  return append_text(builder_path, sizeof(builder_path), &used, path) &&
+         append_text(builder_path, sizeof(builder_path), &used, separator) &&
+         append_text(builder_path, sizeof(builder_path), &used, "firmware=") &&
+         append_text(builder_path, sizeof(builder_path), &used, settings.options_hash) &&
+         append_text(builder_path, sizeof(builder_path), &used, "&type=gz");
+}
+
+// Places an image of the given size at the end of the staging area.
+static bool begin_staging(uint32_t length) {
+  const uint32_t stage_floor = stage_storage_end > OTA_STAGE2_FLASH_SIZE_BYTES
+                                   ? OTA_STAGE2_FLASH_SIZE_BYTES
+                                   : stage_storage_start;
+  const uint32_t max_image_size = stage_storage_end - stage_floor;
+  if (length < OTA_STAGE2_MIN_IMAGE_SIZE || length > max_image_size) return false;
+  content_length = length;
+  Serial.print("Stage2 HTTP image size: "); Serial.println(content_length);
+  stage_start = stage_storage_end - align_up(content_length);
+  if (stage_start < stage_floor || stage_start + align_up(content_length) != stage_storage_end) return false;
+  Serial.print("Stage2 staging start: 0x"); Serial.println(stage_start, HEX);
+  write_address = stage_start;
+  received = 0;
+  sector_used = 0;
+  return true;
 }
 
 static bool parse_headers() {
@@ -360,18 +343,7 @@ static bool parse_headers() {
     length = length * 10UL + digit;
   }
   if (*value != '\r' && *value != '\n') return false;
-  const uint32_t stage_floor = stage_storage_end > OTA_STAGE2_FLASH_SIZE_BYTES
-                                   ? OTA_STAGE2_FLASH_SIZE_BYTES
-                                   : stage_storage_start;
-  const uint32_t max_image_size = stage_storage_end - stage_floor;
-  if (length < OTA_STAGE2_MIN_IMAGE_SIZE || length > max_image_size) return false;
-  content_length = length;
-  Serial.print("Stage2 HTTP image size: "); Serial.println(content_length);
-  stage_start = stage_storage_end - align_up(content_length);
-  if (stage_start < stage_floor || stage_start + align_up(content_length) != stage_storage_end) return false;
-  Serial.print("Stage2 staging start: 0x"); Serial.println(stage_start, HEX);
-  write_address = stage_start;
-  return true;
+  return begin_staging(length);
 }
 
 static bool flush_sector(bool final) {
@@ -474,12 +446,13 @@ static bool validate_gzip_image(bool *is_gzip) {
   return image_size >= OTA_STAGE2_MIN_IMAGE_SIZE && image_size <= image_limit;
 }
 
-static void finish_if_complete() {
-  if (received != content_length) return;
-  if (!flush_sector(true)) { fail("flash write failed"); return; }
+// Validates the complete staged image and schedules the eboot copy; returns
+// the failure reason or nullptr.
+static const char *commit_image() {
+  if (!flush_sector(true)) return "flash write failed";
   bool is_gzip;
-  if (!validate_gzip_image(&is_gzip)) { fail("invalid gzip image"); return; }
-  if (!is_gzip && !validate_image()) { fail("invalid ESP image"); return; }
+  if (!validate_gzip_image(&is_gzip)) return "invalid gzip image";
+  if (!is_gzip && !validate_image()) return "invalid ESP image";
   eboot_command command;
   memset(&command, 0, sizeof(command));
   command.action = ACTION_COPY_RAW;
@@ -490,6 +463,13 @@ static void finish_if_complete() {
   command.args[2] = content_length;
   Serial.println("Stage2 image validated; scheduling eboot copy to 0x000000");
   eboot_command_write(&command);
+  return nullptr;
+}
+
+static void finish_if_complete() {
+  if (received != content_length) return;
+  const char *error = commit_image();
+  if (error) { fail(error); return; }
   Serial.println("Stage2 update result: eboot copy command written; restarting");
   system_restart();
 }
@@ -527,14 +507,20 @@ static void on_disconnect(void *) {
 static void on_connect(void *) {
   tcp_connected = true;
   static char request[OTA_STAGE2_BUILDER_URL_SIZE + OTA_STAGE2_OPTIONS_HASH_SIZE + 128];
-  int length = snprintf(request, sizeof(request),
-                        "GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: Supla-Stage2/1\r\nAccept: application/octet-stream\r\nConnection: close\r\n\r\n",
-                        builder_path, builder_host);
-  if (length <= 0 || static_cast<size_t>(length) >= sizeof(request)) { fail("HTTP request invalid"); return; }
+  size_t length = 0;
+  if (!append_text(request, sizeof(request), &length, "GET ") ||
+      !append_text(request, sizeof(request), &length, builder_path) ||
+      !append_text(request, sizeof(request), &length, " HTTP/1.1\r\nHost: ") ||
+      !append_text(request, sizeof(request), &length, builder_host) ||
+      !append_text(request, sizeof(request), &length,
+                   "\r\nUser-Agent: Supla-Stage2/1\r\nAccept: application/octet-stream\r\nConnection: close\r\n\r\n")) {
+    fail("HTTP request invalid");
+    return;
+  }
   Serial.print("Stage2 HTTP URL: http://"); Serial.print(builder_host);
   if (builder_port != 80) { Serial.print(':'); Serial.print(builder_port); }
   Serial.println(builder_path);
-  if (espconn_sent(&connection, reinterpret_cast<uint8_t *>(request), length) != ESPCONN_OK) { fail("HTTP request failed"); return; }
+  if (espconn_sent(connection, reinterpret_cast<uint8_t *>(request), length) != ESPCONN_OK) { fail("HTTP request failed"); return; }
   os_timer_disarm(&timeout_timer);
   os_timer_arm(&timeout_timer, OTA_STAGE2_RECEIVE_TIMEOUT_MS, 0);
 }
@@ -543,20 +529,333 @@ static void on_dns(const char *, ip_addr_t *ip, void *) {
   Serial.print("Stage2 DNS resolved: ");
   Serial.print(ip->addr & 0xff); Serial.print('.'); Serial.print((ip->addr >> 8) & 0xff);
   Serial.print('.'); Serial.print((ip->addr >> 16) & 0xff); Serial.print('.'); Serial.println((ip->addr >> 24) & 0xff);
-  tcp.remote_ip[0] = ip->addr & 0xff; tcp.remote_ip[1] = (ip->addr >> 8) & 0xff;
-  tcp.remote_ip[2] = (ip->addr >> 16) & 0xff; tcp.remote_ip[3] = (ip->addr >> 24) & 0xff;
-  tcp.remote_port = builder_port;
-  if (espconn_connect(&connection) != ESPCONN_OK) fail("TCP connection failed");
+  tcp->remote_ip[0] = ip->addr & 0xff; tcp->remote_ip[1] = (ip->addr >> 8) & 0xff;
+  tcp->remote_ip[2] = (ip->addr >> 16) & 0xff; tcp->remote_ip[3] = (ip->addr >> 24) & 0xff;
+  tcp->remote_port = builder_port;
+  if (espconn_connect(connection) != ESPCONN_OK) fail("TCP connection failed");
 }
 static void start_download() {
   Serial.println("Stage2 starting DNS/HTTP download");
-  memset(&connection, 0, sizeof(connection)); memset(&tcp, 0, sizeof(tcp));
-  connection.type = ESPCONN_TCP; connection.proto.tcp = &tcp;
-  espconn_regist_connectcb(&connection, on_connect); espconn_regist_recvcb(&connection, on_receive); espconn_regist_disconcb(&connection, on_disconnect);
-  err_t result = espconn_gethostbyname(&connection, builder_host, &dns_address, on_dns);
+  memset(connection, 0, sizeof(*connection)); memset(tcp, 0, sizeof(*tcp));
+  connection->type = ESPCONN_TCP; connection->proto.tcp = tcp;
+  // espconn rejects a local port that a stale connection still holds.
+  tcp->local_port = espconn_port();
+  espconn_regist_connectcb(connection, on_connect); espconn_regist_recvcb(connection, on_receive); espconn_regist_disconcb(connection, on_disconnect);
+  err_t result = espconn_gethostbyname(connection, builder_host, &dns_address, on_dns);
   if (result == ESPCONN_OK) on_dns(nullptr, &dns_address, nullptr);
   else if (result != ESPCONN_INPROGRESS) fail("DNS start failed");
 }
+
+#ifdef SUPLA_STAGE2_RECOVERY
+// Minimal HTTP server for the recovery AP on the raw lwIP TCP API (the espconn
+// server never releases its connection slots with the Arduino core). GET
+// returns the upload form; POST /update takes a multipart body with a single
+// file field and streams the file through the same staging path as the Stage2
+// download.
+static struct tcp_pcb *http_pcb;
+static os_timer_t http_timer;
+static char http_boundary[72];
+static const char *http_error;
+static uint32_t http_body_left;
+static uint16_t http_trailer_used;
+static bool http_headers_done;
+static bool http_preamble_done;
+static bool http_responded;
+static bool http_restart;
+
+static const char http_page_begin[] PROGMEM =
+    "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n\r\n"
+    "<!doctype html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+    "<title>Supla recovery</title></head><body><h3>Supla Stage2 recovery</h3><p>";
+static const char http_page_end[] PROGMEM =
+    "</p><form method=POST action=/update enctype='multipart/form-data'>"
+    "<input type=file name=firmware accept='.bin,.gz' required>"
+    "<button type=submit>Upload firmware</button></form></body></html>";
+static const char http_uploaded[] PROGMEM =
+    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nFirmware uploaded. Rebooting...";
+static const char http_failed[] PROGMEM =
+    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\nFirmware update failed: ";
+
+static void http_restart_now(void *) { system_restart(); }
+
+static err_t http_on_sent(void *, struct tcp_pcb *pcb, u16_t) {
+  if (!http_restart || pcb != http_pcb) return ERR_OK;
+  // The response is acknowledged: close so the browser finishes the request,
+  // then restart into the eboot copy.
+  http_pcb = nullptr;
+  os_timer_disarm(&http_timer);
+  os_timer_arm(&http_timer, 200, 0);
+  tcp_arg(pcb, nullptr);
+  tcp_recv(pcb, nullptr);
+  tcp_err(pcb, nullptr);
+  tcp_sent(pcb, nullptr);
+  if (tcp_close(pcb) != ERR_OK) {
+    tcp_abort(pcb);
+    return ERR_ABRT;
+  }
+  return ERR_OK;
+}
+
+// The response is built in the sector buffer, which is idle once the request
+// is answered; lwIP copies it and sends it before the FIN.
+static void http_respond(const char *first, const char *text, const char *last) {
+  char *out = reinterpret_cast<char *>(sector_buffer);
+  strncpy_P(out, first, sizeof(sector_buffer) - 1);
+  out[sizeof(sector_buffer) - 1] = '\0';
+  size_t used = strlen(out);
+  if (text) append_text(out, sizeof(sector_buffer), &used, text);
+  if (last) {
+    strncpy_P(out + used, last, sizeof(sector_buffer) - 1 - used);
+    out[sizeof(sector_buffer) - 1] = '\0';
+    used = strlen(out);
+  }
+  http_responded = true;
+  sector_used = 0;
+  if (used > tcp_sndbuf(http_pcb)) used = tcp_sndbuf(http_pcb);
+  tcp_write(http_pcb, out, used, TCP_WRITE_FLAG_COPY);
+  tcp_output(http_pcb);
+  if (http_restart) {
+    // Restart even if the browser never acknowledges the response.
+    os_timer_arm(&http_timer, 2000, 0);
+  }
+}
+
+static void http_fail(const char *reason) {
+  Serial.print("Recovery upload failed: ");
+  Serial.println(reason);
+  if (http_headers_done && http_body_left) {
+    // Answer once the browser has sent the whole body.
+    if (!http_error) http_error = reason;
+    return;
+  }
+  http_respond(http_failed, reason, nullptr);
+}
+
+static const char *http_header_value(const char *name) {
+  const size_t length = strlen(name);
+  for (const char *line = strstr(reinterpret_cast<const char *>(header), "\r\n"); line;
+       line = strstr(line + 2, "\r\n")) {
+    if (strncasecmp(line + 2, name, length) == 0) {
+      const char *value = line + 2 + length;
+      while (*value == ' ' || *value == '\t') ++value;
+      return value;
+    }
+  }
+  return nullptr;
+}
+
+static bool http_parse_upload_headers() {
+  const char *length_value = http_header_value("Content-Length:");
+  const char *type_value = http_header_value("Content-Type:");
+  if (!length_value || !type_value) return false;
+  char *end = nullptr;
+  const unsigned long length = strtoul(length_value, &end, 10);
+  if (end == length_value || (*end != '\r' && *end != ' ')) return false;
+  const char *boundary = strstr(type_value, "boundary=");
+  const char *line_end = strstr(type_value, "\r\n");
+  if (!boundary || (line_end && boundary > line_end)) return false;
+  boundary += 9;
+  if (*boundary == '"') ++boundary;
+  size_t used = 0;
+  while (boundary[used] && boundary[used] != '"' && boundary[used] != ';' && boundary[used] != '\r' &&
+         boundary[used] != ' ') {
+    if (used + 1 >= sizeof(http_boundary)) return false;
+    http_boundary[used] = boundary[used];
+    ++used;
+  }
+  http_boundary[used] = '\0';
+  http_body_left = length;
+  return used > 0;
+}
+
+// Checks the multipart preamble "--<boundary>\r\n<part headers>\r\n\r\n" and
+// stages the file, which is followed only by "\r\n--<boundary>--\r\n".
+static bool http_begin_file() {
+  const size_t boundary_length = strlen(http_boundary);
+  const uint32_t trailer_length = boundary_length + 8;
+  return header_used > boundary_length + 4 && header[0] == '-' && header[1] == '-' &&
+         memcmp(header + 2, http_boundary, boundary_length) == 0 &&
+         header[boundary_length + 2] == '\r' && header[boundary_length + 3] == '\n' &&
+         http_body_left > trailer_length && begin_staging(http_body_left - trailer_length);
+}
+
+static bool http_accept_trailer(char value) {
+  const size_t boundary_length = strlen(http_boundary);
+  const uint16_t index = http_trailer_used++;
+  if (index < 4) return value == "\r\n--"[index];
+  if (index < boundary_length + 4) return value == http_boundary[index - 4];
+  if (index < boundary_length + 8) return value == "--\r\n"[index - boundary_length - 4];
+  return false;
+}
+
+static void http_process(const char *data, uint16_t length) {
+  uint16_t offset = 0;
+  if (http_responded) return;
+  if (!http_headers_done) {
+    while (offset < length && header_used < STAGE2_HTTP_HEADER_BUFFER_SIZE - 1) {
+      header[header_used++] = static_cast<uint8_t>(data[offset++]);
+      if (header_used >= 4 && memcmp(header + header_used - 4, "\r\n\r\n", 4) == 0) {
+        http_headers_done = true;
+        break;
+      }
+    }
+    if (!http_headers_done) {
+      if (header_used >= STAGE2_HTTP_HEADER_BUFFER_SIZE - 1) http_fail("request headers too long");
+      return;
+    }
+    header[header_used] = 0;
+    if (memcmp(header, "POST /update ", 13) != 0) {
+      http_respond(http_page_begin, recovery_reason, http_page_end);
+      return;
+    }
+    if (!http_parse_upload_headers()) {
+      http_fail("invalid upload request");
+      return;
+    }
+    header_used = 0;
+  }
+  while (offset < length && http_body_left) {
+    if (http_error) {
+      uint16_t skip = length - offset;
+      if (skip > http_body_left) skip = http_body_left;
+      offset += skip;
+      http_body_left -= skip;
+    } else if (!http_preamble_done) {
+      header[header_used++] = static_cast<uint8_t>(data[offset++]);
+      --http_body_left;
+      if (header_used >= 4 && memcmp(header + header_used - 4, "\r\n\r\n", 4) == 0) {
+        if (!http_begin_file()) http_fail("invalid or too large file");
+        http_preamble_done = true;
+      } else if (header_used >= STAGE2_HTTP_HEADER_BUFFER_SIZE - 1) {
+        http_fail("multipart headers too long");
+      }
+    } else if (received < content_length) {
+      uint32_t chunk = content_length - received;
+      if (chunk > static_cast<uint32_t>(length - offset)) chunk = length - offset;
+      if (!accept_body(reinterpret_cast<const uint8_t *>(data) + offset, chunk)) http_fail("flash write failed");
+      offset += chunk;
+      http_body_left -= chunk;
+    } else {
+      if (!http_accept_trailer(data[offset++])) http_fail("unexpected multipart data");
+      --http_body_left;
+    }
+  }
+  if (http_body_left || http_responded) return;
+  if (http_error) {
+    http_respond(http_failed, http_error, nullptr);
+    return;
+  }
+  if (!http_preamble_done || received != content_length || http_trailer_used != strlen(http_boundary) + 8) {
+    http_fail("incomplete upload");
+    return;
+  }
+  const char *error = commit_image();
+  if (error) {
+    http_fail(error);
+    return;
+  }
+  Serial.println("Recovery upload validated; restarting");
+  http_restart = true;
+  http_respond(http_uploaded, nullptr, nullptr);
+}
+
+static void http_on_error(void *arg, err_t) {
+  if (arg == http_pcb) http_pcb = nullptr;
+}
+
+static err_t http_on_recv(void *, struct tcp_pcb *pcb, struct pbuf *p, err_t) {
+  if (!p || pcb != http_pcb) {
+    if (p) {
+      tcp_recved(pcb, p->tot_len);
+      pbuf_free(p);
+    }
+    if (pcb == http_pcb) http_pcb = nullptr;
+    tcp_arg(pcb, nullptr);
+    tcp_recv(pcb, nullptr);
+    tcp_err(pcb, nullptr);
+    tcp_sent(pcb, nullptr);
+    if (tcp_close(pcb) != ERR_OK) {
+      tcp_abort(pcb);
+      return ERR_ABRT;
+    }
+    return ERR_OK;
+  }
+  for (struct pbuf *q = p; q; q = q->next) http_process(static_cast<const char *>(q->payload), q->len);
+  tcp_recved(pcb, p->tot_len);
+  pbuf_free(p);
+  if (http_responded && !http_restart) {
+    // Send the queued response, then FIN; the remote side closes last.
+    tcp_recv(pcb, nullptr);
+    if (tcp_close(pcb) != ERR_OK) {
+      tcp_abort(pcb);
+      http_pcb = nullptr;
+      return ERR_ABRT;
+    }
+    http_pcb = nullptr;
+  }
+  return ERR_OK;
+}
+
+static err_t http_on_accept(void *, struct tcp_pcb *pcb, err_t err) {
+  if (err != ERR_OK || !pcb) return ERR_VAL;
+  // One request at a time: the newest connection takes over.
+  if (http_pcb) {
+    tcp_arg(http_pcb, nullptr);
+    tcp_recv(http_pcb, nullptr);
+    tcp_err(http_pcb, nullptr);
+    tcp_sent(http_pcb, nullptr);
+    tcp_abort(http_pcb);
+  }
+  http_pcb = pcb;
+  header_used = 0;
+  http_trailer_used = 0;
+  http_body_left = 0;
+  http_error = nullptr;
+  http_headers_done = false;
+  http_preamble_done = false;
+  http_responded = false;
+  tcp_arg(pcb, pcb);
+  tcp_recv(pcb, http_on_recv);
+  tcp_err(pcb, http_on_error);
+  tcp_sent(pcb, http_on_sent);
+  return ERR_OK;
+}
+
+static void start_recovery(const char *reason) {
+  if (recovery_mode) return;
+  recovery_mode = true;
+  size_t used = 0;
+  append_text(recovery_reason, sizeof(recovery_reason), &used, reason);
+  // Stage uploads right after this image, whatever stopped the download.
+  stage_storage_start = align_up(ESP.getSketchSize());
+  uint8_t mac[6];
+  wifi_get_macaddr(SOFTAP_IF, mac);
+  static const char hex[] = "0123456789ABCDEF";
+  const char suffix[] = {hex[mac[4] >> 4], hex[mac[4] & 15], hex[mac[5] >> 4], hex[mac[5] & 15], '\0'};
+  struct softap_config config;
+  memset(&config, 0, sizeof(config));
+  used = 0;
+  append_text(reinterpret_cast<char *>(config.ssid), sizeof(config.ssid), &used, "SUPLA-RECOVERY-");
+  append_text(reinterpret_cast<char *>(config.ssid), sizeof(config.ssid), &used, suffix);
+  config.ssid_len = used;
+  config.channel = 1;
+  config.authmode = AUTH_OPEN;
+  config.max_connection = 4;
+  config.beacon_interval = 100;
+  wifi_set_opmode_current(SOFTAP_MODE);
+  wifi_softap_set_config_current(&config);
+  wifi_softap_dhcps_start();
+  os_timer_setfn(&http_timer, http_restart_now, nullptr);
+  struct tcp_pcb *listener = tcp_new();
+  if (listener && tcp_bind(listener, IP_ADDR_ANY, 80) == ERR_OK) {
+    listener = tcp_listen(listener);
+    if (listener) tcp_accept(listener, http_on_accept);
+  }
+  Serial.print("Recovery AP started: ");
+  Serial.println(reinterpret_cast<const char *>(config.ssid));
+  Serial.println("Recovery page: http://192.168.4.1/");
+}
+#endif
 
 void setup() {
   uint32_t length;
@@ -637,10 +936,7 @@ void setup() {
 
 void loop() {
 #ifdef SUPLA_STAGE2_RECOVERY
-  if (recovery_mode) {
-    recovery_server.handleClient();
-    return;
-  }
+  if (recovery_mode) return;
 #endif
   const int8_t wifi_status = wifi_station_get_connect_status();
   if (wifi_status != last_wifi_status) {
