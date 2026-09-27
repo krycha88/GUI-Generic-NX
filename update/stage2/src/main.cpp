@@ -15,7 +15,11 @@
 extern "C" {
 #include <c_types.h>
 #include <lwip/ip_addr.h>
+// espconn.h and lwIP2 dns.h both declare dns_found_callback with different
+// signatures; keep the SDK one under its own name.
+#define dns_found_callback espconn_dns_found_callback
 #include <espconn.h>
+#undef dns_found_callback
 #include <spi_flash.h>
 #include <user_interface.h>
 }
@@ -42,7 +46,8 @@ static Stage2NullSerial stage2_null_serial;
 
 // Checked by the Stage2 build size check; Stage2 must never stage over itself.
 
-static OtaStage2Settings settings;
+// spi_flash_read() requires a 4-byte aligned destination.
+static OtaStage2Settings settings __attribute__((aligned(4)));
 static struct espconn connection;
 static esp_tcp tcp;
 static os_timer_t timeout_timer;
@@ -79,7 +84,7 @@ static bool activity_led_on;
 #ifndef SUPLA_STAGE2_RECOVERY
 static bool installing_webgui_updater;
 static const char webgui_updater_host[] = "gui-generic-builder-dev.supla.io";
-static const char webgui_updater_path[] = "/files/Stage2FirmwareUpdaterWebGui.bin";
+static const char webgui_updater_path[] = "/files/Stage2FirmwareUpdaterWebGui.bin.gz";
 #endif
 
 #ifdef SUPLA_STAGE2_RECOVERY
@@ -332,7 +337,7 @@ static bool parse_builder_url() {
   }
   const char *path = slash ? slash : "/";
   const char *separator = strchr(path, '?') ? "&" : "?";
-  int written = snprintf(builder_path, sizeof(builder_path), "%s%sfirmware=%s&type=bin", path, separator, settings.options_hash);
+  int written = snprintf(builder_path, sizeof(builder_path), "%s%sfirmware=%s&type=gz", path, separator, settings.options_hash);
   return written > 0 && static_cast<size_t>(written) < sizeof(builder_path);
 }
 
@@ -440,16 +445,49 @@ static bool validate_image() {
   return has_irom && position < content_length;
 }
 
+// eboot recognises gzip (1f 8b) in ACTION_COPY_RAW and unpacks while copying
+// to 0x000000, so only the gzip header and the original size (ISIZE, last
+// 4 bytes) can be checked before restart.
+static bool validate_gzip_image(bool *is_gzip) {
+  uint8_t head[4] __attribute__((aligned(4)));
+  uint8_t tail[8] __attribute__((aligned(4)));
+  *is_gzip = false;
+  if (content_length < OTA_STAGE2_MIN_IMAGE_SIZE ||
+      spi_flash_read(stage_start, reinterpret_cast<uint32_t *>(head), sizeof(head)) != SPI_FLASH_RESULT_OK) return false;
+  if (head[0] != 0x1f || head[1] != 0x8b) return true;
+  *is_gzip = true;
+  if (head[2] != 8) return false;
+  const uint32_t isize_address = stage_start + content_length - 4;
+  const uint32_t read_address = isize_address & ~3UL;
+  if (spi_flash_read(read_address, reinterpret_cast<uint32_t *>(tail), sizeof(tail)) != SPI_FLASH_RESULT_OK) return false;
+  const uint8_t *isize = tail + (isize_address - read_address);
+  const uint32_t image_size = isize[0] | (isize[1] << 8) | (static_cast<uint32_t>(isize[2]) << 16) |
+                              (static_cast<uint32_t>(isize[3]) << 24);
+  Serial.print("Stage2 gzip image size: "); Serial.println(image_size);
+  // When staging below LittleFS the unpacked image is written over the start
+  // of the staging area while it is still being read. The gap between bytes
+  // written and bytes read only grows (up to deflate's small stored-block
+  // overhead), so writing cannot overtake reading while the unpacked image
+  // ends below the staging end; keep two sectors for alignment and overhead.
+  uint32_t image_limit = OTA_STAGE2_FILESYSTEM_START;
+  if (stage_storage_end <= OTA_STAGE2_FLASH_SIZE_BYTES) image_limit = stage_storage_end - 2 * OTA_STAGE2_FLASH_SECTOR_SIZE;
+  return image_size >= OTA_STAGE2_MIN_IMAGE_SIZE && image_size <= image_limit;
+}
+
 static void finish_if_complete() {
   if (received != content_length) return;
   if (!flush_sector(true)) { fail("flash write failed"); return; }
-  if (!validate_image()) { fail("invalid ESP image"); return; }
+  bool is_gzip;
+  if (!validate_gzip_image(&is_gzip)) { fail("invalid gzip image"); return; }
+  if (!is_gzip && !validate_image()) { fail("invalid ESP image"); return; }
   eboot_command command;
   memset(&command, 0, sizeof(command));
   command.action = ACTION_COPY_RAW;
   command.args[0] = stage_start;
   command.args[1] = 0;
-  command.args[2] = align_up(content_length);
+  // eboot rounds raw copies up to a sector itself and reads ISIZE of a gzip
+  // image from the last 4 bytes of this length, so pass the exact size.
+  command.args[2] = content_length;
   Serial.println("Stage2 image validated; scheduling eboot copy to 0x000000");
   eboot_command_write(&command);
   Serial.println("Stage2 update result: eboot copy command written; restarting");
