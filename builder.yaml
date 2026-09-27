@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.09.27.4"
+version: "26.09.27.7"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -492,25 +492,84 @@ ENERGY_METER:
   SUPLA_PZEM:
     name: Pomiar energii PZEM
     desc: 'Obsługuje PZEM-004T v3 jako licznik 1F lub trzy moduły jako jeden licznik 3F na wspólnej parze RX/TX. Tryb wybiera się osobno dla obu pinów w GPIO Functions. Import szablonu Tasmoty domyślnie wybiera 1F.'
-    alertOn: 'Dla 3F nadaj trzem modułom PZEM-004T v3 adresy 0x01, 0x02 i 0x03 przed połączeniem ich na wspólnej parze RX/TX. W GUI wybierz PZEM TX 3F i PZEM RX 3F.'
+    alertOn: |-
+      Dla 3F nadaj trzem modułom PZEM-004T v3 adresy 0x01, 0x02 i 0x03
+      przed połączeniem ich na wspólnej parze RX/TX.
+
+      1. Podłącz jeden moduł; wgraj tymczasowo przykład PZEMChangeAddress.
+         Dla ESP8266: D7=RX (GPIO13), D6=TX (GPIO12), SoftwareSerial.
+      2. Ustaw SET_ADDRESS na 0x01 i potwierdź odczyt adresu. Powtórz osobno
+         dla pozostałych modułów z adresami 0x02 i 0x03.
+      3. Wgraj SuplaDeviceGUI, połącz moduły i wybierz PZEM TX/RX 3F w GUI.
+
+      GUI nie zmienia adresów. Odłącz zasilanie sieciowe przed przepinaniem.
+      Przykład: https://github.com/mandulaj/PZEM-004T-v30/blob/master/examples/PZEMChangeAddress/PZEMChangeAddress.ino
     defOn: false
     replaces: [SUPLA_PZEM_V_3]
     en:
       name: PZEM energy meter
       desc: 'Supports one PZEM-004T v3 meter in single-phase mode or three modules on one RX/TX pair as a three-phase meter. Select the mode for both pins in GPIO Functions. Tasmota template import defaults to single-phase mode.'
-      alertOn: 'For three-phase mode, assign the PZEM-004T v3 modules addresses 0x01, 0x02 and 0x03 before connecting them to one RX/TX pair. Select PZEM TX 3F and PZEM RX 3F in the GUI.'
+      alertOn: |-
+        For 3F, assign the three PZEM-004T v3 modules addresses 0x01, 0x02
+        and 0x03 before connecting them to one RX/TX pair.
+
+        1. Connect one module and upload PZEMChangeAddress temporarily.
+           On ESP8266: D7=RX (GPIO13), D6=TX (GPIO12), SoftwareSerial.
+        2. Set SET_ADDRESS to 0x01 and verify the read-back address. Repeat
+           separately for the other modules with 0x02 and 0x03.
+        3. Reinstall SuplaDeviceGUI, connect the modules, and select
+           PZEM TX/RX 3F in the GUI.
+
+        The GUI cannot set addresses. Disconnect mains before rewiring.
+        Example: https://github.com/mandulaj/PZEM-004T-v30/blob/master/examples/PZEMChangeAddress/PZEMChangeAddress.ino
     es:
       name: Medidor de energía PZEM
       desc: 'Admite un PZEM-004T v3 en modo monofásico o tres módulos en un par RX/TX como medidor trifásico. Seleccione el modo para ambos pines en GPIO Functions. La importación de plantillas Tasmota selecciona el modo monofásico.'
-      alertOn: 'Para el modo trifásico, asigne a los tres módulos PZEM-004T v3 las direcciones 0x01, 0x02 y 0x03 antes de conectarlos al mismo par RX/TX. Seleccione PZEM TX 3F y PZEM RX 3F en la interfaz.'
+      alertOn: |-
+        Para 3F, asigne a los tres PZEM-004T v3 las direcciones 0x01, 0x02
+        y 0x03 antes de conectarlos al mismo par RX/TX.
+
+        1. Conecte un módulo y cargue temporalmente PZEMChangeAddress.
+           En ESP8266: D7=RX (GPIO13), D6=TX (GPIO12), SoftwareSerial.
+        2. Ajuste SET_ADDRESS a 0x01 y verifique la dirección leída. Repita
+           por separado con 0x02 y 0x03 para los otros módulos.
+        3. Vuelva a cargar SuplaDeviceGUI, conecte los módulos y seleccione
+           PZEM TX/RX 3F en la interfaz.
+
+        La interfaz no cambia direcciones. Desconecte la red antes de recablear.
+        Ejemplo: https://github.com/mandulaj/PZEM-004T-v30/blob/master/examples/PZEMChangeAddress/PZEMChangeAddress.ino
     de:
       name: PZEM Energiemesser
       desc: 'Unterstützt einen PZEM-004T v3 als Einphasenzähler oder drei Module an einem RX/TX-Paar als Dreiphasenzähler. Den Modus für beide Pins unter GPIO Functions wählen. Beim Import einer Tasmota-Vorlage wird Einphasenmodus gewählt.'
-      alertOn: 'Für den Dreiphasenmodus den drei PZEM-004T-v3-Modulen vor dem Anschluss an ein gemeinsames RX/TX-Paar die Adressen 0x01, 0x02 und 0x03 zuweisen. In der Oberfläche PZEM TX 3F und PZEM RX 3F wählen.'
+      alertOn: |-
+        Für 3F den drei PZEM-004T-v3-Modulen vor dem gemeinsamen Anschluss
+        an RX/TX die Adressen 0x01, 0x02 und 0x03 zuweisen.
+
+        1. Ein Modul anschließen und PZEMChangeAddress vorübergehend aufspielen.
+           Bei ESP8266: D7=RX (GPIO13), D6=TX (GPIO12), SoftwareSerial.
+        2. SET_ADDRESS auf 0x01 setzen und die Adresse zurücklesen. Die anderen
+           Module einzeln mit 0x02 und 0x03 programmieren.
+        3. SuplaDeviceGUI erneut aufspielen, Module verbinden und in der
+           Oberfläche PZEM TX/RX 3F wählen.
+
+        Die Oberfläche setzt keine Adressen. Vor dem Umverdrahten Netz trennen.
+        Beispiel: https://github.com/mandulaj/PZEM-004T-v30/blob/master/examples/PZEMChangeAddress/PZEMChangeAddress.ino
     fr:
       name: Compteur d'énergie PZEM
       desc: 'Prend en charge un PZEM-004T v3 en monophasé ou trois modules sur une paire RX/TX en triphasé. Sélectionner le mode pour les deux broches dans GPIO Functions. L’importation d’un modèle Tasmota sélectionne le monophasé.'
-      alertOn: 'Pour le triphasé, attribuer aux trois modules PZEM-004T v3 les adresses 0x01, 0x02 et 0x03 avant de les connecter à la même paire RX/TX. Sélectionner PZEM TX 3F et PZEM RX 3F dans l’interface.'
+      alertOn: |-
+        Pour le 3F, attribuer aux trois PZEM-004T v3 les adresses 0x01,
+        0x02 et 0x03 avant de les relier à une même paire RX/TX.
+
+        1. Brancher un module et charger temporairement PZEMChangeAddress.
+           Sur ESP8266 : D7=RX (GPIO13), D6=TX (GPIO12), SoftwareSerial.
+        2. Régler SET_ADDRESS sur 0x01 et vérifier l'adresse relue. Répéter
+           séparément avec 0x02 et 0x03 pour les autres modules.
+        3. Recharger SuplaDeviceGUI, relier les modules et choisir
+           PZEM TX/RX 3F dans l'interface.
+
+        L'interface ne change pas les adresses. Couper le secteur avant de recâbler.
+        Exemple : https://github.com/mandulaj/PZEM-004T-v30/blob/master/examples/PZEMChangeAddress/PZEMChangeAddress.ino
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.
