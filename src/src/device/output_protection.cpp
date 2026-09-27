@@ -619,8 +619,12 @@ void send(Supla::WebSender *sender) {
     stateSourceLabel(timedRecords[i].source, source, sizeof(source));
     snprintf(summary, sizeof(summary), "Output: %s", output);
     sender->tag("p").body(summary);
-    snprintf(summary, sizeof(summary), "Trigger: %s -> %s", source,
-             triggerLabel(timedRecords[i].flags));
+    if (buttonEvent(timedRecords[i].flags))
+      snprintf(summary, sizeof(summary), "Trigger: %s: %s", source,
+               triggerLabel(timedRecords[i].flags));
+    else
+      snprintf(summary, sizeof(summary), "Trigger: %s turns %s", source,
+               triggerLabel(timedRecords[i].flags));
     sender->tag("p").body(summary);
     snprintf(summary, sizeof(summary), "Action: turn %s after at least %u s",
              timedRecords[i].flags & kActionOn ? "ON" : "OFF",
