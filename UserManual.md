@@ -18,28 +18,27 @@ Form labels name the GPIO function and pin; the Supla channel number appears
 in square brackets, for example `Relay / GPIO 5 [45]`. Sensors without a GPIO
 show the measurement name and channel number in brackets.
 
-`SUPLA_OUTPUT_CONDITIONS` adds **Advanced conditions** to the same page. It
-enables measurement rules in both directions, relay and binary-input state
-rules, and delayed actions. Both flags must be enabled for the advanced
-section. A delayed action watches a relay, binary input or button. A relay or
-binary input can trigger when its state changes to ON or OFF; the opposite
-change cancels the pending action. A button can trigger on pressing 1x,
-press, release or hold. After the delay, the rule turns the selected output
-ON or OFF.
-An optional measurement condition waits until temperature, humidity, current,
-power or voltage is below or above its threshold. Invalid readings do not
-execute a conditional action. Delayed actions start only on a selected source
-change or button event; they do not start a new countdown after a restart.
-The same relay may be the source and output, for example to switch it off
-after it turns on.
+`SUPLA_OUTPUT_CONDITIONS` adds one **Advanced output rules** section to the
+same page. Select an output, a source (measurement, relay, binary input or
+button), a source event and an ON/OFF action. Delay defaults to 0 seconds.
+For relay, binary input and button sources, a second measurement may be
+selected as an optional condition. The action runs after the delay and when
+that measurement is above or below its threshold; invalid readings keep it
+pending. The opposite relay or binary-input transition cancels a pending
+action. Button events include Pressing 1x, press, release and hold. A delayed
+measurement-source rule is cancelled when its source crosses back over the
+threshold. Delayed actions start on a source event, not on restart. The same
+relay may be the source and output, for example to switch it off after it
+turns on. **Follow source state** adds separate immediate ON and OFF rules;
+each can be removed individually and replaced with a delayed rule.
 
 Advanced timing uses SuplaDevice's periodic `onTimer()` callback; it creates
 no extra channel. Basic protection rules use `outProtect` in both variants;
-advanced conditions and delayed actions use `outConds`. Only configured rules are
-stored. Backup and restore include both keys, so basic protection remains
+advanced rules use `outConds`. Only configured rules are stored. Backup and
+restore include both keys, so basic protection remains
 available after enabling or disabling the advanced flag.
 Advanced rules saved earlier under `outProtect` are not imported into `outConds`.
-The delayed-action format is version 3; earlier `outConds` configurations must
+The advanced-rule format is version 4; earlier `outConds` configurations must
 be entered again.
 The page has one Save button; remove a rule and add its replacement to edit it.
 Changing GPIO assignments on the main page restarts the device so the I/O
