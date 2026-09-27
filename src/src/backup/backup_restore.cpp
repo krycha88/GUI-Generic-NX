@@ -129,6 +129,44 @@ size_t readOctal(const char *value, size_t length, bool *valid) {
   return result;
 }
 
+enum class TarEntry { End, Entry, Invalid };
+
+size_t tarPadding(size_t size) {
+  return (kBlockSize - size % kBlockSize) % kBlockSize;
+}
+
+TarEntry readTarEntry(File &archive, char *target, size_t targetSize, size_t *size) {
+  TarHeader header = {};
+  if (archive.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) != sizeof(header))
+    return TarEntry::Invalid;
+  if (!header.name[0])
+    return TarEntry::End;
+  header.name[sizeof(header.name) - 1] = '\0';
+  bool sizeValid = false;
+  bool checksumValid = false;
+  *size = readOctal(header.size, sizeof(header.size), &sizeValid);
+  const size_t headerChecksum = readOctal(header.checksum, sizeof(header.checksum), &checksumValid);
+  snprintf(target, targetSize, "/%s", header.name);
+  if (!sizeValid || !checksumValid || checksum(header) != headerChecksum || header.type != '0' ||
+      !isSafePath(target) || *size > kMaxArchiveSize)
+    return TarEntry::Invalid;
+  return TarEntry::Entry;
+}
+
+bool validateArchive(File &archive) {
+  bool primarySeen = false;
+  char target[sizeof(TarHeader::name) + 2] = {};
+  size_t size = 0;
+  TarEntry entry;
+  while ((entry = readTarEntry(archive, target, sizeof(target), &size)) == TarEntry::Entry) {
+    primarySeen = primarySeen || strcmp(target, kConfigFile) == 0;
+    const size_t next = archive.position() + size + tarPadding(size);
+    if (next > archive.size() || !archive.seek(next, SeekSet))
+      return false;
+  }
+  return entry == TarEntry::End && primarySeen;
+}
+
 }  // namespace
 
 BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
@@ -170,24 +208,16 @@ bool BackupRestore::restoreArchive(const char *path) {
   File archive = LittleFS.open(path, "r");
   if (!archive)
     return false;
+  if (!validateArchive(archive) || !archive.seek(0, SeekSet)) {
+    archive.close();
+    return false;
+  }
   bool result = true;
-  bool primarySeen = false;
-  while (result) {
-    TarHeader header = {};
-    if (archive.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) != sizeof(header)) {
-      result = false;
-      break;
-    }
-    if (!header.name[0])
-      break;
-    header.name[sizeof(header.name) - 1] = '\0';
-    bool valid = false;
-    const size_t size = readOctal(header.size, sizeof(header.size), &valid);
-    const size_t headerChecksum = readOctal(header.checksum, sizeof(header.checksum), &valid);
-    char target[sizeof(header.name) + 2] = "/";
-    strncat(target, header.name, sizeof(target) - 1);
-    if (!valid || checksum(header) != headerChecksum || header.type != '0' ||
-        !isSafePath(target) || size > kMaxArchiveSize) {
+  char target[sizeof(TarHeader::name) + 2] = {};
+  size_t size = 0;
+  TarEntry entry;
+  while (result && (entry = readTarEntry(archive, target, sizeof(target), &size)) != TarEntry::End) {
+    if (entry == TarEntry::Invalid) {
       result = false;
       break;
     }
@@ -211,12 +241,10 @@ bool BackupRestore::restoreArchive(const char *path) {
       left -= count;
     }
     output.close();
-    primarySeen = primarySeen || strcmp(target, kConfigFile) == 0;
-    const size_t padding = (kBlockSize - size % kBlockSize) % kBlockSize;
-    result = result && archive.seek(archive.position() + padding, SeekSet);
+    result = result && archive.seek(archive.position() + tarPadding(size), SeekSet);
   }
   archive.close();
-  return result && primarySeen;
+  return result;
 }
 
 void BackupRestore::download() {
@@ -226,7 +254,7 @@ void BackupRestore::download() {
   if (!LittleFS.begin()) {
     WebMessage::error("Backup mount failed");
   } else {
-    if (!LittleFS.exists(kConfigFile) || !LittleFS.exists(kBackupConfigFile)) {
+    if (!LittleFS.exists(kConfigFile)) {
       WebMessage::error("Backup open failed");
     } else {
       nativeServer->sendHeader("Content-Disposition", "attachment; filename=SuplaDeviceGUI-backup.tar");
@@ -235,7 +263,7 @@ void BackupRestore::download() {
       bool result = sendExistingArchiveFile(nativeServer, "/custom_ca.pem") &&
                     sendExistingArchiveFile(nativeServer, "/mqtt_ca.pem") &&
                     sendArchiveFile(nativeServer, kConfigFile) &&
-                    sendArchiveFile(nativeServer, kBackupConfigFile) &&
+                    sendExistingArchiveFile(nativeServer, kBackupConfigFile) &&
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
