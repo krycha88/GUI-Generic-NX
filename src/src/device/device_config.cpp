@@ -19,8 +19,10 @@ static const char gpioFunctionsText39[] PROGMEM = "Status LED";
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
 static const char gpioFunctionsText11[] PROGMEM = "HVAC thermostat output";
-static const char gpioFunctionsText12[] PROGMEM = "PZEM TX";
-static const char gpioFunctionsText13[] PROGMEM = "PZEM RX";
+static const char gpioFunctionsText12[] PROGMEM = "PZEM TX 1F";
+static const char gpioFunctionsText13[] PROGMEM = "PZEM RX 1F";
+static const char gpioFunctionsText40[] PROGMEM = "PZEM TX 3F";
+static const char gpioFunctionsText41[] PROGMEM = "PZEM RX 3F";
 static const char gpioFunctionsText14[] PROGMEM = "I2C SCL";
 static const char gpioFunctionsText15[] PROGMEM = "I2C SDA";
 static const char gpioFunctionsText16[] PROGMEM = "Red";
@@ -72,6 +74,8 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_PZEM
     {gpioFunctionsText12, CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, false, true},
     {gpioFunctionsText13, CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, false, true},
+    {gpioFunctionsText40, CHANNEL_PZEM_TX_3PHASE, BASE_ELECTRICITY_METER, false, true},
+    {gpioFunctionsText41, CHANNEL_PZEM_RX_3PHASE, BASE_ELECTRICITY_METER, false, true},
 #endif
 
 #ifdef SUPLA_I2C

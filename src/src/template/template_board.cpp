@@ -191,6 +191,11 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewCSE7766Rx:
       return getFunctionByType(CHANNEL_CSE7766_RX);
 
+    case NewPZEM0XXTx:
+      return getFunctionByType(CHANNEL_PZEM_TX);
+    case NewPZEM004Rx:
+      return getFunctionByType(CHANNEL_PZEM_RX);
+
 #ifdef SUPLA_RGBW
     case PWM1:
     case NewPWM1:
@@ -236,6 +241,12 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewHLWBLSELi;
     case CHANNEL_CSE7766_RX:
       return NewCSE7766Rx;
+    case CHANNEL_PZEM_TX:
+    case CHANNEL_PZEM_TX_3PHASE:
+      return NewPZEM0XXTx;
+    case CHANNEL_PZEM_RX:
+    case CHANNEL_PZEM_RX_3PHASE:
+      return NewPZEM004Rx;
 #ifdef SUPLA_RGBW
     case CHANNEL_RGB_R:
     case CHANNEL_RGBW_R:
@@ -668,6 +679,10 @@ int TemplateParameter::convertOldToNew(int oldId) {
       return NewCSE7766Tx;
     case CSE7766Rx:  // 146
       return NewCSE7766Rx;
+    case PZEM0XXTx:
+      return NewPZEM0XXTx;
+    case PZEM004Rx:
+      return NewPZEM004Rx;
 
     // ========== IRQ ENERGY ==========
     case ADE7953_IRQ:  // 156

@@ -79,6 +79,8 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #ifdef SUPLA_PZEM
       case CHANNEL_PZEM_RX:
       case CHANNEL_PZEM_TX:
+      case CHANNEL_PZEM_RX_3PHASE:
+      case CHANNEL_PZEM_TX_3PHASE:
         processPzem(c);
         break;
 #endif
@@ -470,11 +472,15 @@ void ChannelManager::processDht(const ChannelConfig &c) {
 void ChannelManager::processPzem(const ChannelConfig &c) {
   pzem.suplaChannel = c.suplaChannelNumber;
 
-  if (c.type == CHANNEL_PZEM_RX)
+  if (c.type == CHANNEL_PZEM_RX || c.type == CHANNEL_PZEM_RX_3PHASE) {
     pzem.rx = c.gpio;
+    pzem.rxThreePhase = c.type == CHANNEL_PZEM_RX_3PHASE;
+  }
 
-  if (c.type == CHANNEL_PZEM_TX)
+  if (c.type == CHANNEL_PZEM_TX || c.type == CHANNEL_PZEM_TX_3PHASE) {
     pzem.tx = c.gpio;
+    pzem.txThreePhase = c.type == CHANNEL_PZEM_TX_3PHASE;
+  }
 }
 #endif
 
@@ -779,16 +785,22 @@ Supla::Control::HvacBase *ChannelManager::getHvacByChannelNumber(uint8_t channel
 
 #ifdef SUPLA_PZEM
 void ChannelManager::initPzem() {
-  if (pzem.rx < 0 || pzem.tx < 0)
+  if (pzem.rx < 0 || pzem.tx < 0 || pzem.rxThreePhase != pzem.txThreePhase)
     return;
-
-  Supla::Sensor::PZEMv3 *sensor = nullptr;
 
 #if defined(ESP32)
   auto &serial = DeviceUtils::getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
-  sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
+  Supla::Sensor::ElectricityMeter *sensor = nullptr;
+  if (pzem.rxThreePhase)
+    sensor = new Supla::Sensor::ThreePhasePZEMv3_ADDR(&serial, pzem.rx, pzem.tx);
+  else
+    sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
 #else
-  sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
+  Supla::Sensor::ElectricityMeter *sensor = nullptr;
+  if (pzem.rxThreePhase)
+    sensor = new Supla::Sensor::ThreePhasePZEMv3_ADDR(pzem.rx, pzem.tx);
+  else
+    sensor = new Supla::Sensor::PZEMv3(pzem.rx, pzem.tx);
 #endif
 
   if (sensor)

@@ -75,3 +75,10 @@ button functions so the direction remains explicit.
 
 Only configured expanders and pins are stored. Expander addresses and SUPLA
 channel numbers must be unique.
+
+`SUPLA_PZEM` enables PZEM-004T v3 meters. Select matching PZEM TX/RX 1F
+functions for a single-phase meter, or matching PZEM TX/RX 3F functions for
+three meters on one RX/TX pair. Set the three meter addresses to 0x01,
+0x02 and 0x03 before connecting them to the shared serial bus. Tasmota
+templates use the same PZEM pin codes for both modes; importing a template
+selects 1F by default. Select 3F manually in GPIO Functions if needed.

@@ -49,9 +49,11 @@ enum ChannelType : uint8_t
   CHANNEL_CCT_WARM,
   CHANNEL_CCT_COLD,
   CHANNEL_STATUS_LED,
+  CHANNEL_PZEM_TX_3PHASE,
+  CHANNEL_PZEM_RX_3PHASE,
 };
 
-static_assert(CHANNEL_STATUS_LED <= 0x3F, "Channel type bits overlap channel flags");
+static_assert(CHANNEL_PZEM_RX_3PHASE <= 0x3F, "Channel type bits overlap channel flags");
 
 constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;

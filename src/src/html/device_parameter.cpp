@@ -157,6 +157,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initUI);}else{initUI();}"
       "</script>"));
   Supla::sendFlash(sender, PSTR("<h3>GPIO Functions</h3>"));
+#ifdef SUPLA_PZEM
+  Supla::sendFlash(sender, PSTR("<p>PZEM 3F: set the three meter addresses to 0x01, 0x02 and 0x03 before connecting them to one RX/TX pair. Select both PZEM pins in the same mode. Tasmota template import selects 1F by default.</p>"));
+#endif
 
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);

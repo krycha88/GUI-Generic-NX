@@ -55,6 +55,7 @@
 #include <supla/device/status_led.h>
 #ifdef SUPLA_PZEM
 #include <supla/sensor/PzemV3.h>
+#include <supla/sensor/three_phase_PzemV3_ADDR.h>
 #endif
 
 #ifdef SUPLA_HLW8012
@@ -147,7 +148,8 @@ struct RollerShutterEntry {
 struct PzemEntry {
   int8_t rx = -1;
   int8_t tx = -1;
-  uint8_t addr = 0xF8;
+  bool rxThreePhase = false;
+  bool txThreePhase = false;
   int8_t suplaChannel = -1;
 };
 #endif
