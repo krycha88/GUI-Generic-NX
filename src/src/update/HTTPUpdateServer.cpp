@@ -27,7 +27,12 @@
 #include <supla/network/web_server.h>
 #include "ota_contract.h"
 
-#define OTA_STAGE2_URL "http://gui-generic-builder-dev.supla.io/files/Stage2FirmwareUpdater.bin"
+#define OTA_STAGE2_URL OTA_BUILDER_URL "files/Stage2FirmwareUpdater.bin.gz"
+
+// _urlBuffer: OTA_BUILDER_URL + "test.php?firmware=" + 32-char hash + NUL
+static_assert(sizeof(OTA_BUILDER_URL) + 18 + 32 <= 128, "OTA_BUILDER_URL is too long");
+// ParseURL::host[64]
+static_assert(sizeof(OTA_BUILDER_HOST) <= 64, "OTA_BUILDER_HOST is too long");
 
 namespace Supla {
 namespace Html {
@@ -328,7 +333,8 @@ void HTTPUpdateServer::updateManual() {
 
       if (_uploadAuthorized && _uploadStarted && Update.end(true)) {
 #if defined(ARDUINO_ARCH_ESP8266) && defined(OPTIONS_HASH)
-        if (strcmp(upload.filename.c_str(), "Stage2FirmwareUpdater.bin") == 0 &&
+        if ((strcmp(upload.filename.c_str(), "Stage2FirmwareUpdater.bin") == 0 ||
+             strcmp(upload.filename.c_str(), "Stage2FirmwareUpdater.bin.gz") == 0) &&
             !saveBuilderStage2Contract(_optionsHash)) {
           WebMessage::error("Stage2 contract save failed");
           _uploadStarted = false;

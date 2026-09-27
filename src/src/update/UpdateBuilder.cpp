@@ -22,6 +22,7 @@
 #include <ESP8266httpUpdate.h>
 #else
 #include <WiFi.h>
+#include <WiFiClientSecure.h>
 #include <HTTPUpdate.h>
 #endif
 
@@ -39,7 +40,16 @@ UpdateBuilder::UpdateBuilder(const char* url) {
 }
 
 int UpdateBuilder::check() {
+#ifdef ARDUINO_ARCH_ESP32
+  WiFiClient plainClient;
+  WiFiClientSecure secureClient;
+  const bool https = strcmp(parseURL->getProtocol(), "https") == 0;
+  if (https)
+    secureClient.setInsecure();
+  WiFiClient &client = https ? secureClient : plainClient;
+#else
   WiFiClient client;
+#endif
   client.setTimeout(5000);  // timeout 5 sekund
 
   SUPLA_LOG_INFO("Connecting to %s:%u", parseURL->getHost(), parseURL->getPort());

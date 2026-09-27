@@ -3,7 +3,14 @@
 
 #include <Arduino.h>
 #include <supla/network/web_sender.h>
-#define OTA_BUILDER_URL "http://gui-generic-builder-dev.supla.io/"
+#ifndef OTA_BUILDER_HOST
+#define OTA_BUILDER_HOST "gui-generic-builder-dev.supla.io"
+#endif
+#ifdef ARDUINO_ARCH_ESP32
+#define OTA_BUILDER_URL "https://" OTA_BUILDER_HOST "/"
+#else
+#define OTA_BUILDER_URL "http://" OTA_BUILDER_HOST "/"
+#endif
 
 namespace Supla {
 namespace Html {

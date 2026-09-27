@@ -38,6 +38,8 @@ void ParseURL::parse(const char* urlStr) {
     p = urlStr;
     strcpy(protocol, "http");
   }
+  if (strcmp(protocol, "https") == 0)
+    port = 443;
 
   const char* slash = strchr(p, '/');
   const char* colon = strchr(p, ':');
