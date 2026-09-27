@@ -6,37 +6,39 @@ page for relay, LED and binary-sensor active-state and pull-up settings.
 
 ## Output protection
 
-`SUPLA_OUTPUT_PROTECTION` enables the **Output protection** section on the
-I/O Parameters page. It applies to relay and RGB/CCT outputs created from GPIO
-or supported I/O expanders. Each output can use **Turn off above**, **Turn on
-below**, or both thresholds for the same measurement in one form. Sources are
-local temperature or humidity from a temperature/humidity channel, a local
-temperature channel, or phase 1 current, active power or voltage from a local
-electricity meter.
-Relay channels can also be sources: turn a selected output on when the source
-relay turns on, off when it turns off, or follow both changes. Temperature and
-humidity rules also support turning on above or off below a threshold.
-Relay sources and outputs are identified by their GPIO labels in the form.
-Relay-state rules react to state changes and have no delay or humidity gate;
-the relay staircase timer, if configured, is managed separately by SuplaDevice.
-Choose the source and any applicable threshold, then save the page.
-The page groups both thresholds into one displayed rule when they use the same
-output and measurement. It lists configured rules and one form for adding a
-rule, so the form does not grow with the number of unused outputs. To change a
-rule, remove it and add the replacement.
+`SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section
+on the I/O Parameters page. A rule turns an output off when local temperature,
+phase 1 current, or active power exceeds its threshold. Invalid measurements
+also turn the output off. Rules trigger on entering the matching range and do
+not prevent someone from manually turning the output on again. Only configured
+rules are stored: one key, a two-byte header, and seven bytes per rule.
+When a current threshold turns a relay off, its Supla channel reports the
+overcurrent cutoff flag. Power protection has no equivalent Supla flag.
+Form labels name the GPIO function and pin; the Supla channel number appears
+in square brackets, for example `Relay / GPIO 5 [45]`. Sensors without a GPIO
+show the measurement name and channel number in brackets.
 
-SuplaDevice conditions send the selected ON or OFF action at the threshold.
-An invalid measurement turns the output off when an OFF rule is enabled; it
-does not turn the output on when only an ON rule is enabled. Conditions are evaluated when bound at
-startup and on measurement changes. They send an action on entering the
-matching range, rather than continuously enforcing the output state. There
-is no persistent lock, manual reset or release delay. Set the lower threshold
-below the upper threshold to avoid repeated switching near one value.
-Rules using a binary sensor are currently unsupported. The
-configuration stores only enabled rules. The feature can be removed from the
-firmware by disabling `SUPLA_OUTPUT_PROTECTION` in `platformio.ini`.
-Settings saved by older Output protection formats are not imported; configure
-the rules again after updating the firmware.
+`SUPLA_OUTPUT_CONDITIONS` adds **Advanced conditions** to the same page. It
+enables measurement rules in both directions, relay-state rules, and timed
+output rules. Both flags must be enabled for the advanced section. A timed rule
+turns its output on with a selected relay GPIO. After the source turns off, it
+keeps the output on for the configured number of seconds. If an optional
+measurement condition is selected, it waits beyond that delay until the
+selected value falls below its threshold. Invalid readings keep the output on.
+Supported measurements are temperature, humidity, current, power and voltage.
+Turning the source on again cancels the pending shutdown.
+After a restart, the output follows the current relay GPIO and selected
+measurement: the relay GPIO on turns it on. With the relay GPIO off, a
+configured value at or above the threshold turns it on; a lower value or no
+measurement condition leaves it off. No new delay starts at boot.
+
+Advanced timing uses SuplaDevice's periodic `onTimer()` callback; it creates
+no extra channel. Basic protection rules use `outProtect` in both variants;
+advanced conditions and timed rules use `outConds`. Only configured rules are
+stored. Backup and restore include both keys, so basic protection remains
+available after enabling or disabling the advanced flag.
+Advanced rules saved earlier under `outProtect` are not imported into `outConds`.
+The page has one Save button; remove a rule and add its replacement to edit it.
 Changing GPIO assignments on the main page restarts the device so the I/O
 Parameters page shows the updated outputs.
 

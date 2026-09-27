@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.09.25.2"
+version: "26.09.27.1"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -219,6 +219,41 @@ CONTROL:
     fr:
       name: Relais
       desc: Paramètres de l´appareil->Relais. Il permet le fonctionnement des relais.
+  SUPLA_OUTPUT_PROTECTION:
+    name: Podstawowa ochrona wyjść
+    desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'
+    defOn: false
+    new: true
+    depOn: [SUPLA_OUTPUT_CONDITIONS]
+    en:
+      name: Basic output protection
+      desc: 'I/O Parameters: turns an output off above a temperature, phase 1 current or phase 1 active power threshold. An invalid reading also turns it off. A relay reports the overcurrent cutoff flag when its current threshold is exceeded. This does not block turning the output on again.'
+    es:
+      name: Protección básica de salidas
+      desc: 'Parámetros de E/S: apaga una salida al superar el umbral de temperatura, corriente de fase 1 o potencia activa de fase 1. Una lectura no válida también la apaga. El relé indica un corte por sobrecorriente al superar el umbral de corriente. No impide volver a encender la salida.'
+    de:
+      name: Grundschutz für Ausgänge
+      desc: 'E/A-Parameter: Schaltet einen Ausgang bei Überschreitung eines Temperatur-, Strom- oder Wirkleistungsgrenzwerts für Phase 1 aus. Ein ungültiger Messwert schaltet ihn ebenfalls aus. Ein Relais meldet bei Überschreitung des Stromgrenzwerts die Überstromabschaltung. Erneutes Einschalten bleibt möglich.'
+    fr:
+      name: Protection de base des sorties
+      desc: 'Paramètres E/S : éteint une sortie au dépassement du seuil de température, de courant de phase 1 ou de puissance active de phase 1. Une mesure invalide éteint aussi la sortie. Le relais signale une coupure pour surintensité lorsque le seuil de courant est dépassé. La remise en marche reste possible.'
+  SUPLA_OUTPUT_CONDITIONS:
+    name: Zaawansowane reguły wyjść
+    desc: 'Rozszerza ochronę wyjść o reguły włączania i wyłączania według pomiaru lub stanu przekaźnika GPIO oraz regułę czasową. Reguła czasowa włącza wyjście ze źródłowym przekaźnikiem GPIO i wyłącza je po ustawionym czasie, gdy wybrany pomiar spadnie poniżej progu. Wymaga podstawowej ochrony wyjść.'
+    defOn: false
+    new: true
+    en:
+      name: Advanced output conditions
+      desc: 'Adds on/off rules based on measurements or a relay GPIO state, plus a timed rule. The timed rule turns an output on with a source relay GPIO and turns it off after the configured delay once the selected measurement falls below its threshold. Requires Basic output protection.'
+    es:
+      name: Condiciones avanzadas de salidas
+      desc: 'Añade reglas de encendido y apagado según mediciones o el estado de un relé GPIO, además de una regla temporizada. Esta enciende una salida con el relé GPIO de origen y la apaga tras el tiempo configurado cuando la medici?n seleccionada cae por debajo del umbral. Requiere la protección básica.'
+    de:
+      name: Erweiterte Ausgangsbedingungen
+      desc: 'Ergänzt Ein- und Ausschaltregeln nach Messwerten oder dem Zustand eines Relais-GPIO sowie eine Zeitregel. Diese schaltet einen Ausgang mit dem Quellrelais-GPIO ein und nach der eingestellten Zeit aus, sobald der gewählte Messwert unter den Grenzwert fällt. Erfordert den Grundschutz.'
+    fr:
+      name: Conditions avancées des sorties
+      desc: 'Ajoute des règles de marche/arrêt selon les mesures ou l’état d’un relais GPIO, ainsi qu’une règle temporisée. Celle-ci allume une sortie avec le relais GPIO source, puis l’éteint après le délai configuré lorsque la mesure choisie descend sous le seuil. Nécessite la protection de base.'
   SUPLA_BUTTON:
     name: Przyciski
     desc: Ustawienia urządzenia->Przyciski. Umożliwia obsługę przycisków wraz z innymi funkcjonalnościami.
