@@ -63,7 +63,7 @@
 #endif
 
 #ifdef SUPLA_CSE7766
-#include "src/sensor/CSE_7766.h"
+#include "../sensor/CSE_7766.h"
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH
