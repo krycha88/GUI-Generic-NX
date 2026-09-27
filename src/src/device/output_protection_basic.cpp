@@ -218,6 +218,9 @@ void send(Supla::WebSender *sender) {
   if (!targetCount && !count) return;
   auto box = sender->tag("div");
   box.attr("class", "box output-protection").close();
+  sender->tag("style").body(
+      ".output-protection .basic-saved-rule+.form-field{border-top:0;"
+      "border-bottom:1px solid #00d150}");
   sender->tag("h3").body("Basic output protection");
   static const char *names[] = {"Temperature (C)", "Current L1 (A)", "Power L1 (W)"};
   for (uint8_t i = 0; i < count; ++i) {
@@ -227,10 +230,13 @@ void send(Supla::WebSender *sender) {
                      sizeof(measurement));
     const int32_t limit = records[i].limit100;
     const int32_t magnitude = limit < 0 ? -limit : limit;
-    snprintf(summary, sizeof(summary), "%.70s: OFF above %s%ld.%02ld %.70s", label,
-             limit < 0 ? "-" : "", static_cast<long>(magnitude / 100),
-             static_cast<long>(magnitude % 100), measurement);
-    sender->tag("h4").body(summary);
+    snprintf(summary, sizeof(summary),
+             "Output: %.60s\nSource: %.60s\nAction: turn OFF above %s%ld.%02ld",
+             label, measurement, limit < 0 ? "-" : "",
+             static_cast<long>(magnitude / 100),
+             static_cast<long>(magnitude % 100));
+    sender->tag("p").attr("class", "basic-saved-rule")
+        .attr("style", "white-space:pre-line").body(summary);
     snprintf(name, sizeof(name), "protBasicKeep%u", i);
     sender->labeledField(name, "Rule", [&]() {
       sender->selectInput(name, name, [&]() {
@@ -240,7 +246,7 @@ void send(Supla::WebSender *sender) {
     });
   }
   sender->tag("h4").body("Add rule");
-  sender->labeledField("protBasicTarget", "Output GPIO", [&]() {
+  sender->labeledField("protBasicTarget", "Output", [&]() {
     sender->selectInput("protBasicTarget", "protBasicTarget", [&]() {
       sender->selectOption(-1, "Select output", true);
       for (uint8_t i = 0; i < targetCount; ++i) {
@@ -250,7 +256,7 @@ void send(Supla::WebSender *sender) {
       }
     });
   });
-  sender->labeledField("protBasicSource", "Measurement", [&]() {
+  sender->labeledField("protBasicSource", "Source", [&]() {
     sender->selectInput("protBasicSource", "protBasicSource", [&]() {
       sender->selectOption(-1, "Select measurement", true);
       for (auto *source = Supla::Channel::Begin(); source; source = source->next()) {

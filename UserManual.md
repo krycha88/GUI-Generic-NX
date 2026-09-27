@@ -19,25 +19,28 @@ in square brackets, for example `Relay / GPIO 5 [45]`. Sensors without a GPIO
 show the measurement name and channel number in brackets.
 
 `SUPLA_OUTPUT_CONDITIONS` adds **Advanced conditions** to the same page. It
-enables measurement rules in both directions, relay-state rules, and timed
-output rules. Both flags must be enabled for the advanced section. A timed rule
-turns its output on with a selected relay GPIO. After the source turns off, it
-keeps the output on for the configured number of seconds. If an optional
-measurement condition is selected, it waits beyond that delay until the
-selected value falls below its threshold. Invalid readings keep the output on.
-Supported measurements are temperature, humidity, current, power and voltage.
-Turning the source on again cancels the pending shutdown.
-After a restart, the output follows the current relay GPIO and selected
-measurement: the relay GPIO on turns it on. With the relay GPIO off, a
-configured value at or above the threshold turns it on; a lower value or no
-measurement condition leaves it off. No new delay starts at boot.
+enables measurement rules in both directions, relay and binary-input state
+rules, and delayed actions. Both flags must be enabled for the advanced
+section. A delayed action watches a relay, binary input or button. A relay or
+binary input can trigger when its state changes to ON or OFF; the opposite
+change cancels the pending action. A button can trigger on pressing 1x,
+press, release or hold. After the delay, the rule turns the selected output
+ON or OFF.
+An optional measurement condition waits until temperature, humidity, current,
+power or voltage is below or above its threshold. Invalid readings do not
+execute a conditional action. Delayed actions start only on a selected source
+change or button event; they do not start a new countdown after a restart.
+The same relay may be the source and output, for example to switch it off
+after it turns on.
 
 Advanced timing uses SuplaDevice's periodic `onTimer()` callback; it creates
 no extra channel. Basic protection rules use `outProtect` in both variants;
-advanced conditions and timed rules use `outConds`. Only configured rules are
+advanced conditions and delayed actions use `outConds`. Only configured rules are
 stored. Backup and restore include both keys, so basic protection remains
 available after enabling or disabling the advanced flag.
 Advanced rules saved earlier under `outProtect` are not imported into `outConds`.
+The delayed-action format is version 3; earlier `outConds` configurations must
+be entered again.
 The page has one Save button; remove a rule and add its replacement to edit it.
 Changing GPIO assignments on the main page restarts the device so the I/O
 Parameters page shows the updated outputs.

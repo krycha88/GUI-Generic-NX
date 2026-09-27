@@ -530,6 +530,15 @@ void connectButtons(ChannelManager &manager) {
 #endif
 }
 
+#if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)
+Supla::Control::Button *getButtonByChannelNumber(uint8_t channel) {
+  for (uint8_t i = 0; i < expanderButtonCount; ++i)
+    if (expanderButtons[i].actionTrigger->getChannel()->getChannelNumber() == channel)
+      return expanderButtons[i].button;
+  return nullptr;
+}
+#endif
+
 bool hasButtons() {
   for (uint8_t i = 0; i < pinCount; ++i)
     if (pins[i].function == PIN_BUTTON) return true;
