@@ -65,8 +65,9 @@ void HLW_8012::readValuesFromDevice() {
     }
   }
 
+  const float measuredEnergy = sensor->getEnergy();
   if (currentChanelRelay) {
-    energy = _energy + (sensor->getEnergy() / 36);
+    energy = _energy + (measuredEnergy / 36);
   }
 
   bool valid;

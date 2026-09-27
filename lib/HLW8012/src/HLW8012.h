@@ -151,6 +151,8 @@ class HLW8012 {
         #else
         volatile unsigned long _cf_pulse_count_total = 0;
         #endif
+        uint32_t _last_cf_pulse_count_total = 0;
+        uint64_t _cf_pulse_count_accumulated = 0;
 
         // CF = Active power
         volatile unsigned long _first_cf_interrupt = 0;

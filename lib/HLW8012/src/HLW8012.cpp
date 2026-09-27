@@ -179,13 +179,19 @@ float HLW8012::getEnergy() {
     f = N/t (N=pulse count, t = time)
     E = P*t = m*N  (E=energy)
     */
-    const float pulse_count = _cf_pulse_count_total;
+    const uint32_t pulse_count_now = static_cast<uint32_t>(_cf_pulse_count_total);
+    _cf_pulse_count_accumulated +=
+        static_cast<uint32_t>(pulse_count_now - _last_cf_pulse_count_total);
+    _last_cf_pulse_count_total = pulse_count_now;
+    const float pulse_count = static_cast<float>(_cf_pulse_count_accumulated);
     return pulse_count * _power_multiplier / 1000000.0f / 2.0f;
 
 }
 
 void HLW8012::resetEnergy() {
     _cf_pulse_count_total = 0;
+    _last_cf_pulse_count_total = 0;
+    _cf_pulse_count_accumulated = 0;
 }
 
 void HLW8012::expectedCurrent(float value) {
