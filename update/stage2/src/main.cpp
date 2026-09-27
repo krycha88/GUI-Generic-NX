@@ -65,8 +65,12 @@ static bool append_text(char *out, size_t size, size_t *used, const char *text) 
 
 // spi_flash_read() requires a 4-byte aligned destination.
 static OtaStage2Settings settings __attribute__((aligned(4)));
-static struct espconn connection;
-static esp_tcp tcp;
+// espconn never releases a closed client connection with the Arduino core,
+// so the WebGui download after a failed firmware download needs its own one.
+static struct espconn connections[2];
+static esp_tcp tcp_blocks[2];
+static struct espconn *connection = &connections[0];
+static esp_tcp *tcp = &tcp_blocks[0];
 static os_timer_t timeout_timer;
 static os_timer_t activity_led_timer;
 // Builder responses behind a reverse proxy can exceed the historical 512 B
@@ -100,7 +104,6 @@ static bool activity_led_configured;
 static bool activity_led_on;
 #ifndef SUPLA_STAGE2_RECOVERY
 static bool installing_webgui_updater;
-static const char webgui_updater_host[] = "gui-generic-builder-dev.supla.io";
 static const char webgui_updater_path[] = "/files/Stage2FirmwareUpdaterWebGui.bin.gz";
 #endif
 
@@ -151,11 +154,11 @@ static void stop_activity_led() {
 #ifndef SUPLA_STAGE2_RECOVERY
 static void install_webgui_updater() {
   installing_webgui_updater = true;
+  connection = &connections[1];
+  tcp = &tcp_blocks[1];
+  // Same builder host and port as the firmware download (from the contract).
   size_t used = 0;
-  append_text(builder_host, sizeof(builder_host), &used, webgui_updater_host);
-  used = 0;
   append_text(builder_path, sizeof(builder_path), &used, webgui_updater_path);
-  builder_port = 80;
   header_used = 0;
   sector_used = 0;
   content_length = 0;
@@ -176,7 +179,7 @@ static void fail(const char *reason) {
   failed = true;
   ++failure_count;
   os_timer_disarm(&timeout_timer);
-  if (tcp_connected) espconn_disconnect(&connection);
+  if (tcp_connected) espconn_disconnect(connection);
   Serial.print("Stage2 recovery stopped: ");
   Serial.println(reason);
   Serial.print("Stage2 failure count: ");
@@ -242,8 +245,12 @@ static bool verify_flash_size() {
   const uint32_t sketch_size = ESP.getSketchSize();
   if (!sketch_size) return false;
   stage_storage_start = align_up(sketch_size);
-  if (stage_storage_start > OTA_STAGE2_LOADER_IMAGE_END ||
-      stage_storage_start >= OTA_STAGE2_FILESYSTEM_START) return false;
+#ifndef SUPLA_STAGE2_RECOVERY
+  // Stage2 must leave the staging area promised to the main firmware. The
+  // WebGui image is larger by design and simply stages after itself.
+  if (stage_storage_start > OTA_STAGE2_LOADER_IMAGE_END) return false;
+#endif
+  if (stage_storage_start >= OTA_STAGE2_FILESYSTEM_START) return false;
   Serial.print("Stage2 image end: 0x"); Serial.println(stage_storage_start, HEX);
 
   uint32_t flash_id = spi_flash_get_id();
@@ -513,7 +520,7 @@ static void on_connect(void *) {
   Serial.print("Stage2 HTTP URL: http://"); Serial.print(builder_host);
   if (builder_port != 80) { Serial.print(':'); Serial.print(builder_port); }
   Serial.println(builder_path);
-  if (espconn_sent(&connection, reinterpret_cast<uint8_t *>(request), length) != ESPCONN_OK) { fail("HTTP request failed"); return; }
+  if (espconn_sent(connection, reinterpret_cast<uint8_t *>(request), length) != ESPCONN_OK) { fail("HTTP request failed"); return; }
   os_timer_disarm(&timeout_timer);
   os_timer_arm(&timeout_timer, OTA_STAGE2_RECEIVE_TIMEOUT_MS, 0);
 }
@@ -522,17 +529,19 @@ static void on_dns(const char *, ip_addr_t *ip, void *) {
   Serial.print("Stage2 DNS resolved: ");
   Serial.print(ip->addr & 0xff); Serial.print('.'); Serial.print((ip->addr >> 8) & 0xff);
   Serial.print('.'); Serial.print((ip->addr >> 16) & 0xff); Serial.print('.'); Serial.println((ip->addr >> 24) & 0xff);
-  tcp.remote_ip[0] = ip->addr & 0xff; tcp.remote_ip[1] = (ip->addr >> 8) & 0xff;
-  tcp.remote_ip[2] = (ip->addr >> 16) & 0xff; tcp.remote_ip[3] = (ip->addr >> 24) & 0xff;
-  tcp.remote_port = builder_port;
-  if (espconn_connect(&connection) != ESPCONN_OK) fail("TCP connection failed");
+  tcp->remote_ip[0] = ip->addr & 0xff; tcp->remote_ip[1] = (ip->addr >> 8) & 0xff;
+  tcp->remote_ip[2] = (ip->addr >> 16) & 0xff; tcp->remote_ip[3] = (ip->addr >> 24) & 0xff;
+  tcp->remote_port = builder_port;
+  if (espconn_connect(connection) != ESPCONN_OK) fail("TCP connection failed");
 }
 static void start_download() {
   Serial.println("Stage2 starting DNS/HTTP download");
-  memset(&connection, 0, sizeof(connection)); memset(&tcp, 0, sizeof(tcp));
-  connection.type = ESPCONN_TCP; connection.proto.tcp = &tcp;
-  espconn_regist_connectcb(&connection, on_connect); espconn_regist_recvcb(&connection, on_receive); espconn_regist_disconcb(&connection, on_disconnect);
-  err_t result = espconn_gethostbyname(&connection, builder_host, &dns_address, on_dns);
+  memset(connection, 0, sizeof(*connection)); memset(tcp, 0, sizeof(*tcp));
+  connection->type = ESPCONN_TCP; connection->proto.tcp = tcp;
+  // espconn rejects a local port that a stale connection still holds.
+  tcp->local_port = espconn_port();
+  espconn_regist_connectcb(connection, on_connect); espconn_regist_recvcb(connection, on_receive); espconn_regist_disconcb(connection, on_disconnect);
+  err_t result = espconn_gethostbyname(connection, builder_host, &dns_address, on_dns);
   if (result == ESPCONN_OK) on_dns(nullptr, &dns_address, nullptr);
   else if (result != ESPCONN_INPROGRESS) fail("DNS start failed");
 }
