@@ -13,21 +13,26 @@ below**, or both thresholds for the same measurement in one form. Sources are
 local temperature or humidity from a temperature/humidity channel, a local
 temperature channel, or phase 1 current, active power or voltage from a local
 electricity meter.
-Choose the source and threshold for each enabled rule, then save the page.
+Relay channels can also be sources: turn a selected output on when the source
+relay turns on, off when it turns off, or follow both changes. Temperature and
+humidity rules also support turning on above or off below a threshold.
+Relay sources and outputs are identified by their GPIO labels in the form.
+Relay-state rules react to state changes and have no delay or humidity gate;
+the relay staircase timer, if configured, is managed separately by SuplaDevice.
+Choose the source and any applicable threshold, then save the page.
 The page groups both thresholds into one displayed rule when they use the same
 output and measurement. It lists configured rules and one form for adding a
 rule, so the form does not grow with the number of unused outputs. To change a
 rule, remove it and add the replacement.
 
-SuplaDevice conditions send `TURN_OFF` above the upper threshold and `TURN_ON`
-below the lower threshold. An invalid measurement turns the output off when
-the **Turn off above** rule is enabled; it does not turn the output on when
-only **Turn on below** is enabled. Conditions are evaluated when bound at
+SuplaDevice conditions send the selected ON or OFF action at the threshold.
+An invalid measurement turns the output off when an OFF rule is enabled; it
+does not turn the output on when only an ON rule is enabled. Conditions are evaluated when bound at
 startup and on measurement changes. They send an action on entering the
 matching range, rather than continuously enforcing the output state. There
 is no persistent lock, manual reset or release delay. Set the lower threshold
 below the upper threshold to avoid repeated switching near one value.
-Rules using another relay or binary sensor are currently unsupported. The
+Rules using a binary sensor are currently unsupported. The
 configuration stores only enabled rules. The feature can be removed from the
 firmware by disabling `SUPLA_OUTPUT_PROTECTION` in `platformio.ini`.
 Settings saved by older Output protection formats are not imported; configure
