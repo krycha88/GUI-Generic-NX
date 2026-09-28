@@ -1,5 +1,44 @@
 # SuplaDeviceGUI user manual
 
+## Zigbee temperature and humidity sensor (ESP32-C6)
+
+`SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
+`SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity
+channels for saved sensors and reserved channel numbers, then starts an ESP32-C6 Zigbee coordinator after SUPLA connects to
+its server. Configure Wi-Fi and SUPLA first; the Zigbee radio stays off while
+the configuration AP is active and pauses while Wi-Fi reconnects. Open the
+**ZIGBEE** page in the local web interface and select **Pair new device**.
+The network accepts pairing for 180 seconds. Put a TH03Z
+(`TS0201`, `_TZ3000_dowj6gyi` or `_TZ3000_qsefbina`) into pairing mode during
+that interval. Temperature and humidity become available after the first
+reports. A new sensor is assigned a stable channel from the `BASE_TEMP_HUMID`
+range. The gateway restarts only if adding the sensor requires a new SUPLA
+channel. The Zigbee stack stores the network and
+bindings across restarts; the channel mapping is stored in `/supla-dev.cfg`.
+The ZIGBEE page also shows the IEEE address, endpoint, Manufacturer and Model
+of the last detected device, including devices that do not yet have a SUPLA
+channel. Open pairing, reset the sensor and refresh the page. This diagnostic
+information is kept in RAM until the gateway restarts.
+
+This variant supports up to 16 temperature/humidity sensors when enough SUPLA
+channel numbers are free. The ZIGBEE page lists their IEEE addresses, endpoints
+and SUPLA channel numbers. **Remove** deletes a sensor's mapping, asks a reachable
+sensor to leave the Zigbee network and restarts the gateway. Its SUPLA channel remains empty and can be
+reused by the next sensor, avoiding channel conflicts in SUPLA Cloud. If the
+sensor is offline, reset it before pairing it again. The firmware does not yet verify
+Zigbee models for standard temperature/humidity reports. It also reads Tuya
+temperature and humidity from `TS0601 / _TZE200_vvmbj46n` through cluster
+`0xEF00`. Pair only intended sensors during the open interval. The C6
+partition table keeps the previous file-system location and uses
+the former coredump area for Zigbee network storage. Because the firmware
+exceeds the former OTA slot size, the 4 MB layout has one factory app slot
+and no OTA update support. Firmware must be uploaded over USB/UART. Flashing
+a device with existing coredump data may require erasing that area before
+first pairing.
+
+The project backup archive does not include the Zigbee network partition;
+restoring onto a different ESP32-C6 requires pairing the sensor again.
+
 `SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**
 page for relay, LED and binary-sensor active-state and pull-up settings.

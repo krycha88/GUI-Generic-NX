@@ -1,5 +1,8 @@
 #include "device_utils.h"
 #include <supla/channel.h>
+#ifdef SUPLA_ZIGBEE
+#include <supla/log_wrapper.h>
+#endif
 
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
@@ -20,10 +23,17 @@ void setupWiFiStability() {
 #endif
 
 #ifdef ARDUINO_ARCH_ESP32
+#ifdef SUPLA_ZIGBEE
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+    SUPLA_LOG_WARNING("WiFi disconnected, reason: %u",
+                      static_cast<unsigned>(info.wifi_sta_disconnected.reason));
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+#else
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
+#endif
 #endif
 }
 

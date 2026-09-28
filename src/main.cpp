@@ -1,5 +1,10 @@
 #include <SuplaDevice.h>
 
+#ifdef SUPLA_ZIGBEE
+#include "src/zigbee/zigbee_bridge.h"
+#include "src/zigbee/zigbee_parameter.h"
+#endif
+
 #include <supla/network/esp_web_server.h>
 #include <supla/network/html/wifi_parameters.h>
 #ifdef SUPLA_BUTTON
@@ -154,6 +159,9 @@ void setup() {
   new Supla::Html::AuthParameters(&authServer);
 
   new Supla::Html::ToolsParameter(&authServer);
+#ifdef SUPLA_ZIGBEE
+  new Supla::Html::ZigbeeParameter;
+#endif
 
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON
@@ -172,6 +180,9 @@ void setup() {
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
+#ifdef SUPLA_ZIGBEE
+  ZigbeeBridge::begin();
+#endif
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   Supla::IoExpander::connectButtons(cm);
 #endif
@@ -197,6 +208,9 @@ void setup() {
 }
 
 void loop() {
+#ifdef SUPLA_ZIGBEE
+  ZigbeeBridge::loop();
+#endif
   // uint32_t now = millis();
 
   // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
