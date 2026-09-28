@@ -21,6 +21,7 @@ extern const uint8_t gpioFunctionsCount;
 
 // ===================== DEKLARACJE FUNKCJI =====================
 uint8_t findLowestFreeSuplaChannel(SuplaBase base);
+bool isSuplaChannelConfigured(uint8_t channel);
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base);
 GpioFunction getFunctionByType(ChannelType type);
 uint8_t getChannelGpio(ChannelType type, uint8_t group);

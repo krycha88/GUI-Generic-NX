@@ -117,6 +117,26 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 const uint8_t gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
 
 // ===================== IMPLEMENTACJA FUNKCJI =====================
+bool isSuplaChannelConfigured(uint8_t channelNumber) {
+  for (uint8_t i = 0; i < config.channelCount; ++i)
+    if (config.channels[i].suplaChannelNumber == channelNumber)
+      return true;
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
+    const auto &sensor = config.i2cSensors[i];
+    if (!sensor.enabled) continue;
+    if (sensor.suplaChannelNumber == channelNumber ||
+        ((sensor.type == I2C_SENSOR_BMP180 ||
+          sensor.type == I2C_SENSOR_BMP280 ||
+          sensor.type == I2C_SENSOR_BME280) &&
+         sensor.suplaChannelNumber + 1 == channelNumber))
+      return true;
+  }
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  if (Supla::IoExpander::isChannelUsed(channelNumber)) return true;
+#endif
+  return false;
+}
+
 uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   if (base == BASE_NONE)
     return 0xFF;
@@ -130,35 +150,8 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
 
     bool used = false;
     for (uint8_t channelOffset = 0; channelOffset < channelCount && !used;
-         channelOffset++) {
-      const uint8_t channelNumber = candidate + channelOffset;
-      for (uint8_t i = 0; i < config.channelCount; i++) {
-        if (config.channels[i].suplaChannelNumber == channelNumber) {
-          used = true;
-          break;
-        }
-      }
-
-      for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
-        const auto &sensor = config.i2cSensors[i];
-        if (!sensor.enabled)
-          continue;
-
-        if (sensor.suplaChannelNumber == channelNumber ||
-            ((sensor.type == I2C_SENSOR_BMP180 ||
-              sensor.type == I2C_SENSOR_BMP280 ||
-              sensor.type == I2C_SENSOR_BME280) &&
-             sensor.suplaChannelNumber + 1 == channelNumber)) {
-          used = true;
-          break;
-        }
-      }
-
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
-      if (Supla::IoExpander::isChannelUsed(channelNumber))
-        used = true;
-#endif
-    }
+         channelOffset++)
+      used = isSuplaChannelConfigured(candidate + channelOffset);
 
     if (!used)
       return candidate;

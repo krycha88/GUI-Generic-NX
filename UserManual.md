@@ -14,11 +14,18 @@ that interval. Temperature and humidity become available after the first
 reports. A new sensor is assigned a stable channel from the `BASE_TEMP_HUMID`
 range. The gateway restarts only if adding the sensor requires a new SUPLA
 channel. The Zigbee stack stores the network and
-bindings across restarts; the channel mapping is stored in `/supla-dev.cfg`.
+bindings across restarts. Device mappings and custom profiles are stored in
+`/supla/zigbee`; existing `zbTh` mappings are migrated on the next save.
 The ZIGBEE page also shows the IEEE address, endpoint, Manufacturer and Model
 of the last detected device, including devices that do not yet have a SUPLA
 channel. Open pairing, reset the sensor and refresh the page. This diagnostic
-information is kept in RAM until the gateway restarts.
+information is kept in RAM until the gateway restarts. For an unknown Tuya
+device, the page shows its latest DP values. Select **Configure**, choose
+Temperature, Temperature + humidity, or Humidity, then select the DP source and
+format for each measurement. The preview shows the converted physical value.
+Calibration remains in SUPLA. Profiles are matched by Manufacturer and Model
+for subsequent devices. Temperature-only devices use `BASE_TEMP`; temperature
+and humidity devices use `BASE_TEMP_HUMID`.
 
 This variant supports up to 16 temperature/humidity sensors when enough SUPLA
 channel numbers are free. The ZIGBEE page lists their IEEE addresses, endpoints
@@ -36,7 +43,8 @@ and no OTA update support. Firmware must be uploaded over USB/UART. Flashing
 a device with existing coredump data may require erasing that area before
 first pairing.
 
-The project backup archive does not include the Zigbee network partition;
+When backup support is enabled, the archive includes `/supla/zigbee` but does
+not include the Zigbee network partition;
 restoring onto a different ESP32-C6 requires pairing the sensor again.
 
 `SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or

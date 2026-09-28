@@ -8,6 +8,7 @@
 
 #include <cstring>
 #include <cstdio>
+#include <cstdlib>
 
 namespace {
 int hexDigit(char c) {
@@ -32,6 +33,47 @@ bool parseDevice(const char *value, uint8_t ieee[8], uint8_t *endpoint) {
   if (high < 0 || low < 0) return false;
   *endpoint = (high << 4) | low;
   return *endpoint != 0;
+}
+
+uint8_t parseByte(const char *value) {
+  if (!value || !*value) return 0;
+  char *end = nullptr;
+  const long parsed = strtol(value, &end, 10);
+  return *end || parsed < 1 || parsed > 255 ? 0 : static_cast<uint8_t>(parsed);
+}
+
+const char *measurementName(ZigbeeBridge::MeasurementType type) {
+  switch (type) {
+    case ZigbeeBridge::MeasurementType::Temperature: return "Temperature";
+    case ZigbeeBridge::MeasurementType::TemperatureHumidity: return "Temperature + humidity";
+    case ZigbeeBridge::MeasurementType::Humidity: return "Humidity";
+  }
+  return "Unknown";
+}
+
+void sendSource(Supla::WebSender *sender, const char *label,
+                const char *id, const ZigbeeBridge::DiscoveredDevice &device) {
+  char line[320] = {};
+  snprintf(line, sizeof(line),
+           "<p>%s<br>Source: <select name='%sDp' id='%sDp' onchange='zbPreview(\"%s\")'>"
+           "<option value='0'>Select DP</option>", label, id, id, id);
+  sender->send(line);
+  for (uint8_t i = 0; i < device.valueCount; ++i) {
+    const auto &value = device.values[i];
+    snprintf(line, sizeof(line),
+             "<option value='%u' data-raw='%ld'>DP %u</option>",
+             value.dp, static_cast<long>(value.value), value.dp);
+    sender->send(line);
+  }
+  snprintf(line, sizeof(line),
+           "</select> Format: <select name='%sDiv' id='%sDiv' onchange='zbPreview(\"%s\")'>"
+           "<option value='1'>1 %s</option><option value='10'>0.1 %s</option>"
+           "<option value='100'>0.01 %s</option></select><br>"
+           "Preview: <span id='%sPreview'>Select a source</span></p>",
+           id, id, id, label[0] == 'T' ? "&deg;C" : "%",
+           label[0] == 'T' ? "&deg;C" : "%",
+           label[0] == 'T' ? "&deg;C" : "%", id);
+  sender->send(line);
 }
 }  // namespace
 
@@ -58,17 +100,86 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "</form>"));
   ZigbeeBridge::DiscoveredDevice discovered = {};
   if (ZigbeeBridge::getDiscoveredDevice(&discovered)) {
-    char row[270] = {};
+    char row[320] = {};
     snprintf(row, sizeof(row),
-             "<h4>Last detected Zigbee device</h4>"
+             "<h4>%s Zigbee device</h4>"
              "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X; endpoint: %u<br>"
              "Manufacturer: %s<br>Model: %s</p>",
+             discovered.recognized ? "Recognized" : "Unknown",
              discovered.ieee[7], discovered.ieee[6], discovered.ieee[5],
              discovered.ieee[4], discovered.ieee[3], discovered.ieee[2],
              discovered.ieee[1], discovered.ieee[0], discovered.endpoint,
              discovered.manufacturer[0] ? discovered.manufacturer : "waiting for response",
              discovered.model[0] ? discovered.model : "waiting for response");
     sender->send(row);
+    if (!discovered.recognized) {
+      Supla::sendFlash(sender, PSTR("<h4>Received values</h4>"));
+      if (!discovered.valueCount)
+        Supla::sendFlash(sender, PSTR("<p>Waiting for Zigbee values. Wake the sensor and refresh this page.</p>"));
+      for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+        char value[80] = {};
+        snprintf(value, sizeof(value), "<p>DP %u &nbsp; %ld</p>",
+                 discovered.values[i].dp,
+                 static_cast<long>(discovered.values[i].value));
+        sender->send(value);
+      }
+      if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
+        wizardStep = 0;
+      if (!wizardStep) {
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                      "<button name='zbAction' value='configure'>Configure</button></form>"));
+      } else if (wizardStep == 1) {
+        Supla::sendFlash(sender, PSTR("<h4>Step 1: Measurement</h4>"
+                                      "<form method='post' action='/zigbee'>"
+                                      "<button name='zbAction' value='type:1'>Temperature</button> "
+                                      "<button name='zbAction' value='type:2'>Temperature + humidity</button> "
+                                      "<button name='zbAction' value='type:3'>Humidity</button></form>"));
+      } else {
+        Supla::sendFlash(sender, PSTR("<h4>Step 2: Sources and formats</h4>"));
+        sender->send(measurementName(measurementType));
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                      "<input type='hidden' name='zbAction' value='save'>"));
+        if (measurementType != ZigbeeBridge::MeasurementType::Humidity)
+          sendSource(sender, "Temperature", "temp", discovered);
+        if (measurementType != ZigbeeBridge::MeasurementType::Temperature)
+          sendSource(sender, "Humidity", "humi", discovered);
+        Supla::sendFlash(sender, PSTR("<button type='submit'>Save profile and add to SUPLA</button></form>"
+                                      "<script>function zbPreview(id){"
+                                      "var s=document.getElementById(id+'Dp'),d=document.getElementById(id+'Div'),p=document.getElementById(id+'Preview');"
+                                      "if(!s||!d||!p)return;"
+                                      "if(s.value==='0'){p.textContent='Select a source';return;}"
+                                      "var raw=Number(s.options[s.selectedIndex].getAttribute('data-raw'));"
+                                      "var v=raw/Number(d.value);"
+                                      "p.textContent=raw+' -> '+v.toFixed(d.value==='1'?0:d.value==='10'?1:2)+(id==='temp'?' '+String.fromCharCode(176)+'C':' %');"
+                                      "}</script>"));
+      }
+      if (wizardStep)
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                      "<button name='zbAction' value='cancel'>Cancel</button></form>"));
+    } else {
+      Supla::sendFlash(sender, PSTR("<p>Recognized profile. Measurements are added to SUPLA automatically.</p>"));
+      char readings[100] = {};
+      if (discovered.hasTemperature) {
+        snprintf(readings, sizeof(readings), "<p>Temperature: %.2f &deg;C</p>",
+                 discovered.temperature);
+        sender->send(readings);
+      }
+      if (discovered.hasHumidity) {
+        snprintf(readings, sizeof(readings), "<p>Humidity: %.1f %%</p>",
+                 discovered.humidity);
+        sender->send(readings);
+      }
+    }
+    Supla::sendFlash(sender, PSTR("<details><summary>Advanced / Raw Zigbee data</summary>"));
+    for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+      char value[100] = {};
+      snprintf(value, sizeof(value), "<p>Endpoint %u, DP %u, datatype 0x%02X, raw %ld</p>",
+               discovered.endpoint, discovered.values[i].dp,
+               discovered.values[i].datatype,
+               static_cast<long>(discovered.values[i].value));
+      sender->send(value);
+    }
+    Supla::sendFlash(sender, PSTR("</details>"));
   } else {
     Supla::sendFlash(sender, PSTR("<p>No Zigbee device detected since gateway start. Open pairing and reset the sensor, then refresh this page.</p>"));
   }
@@ -77,14 +188,14 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     return;
   }
 
-  Supla::sendFlash(sender, PSTR("<table><tr><th>IEEE</th><th>Endpoint</th><th>SUPLA channel</th><th></th></tr>"));
+  Supla::sendFlash(sender, PSTR("<table><tr><th>IEEE</th><th>Endpoint</th><th>Measurement</th><th>SUPLA channel</th><th></th></tr>"));
   for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
     ZigbeeBridge::DeviceInfo device = {};
     if (!ZigbeeBridge::getDevice(i, &device)) continue;
     char row[320] = {};
     snprintf(row, sizeof(row),
              "<tr><td>%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X</td>"
-             "<td>%u</td><td>%u</td><td>"
+             "<td>%u</td><td>%s</td><td>%u</td><td>"
              "<form method='post' action='/zigbee'>"
              "<button type='submit' name='zbAction' "
              "value='remove:%02X%02X%02X%02X%02X%02X%02X%02X:%02X' "
@@ -92,7 +203,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              "</form></td></tr>",
              device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
              device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
-             device.endpoint, device.channel,
+             device.endpoint, measurementName(device.measurementType), device.channel,
              device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
              device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
              device.endpoint);
@@ -102,7 +213,35 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
-  if (!key || strcmp(key, "zbAction") != 0 || !value) return false;
+  if (!key || !value) return false;
+  if (strcmp(key, "tempDp") == 0) { temperature.dp = parseByte(value); return true; }
+  if (strcmp(key, "tempDiv") == 0) { temperature.divisor = parseByte(value); return true; }
+  if (strcmp(key, "humiDp") == 0) { humidity.dp = parseByte(value); return true; }
+  if (strcmp(key, "humiDiv") == 0) { humidity.divisor = parseByte(value); return true; }
+  if (strcmp(key, "zbAction") != 0) return false;
+  if (strcmp(value, "configure") == 0) {
+    ZigbeeBridge::DiscoveredDevice device = {};
+    if (ZigbeeBridge::getDiscoveredDevice(&device) && !device.recognized) {
+      memcpy(wizardIeee, device.ieee, sizeof(wizardIeee));
+      wizardStep = 1;
+      temperature = {};
+      humidity = {};
+    }
+    return true;
+  }
+  if (strncmp(value, "type:", 5) == 0 && value[5] >= '1' &&
+      value[5] <= '3' && !value[6] && wizardStep == 1) {
+    measurementType = static_cast<ZigbeeBridge::MeasurementType>(value[5] - '0');
+    wizardStep = 2;
+    temperature = {};
+    humidity = {};
+    return true;
+  }
+  if (strcmp(value, "save") == 0 && wizardStep == 2) {
+    saveRequested = true;
+    return true;
+  }
+  if (strcmp(value, "cancel") == 0) { wizardStep = 0; return true; }
   if (strcmp(value, "pair") == 0) {
     if (ZigbeeBridge::openPairing())
       WebMessage::success("Zigbee pairing open for 180 seconds");
@@ -118,6 +257,20 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   else
     WebMessage::error("Could not remove Zigbee device");
   return true;
+}
+
+void ZigbeeParameter::onProcessingEnd() {
+  if (!saveRequested) return;
+  saveRequested = false;
+  ZigbeeBridge::DiscoveredDevice device = {};
+  if (ZigbeeBridge::getDiscoveredDevice(&device) &&
+      memcmp(wizardIeee, device.ieee, sizeof(wizardIeee)) == 0 &&
+      ZigbeeBridge::configureDiscovered(measurementType, temperature, humidity)) {
+    wizardStep = 0;
+    WebMessage::success("Zigbee profile saved; device may restart");
+  } else {
+    WebMessage::error("Invalid mapping or no free SUPLA channel");
+  }
 }
 
 }  // namespace Html
