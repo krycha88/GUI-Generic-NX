@@ -15,8 +15,11 @@ struct Report {
 bool begin(const uint8_t *data, uint16_t size, uint16_t *offset);
 bool next(const uint8_t *data, uint16_t size, uint16_t *offset,
           Report *report);
+bool gatewayStatusRequested(const uint8_t *data, uint16_t size);
 // Call while holding the ESP Zigbee stack lock.
 bool sendQueryLocked(uint16_t shortAddress, uint8_t endpoint);
+bool sendGatewayStatusLocked(uint16_t shortAddress, uint8_t endpoint,
+                             uint8_t sequence);
 }
 
 #endif

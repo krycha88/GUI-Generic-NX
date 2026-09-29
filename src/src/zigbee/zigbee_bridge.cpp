@@ -105,6 +105,10 @@ ZigbeeBridge::DiscoveredDevice discovered = {};
 uint16_t discoveredShortAddress = 0xFFFF;
 bool discoveryPresent = false;
 bool tuyaQueryPending = false;
+bool tuyaGatewayStatusPending = false;
+uint16_t tuyaGatewayStatusAddress = 0xFFFF;
+uint8_t tuyaGatewayStatusEndpoint = 0;
+uint8_t tuyaGatewayStatusSequence = 0;
 uint32_t appliedInterviewGeneration = 0;
 bool stackStarted = false;
 bool stackStopped = false;
@@ -562,8 +566,19 @@ void receiveHumidity(float value, uint8_t sourceEndpoint, esp_zb_zcl_addr_t sour
 bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
   if (frame.status != 0 || frame.cluster_id != ZigbeeTuya::kCluster ||
       frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID || frame.dst_endpoint != 1 ||
-      frame.src_endpoint == 0 || !frame.asdu || frame.asdu_length < 9)
+      frame.src_endpoint == 0 || !frame.asdu)
     return false;
+  if (ZigbeeTuya::gatewayStatusRequested(frame.asdu, frame.asdu_length)) {
+    const uint8_t sequence = frame.asdu[(frame.asdu[0] & 0x04) ? 3 : 1];
+    portENTER_CRITICAL(&readingsLock);
+    tuyaGatewayStatusAddress = frame.src_short_addr;
+    tuyaGatewayStatusEndpoint = frame.src_endpoint;
+    tuyaGatewayStatusSequence = sequence;
+    tuyaGatewayStatusPending = true;
+    portEXIT_CRITICAL(&readingsLock);
+    return true;
+  }
+  if (frame.asdu_length < 9) return false;
   uint16_t offset = 0;
   if (!ZigbeeTuya::begin(frame.asdu, frame.asdu_length, &offset)) return false;
   uint8_t ieee[8] = {};
@@ -790,6 +805,23 @@ void loop() {
     portEXIT_CRITICAL(&readingsLock);
     if ((interview.manufacturer[0] || interview.model[0]) && !saveConfig())
       SUPLA_LOG_WARNING("Zigbee interview save failed");
+  }
+  if (stackStarted && !stackStopped && tuyaGatewayStatusPending &&
+      esp_zb_lock_acquire(0)) {
+    uint16_t address = 0xFFFF;
+    uint8_t endpoint = 0;
+    uint8_t sequence = 0;
+    portENTER_CRITICAL(&readingsLock);
+    if (tuyaGatewayStatusPending) {
+      address = tuyaGatewayStatusAddress;
+      endpoint = tuyaGatewayStatusEndpoint;
+      sequence = tuyaGatewayStatusSequence;
+      tuyaGatewayStatusPending = false;
+    }
+    portEXIT_CRITICAL(&readingsLock);
+    if (!ZigbeeTuya::sendGatewayStatusLocked(address, endpoint, sequence))
+      SUPLA_LOG_WARNING("Tuya gateway status response failed");
+    esp_zb_lock_release();
   }
   if (stackStarted && !stackStopped && tuyaQueryPending &&
       esp_zb_lock_acquire(0)) {

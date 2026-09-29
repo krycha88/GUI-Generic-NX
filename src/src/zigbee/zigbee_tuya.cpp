@@ -45,9 +45,33 @@ bool next(const uint8_t *data, uint16_t size, uint16_t *offset,
   return false;
 }
 
+bool gatewayStatusRequested(const uint8_t *data, uint16_t size) {
+  if (!data || size < 5 || (data[0] & 0x0B) != 0x09) return false;
+  const uint8_t headerSize = (data[0] & 0x04) ? 5 : 3;
+  return size >= headerSize + 2 && data[headerSize - 1] == 0x25 &&
+         data[headerSize] == 0 && data[headerSize + 1] == 0;
+}
+
 bool sendQueryLocked(uint16_t shortAddress, uint8_t endpoint) {
   if (shortAddress == 0xFFFF || !endpoint) return false;
   uint8_t command[] = {0x01, 0x00, 0x03};
+  esp_zb_apsde_data_req_t request = {};
+  request.dst_addr_mode = ESP_ZB_APS_ADDR_MODE_16_ENDP_PRESENT;
+  request.dst_addr.addr_short = shortAddress;
+  request.dst_endpoint = endpoint;
+  request.src_endpoint = 1;
+  request.profile_id = ESP_ZB_AF_HA_PROFILE_ID;
+  request.cluster_id = kCluster;
+  request.asdu = command;
+  request.asdu_length = sizeof(command);
+  request.tx_options = ESP_ZB_APSDE_TX_OPT_ACK_TX;
+  return esp_zb_aps_data_request(&request) == ESP_OK;
+}
+
+bool sendGatewayStatusLocked(uint16_t shortAddress, uint8_t endpoint,
+                             uint8_t sequence) {
+  if (shortAddress == 0xFFFF || !endpoint) return false;
+  uint8_t command[] = {0x01, sequence, 0x25, 0x01, 0x00, 0x01};
   esp_zb_apsde_data_req_t request = {};
   request.dst_addr_mode = ESP_ZB_APS_ADDR_MODE_16_ENDP_PRESENT;
   request.dst_addr.addr_short = shortAddress;
