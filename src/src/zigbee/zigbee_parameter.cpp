@@ -3,6 +3,8 @@
 #ifdef SUPLA_ZIGBEE
 
 #include "zigbee_bridge.h"
+#include "zigbee_interview.h"
+#include "zigbee_capabilities.h"
 #include "../html/web_message.h"
 #include "../network/flash_web.h"
 
@@ -16,6 +18,30 @@ int hexDigit(char c) {
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
   return -1;
+}
+
+bool parseInterview(const char *value, uint8_t ieee[8]) {
+  if (!value || strncmp(value, "retry:", 6) != 0 || strlen(value) != 22)
+    return false;
+  for (uint8_t i = 0; i < 8; ++i) {
+    const int high = hexDigit(value[6 + 2 * i]);
+    const int low = hexDigit(value[7 + 2 * i]);
+    if (high < 0 || low < 0) return false;
+    ieee[7 - i] = (high << 4) | low;
+  }
+  return true;
+}
+
+const char *interviewState(ZigbeeInterview::State state) {
+  switch (state) {
+    case ZigbeeInterview::State::Joined: return "Waiting";
+    case ZigbeeInterview::State::Interviewing: return "Interviewing";
+    case ZigbeeInterview::State::Ready: return "Ready";
+    case ZigbeeInterview::State::Partial: return "Partial";
+    case ZigbeeInterview::State::Failed: return "Failed";
+    case ZigbeeInterview::State::Left: return "Left";
+  }
+  return "Unknown";
 }
 
 bool parseDevice(const char *value, const char *prefix, uint8_t ieee[8], uint8_t *endpoint) {
@@ -90,7 +116,7 @@ void ZigbeeParameter::send(Supla::WebSender *sender) {
 
 void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>Zigbee devices</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>Zigbee network and pairing</h3>"));
   if (!ZigbeeBridge::isReady()) {
     Supla::sendFlash(sender, PSTR("<p>Coordinator unavailable. Connect Wi-Fi and SUPLA first.</p>"));
   } else if (ZigbeeBridge::isPairingOpen()) {
@@ -100,7 +126,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                 "<button type='submit' name='zbAction' value='pair'>Pair new device (180 s)</button>"
                                 "</form>"));
-  Supla::sendFlash(sender, PSTR("<h4>Devices on Zigbee network</h4>"));
+  Supla::sendFlash(sender, PSTR("<h4>Devices seen since gateway start</h4>"));
   if (!ZigbeeBridge::networkDeviceCount())
     Supla::sendFlash(sender, PSTR("<p>No devices announced since gateway start.</p>"));
   for (uint8_t i = 0; i < ZigbeeBridge::networkDeviceCount(); ++i) {
@@ -127,35 +153,78 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
              device.nwk, state);
     sender->send(row);
-    for (uint8_t j = 0; j < ZigbeeBridge::deviceCount(); ++j) {
-      ZigbeeBridge::DeviceInfo saved = {};
-      if (!ZigbeeBridge::getDevice(j, &saved) ||
-          memcmp(saved.ieee, device.ieee, sizeof(device.ieee)) != 0)
-        continue;
-      char reading[130] = {};
-      snprintf(reading, sizeof(reading), "<p>Endpoint %u, SUPLA channel %u (%s)</p>",
-               saved.endpoint, saved.channel, measurementName(saved.measurementType));
-      sender->send(reading);
-      if (saved.hasTemperature) {
-        snprintf(reading, sizeof(reading), "<p>Temperature: %.2f &deg;C</p>", saved.temperature);
-        sender->send(reading);
+    ZigbeeInterview::Info interview = {};
+    if (ZigbeeInterview::get(device.ieee, &interview)) {
+      char detail[190] = {};
+      snprintf(detail, sizeof(detail),
+               "<p>Interview: %s; endpoints: %u%s</p>",
+               interviewState(interview.state), interview.endpointCount,
+               interview.truncated ? " (limited)" : "");
+      sender->send(detail);
+      for (uint8_t capabilityIndex = 0;
+           capabilityIndex < interview.capabilityCount; ++capabilityIndex) {
+        const auto &capability = interview.capabilities[capabilityIndex];
+        if (capability.candidates & ZigbeeCapabilities::Temperature) {
+          snprintf(detail, sizeof(detail),
+                   "<p>Endpoint %u temperature: %s</p>", capability.endpoint,
+                   capability.confirmed & ZigbeeCapabilities::Temperature
+                       ? "confirmed by ZCL value" : "cluster declared; awaiting ZCL value");
+          sender->send(detail);
+        }
+        if (capability.candidates & ZigbeeCapabilities::Humidity) {
+          snprintf(detail, sizeof(detail),
+                   "<p>Endpoint %u humidity: %s</p>", capability.endpoint,
+                   capability.confirmed & ZigbeeCapabilities::Humidity
+                       ? "confirmed by ZCL value" : "cluster declared; awaiting ZCL value");
+          sender->send(detail);
+        }
       }
-      if (saved.hasHumidity) {
-        snprintf(reading, sizeof(reading), "<p>Humidity: %.1f %%</p>", saved.humidity);
-        sender->send(reading);
+      if (interview.manufacturer[0] || interview.model[0]) {
+        snprintf(detail, sizeof(detail), "<p>Manufacturer: %s; Model: %s</p>",
+                 interview.manufacturer[0] ? interview.manufacturer : "unknown",
+                 interview.model[0] ? interview.model : "unknown");
+        sender->send(detail);
       }
-      if (!saved.hasTemperature && !saved.hasHumidity)
-        Supla::sendFlash(sender, PSTR("<p>Waiting for a measurement since gateway start.</p>"));
+      for (uint8_t epIndex = 0; interview.hasDetails &&
+                                  epIndex < interview.endpointCount; ++epIndex) {
+        const auto &ep = interview.endpoints[epIndex];
+        snprintf(detail, sizeof(detail),
+                 "<p>Endpoint %u: profile 0x%04X, device 0x%04X%s</p>",
+                 ep.id, ep.profileId, ep.deviceId,
+                 ep.described ? "" : " (descriptor unavailable)");
+        sender->send(detail);
+        if (!ep.described) continue;
+        Supla::sendFlash(sender, PSTR("<p>Input clusters: "));
+        for (uint8_t cluster = 0; cluster < ep.inputCount; ++cluster) {
+          snprintf(detail, sizeof(detail), "0x%04X ", ep.input[cluster]);
+          sender->send(detail);
+        }
+        Supla::sendFlash(sender, PSTR("</p><p>Output clusters: "));
+        for (uint8_t cluster = 0; cluster < ep.outputCount; ++cluster) {
+          snprintf(detail, sizeof(detail), "0x%04X ", ep.output[cluster]);
+          sender->send(detail);
+        }
+        Supla::sendFlash(sender, PSTR("</p>"));
+      }
+      snprintf(detail, sizeof(detail),
+               "<form method='post' action='/zigbee'><button name='zbAction' value='retry:%02X%02X%02X%02X%02X%02X%02X%02X'>Retry interview</button></form>",
+               device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+               device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0]);
+      sender->send(detail);
     }
   }
+  Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>Last discovered device</h3>"
+                                "<p>Details and profile setup for one device.</p>"));
   ZigbeeBridge::DiscoveredDevice discovered = {};
   if (ZigbeeBridge::getDiscoveredDevice(&discovered)) {
     char row[320] = {};
     snprintf(row, sizeof(row),
-             "<h4>Last detected: %s Zigbee device</h4>"
+             "<h4>%s</h4>"
              "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X; endpoint: %u<br>"
              "Manufacturer: %s<br>Model: %s</p>",
-             discovered.recognized ? "Recognized" : "Unknown",
+             discovered.recognized ? "Recognized Zigbee device" :
+             (!discovered.manufacturer[0] || !discovered.model[0])
+                 ? "Waiting for interview" : "Unknown Zigbee device",
              discovered.ieee[7], discovered.ieee[6], discovered.ieee[5],
              discovered.ieee[4], discovered.ieee[3], discovered.ieee[2],
              discovered.ieee[1], discovered.ieee[0], discovered.endpoint,
@@ -175,7 +244,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       }
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
         wizardStep = 0;
-      if (!wizardStep) {
+      if (!discovered.manufacturer[0] || !discovered.model[0]) {
+        Supla::sendFlash(sender, PSTR("<p>Waiting for manufacturer and model. Wake the sensor, retry interview and refresh this page.</p>"));
+      } else if (!wizardStep) {
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='configure'>Configure</button></form>"));
       } else if (wizardStep == 1) {
@@ -244,36 +315,59 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   } else {
     Supla::sendFlash(sender, PSTR("<p>No Zigbee device detected since gateway start. Open pairing and reset the sensor, then refresh this page.</p>"));
   }
+  Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>SUPLA channels</h3>"));
   if (!ZigbeeBridge::deviceCount()) {
     Supla::sendFlash(sender, PSTR("<p>No saved Zigbee devices.</p>"));
     Supla::sendFlash(sender, PSTR("</div>"));
     return;
   }
 
-  Supla::sendFlash(sender, PSTR("<style>.zigbee-saved{width:100%;border-collapse:collapse}"
-                                ".zigbee-saved th,.zigbee-saved td{border-bottom:1px solid #fff;padding:8px 6px;text-align:left}</style>"
-                                "<table class='zigbee-saved'><tr><th>IEEE</th><th>Endpoint</th><th>Measurement</th><th>SUPLA channel</th><th></th></tr>"));
+  Supla::sendFlash(sender, PSTR("<style>.zigbee-channel{padding:10px 0}"
+                                ".zigbee-channel+.zigbee-channel{border-top:1px solid #ddd}"
+                                ".zigbee-channel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}"
+                                ".zigbee-channel form{display:inline;margin:0;flex:0 0 auto}"
+                                ".zigbee-channel button.zigbee-remove{display:inline-flex;align-items:center;justify-content:center;"
+                                "width:28px!important;min-width:28px!important;height:28px;padding:0!important;margin:0;line-height:1}"
+                                ".zigbee-ieee{overflow-wrap:anywhere}</style>"));
   for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
     ZigbeeBridge::DeviceInfo device = {};
     if (!ZigbeeBridge::getDevice(i, &device)) continue;
-    char row[320] = {};
+    char lastValue[80] = {};
+    if (device.hasTemperature && device.hasHumidity)
+      snprintf(lastValue, sizeof(lastValue), "%.2f &deg;C / %.1f %%",
+               device.temperature, device.humidity);
+    else if (device.hasTemperature)
+      snprintf(lastValue, sizeof(lastValue), "%.2f &deg;C", device.temperature);
+    else if (device.hasHumidity)
+      snprintf(lastValue, sizeof(lastValue), "%.1f %%", device.humidity);
+    else
+      snprintf(lastValue, sizeof(lastValue), "Waiting for report");
+    char row[380] = {};
     snprintf(row, sizeof(row),
-             "<tr><td>%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X</td>"
-             "<td>%u</td><td>%s</td><td>%u</td><td>"
+             "<div class='zigbee-channel'><div class='zigbee-channel-head'>"
+             "<strong>Channel %u</strong>"
              "<form method='post' action='/zigbee'>"
-             "<button type='submit' name='zbAction' "
+             "<button class='zigbee-remove' type='submit' name='zbAction' "
              "value='remove:%02X%02X%02X%02X%02X%02X%02X%02X:%02X' "
-             "onclick=\"return confirm('Remove this device?')\">Remove</button>"
-             "</form></td></tr>",
-             device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
-             device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
-             device.endpoint, measurementName(device.measurementType), device.channel,
+             "title='Remove device' aria-label='Remove device' "
+             "onclick=\"return confirm('Remove this device?')\">&times;</button>"
+             "</form></div>",
+             device.channel,
              device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
              device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
              device.endpoint);
     sender->send(row);
+    snprintf(row, sizeof(row),
+             "<div>%s &middot; endpoint %u</div>"
+             "<div class='zigbee-ieee'>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X</div>"
+             "<div>Last value: %s</div></div>",
+             measurementName(device.measurementType), device.endpoint,
+             device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+             device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
+             lastValue);
+    sender->send(row);
   }
-  Supla::sendFlash(sender, PSTR("</table><p>The gateway restarts after adding a new SUPLA channel or removing a device. Removed channels remain available for reuse.</p>"));
+  Supla::sendFlash(sender, PSTR("<p>The gateway restarts after adding a new SUPLA channel or removing a device. Removed channels remain available for reuse.</p>"));
   Supla::sendFlash(sender, PSTR("</div>"));
 }
 
@@ -286,7 +380,8 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "zbAction") != 0) return false;
   if (strcmp(value, "configure") == 0) {
     ZigbeeBridge::DiscoveredDevice device = {};
-    if (ZigbeeBridge::getDiscoveredDevice(&device) && !device.recognized) {
+    if (ZigbeeBridge::getDiscoveredDevice(&device) && !device.recognized &&
+        device.manufacturer[0] && device.model[0]) {
       memcpy(wizardIeee, device.ieee, sizeof(wizardIeee));
       wizardStep = 1;
       temperature = {};
@@ -316,6 +411,13 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   uint8_t ieee[8] = {};
   uint8_t endpoint = 0;
+  if (parseInterview(value, ieee)) {
+    if (ZigbeeInterview::retry(ieee))
+      WebMessage::success("Zigbee interview queued");
+    else
+      WebMessage::error("Could not retry Zigbee interview");
+    return true;
+  }
   if (parseDevice(value, "add:", ieee, &endpoint)) {
     if (ZigbeeBridge::addDiscovered(ieee, endpoint))
       WebMessage::success("Zigbee device added. Restarting.", true, "/zigbee");

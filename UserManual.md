@@ -6,8 +6,24 @@ The **ZIGBEE** page lists devices announced on the Zigbee network since the
 gateway started. Each entry shows its IEEE address, current NWK address and
 Join/Rejoin/Leave state. Pairing does not require a free SUPLA channel; an
 unknown device may join and remain visible without a supported measurement.
+The page separates network/interview status, the last received device data and
+saved SUPLA channels. Each channel entry shows the latest values received since
+the gateway started.
 The network list is currently held in RAM and is rebuilt from announcements
 after a gateway restart.
+After an announcement, the gateway interviews one device at a time: it reads
+active endpoints, their simple descriptors and Basic attributes when available.
+The page shows interview status, endpoint IDs, profile/device IDs and bounded
+cluster lists. **Retry interview** repeats discovery without pairing or changing
+SUPLA channels. Sleeping battery devices may show Partial or Failed until they
+wake and answer; details are retained in RAM for the most recently interviewed
+device.
+
+The gateway also lists standard ZCL temperature (0x0402) and humidity (0x0405)
+capabilities. A cluster in the endpoint descriptor is only a candidate; a
+valid measured-value report confirms it. Values are normalized from ZCL units
+before they reach SuplaDevice. Joining or confirming a capability does not
+create a SUPLA channel. Battery and other clusters are not yet interpreted.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity

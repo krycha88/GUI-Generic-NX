@@ -20,6 +20,8 @@
 #include <supla/sensor/virtual_hygromometer.h>
 
 #include "../device/device_config.h"
+#include "zigbee_interview.h"
+#include "zigbee_capabilities.h"
 
 #include <cmath>
 
@@ -30,20 +32,14 @@ constexpr uint16_t kTuyaCluster = 0xEF00;
 constexpr char kZigbeeConfig[] = "/supla/zigbee";
 constexpr char kZigbeeConfigTemp[] = "/supla/zigbee.tmp";
 ZigbeeThermostat endpoint(1);
-class DiagnosticEndpoint : public ZigbeeEP {
+class BasicClientEndpoint : public ZigbeeEP {
  public:
-  DiagnosticEndpoint();
-  void findEndpoint(esp_zb_zdo_match_desc_req_param_t *request) override;
+  BasicClientEndpoint();
   void zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) override;
-
- private:
-  static void found(esp_zb_zdp_status_t status, uint16_t address,
-                    uint8_t sourceEndpoint, void *context);
 };
-DiagnosticEndpoint diagnosticEndpoint;
+BasicClientEndpoint basicClientEndpoint;
 constexpr uint8_t kStorageVersion = 3;
 constexpr uint8_t kMaxSensors = 16;
-constexpr uint8_t kMaxNetworkDevices = 16;
 constexpr uint8_t kNetworkQueueSize = 16;
 constexpr uint16_t kDeviceAnnounceCluster = 0x0013;
 enum class NetworkEventType : uint8_t { Announce, Leave };
@@ -102,16 +98,14 @@ uint8_t humidityMask = 0;
 portMUX_TYPE readingsLock = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE networkLock = portMUX_INITIALIZER_UNLOCKED;
 NetworkEvent networkQueue[kNetworkQueueSize] = {};
-ZigbeeBridge::NetworkDevice networkDevices[kMaxNetworkDevices] = {};
 uint8_t networkQueueHead = 0;
 uint8_t networkQueueCount = 0;
-uint8_t networkRecordCount = 0;
 uint16_t networkEventsDropped = 0;
 ZigbeeBridge::DiscoveredDevice discovered = {};
 uint16_t discoveredShortAddress = 0xFFFF;
 bool discoveryPresent = false;
-bool discoveryQueryPending = false;
 bool tuyaQueryPending = false;
+uint32_t appliedInterviewGeneration = 0;
 bool stackStarted = false;
 bool stackStopped = false;
 bool stackAttempted = false;
@@ -144,41 +138,10 @@ void processNetworkEvents() {
     }
     portEXIT_CRITICAL(&networkLock);
     if (!available) break;
-    const uint32_t seenAt = millis();
-    portENTER_CRITICAL(&networkLock);
-    int index = -1;
-    for (uint8_t i = 0; i < networkRecordCount; ++i)
-      if (memcmp(networkDevices[i].ieee, event.ieee, 8) == 0) {
-        index = i;
-        break;
-      }
-    if (index < 0) {
-      if (event.type == NetworkEventType::Leave) {
-        portEXIT_CRITICAL(&networkLock);
-        continue;
-      }
-      if (networkRecordCount == kMaxNetworkDevices) {
-        portEXIT_CRITICAL(&networkLock);
-        SUPLA_LOG_WARNING("Zigbee device registry full");
-        continue;
-      }
-      index = networkRecordCount++;
-      networkDevices[index] = {};
-      memcpy(networkDevices[index].ieee, event.ieee, 8);
-    }
-    auto &device = networkDevices[index];
-    device.lastSeen = seenAt;
-    if (event.type == NetworkEventType::Leave) {
-      device.state = ZigbeeBridge::NetworkState::Left;
-    } else {
-      const bool rejoin = device.nwk != 0 ||
-                          device.state == ZigbeeBridge::NetworkState::Left;
-      device.nwk = event.nwk;
-      device.flags = event.flags;
-      device.state = rejoin ? ZigbeeBridge::NetworkState::Rejoined
-                            : ZigbeeBridge::NetworkState::Joined;
-    }
-    portEXIT_CRITICAL(&networkLock);
+    if (event.type == NetworkEventType::Leave)
+      ZigbeeInterview::onLeave(event.ieee);
+    else if (!ZigbeeInterview::onAnnounce(event.ieee, event.nwk, event.flags))
+      SUPLA_LOG_WARNING("Zigbee device registry full");
   }
   portENTER_CRITICAL(&networkLock);
   const uint16_t dropped = networkEventsDropped;
@@ -197,11 +160,6 @@ int findStoredProfile(const char *manufacturer, const char *model) {
 }
 
 int findProfile(const char *manufacturer, const char *model) {
-  // Temporarily ignore the stored profile for this sensor while testing
-  // the unknown-device flow. The built-in profile is disabled below.
-  if (strcmp(manufacturer, "_TZE200_vvmbj46n") == 0 &&
-      strcmp(model, "TS0601") == 0)
-    return -1;
   return findStoredProfile(manufacturer, model);
 }
 
@@ -212,7 +170,7 @@ bool builtinProfile(const char *manufacturer, const char *model) {
   return false;
 }
 
-DiagnosticEndpoint::DiagnosticEndpoint() : ZigbeeEP(2) {
+BasicClientEndpoint::BasicClientEndpoint() : ZigbeeEP(2) {
   esp_zb_basic_cluster_cfg_t basic = {};
   basic.zcl_version = ESP_ZB_ZCL_BASIC_ZCL_VERSION_DEFAULT_VALUE;
   basic.power_source = ESP_ZB_ZCL_BASIC_POWER_SOURCE_DEFAULT_VALUE;
@@ -229,37 +187,7 @@ DiagnosticEndpoint::DiagnosticEndpoint() : ZigbeeEP(2) {
                 .app_device_version = 0};
 }
 
-void DiagnosticEndpoint::findEndpoint(esp_zb_zdo_match_desc_req_param_t *request) {
-  uint16_t cluster = ESP_ZB_ZCL_CLUSTER_ID_BASIC;
-  request->profile_id = ESP_ZB_AF_HA_PROFILE_ID;
-  request->num_in_clusters = 1;
-  request->num_out_clusters = 0;
-  request->cluster_list = &cluster;
-  esp_zb_zdo_match_cluster(request, found, this);
-}
-
-void DiagnosticEndpoint::found(esp_zb_zdp_status_t status, uint16_t address,
-                               uint8_t sourceEndpoint, void *) {
-  if (status != ESP_ZB_ZDP_STATUS_SUCCESS || !sourceEndpoint) return;
-  uint8_t ieee[8] = {};
-  if (esp_zb_ieee_address_by_short(address, ieee) != ESP_OK) return;
-  portENTER_CRITICAL(&readingsLock);
-  if (!discoveryPresent || discovered.endpoint != sourceEndpoint ||
-      memcmp(discovered.ieee, ieee, sizeof(ieee)) != 0) {
-    discovered = {};
-    memcpy(discovered.ieee, ieee, sizeof(ieee));
-    discovered.endpoint = sourceEndpoint;
-  }
-  discoveredShortAddress = address;
-  discoveryPresent = true;
-  discoveryQueryPending = true;
-  portEXIT_CRITICAL(&readingsLock);
-  SUPLA_LOG_INFO("Zigbee device detected: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X, endpoint %u",
-                 ieee[7], ieee[6], ieee[5], ieee[4], ieee[3], ieee[2],
-                 ieee[1], ieee[0], sourceEndpoint);
-}
-
-void DiagnosticEndpoint::zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) {
+void BasicClientEndpoint::zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) {
   if (!attribute || attribute->data.type != ESP_ZB_ZCL_ATTR_TYPE_CHAR_STRING ||
       !attribute->data.value ||
       (attribute->id != ESP_ZB_ZCL_ATTR_BASIC_MANUFACTURER_NAME_ID &&
@@ -267,31 +195,7 @@ void DiagnosticEndpoint::zbReadBasicCluster(const esp_zb_zcl_attribute_t *attrib
     return;
   const auto *value = static_cast<const uint8_t *>(attribute->data.value);
   const uint8_t length = value[0];
-  if (length > 32) return;
-  char text[33] = {};
-  for (uint8_t i = 0; i < length; ++i) {
-    const char c = static_cast<char>(value[i + 1]);
-    text[i] = (c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') ||
-                      (c >= 'a' && c <= 'z') || c == '_' || c == '-' ||
-                      c == '.' || c == ' ' ? c : '?';
-  }
-  portENTER_CRITICAL(&readingsLock);
-  if (discoveryPresent) {
-    char *target = attribute->id == ESP_ZB_ZCL_ATTR_BASIC_MANUFACTURER_NAME_ID
-                       ? discovered.manufacturer : discovered.model;
-    memcpy(target, text, sizeof(text));
-    const bool builtin = builtinProfile(discovered.manufacturer, discovered.model);
-    const bool configured = findProfile(discovered.manufacturer, discovered.model) >= 0;
-    discovered.recognized = builtin || configured;
-    if (builtin)
-      for (uint8_t i = 0; i < recordCount; ++i)
-        if (records[i].endpoint == discovered.endpoint &&
-            memcmp(records[i].ieee, discovered.ieee, 8) == 0 &&
-            records[i].profileId == kStandardProfile)
-          records[i].profileId = kBuiltinProfile;
-    if (strcmp(discovered.model, "TS0601") == 0) tuyaQueryPending = true;
-  }
-  portEXIT_CRITICAL(&readingsLock);
+  ZigbeeInterview::onBasicAttribute(attribute->id, value + 1, length);
 }
 
 void leaveCallback(esp_zb_zdp_status_t status, void *) {
@@ -558,11 +462,62 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
   portEXIT_CRITICAL(&readingsLock);
 }
 
+void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
+  if (frame.status != 0 || frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID ||
+      !frame.src_endpoint || !frame.asdu || frame.asdu_length < 8)
+    return;
+  const uint8_t *data = frame.asdu;
+  if ((data[0] & 0x07) != 0) return;
+  const uint8_t command = data[2];
+  if (command != 0x0A && command != 0x01) return;
+  uint16_t offset = 3;
+  if (frame.asdu_length < offset + (command == 0x01 ? 6 : 5)) return;
+  const uint16_t attribute = data[offset] |
+                             (static_cast<uint16_t>(data[offset + 1]) << 8);
+  offset += 2;
+  if (command == 0x01 && data[offset++] != 0) return;
+  const uint8_t datatype = data[offset++];
+  const uint16_t raw = data[offset] |
+                       (static_cast<uint16_t>(data[offset + 1]) << 8);
+  ZigbeeCapabilities::Measurement measurement = {};
+  if (!ZigbeeCapabilities::normalize(frame.cluster_id, attribute, datatype,
+                                     raw, &measurement))
+    return;
+  uint8_t ieee[8] = {};
+  if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) != ESP_OK) return;
+  ZigbeeInterview::confirmCapability(ieee, frame.src_endpoint,
+                                     measurement.capability);
+  esp_zb_zcl_addr_t source = {};
+  source.addr_type = ESP_ZB_ZCL_ADDR_TYPE_SHORT;
+  source.u.short_addr = frame.src_short_addr;
+  queueReading(measurement.value,
+               measurement.capability == ZigbeeCapabilities::Temperature,
+               frame.src_endpoint, source);
+}
+
 void receiveTemperature(float value, uint8_t sourceEndpoint, esp_zb_zcl_addr_t source) {
+  if (!std::isfinite(value) || value < -100 || value > 100) return;
+  uint8_t ieee[8] = {};
+  if (source.addr_type == ESP_ZB_ZCL_ADDR_TYPE_SHORT &&
+      esp_zb_ieee_address_by_short(source.u.short_addr, ieee) == ESP_OK)
+    ZigbeeInterview::confirmCapability(ieee, sourceEndpoint,
+                                       ZigbeeCapabilities::Temperature);
+  else if (source.addr_type == ESP_ZB_ZCL_ADDR_TYPE_IEEE)
+    ZigbeeInterview::confirmCapability(source.u.ieee_addr, sourceEndpoint,
+                                       ZigbeeCapabilities::Temperature);
   queueReading(value, true, sourceEndpoint, source);
 }
 
 void receiveHumidity(float value, uint8_t sourceEndpoint, esp_zb_zcl_addr_t source) {
+  if (!std::isfinite(value) || value < 0 || value > 100) return;
+  uint8_t ieee[8] = {};
+  if (source.addr_type == ESP_ZB_ZCL_ADDR_TYPE_SHORT &&
+      esp_zb_ieee_address_by_short(source.u.short_addr, ieee) == ESP_OK)
+    ZigbeeInterview::confirmCapability(ieee, sourceEndpoint,
+                                       ZigbeeCapabilities::Humidity);
+  else if (source.addr_type == ESP_ZB_ZCL_ADDR_TYPE_IEEE)
+    ZigbeeInterview::confirmCapability(source.u.ieee_addr, sourceEndpoint,
+                                       ZigbeeCapabilities::Humidity);
   queueReading(value, false, sourceEndpoint, source);
 }
 
@@ -574,6 +529,7 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
   uint8_t ieee[8] = {};
   if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) != ESP_OK)
     return false;
+  ZigbeeInterview::retryOnReport(ieee);
   const uint8_t *data = frame.asdu;
   const uint32_t frameSize = frame.asdu_length;
   if ((data[0] & 0x03) != 0x01) return false;
@@ -657,6 +613,11 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
 }
 
 bool apsHandler(esp_zb_apsde_data_ind_t frame) {
+  receiveStandardZcl(frame);
+  if (frame.status == 0 && frame.asdu)
+    ZigbeeInterview::onBasicFrame(frame.src_short_addr, frame.src_endpoint,
+                                 frame.profile_id, frame.cluster_id,
+                                 frame.asdu, frame.asdu_length);
   if (frame.status == 0 && frame.profile_id == 0 &&
       frame.cluster_id == kDeviceAnnounceCluster && frame.asdu &&
       frame.asdu_length >= 12) {
@@ -706,7 +667,7 @@ void begin() {
   endpoint.onHumidityReceiveWithSource(receiveHumidity);
   Zigbee.addEndpoint(&endpoint);
   Zigbee.allowMultiEndpointBinding(true);
-  Zigbee.addEndpoint(&diagnosticEndpoint);
+  Zigbee.addEndpoint(&basicClientEndpoint);
 }
 
 void loop() {
@@ -752,32 +713,40 @@ void loop() {
     pairingAllowed = false;
     if (stackStarted && !stackStopped) Zigbee.closeNetwork();
   }
-  if (stackStarted && !stackStopped && discoveryQueryPending &&
-      esp_zb_lock_acquire(0)) {
-    uint16_t address = 0xFFFF;
+  ZigbeeInterview::loop(stackStarted && !stackStopped && !restartScheduled);
+  ZigbeeInterview::Info interview = {};
+  if (ZigbeeInterview::getLastCompleted(&appliedInterviewGeneration, &interview) &&
+      interview.endpointCount) {
     uint8_t sourceEndpoint = 0;
+    for (uint8_t i = 0; i < interview.endpointCount; ++i)
+      if (interview.endpoints[i].id != 242 && interview.endpoints[i].described) {
+        sourceEndpoint = interview.endpoints[i].id;
+        break;
+      }
+    if (!sourceEndpoint) sourceEndpoint = interview.endpoints[0].id;
     portENTER_CRITICAL(&readingsLock);
-    if (discoveryQueryPending) {
-      address = discoveredShortAddress;
-      sourceEndpoint = discovered.endpoint;
-      discoveryQueryPending = false;
+    if (!discoveryPresent || discovered.endpoint != sourceEndpoint ||
+        memcmp(discovered.ieee, interview.ieee, sizeof(interview.ieee)) != 0) {
+      discovered = {};
+      memcpy(discovered.ieee, interview.ieee, sizeof(interview.ieee));
+      discovered.endpoint = sourceEndpoint;
     }
+    discoveredShortAddress = interview.nwk;
+    discoveryPresent = true;
+    memcpy(discovered.manufacturer, interview.manufacturer,
+           sizeof(discovered.manufacturer));
+    memcpy(discovered.model, interview.model, sizeof(discovered.model));
+    const bool builtin = builtinProfile(discovered.manufacturer, discovered.model);
+    discovered.recognized = builtin ||
+        findProfile(discovered.manufacturer, discovered.model) >= 0;
+    if (builtin)
+      for (uint8_t i = 0; i < recordCount; ++i)
+        if (records[i].endpoint == discovered.endpoint &&
+            memcmp(records[i].ieee, discovered.ieee, 8) == 0 &&
+            records[i].profileId == kStandardProfile)
+          records[i].profileId = kBuiltinProfile;
+    if (strcmp(discovered.model, "TS0601") == 0) tuyaQueryPending = true;
     portEXIT_CRITICAL(&readingsLock);
-    if (address != 0xFFFF && sourceEndpoint) {
-      uint16_t attributes[] = {
-          ESP_ZB_ZCL_ATTR_BASIC_MANUFACTURER_NAME_ID,
-          ESP_ZB_ZCL_ATTR_BASIC_MODEL_IDENTIFIER_ID};
-      esp_zb_zcl_read_attr_cmd_t request = {};
-      request.address_mode = ESP_ZB_APS_ADDR_MODE_16_ENDP_PRESENT;
-      request.zcl_basic_cmd.src_endpoint = 2;
-      request.zcl_basic_cmd.dst_endpoint = sourceEndpoint;
-      request.zcl_basic_cmd.dst_addr_u.addr_short = address;
-      request.clusterID = ESP_ZB_ZCL_CLUSTER_ID_BASIC;
-      request.attr_number = 2;
-      request.attr_field = attributes;
-      esp_zb_zcl_read_attr_cmd_req(&request);
-    }
-    esp_zb_lock_release();
   }
   if (stackStarted && !stackStopped && tuyaQueryPending &&
       esp_zb_lock_acquire(0)) {
@@ -857,19 +826,11 @@ void loop() {
 uint8_t deviceCount() { return recordCount; }
 
 uint8_t networkDeviceCount() {
-  portENTER_CRITICAL(&networkLock);
-  const uint8_t count = networkRecordCount;
-  portEXIT_CRITICAL(&networkLock);
-  return count;
+  return ZigbeeInterview::deviceCount();
 }
 
 bool getNetworkDevice(uint8_t index, NetworkDevice *info) {
-  if (!info) return false;
-  portENTER_CRITICAL(&networkLock);
-  const bool found = index < networkRecordCount;
-  if (found) *info = networkDevices[index];
-  portEXIT_CRITICAL(&networkLock);
-  return found;
+  return ZigbeeInterview::getNetworkDevice(index, info);
 }
 
 bool getDevice(uint8_t index, DeviceInfo *info) {

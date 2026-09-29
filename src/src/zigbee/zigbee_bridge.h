@@ -3,6 +3,7 @@
 #ifdef SUPLA_ZIGBEE
 
 #include <stdint.h>
+#include "zigbee_interview.h"
 
 namespace ZigbeeBridge {
 enum class MeasurementType : uint8_t {
@@ -29,14 +30,8 @@ struct DeviceInfo {
   bool hasTemperature;
   bool hasHumidity;
 };
-enum class NetworkState : uint8_t { Joined, Rejoined, Left };
-struct NetworkDevice {
-  uint8_t ieee[8];
-  uint16_t nwk;
-  uint32_t lastSeen;
-  uint8_t flags;
-  NetworkState state;
-};
+using NetworkState = ZigbeeInterview::NetworkState;
+using NetworkDevice = ZigbeeInterview::NetworkDevice;
 struct DiscoveredDevice {
   uint8_t ieee[8];
   uint8_t endpoint;
