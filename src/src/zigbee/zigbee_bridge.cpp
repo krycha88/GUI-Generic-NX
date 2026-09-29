@@ -4,8 +4,8 @@
 
 #include <Arduino.h>
 
-#if !defined(CONFIG_IDF_TARGET_ESP32C6)
-#error "SUPLA_ZIGBEE requires ESP32-C6"
+#if !defined(CONFIG_IDF_TARGET_ESP32C6) || !defined(ZIGBEE_MODE_ZCZR)
+#error "SUPLA_ZIGBEE requires ESP32-C6 in Zigbee coordinator mode"
 #endif
 
 #include <Zigbee.h>
