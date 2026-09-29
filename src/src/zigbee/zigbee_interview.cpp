@@ -1,5 +1,6 @@
 #include "zigbee_interview.h"
 #include "zigbee_capabilities.h"
+#include "zigbee_tuya.h"
 
 #ifdef SUPLA_ZIGBEE
 
@@ -8,7 +9,7 @@
 #include <string.h>
 
 namespace {
-constexpr uint8_t kMaxDevices = 16;
+constexpr uint8_t kMaxDevices = ZigbeeInterview::kMaxDevices;
 constexpr uint32_t kTimeoutMs = 3500;
 constexpr uint32_t kReportRetryIntervalMs = 60000;
 constexpr uint8_t kMaxAttempts = 3;
@@ -18,9 +19,12 @@ struct Slot {
   ZigbeeInterview::NetworkDevice network;
   ZigbeeInterview::State state;
   uint8_t endpointCount;
+  char manufacturer[33];
+  char model[33];
   bool queued;
   uint32_t lastReportRetry;
   uint8_t capabilityCount;
+  uint8_t signature;
   ZigbeeInterview::CapabilityInfo capabilities[ZigbeeInterview::kMaxEndpoints];
 };
 struct Work {
@@ -30,6 +34,7 @@ struct Work {
   uint8_t endpointIndex;
   uint8_t basicEndpoint;
   uint8_t attempts;
+  uint32_t startedAt;
   uint32_t deadline;
   uint32_t token;
   bool waiting;
@@ -69,10 +74,19 @@ void updateCapabilities(Slot &slot, uint8_t endpoint, uint8_t candidates,
 }
 
 void finish() {
+  work.info.durationMs = millis() - work.startedAt;
+  if (!work.info.manufacturer[0])
+    memcpy(work.info.manufacturer, slots[active].manufacturer,
+           sizeof(work.info.manufacturer));
+  if (!work.info.model[0])
+    memcpy(work.info.model, slots[active].model, sizeof(work.info.model));
   work.info.state = work.partial ? ZigbeeInterview::State::Partial
                                  : ZigbeeInterview::State::Ready;
   slots[active].state = work.info.state;
   slots[active].endpointCount = work.info.endpointCount;
+  memcpy(slots[active].manufacturer, work.info.manufacturer,
+         sizeof(slots[active].manufacturer));
+  memcpy(slots[active].model, work.info.model, sizeof(slots[active].model));
   lastDetail = work.info;
   hasLastDetail = true;
   ++completedGeneration;
@@ -92,7 +106,11 @@ void failedAttempt() {
   work.waiting = false;
   if (work.attempts < kMaxAttempts) return;
   if (work.phase == Phase::Active) {
+    work.info.durationMs = millis() - work.startedAt;
     work.info.state = ZigbeeInterview::State::Failed;
+    memcpy(work.info.manufacturer, slots[active].manufacturer,
+           sizeof(work.info.manufacturer));
+    memcpy(work.info.model, slots[active].model, sizeof(work.info.model));
     slots[active].state = work.info.state;
     lastDetail = work.info;
     hasLastDetail = true;
@@ -150,6 +168,11 @@ void simpleReply(esp_zb_zdp_status_t status,
       const uint8_t candidates = ZigbeeCapabilities::candidates(
           descriptor->app_cluster_list, descriptor->app_input_cluster_count);
       if (candidates) updateCapabilities(slots[active], ep.id, candidates, 0);
+      for (uint8_t i = 0; i < descriptor->app_input_cluster_count; ++i)
+        if (descriptor->app_cluster_list[i] == ZigbeeTuya::kCluster) {
+          slots[active].signature |= ZigbeeInterview::kTuyaSignature;
+          work.info.signature |= ZigbeeInterview::kTuyaSignature;
+        }
       if (!work.basicExpected)
         for (uint8_t i = 0; i < descriptor->app_input_cluster_count; ++i)
           if (descriptor->app_cluster_list[i] == ESP_ZB_ZCL_CLUSTER_ID_BASIC) {
@@ -193,6 +216,56 @@ void copyZclString(char target[33], const uint8_t *value, uint8_t length) {
 }  // namespace
 
 namespace ZigbeeInterview {
+bool restore(const uint8_t ieee[8], const char *manufacturer,
+             const char *model, uint8_t endpointCount, uint8_t signature) {
+  if (!ieee || !manufacturer || !model || endpointCount > kMaxEndpoints ||
+      signature > 0x0F)
+    return false;
+  portENTER_CRITICAL(&interviewLock);
+  if (slotCount == kMaxDevices || findSlot(ieee) >= 0) {
+    portEXIT_CRITICAL(&interviewLock);
+    return false;
+  }
+  Slot &slot = slots[slotCount++];
+  slot = {};
+  memcpy(slot.network.ieee, ieee, 8);
+  slot.network.nwk = 0xFFFF;
+  slot.network.state = NetworkState::Saved;
+  slot.state = State::Joined;
+  slot.endpointCount = endpointCount;
+  slot.signature = signature;
+  strncpy(slot.manufacturer, manufacturer, sizeof(slot.manufacturer) - 1);
+  strncpy(slot.model, model, sizeof(slot.model) - 1);
+  portEXIT_CRITICAL(&interviewLock);
+  return true;
+}
+
+void clear() {
+  portENTER_CRITICAL(&interviewLock);
+  slotCount = 0;
+  active = -1;
+  hasLastDetail = false;
+  portEXIT_CRITICAL(&interviewLock);
+}
+
+bool forget(const uint8_t ieee[8]) {
+  if (!ieee) return false;
+  portENTER_CRITICAL(&interviewLock);
+  const int index = findSlot(ieee);
+  if (index < 0) {
+    portEXIT_CRITICAL(&interviewLock);
+    return false;
+  }
+  if (index == active) active = -1;
+  else if (active > index) --active;
+  for (uint8_t i = index; i + 1 < slotCount; ++i) slots[i] = slots[i + 1];
+  slots[--slotCount] = {};
+  if (hasLastDetail && memcmp(lastDetail.ieee, ieee, 8) == 0)
+    hasLastDetail = false;
+  portEXIT_CRITICAL(&interviewLock);
+  return true;
+}
+
 bool onAnnounce(const uint8_t ieee[8], uint16_t nwk, uint8_t flags) {
   portENTER_CRITICAL(&interviewLock);
   int index = findSlot(ieee);
@@ -254,6 +327,7 @@ bool retry(const uint8_t ieee[8]) {
   portENTER_CRITICAL(&interviewLock);
   const int index = findSlot(ieee);
   const bool accepted = index >= 0 && slots[index].state != State::Left &&
+                        slots[index].network.state != NetworkState::Saved &&
                         index != active;
   if (accepted) {
     slots[index].state = State::Joined;
@@ -287,6 +361,9 @@ bool get(const uint8_t ieee[8], Info *info) {
     memcpy(info->ieee, ieee, 8);
     info->state = slots[index].state;
     info->endpointCount = slots[index].endpointCount;
+    memcpy(info->manufacturer, slots[index].manufacturer,
+           sizeof(info->manufacturer));
+    memcpy(info->model, slots[index].model, sizeof(info->model));
     if (index == active) {
       *info = work.info;
       info->hasDetails = true;
@@ -296,6 +373,7 @@ bool get(const uint8_t ieee[8], Info *info) {
     }
     info->state = slots[index].state;
     info->capabilityCount = slots[index].capabilityCount;
+    info->signature = slots[index].signature;
     memcpy(info->capabilities, slots[index].capabilities,
            sizeof(info->capabilities));
   }
@@ -323,6 +401,10 @@ bool getLastCompleted(uint32_t *generation, Info *info) {
   }
   portEXIT_CRITICAL(&interviewLock);
   return available;
+}
+
+uint32_t staticStorageBytes() {
+  return sizeof(slots) + sizeof(work) + sizeof(lastDetail);
 }
 
 void onBasicAttribute(uint16_t attribute, const uint8_t *value, uint8_t length) {
@@ -399,7 +481,12 @@ void loop(bool ready) {
         slots[i].capabilityCount = 0;
         memset(slots[i].capabilities, 0, sizeof(slots[i].capabilities));
         work = {};
+        work.startedAt = millis();
         memcpy(work.info.ieee, slots[i].network.ieee, 8);
+        memcpy(work.info.manufacturer, slots[i].manufacturer,
+               sizeof(work.info.manufacturer));
+        memcpy(work.info.model, slots[i].model, sizeof(work.info.model));
+        work.info.signature = slots[i].signature;
         work.info.state = State::Interviewing;
         work.nwk = slots[i].network.nwk;
         work.info.nwk = slots[i].network.nwk;

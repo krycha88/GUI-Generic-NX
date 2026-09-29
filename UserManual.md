@@ -9,26 +9,32 @@ unknown device may join and remain visible without a supported measurement.
 The page separates network/interview status, the last received device data and
 saved SUPLA channels. Each channel entry shows the latest values received since
 the gateway started.
-The network list is currently held in RAM and is rebuilt from announcements
-after a gateway restart.
+The gateway saves device IEEE addresses and available Manufacturer/Model data.
+After a restart, saved devices appear as "Saved before restart" until they announce
+again; NWK addresses and measurement values are refreshed from live reports.
+"Forget from list" removes an entry without a SUPLA channel from this saved
+list; it does not remove the device from the Zigbee network.
 After an announcement, the gateway interviews one device at a time: it reads
 active endpoints, their simple descriptors and Basic attributes when available.
 The page shows interview status, endpoint IDs, profile/device IDs and bounded
 cluster lists. **Retry interview** repeats discovery without pairing or changing
 SUPLA channels. Sleeping battery devices may show Partial or Failed until they
 wake and answer; details are retained in RAM for the most recently interviewed
-device.
+device. Saved Manufacturer/Model data remains available after a restart.
 
 The gateway also lists standard ZCL temperature (0x0402) and humidity (0x0405)
 capabilities. A cluster in the endpoint descriptor is only a candidate; a
 valid measured-value report confirms it. Values are normalized from ZCL units
 before they reach SuplaDevice. Joining or confirming a capability does not
-create a SUPLA channel. Battery and other clusters are not yet interpreted.
+create a SUPLA channel. For an endpoint with confirmed values, choose
+temperature, humidity, or both on the Zigbee page to add the corresponding
+SUPLA channel. Battery and other clusters are not yet interpreted.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity
-channels for saved sensors and reserved channel numbers, then starts an ESP32-C6 Zigbee coordinator after SUPLA connects to
-its server. Configure Wi-Fi and SUPLA first; the Zigbee radio stays off while
+channels for saved sensors, then starts an ESP32-C6 Zigbee coordinator when
+Wi-Fi is ready in normal mode. SUPLA registration is not required for Zigbee;
+the Zigbee radio stays off while
 the configuration AP is active and pauses while Wi-Fi reconnects. Open the
 **ZIGBEE** page in the local web interface and select **Pair new device**.
 The network accepts pairing for 180 seconds. Put a TH03Z
@@ -41,23 +47,29 @@ bindings across restarts. Device mappings and custom profiles are stored in
 The ZIGBEE page also shows the IEEE address, endpoint, Manufacturer and Model
 of the last detected device, including devices that do not yet have a SUPLA
 channel. Open pairing, reset the sensor and refresh the page. This diagnostic
-information is kept in RAM until the gateway restarts. For an unknown Tuya
+raw measurements are kept in RAM until the gateway restarts. For an unknown Tuya
 device, the page shows its latest DP values. Select **Configure**, choose
 Temperature, Temperature + humidity, or Humidity, then select the DP source and
 format for each measurement. The preview shows the converted physical value.
 Calibration remains in SUPLA. Profiles are matched by Manufacturer and Model
-for subsequent devices. Temperature-only devices use `BASE_TEMP`; temperature
+for subsequent devices. A saved GUI profile takes precedence over a built-in
+Tuya definition for the same device. Temperature-only devices use `BASE_TEMP`; temperature
 and humidity devices use `BASE_TEMP_HUMID`.
 
-This variant supports up to 16 temperature/humidity sensors when enough SUPLA
-channel numbers are free. The ZIGBEE page lists their IEEE addresses, endpoints
-and SUPLA channel numbers. **Remove** deletes a sensor's mapping, asks a reachable
-sensor to leave the Zigbee network and restarts the gateway. Its SUPLA channel remains empty and can be
-reused by the next sensor, avoiding channel conflicts in SUPLA Cloud. If the
+This variant stores up to 16 Zigbee devices, subject to the available SUPLA
+channel ranges. Temperature uses channels 50–54; humidity and combined
+temperature/humidity share channels 55–59. The ZIGBEE page lists IEEE addresses, endpoints
+and SUPLA channel numbers. **Remove** deletes a sensor's mapping and restarts
+the gateway even if the coordinator is temporarily unavailable. When active,
+the coordinator also asks a reachable sensor to leave the Zigbee network. Its SUPLA channel can be
+reused by the next sensor after restart. If the
 sensor is offline, reset it before pairing it again. The firmware does not yet verify
-Zigbee models for standard temperature/humidity reports. It also reads Tuya
-temperature and humidity from `TS0601 / _TZE200_vvmbj46n` through cluster
-`0xEF00`. Pair only intended sensors during the open interval. The C6
+Zigbee models for standard temperature/humidity reports. A small built-in
+definition reads Tuya temperature (DP 1 / 10) and humidity (DP 2) from
+`TS0601 / _TZE200_vvmbj46n` when its interview confirms input cluster
+`0xEF00`. Other Tuya models can use profiles created in the GUI; the firmware
+does not assume that every `TS0601` has the same DP mapping. Pair only intended
+sensors during the open interval. The C6
 partition table keeps the previous file-system location and uses
 the former coredump area for Zigbee network storage. Because the firmware
 exceeds the former OTA slot size, the 4 MB layout has one factory app slot
@@ -68,6 +80,8 @@ first pairing.
 When backup support is enabled, the archive includes `/supla/zigbee` but does
 not include the Zigbee network partition;
 restoring onto a different ESP32-C6 requires pairing the sensor again.
+The experimental Zigbee configuration format is version 4. Earlier Zigbee
+device mappings and profiles are not imported; add those devices to SUPLA again.
 
 `SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**

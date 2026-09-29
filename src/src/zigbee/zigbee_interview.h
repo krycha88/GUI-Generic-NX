@@ -6,7 +6,7 @@
 
 namespace ZigbeeInterview {
 enum class State : uint8_t { Joined, Interviewing, Ready, Partial, Failed, Left };
-enum class NetworkState : uint8_t { Joined, Rejoined, Left };
+enum class NetworkState : uint8_t { Joined, Rejoined, Left, Saved };
 
 struct NetworkDevice {
   uint8_t ieee[8];
@@ -18,6 +18,8 @@ struct NetworkDevice {
 
 constexpr uint8_t kMaxEndpoints = 3;
 constexpr uint8_t kMaxClusters = 8;
+constexpr uint8_t kMaxDevices = 16;
+constexpr uint8_t kTuyaSignature = 1;
 
 struct Endpoint {
   uint8_t id;
@@ -47,12 +49,18 @@ struct Info {
   uint8_t powerSource;
   bool hasPowerSource;
   bool hasDetails;
+  uint32_t durationMs;
   uint8_t capabilityCount;
+  uint8_t signature;
   CapabilityInfo capabilities[kMaxEndpoints];
   Endpoint endpoints[kMaxEndpoints];
 };
 
 bool onAnnounce(const uint8_t ieee[8], uint16_t nwk, uint8_t flags);
+bool restore(const uint8_t ieee[8], const char *manufacturer,
+             const char *model, uint8_t endpointCount, uint8_t signature = 0);
+void clear();
+bool forget(const uint8_t ieee[8]);
 void onLeave(const uint8_t ieee[8]);
 uint8_t deviceCount();
 bool getNetworkDevice(uint8_t index, NetworkDevice *info);
@@ -65,6 +73,7 @@ bool retry(const uint8_t ieee[8]);
 void retryOnReport(const uint8_t ieee[8]);
 bool get(const uint8_t ieee[8], Info *info);
 bool getLastCompleted(uint32_t *generation, Info *info);
+uint32_t staticStorageBytes();
 }
 
 #endif
