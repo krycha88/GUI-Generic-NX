@@ -20,6 +20,11 @@ struct RawDp {
   uint8_t datatype;
   int32_t value;
 };
+enum class MappingOrigin : uint8_t {
+  StandardZcl,
+  UserProfile,
+  BuiltinDefinition,
+};
 struct DeviceInfo {
   uint8_t ieee[8];
   uint8_t endpoint;
@@ -29,6 +34,13 @@ struct DeviceInfo {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
+  uint8_t batteryLevel;
+  bool hasBattery;
+  MappingOrigin mappingOrigin;
+  Source temperatureSource;
+  Source humiditySource;
+  uint8_t batteryDp;
+  uint8_t requiredSignature;
 };
 using NetworkState = ZigbeeInterview::NetworkState;
 using NetworkDevice = ZigbeeInterview::NetworkDevice;
@@ -45,6 +57,8 @@ struct DiscoveredDevice {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
+  uint8_t batteryLevel;
+  bool hasBattery;
 };
 
 void begin();
@@ -55,7 +69,7 @@ bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureDiscovered(MeasurementType type, Source temperature,
-                         Source humidity);
+                         Source humidity, uint8_t batteryDp);
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
                    MeasurementType selectedType = MeasurementType::TemperatureHumidity);
 bool isReady();

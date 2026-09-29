@@ -5,7 +5,7 @@
 #include <stdint.h>
 
 namespace ZigbeeCapabilities {
-enum : uint8_t { Temperature = 1, Humidity = 2 };
+enum : uint8_t { Temperature = 1, Humidity = 2, Battery = 4 };
 
 struct Measurement {
   uint8_t capability;

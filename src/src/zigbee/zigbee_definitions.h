@@ -16,6 +16,7 @@ struct Definition {
   ZigbeeBridge::MeasurementType measurementType;
   ZigbeeBridge::Source temperature;
   ZigbeeBridge::Source humidity;
+  uint8_t batteryDp;
   uint8_t flags;
 };
 

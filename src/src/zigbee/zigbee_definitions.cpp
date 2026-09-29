@@ -8,7 +8,7 @@ namespace {
 constexpr ZigbeeDefinitions::Definition definitions[] = {
     {1, "_TZE200_vvmbj46n", "TS0601", ZigbeeInterview::kTuyaSignature,
      ZigbeeBridge::MeasurementType::TemperatureHumidity, {1, 10}, {2, 1},
-     ZigbeeDefinitions::Query},
+     4, ZigbeeDefinitions::Query},
 };
 }
 

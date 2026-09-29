@@ -28,7 +28,14 @@ valid measured-value report confirms it. Values are normalized from ZCL units
 before they reach SuplaDevice. Joining or confirming a capability does not
 create a SUPLA channel. For an endpoint with confirmed values, choose
 temperature, humidity, or both on the Zigbee page to add the corresponding
-SUPLA channel. Battery and other clusters are not yet interpreted.
+SUPLA channel. Battery percentage from Power Configuration (0x0001) is
+attached to an existing sensor channel when the device reports it.
+
+For an unknown Tuya sensor, the profile wizard also offers an optional battery
+DP. Select a DP that reports a raw percentage from 0 to 100; the preview shows
+the received value before saving. The battery uses the sensor's existing SUPLA
+channel. Experimental Zigbee configuration format version 5 does not load
+earlier saved Zigbee mappings; recreate those mappings after updating.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity

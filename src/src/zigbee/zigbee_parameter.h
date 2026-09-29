@@ -23,6 +23,7 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
       ZigbeeBridge::MeasurementType::TemperatureHumidity;
   ZigbeeBridge::Source temperature = {};
   ZigbeeBridge::Source humidity = {};
+  uint8_t batteryDp = 0;
   bool saveRequested = false;
 };
 

@@ -11,11 +11,13 @@ struct Definition {
   uint16_t invalid;
   int16_t minimum;
   int16_t maximum;
+  uint8_t divisor;
 };
 
 constexpr Definition definitions[] = {
-    {0x0402, 0x0000, 0x29, ZigbeeCapabilities::Temperature, 0x8000, -10000, 10000},
-    {0x0405, 0x0000, 0x21, ZigbeeCapabilities::Humidity, 0xFFFF, 0, 10000},
+    {0x0402, 0x0000, 0x29, ZigbeeCapabilities::Temperature, 0x8000, -10000, 10000, 100},
+    {0x0405, 0x0000, 0x21, ZigbeeCapabilities::Humidity, 0xFFFF, 0, 10000, 100},
+    {0x0001, 0x0021, 0x20, ZigbeeCapabilities::Battery, 0x00FF, 0, 200, 2},
 };
 }  // namespace
 
@@ -42,7 +44,7 @@ bool normalize(uint16_t cluster, uint16_t attribute, uint8_t datatype,
                               : raw;
     if (value < definition.minimum || value > definition.maximum) return false;
     measurement->capability = definition.capability;
-    measurement->value = static_cast<float>(value) / 100.0f;
+    measurement->value = static_cast<float>(value) / definition.divisor;
     return true;
   }
   return false;
