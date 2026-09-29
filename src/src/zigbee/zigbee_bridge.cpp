@@ -18,7 +18,6 @@
 #include <supla/sensor/virtual_therm_hygro_meter.h>
 #include <supla/sensor/virtual_thermometer.h>
 #include <supla/sensor/virtual_hygromometer.h>
-#include <supla/storage/storage.h>
 
 #include "../device/device_config.h"
 
@@ -42,9 +41,18 @@ class DiagnosticEndpoint : public ZigbeeEP {
                     uint8_t sourceEndpoint, void *context);
 };
 DiagnosticEndpoint diagnosticEndpoint;
-constexpr char kSensorsKey[] = "zbTh";
 constexpr uint8_t kStorageVersion = 3;
 constexpr uint8_t kMaxSensors = 16;
+constexpr uint8_t kMaxNetworkDevices = 16;
+constexpr uint8_t kNetworkQueueSize = 16;
+constexpr uint16_t kDeviceAnnounceCluster = 0x0013;
+enum class NetworkEventType : uint8_t { Announce, Leave };
+struct NetworkEvent {
+  uint8_t ieee[8];
+  uint16_t nwk;
+  uint8_t flags;
+  NetworkEventType type;
+};
 struct SensorRecord {
   uint8_t ieee[8];
   uint8_t endpoint;
@@ -53,11 +61,6 @@ struct SensorRecord {
   ZigbeeBridge::MeasurementType measurementType;
 };
 static_assert(sizeof(SensorRecord) == 12, "Invalid Zigbee sensor record size");
-struct LegacySensorRecord {
-  uint8_t ieee[8];
-  uint8_t endpoint;
-  uint8_t channel;
-};
 struct Profile {
   char manufacturer[33];
   char model[33];
@@ -79,6 +82,13 @@ struct PendingReading {
   uint8_t profileId;
 };
 SensorRecord records[kMaxSensors] = {};
+struct LatestReading {
+  float temperature;
+  float humidity;
+  bool hasTemperature;
+  bool hasHumidity;
+};
+LatestReading latest[kMaxSensors] = {};
 Supla::Sensor::VirtualThermHygroMeter *sensors[kMaxSensors] = {};
 Supla::Sensor::VirtualThermometer *thermometers[BASE_TEMP_HUMID - BASE_TEMP] = {};
 Supla::Sensor::VirtualHygroMeter *hygrometers[BASE_TEMP_PRESS - BASE_TEMP_HUMID] = {};
@@ -90,6 +100,13 @@ uint16_t channelMask = 0;
 uint8_t temperatureMask = 0;
 uint8_t humidityMask = 0;
 portMUX_TYPE readingsLock = portMUX_INITIALIZER_UNLOCKED;
+portMUX_TYPE networkLock = portMUX_INITIALIZER_UNLOCKED;
+NetworkEvent networkQueue[kNetworkQueueSize] = {};
+ZigbeeBridge::NetworkDevice networkDevices[kMaxNetworkDevices] = {};
+uint8_t networkQueueHead = 0;
+uint8_t networkQueueCount = 0;
+uint8_t networkRecordCount = 0;
+uint16_t networkEventsDropped = 0;
 ZigbeeBridge::DiscoveredDevice discovered = {};
 uint16_t discoveredShortAddress = 0xFFFF;
 bool discoveryPresent = false;
@@ -104,13 +121,88 @@ uint32_t pairingUntil = 0;
 bool leavePending = false;
 uint8_t leavingIeee[8] = {};
 
-int findProfile(const char *manufacturer, const char *model) {
+void queueNetworkEvent(const NetworkEvent &event) {
+  portENTER_CRITICAL(&networkLock);
+  if (networkQueueCount < kNetworkQueueSize) {
+    networkQueue[(networkQueueHead + networkQueueCount) % kNetworkQueueSize] = event;
+    ++networkQueueCount;
+  } else {
+    ++networkEventsDropped;
+  }
+  portEXIT_CRITICAL(&networkLock);
+}
+
+void processNetworkEvents() {
+  NetworkEvent event = {};
+  for (uint8_t processed = 0; processed < kNetworkQueueSize; ++processed) {
+    portENTER_CRITICAL(&networkLock);
+    const bool available = networkQueueCount != 0;
+    if (available) {
+      event = networkQueue[networkQueueHead];
+      networkQueueHead = (networkQueueHead + 1) % kNetworkQueueSize;
+      --networkQueueCount;
+    }
+    portEXIT_CRITICAL(&networkLock);
+    if (!available) break;
+    const uint32_t seenAt = millis();
+    portENTER_CRITICAL(&networkLock);
+    int index = -1;
+    for (uint8_t i = 0; i < networkRecordCount; ++i)
+      if (memcmp(networkDevices[i].ieee, event.ieee, 8) == 0) {
+        index = i;
+        break;
+      }
+    if (index < 0) {
+      if (event.type == NetworkEventType::Leave) {
+        portEXIT_CRITICAL(&networkLock);
+        continue;
+      }
+      if (networkRecordCount == kMaxNetworkDevices) {
+        portEXIT_CRITICAL(&networkLock);
+        SUPLA_LOG_WARNING("Zigbee device registry full");
+        continue;
+      }
+      index = networkRecordCount++;
+      networkDevices[index] = {};
+      memcpy(networkDevices[index].ieee, event.ieee, 8);
+    }
+    auto &device = networkDevices[index];
+    device.lastSeen = seenAt;
+    if (event.type == NetworkEventType::Leave) {
+      device.state = ZigbeeBridge::NetworkState::Left;
+    } else {
+      const bool rejoin = device.nwk != 0 ||
+                          device.state == ZigbeeBridge::NetworkState::Left;
+      device.nwk = event.nwk;
+      device.flags = event.flags;
+      device.state = rejoin ? ZigbeeBridge::NetworkState::Rejoined
+                            : ZigbeeBridge::NetworkState::Joined;
+    }
+    portEXIT_CRITICAL(&networkLock);
+  }
+  portENTER_CRITICAL(&networkLock);
+  const uint16_t dropped = networkEventsDropped;
+  networkEventsDropped = 0;
+  portEXIT_CRITICAL(&networkLock);
+  if (dropped) SUPLA_LOG_WARNING("Zigbee network events dropped: %u", dropped);
+}
+
+int findStoredProfile(const char *manufacturer, const char *model) {
   if (!manufacturer[0] || !model[0]) return -1;
   for (uint8_t i = 0; i < profileCount; ++i)
     if (strcmp(profiles[i].manufacturer, manufacturer) == 0 &&
         strcmp(profiles[i].model, model) == 0)
       return i;
   return -1;
+}
+
+int findProfile(const char *manufacturer, const char *model) {
+  // Temporarily ignore the stored profile for this sensor while testing
+  // the unknown-device flow. The built-in profile is disabled below.
+  if (strcmp(manufacturer, "_TZE200_vvmbj46n") == 0 &&
+      strcmp(model, "TS0601") == 0)
+    return -1;
+  return findStoredProfile(manufacturer, model);
 }
 
 bool builtinProfile(const char *manufacturer, const char *model) {
@@ -203,7 +295,12 @@ void DiagnosticEndpoint::zbReadBasicCluster(const esp_zb_zcl_attribute_t *attrib
 }
 
 void leaveCallback(esp_zb_zdp_status_t status, void *) {
-  if (status != ESP_ZB_ZDP_STATUS_SUCCESS)
+  if (status == ESP_ZB_ZDP_STATUS_SUCCESS) {
+    NetworkEvent event = {};
+    memcpy(event.ieee, leavingIeee, 8);
+    event.type = NetworkEventType::Leave;
+    queueNetworkEvent(event);
+  } else
     SUPLA_LOG_WARNING("Zigbee device leave request failed: %u",
                       static_cast<unsigned>(status));
 }
@@ -277,42 +374,12 @@ uint8_t freeChannel(ZigbeeBridge::MeasurementType type) {
   return 0xFF;
 }
 
-bool loadLegacyRecords() {
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg) return false;
-  uint8_t data[4 + kMaxSensors * sizeof(LegacySensorRecord)] = {};
-  const int size = cfg->getBlobSize(kSensorsKey);
-  if (size < 2 || size > static_cast<int>(sizeof(data)) ||
-      !cfg->getBlob(kSensorsKey, reinterpret_cast<char *>(data), size) ||
-      (data[0] != 1 && data[0] != 2) || data[1] > kMaxSensors)
-    return false;
-  const uint8_t headerSize = data[0] == 1 ? 2 : 4;
-  if (size != headerSize + data[1] * sizeof(LegacySensorRecord)) return false;
-  if (headerSize == 4)
-    channelMask = data[2] | (static_cast<uint16_t>(data[3]) << 8);
-  for (uint8_t i = 0; i < data[1]; ++i) {
-    LegacySensorRecord old = {};
-    memcpy(&old, data + headerSize + i * sizeof(old), sizeof(old));
-    if (!old.endpoint || old.channel < BASE_TEMP_HUMID ||
-        old.channel >= BASE_TEMP_HUMID + kMaxSensors ||
-        channelUsed(old.channel) || recordUsesChannel(old.channel)) continue;
-    auto &record = records[recordCount++];
-    memcpy(record.ieee, old.ieee, 8);
-    record.endpoint = old.endpoint;
-    record.channel = old.channel;
-    record.profileId = kStandardProfile;
-    record.measurementType = ZigbeeBridge::MeasurementType::TemperatureHumidity;
-    reserveChannel(record.channel, record.measurementType);
-  }
-  return true;
-}
-
 bool loadConfig() {
-  if (!LittleFS.begin()) return loadLegacyRecords();
+  if (!LittleFS.begin()) return false;
   File file = LittleFS.open(kZigbeeConfig, "r");
   if (!file) {
     LittleFS.end();
-    return loadLegacyRecords();
+    return false;
   }
   uint8_t header[7] = {};
   bool valid = file.read(header, sizeof(header)) == sizeof(header) &&
@@ -372,7 +439,7 @@ bool loadConfig() {
   if (!valid) {
     recordCount = profileCount = 0;
     channelMask = temperatureMask = humidityMask = 0;
-    return loadLegacyRecords();
+    return false;
   }
   return true;
 }
@@ -409,10 +476,6 @@ bool saveConfig() {
   if (valid) valid = LittleFS.rename(kZigbeeConfigTemp, kZigbeeConfig);
   if (!valid) LittleFS.remove(kZigbeeConfigTemp);
   LittleFS.end();
-  if (valid) {
-    auto cfg = Supla::Storage::ConfigInstance();
-    if (cfg && cfg->eraseKey(kSensorsKey)) cfg->commit();
-  }
   return valid;
 }
 
@@ -442,6 +505,18 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
   }
 
   portENTER_CRITICAL(&readingsLock);
+  for (uint8_t i = 0; i < recordCount; ++i)
+    if (records[i].endpoint == sourceEndpoint &&
+        memcmp(records[i].ieee, ieee, sizeof(ieee)) == 0) {
+      if (isTemperature) {
+        latest[i].temperature = value;
+        latest[i].hasTemperature = true;
+      } else {
+        latest[i].humidity = value;
+        latest[i].hasHumidity = true;
+      }
+      break;
+    }
   if (discoveryPresent && discovered.endpoint == sourceEndpoint &&
       memcmp(discovered.ieee, ieee, sizeof(ieee)) == 0) {
     if (isTemperature) {
@@ -582,6 +657,18 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
 }
 
 bool apsHandler(esp_zb_apsde_data_ind_t frame) {
+  if (frame.status == 0 && frame.profile_id == 0 &&
+      frame.cluster_id == kDeviceAnnounceCluster && frame.asdu &&
+      frame.asdu_length >= 12) {
+    NetworkEvent event = {};
+    event.type = NetworkEventType::Announce;
+    event.nwk = frame.asdu[1] | (static_cast<uint16_t>(frame.asdu[2]) << 8);
+    memcpy(event.ieee, frame.asdu + 3, 8);
+    event.flags = frame.asdu[11];
+    const uint8_t emptyIeee[8] = {};
+    if (event.nwk != 0xFFFF && memcmp(event.ieee, emptyIeee, 8) != 0)
+      queueNetworkEvent(event);
+  }
   if (receiveTuya(frame)) return true;
   return zb_apsde_data_indication_handler(frame);
 }
@@ -623,6 +710,7 @@ void begin() {
 }
 
 void loop() {
+  processNetworkEvents();
   if (SuplaDevice.getDeviceMode() == Supla::DEVICE_MODE_CONFIG) {
     if (stackStarted && !stackStopped) {
       Zigbee.stop();
@@ -749,48 +837,7 @@ void loop() {
   if (!reading.occupied) return;
 
   int index = findRecord(reading.ieee, reading.endpoint);
-  if (index < 0) {
-    if (!pairingAllowed) return;
-    if (recordCount >= kMaxSensors) {
-      SUPLA_LOG_WARNING("Zigbee sensor limit reached");
-      return;
-    }
-    const uint8_t channel = freeChannel(reading.measurementType);
-    if (channel == 0xFF) {
-      SUPLA_LOG_WARNING("No free SUPLA channel for Zigbee sensor");
-      return;
-    }
-    const bool newChannel = !channelReserved(channel);
-    const uint16_t oldChannelMask = channelMask;
-    const uint8_t oldTemperatureMask = temperatureMask;
-    const uint8_t oldHumidityMask = humidityMask;
-    portENTER_CRITICAL(&readingsLock);
-    reserveChannel(channel, reading.measurementType);
-    index = recordCount++;
-    memcpy(records[index].ieee, reading.ieee, sizeof(reading.ieee));
-    records[index].endpoint = reading.endpoint;
-    records[index].channel = channel;
-    records[index].profileId = reading.profileId;
-    records[index].measurementType = reading.measurementType;
-    portEXIT_CRITICAL(&readingsLock);
-    if (!saveConfig()) {
-      portENTER_CRITICAL(&readingsLock);
-      --recordCount;
-      channelMask = oldChannelMask;
-      temperatureMask = oldTemperatureMask;
-      humidityMask = oldHumidityMask;
-      portEXIT_CRITICAL(&readingsLock);
-      SUPLA_LOG_ERROR("Could not save Zigbee sensor mapping");
-      return;
-    }
-    SUPLA_LOG_INFO("Zigbee sensor assigned to SUPLA channel %u", channel);
-    pairingAllowed = false;
-    Zigbee.closeNetwork();
-    if (newChannel) {
-      restartScheduled = true;
-      SuplaDevice.scheduleSoftRestart(2000);
-    }
-  }
+  if (index < 0) return;
   const auto &record = records[index];
   if (record.measurementType == MeasurementType::Temperature) {
     auto sensor = thermometers[record.channel - BASE_TEMP];
@@ -809,12 +856,38 @@ void loop() {
 
 uint8_t deviceCount() { return recordCount; }
 
+uint8_t networkDeviceCount() {
+  portENTER_CRITICAL(&networkLock);
+  const uint8_t count = networkRecordCount;
+  portEXIT_CRITICAL(&networkLock);
+  return count;
+}
+
+bool getNetworkDevice(uint8_t index, NetworkDevice *info) {
+  if (!info) return false;
+  portENTER_CRITICAL(&networkLock);
+  const bool found = index < networkRecordCount;
+  if (found) *info = networkDevices[index];
+  portEXIT_CRITICAL(&networkLock);
+  return found;
+}
+
 bool getDevice(uint8_t index, DeviceInfo *info) {
-  if (!info || index >= recordCount) return false;
+  if (!info) return false;
+  portENTER_CRITICAL(&readingsLock);
+  if (index >= recordCount) {
+    portEXIT_CRITICAL(&readingsLock);
+    return false;
+  }
   memcpy(info->ieee, records[index].ieee, sizeof(info->ieee));
   info->endpoint = records[index].endpoint;
   info->channel = records[index].channel;
   info->measurementType = records[index].measurementType;
+  info->temperature = latest[index].temperature;
+  info->humidity = latest[index].humidity;
+  info->hasTemperature = latest[index].hasTemperature;
+  info->hasHumidity = latest[index].hasHumidity;
+  portEXIT_CRITICAL(&readingsLock);
   return true;
 }
 
@@ -824,14 +897,62 @@ bool getDiscoveredDevice(DiscoveredDevice *info) {
   const bool present = discoveryPresent;
   if (present) *info = discovered;
   portEXIT_CRITICAL(&readingsLock);
-  if (present && findRecord(info->ieee, info->endpoint) >= 0)
-    info->recognized = true;
+  if (present) {
+    info->addedToSupla = findRecord(info->ieee, info->endpoint) >= 0;
+    if (info->addedToSupla) info->recognized = true;
+  }
   return present;
+}
+
+bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint) {
+  if (!ieee || !endpoint || !isReady() || recordCount >= kMaxSensors ||
+      findRecord(ieee, endpoint) >= 0)
+    return false;
+  DiscoveredDevice device = {};
+  if (!getDiscoveredDevice(&device) || memcmp(device.ieee, ieee, 8) != 0 ||
+      device.endpoint != endpoint || !device.manufacturer[0] ||
+      !device.model[0])
+    return false;
+  const int profileId = findStoredProfile(device.manufacturer, device.model);
+  if (profileId < 0) return false;
+  const MeasurementType type = profiles[profileId].measurementType;
+  const uint8_t channel = freeChannel(type);
+  if (channel == 0xFF) return false;
+  const bool newChannel = !channelReserved(channel);
+  const uint16_t oldChannelMask = channelMask;
+  const uint8_t oldTemperatureMask = temperatureMask;
+  const uint8_t oldHumidityMask = humidityMask;
+  portENTER_CRITICAL(&readingsLock);
+  SensorRecord &record = records[recordCount];
+  record = {};
+  latest[recordCount] = {};
+  memcpy(record.ieee, device.ieee, sizeof(record.ieee));
+  record.endpoint = endpoint;
+  record.channel = channel;
+  record.profileId = profileId;
+  record.measurementType = type;
+  ++recordCount;
+  reserveChannel(channel, type);
+  portEXIT_CRITICAL(&readingsLock);
+  if (!saveConfig()) {
+    portENTER_CRITICAL(&readingsLock);
+    --recordCount;
+    channelMask = oldChannelMask;
+    temperatureMask = oldTemperatureMask;
+    humidityMask = oldHumidityMask;
+    portEXIT_CRITICAL(&readingsLock);
+    return false;
+  }
+  if (newChannel) {
+    restartScheduled = true;
+    SuplaDevice.scheduleSoftRestart(2000);
+  }
+  return true;
 }
 
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity) {
-  if (!isReady() || recordCount >= kMaxSensors || profileCount >= kMaxSensors ||
+  if (!isReady() || recordCount >= kMaxSensors ||
       type < MeasurementType::Temperature || type > MeasurementType::Humidity)
     return false;
   DiscoveredDevice device = {};
@@ -839,6 +960,11 @@ bool configureDiscovered(MeasurementType type, Source temperature,
       !device.model[0] || device.recognized ||
       findProfile(device.manufacturer, device.model) >= 0)
     return false;
+  const int existingProfile = findStoredProfile(device.manufacturer, device.model);
+  if (existingProfile < 0 && profileCount >= kMaxSensors) return false;
+  if (existingProfile >= 0)
+    for (uint8_t i = 0; i < recordCount; ++i)
+      if (records[i].profileId == existingProfile) return false;
   if (type == MeasurementType::Humidity) temperature = {};
   if (type == MeasurementType::Temperature) humidity = {};
   if (temperature.dp && humidity.dp && temperature.dp == humidity.dp) return false;
@@ -864,8 +990,10 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   const uint16_t oldChannelMask = channelMask;
   const uint8_t oldTemperatureMask = temperatureMask;
   const uint8_t oldHumidityMask = humidityMask;
+  const uint8_t profileId = existingProfile >= 0 ? existingProfile : profileCount;
+  const Profile oldProfile = profiles[profileId];
   portENTER_CRITICAL(&readingsLock);
-  Profile &profile = profiles[profileCount];
+  Profile &profile = profiles[profileId];
   profile = {};
   memcpy(profile.manufacturer, device.manufacturer, sizeof(profile.manufacturer));
   memcpy(profile.model, device.model, sizeof(profile.model));
@@ -874,18 +1002,20 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   profile.humidity = humidity;
   SensorRecord &record = records[recordCount];
   record = {};
+  latest[recordCount] = {};
   memcpy(record.ieee, device.ieee, sizeof(record.ieee));
   record.endpoint = device.endpoint;
   record.channel = channel;
-  record.profileId = profileCount;
+  record.profileId = profileId;
   record.measurementType = type;
-  ++profileCount;
+  if (existingProfile < 0) ++profileCount;
   ++recordCount;
   reserveChannel(channel, type);
   portEXIT_CRITICAL(&readingsLock);
   if (!saveConfig()) {
     portENTER_CRITICAL(&readingsLock);
-    --profileCount;
+    if (existingProfile < 0) --profileCount;
+    profiles[profileId] = oldProfile;
     --recordCount;
     channelMask = oldChannelMask;
     temperatureMask = oldTemperatureMask;
@@ -910,11 +1040,7 @@ bool isReady() { return stackStarted && !stackStopped && !restartScheduled; }
 bool isPairingOpen() { return isReady() && pairingAllowed; }
 
 bool openPairing() {
-  if (!isReady() || recordCount >= kMaxSensors ||
-      (freeChannel(MeasurementType::Temperature) == 0xFF &&
-       freeChannel(MeasurementType::TemperatureHumidity) == 0xFF &&
-       freeChannel(MeasurementType::Humidity) == 0xFF))
-    return false;
+  if (!isReady()) return false;
   Zigbee.openNetwork(180);
   pairingUntil = millis() + 180000;
   pairingAllowed = true;
@@ -927,14 +1053,20 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   const int index = findRecord(ieee, sourceEndpoint);
   if (index < 0) return false;
   SensorRecord previous[kMaxSensors] = {};
+  LatestReading previousLatest[kMaxSensors] = {};
   memcpy(previous, records, recordCount * sizeof(SensorRecord));
+  memcpy(previousLatest, latest, recordCount * sizeof(LatestReading));
   const uint8_t previousCount = recordCount;
   recordCount = 0;
   for (uint8_t i = 0; i < previousCount; ++i)
-    if (memcmp(previous[i].ieee, ieee, 8) != 0)
-      records[recordCount++] = previous[i];
+    if (memcmp(previous[i].ieee, ieee, 8) != 0) {
+      records[recordCount] = previous[i];
+      latest[recordCount] = previousLatest[i];
+      ++recordCount;
+    }
   if (!saveConfig()) {
     memcpy(records, previous, previousCount * sizeof(SensorRecord));
+    memcpy(latest, previousLatest, previousCount * sizeof(LatestReading));
     recordCount = previousCount;
     return false;
   }

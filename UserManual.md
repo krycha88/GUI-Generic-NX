@@ -2,6 +2,13 @@
 
 ## Zigbee temperature and humidity sensor (ESP32-C6)
 
+The **ZIGBEE** page lists devices announced on the Zigbee network since the
+gateway started. Each entry shows its IEEE address, current NWK address and
+Join/Rejoin/Leave state. Pairing does not require a free SUPLA channel; an
+unknown device may join and remain visible without a supported measurement.
+The network list is currently held in RAM and is rebuilt from announcements
+after a gateway restart.
+
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity
 channels for saved sensors and reserved channel numbers, then starts an ESP32-C6 Zigbee coordinator after SUPLA connects to
@@ -10,12 +17,11 @@ the configuration AP is active and pauses while Wi-Fi reconnects. Open the
 **ZIGBEE** page in the local web interface and select **Pair new device**.
 The network accepts pairing for 180 seconds. Put a TH03Z
 (`TS0201`, `_TZ3000_dowj6gyi` or `_TZ3000_qsefbina`) into pairing mode during
-that interval. Temperature and humidity become available after the first
-reports. A new sensor is assigned a stable channel from the `BASE_TEMP_HUMID`
-range. The gateway restarts only if adding the sensor requires a new SUPLA
-channel. The Zigbee stack stores the network and
+that interval. The device appears in the Zigbee network list after its
+announcement. Pairing alone does not assign a SUPLA channel. The gateway restarts
+if a channel is later added through configuration. The Zigbee stack stores the network and
 bindings across restarts. Device mappings and custom profiles are stored in
-`/supla/zigbee`; existing `zbTh` mappings are migrated on the next save.
+`/supla/zigbee`.
 The ZIGBEE page also shows the IEEE address, endpoint, Manufacturer and Model
 of the last detected device, including devices that do not yet have a SUPLA
 channel. Open pairing, reset the sensor and refresh the page. This diagnostic

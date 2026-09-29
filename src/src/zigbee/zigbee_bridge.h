@@ -24,6 +24,18 @@ struct DeviceInfo {
   uint8_t endpoint;
   uint8_t channel;
   MeasurementType measurementType;
+  float temperature;
+  float humidity;
+  bool hasTemperature;
+  bool hasHumidity;
+};
+enum class NetworkState : uint8_t { Joined, Rejoined, Left };
+struct NetworkDevice {
+  uint8_t ieee[8];
+  uint16_t nwk;
+  uint32_t lastSeen;
+  uint8_t flags;
+  NetworkState state;
 };
 struct DiscoveredDevice {
   uint8_t ieee[8];
@@ -33,6 +45,7 @@ struct DiscoveredDevice {
   RawDp values[12];
   uint8_t valueCount;
   bool recognized;
+  bool addedToSupla;
   float temperature;
   float humidity;
   bool hasTemperature;
@@ -42,10 +55,13 @@ struct DiscoveredDevice {
 void begin();
 void loop();
 uint8_t deviceCount();
+uint8_t networkDeviceCount();
+bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity);
+bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint);
 bool isReady();
 bool isPairingOpen();
 bool openPairing();
