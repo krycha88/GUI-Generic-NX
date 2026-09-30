@@ -6,15 +6,28 @@
 
 namespace {
 constexpr ZigbeeDefinitions::Definition definitions[] = {
-    {1, "_TZE200_vvmbj46n", "TS0601", ZigbeeInterview::kTuyaSignature,
-     ZigbeeBridge::MeasurementType::TemperatureHumidity, {1, 10}, {2, 1},
-     4, ZigbeeDefinitions::Query, 0, {}, ZigbeeDefinitions::ButtonProtocol::None, 0},
-    {2, "_TZE200_3towulqd", "TS0601", 0,
-     ZigbeeBridge::MeasurementType::Motion, {}, {},
-     4, ZigbeeDefinitions::Query | ZigbeeDefinitions::ManualOnly, 1, {12, 1},
-     ZigbeeDefinitions::ButtonProtocol::None, 0},
-    {3, nullptr, "TS0041", 0, ZigbeeBridge::MeasurementType::ActionTrigger,
-     {}, {}, 0, 0, 0, {}, ZigbeeDefinitions::ButtonProtocol::TuyaOnOff, 1},
+    {.id = 1,
+     .manufacturer = "_TZE200_vvmbj46n",
+     .model = "TS0601",
+     .signature = ZigbeeInterview::kTuyaSignature,
+     .measurementType = ZigbeeBridge::MeasurementType::TemperatureHumidity,
+     .temperature = {.dp = 1, .divisor = 10},
+     .humidity = {.dp = 2, .divisor = 1},
+     .batteryDp = 4,
+     .flags = ZigbeeDefinitions::Query},
+    {.id = 2,
+     .manufacturer = "_TZE200_3towulqd",
+     .model = "TS0601",
+     .measurementType = ZigbeeBridge::MeasurementType::Motion,
+     .batteryDp = 4,
+     .flags = ZigbeeDefinitions::Query,
+     .motionDp = 1,
+     .illuminance = {.dp = 12, .divisor = 1}},
+    {.id = 3,
+     .model = "TS0041",
+     .measurementType = ZigbeeBridge::MeasurementType::ActionTrigger,
+     .buttonProtocol = ZigbeeDefinitions::ButtonProtocol::TuyaOnOff,
+     .buttonCount = 1},
 };
 }
 
