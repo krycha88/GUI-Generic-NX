@@ -34,7 +34,12 @@ attached to an existing sensor channel when the device reports it.
 For an unknown Tuya sensor, the profile wizard also offers an optional battery
 DP. Select a DP that reports a raw percentage from 0 to 100; the preview shows
 the received value before saving. The battery uses the sensor's existing SUPLA
-channel. Zigbee configuration versions 5 and 6 are read by the current firmware.
+channel. The wizard can create an independent general purpose measurement
+(KPOP) channel from a numeric Tuya DP or a numeric ZCL attribute already
+received by the gateway. A motion profile can additionally create an optional
+illuminance channel with the `lx` unit. Choose the divisor and check the
+converted preview. Use dedicated SUPLA channels for temperature and humidity;
+pressure requires a dedicated Zigbee profile and is unavailable in this wizard.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity
@@ -124,9 +129,8 @@ first pairing.
 When backup support is enabled, the archive includes `/supla/zigbee` but does
 not include the Zigbee network partition;
 restoring onto a different ESP32-C6 requires pairing the sensor again.
-The experimental Zigbee configuration format is version 7. It reads saved
-versions 5 and 6. New device-specific channel data is stored in optional
-per-device extensions, leaving the base channel records unchanged.
+The experimental Zigbee configuration format is version 10. It does not read
+previous Zigbee configuration formats.
 
 `SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**

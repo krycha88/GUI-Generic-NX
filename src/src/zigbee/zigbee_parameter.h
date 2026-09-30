@@ -23,7 +23,9 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
       ZigbeeBridge::MeasurementType::TemperatureHumidity;
   ZigbeeBridge::Source temperature = {};
   ZigbeeBridge::Source humidity = {};
-  ZigbeeBridge::Source illuminance = {};
+  ZigbeeBridge::Source kpop = {};
+  uint16_t kpopCluster = 0;
+  uint16_t kpopAttribute = 0;
   uint8_t batteryDp = 0;
   uint8_t motionDp = 0;
   ZigbeeBridge::ButtonSignature buttonSignatures[3] = {};

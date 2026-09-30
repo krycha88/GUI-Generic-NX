@@ -14,6 +14,7 @@ enum class MeasurementType : uint8_t {
   Humidity = 3,
   Motion = 4,
   ActionTrigger = 5,
+  Kpop = 6,
 };
 struct Source {
   uint8_t dp;
@@ -21,6 +22,12 @@ struct Source {
 };
 struct RawDp {
   uint8_t dp;
+  uint8_t datatype;
+  int32_t value;
+};
+struct RawZcl {
+  uint16_t cluster;
+  uint16_t attribute;
   uint8_t datatype;
   int32_t value;
 };
@@ -46,8 +53,9 @@ struct DeviceInfo {
   bool hasHumidity;
   bool motion;
   bool hasMotion;
-  float illuminance;
-  bool hasIlluminance;
+  double kpop;
+  bool hasKpop;
+  bool kpopIsIlluminance;
   uint8_t batteryLevel;
   bool hasBattery;
   MappingOrigin mappingOrigin;
@@ -55,7 +63,9 @@ struct DeviceInfo {
   Source humiditySource;
   uint8_t batteryDp;
   uint8_t motionDp;
-  Source illuminanceSource;
+  Source kpopSource;
+  uint16_t kpopCluster;
+  uint16_t kpopAttribute;
   uint8_t requiredSignature;
   LocalBinding localBindings[3];
 };
@@ -68,6 +78,8 @@ struct DiscoveredDevice {
   char model[33];
   RawDp values[12];
   uint8_t valueCount;
+  RawZcl zclValues[8];
+  uint8_t zclValueCount;
   bool recognized;
   bool addedToSupla;
   float temperature;
@@ -76,8 +88,8 @@ struct DiscoveredDevice {
   bool hasHumidity;
   bool motion;
   bool hasMotion;
-  float illuminance;
-  bool hasIlluminance;
+  double kpop;
+  bool hasKpop;
   uint8_t batteryLevel;
   bool hasBattery;
 };
@@ -118,7 +130,9 @@ Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
-                         uint8_t motionDp = 0, Source illuminance = {});
+                         uint8_t motionDp = 0, Source kpop = {},
+                         uint16_t kpopCluster = 0,
+                         uint16_t kpopAttribute = 0);
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
                    MeasurementType selectedType = MeasurementType::TemperatureHumidity);
 bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,

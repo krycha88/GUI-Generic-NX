@@ -98,6 +98,7 @@ const char *measurementName(ZigbeeBridge::MeasurementType type) {
     case ZigbeeBridge::MeasurementType::Humidity: return "Humidity";
     case ZigbeeBridge::MeasurementType::Motion: return "Motion";
     case ZigbeeBridge::MeasurementType::ActionTrigger: return "Button (ActionTrigger)";
+    case ZigbeeBridge::MeasurementType::Kpop: return "General-purpose measurement (KPOP)";
   }
   return "Unknown";
 }
@@ -106,10 +107,19 @@ void sendSource(Supla::WebSender *sender, const char *label,
                 const char *id, const ZigbeeBridge::DiscoveredDevice &device,
                 uint8_t suggestedDp = 0, uint8_t suggestedDivisor = 1) {
   char line[320] = {};
+  const bool standard = strcmp(id, "temp") == 0
+                            ? device.hasTemperature
+                        : strcmp(id, "humi") == 0
+                            ? device.hasHumidity : false;
+  const double standardValue = strcmp(id, "temp") == 0
+                                   ? device.temperature : device.humidity;
   snprintf(line, sizeof(line),
-           "<p>%s<br>Source: <select name='%sDp' id='%sDp' onchange='zbPreview(\"%s\")'>"
-           "<option value='0'>%s</option>", label, id, id, id,
-           strcmp(id, "light") == 0 ? "None" : "Select DP");
+           "<p>%s<br>Source: <select name='%sDp' id='%sDp' onchange='%s'>"
+           "<option value='0' data-physical='%.2f'>%s</option>", label, id, id,
+           strcmp(id, "kpop") == 0 ? "zbKpopDpChanged()" : "zbPreview(this.id.slice(0,-2))",
+           standard ? standardValue : 0.0,
+           strcmp(id, "kpop") == 0 ? "None" :
+           standard ? "Standard ZCL" : "Select DP");
   sender->send(line);
   for (uint8_t i = 0; i < device.valueCount; ++i) {
     const auto &value = device.values[i];
@@ -127,12 +137,35 @@ void sendSource(Supla::WebSender *sender, const char *label,
            "<option value='100'%s>0.01 %s</option></select><br>"
            "Preview: <span id='%sPreview'>Select a source</span></p>",
            id, id, id, suggestedDivisor == 1 ? " selected" : "",
-           label[0] == 'T' ? "&deg;C" : label[0] == 'I' ? "lx" : "%",
+           label[0] == 'T' ? "&deg;C" : strcmp(id, "kpop") == 0 ? "" : "%",
            suggestedDivisor == 10 ? " selected" : "",
-           label[0] == 'T' ? "&deg;C" : label[0] == 'I' ? "lx" : "%",
+           label[0] == 'T' ? "&deg;C" : strcmp(id, "kpop") == 0 ? "" : "%",
            suggestedDivisor == 100 ? " selected" : "",
-           label[0] == 'T' ? "&deg;C" : label[0] == 'I' ? "lx" : "%", id);
+           label[0] == 'T' ? "&deg;C" : strcmp(id, "kpop") == 0 ? "" : "%", id);
   sender->send(line);
+}
+
+void sendKpopZclSources(Supla::WebSender *sender,
+                        const ZigbeeBridge::DiscoveredDevice &device) {
+  Supla::sendFlash(sender, PSTR("<p>Or standard ZCL source: <select name='kpopZcl' id='kpopZcl' onchange='zbKpopZclChanged()'>"
+                                "<option value='0'>None</option>"));
+  for (uint8_t i = 0; i < device.zclValueCount; ++i) {
+    const auto &value = device.zclValues[i];
+    if (value.cluster == 0x0000 || value.cluster == 0x0001 ||
+        value.cluster == 0x0006 ||
+        value.cluster == 0x0400 ||
+        value.cluster == 0x0402 || value.cluster == 0x0403 ||
+        value.cluster == 0x0405 || value.cluster == 0x0406 ||
+        value.cluster == 0x0500 || value.cluster == 0x0702 ||
+        value.cluster == 0x0B04) continue;
+    char line[160] = {};
+    snprintf(line, sizeof(line),
+             "<option value='%04X%04X' data-raw='%ld'>Cluster 0x%04X, attribute 0x%04X (raw %ld)</option>",
+             value.cluster, value.attribute, static_cast<long>(value.value),
+             value.cluster, value.attribute, static_cast<long>(value.value));
+    sender->send(line);
+  }
+  Supla::sendFlash(sender, PSTR("</select></p>"));
 }
 
 uint8_t soleCandidate(const ZigbeeBridge::DiscoveredDevice &device,
@@ -223,7 +256,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                saved.endpoint, origin);
       sender->send(row);
       if (saved.secondaryChannel) {
-        snprintf(row, sizeof(row), "<p>Illuminance: SUPLA channel %u</p>",
+        snprintf(row, sizeof(row), "<p>Additional measurement: SUPLA channel %u</p>",
                  saved.secondaryChannel);
         sender->send(row);
       }
@@ -260,21 +293,36 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           snprintf(row, sizeof(row), "<p>Temperature: DP %u / %u</p>",
                    saved.temperatureSource.dp, saved.temperatureSource.divisor);
           sender->send(row);
-        }
+        } else if (saved.measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+                   saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity)
+          Supla::sendFlash(sender, PSTR("<p>Temperature: standard ZCL 0x0402</p>"));
         if (saved.humiditySource.dp) {
           snprintf(row, sizeof(row), "<p>Humidity: DP %u / %u</p>",
                    saved.humiditySource.dp, saved.humiditySource.divisor);
           sender->send(row);
-        }
+        } else if (saved.measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+                   saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity)
+          Supla::sendFlash(sender, PSTR("<p>Humidity: standard ZCL 0x0405</p>"));
         if (saved.motionDp) {
           snprintf(row, sizeof(row), "<p>Motion: DP %u (0 = detected, 1 = clear)</p>",
                    saved.motionDp);
           sender->send(row);
         }
-        if (saved.illuminanceSource.dp) {
-          snprintf(row, sizeof(row), "<p>Illuminance: DP %u / %u lx</p>",
-                   saved.illuminanceSource.dp,
-                   saved.illuminanceSource.divisor);
+        if (saved.kpopSource.dp) {
+          snprintf(row, sizeof(row), "<p>%s: DP %u / %u%s</p>",
+                   saved.measurementType == ZigbeeBridge::MeasurementType::Kpop
+                       ? "KPOP measurement" : "Illuminance",
+                   saved.kpopSource.dp,
+                   saved.kpopSource.divisor,
+                   saved.kpopIsIlluminance ? " lx" : "");
+          sender->send(row);
+        } else if (saved.kpopCluster) {
+          snprintf(row, sizeof(row),
+                   "<p>%s: ZCL 0x%04X / 0x%04X / %u</p>",
+                   saved.measurementType == ZigbeeBridge::MeasurementType::Kpop
+                       ? "KPOP measurement" : "Illuminance",
+                   saved.kpopCluster, saved.kpopAttribute,
+                   saved.kpopSource.divisor);
           sender->send(row);
         }
         if (saved.batteryDp) {
@@ -477,7 +525,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                       "<button name='zbAction' value='type:2'>Temperature + humidity</button> "
                                       "<button name='zbAction' value='type:3'>Humidity</button> "
                                       "<button name='zbAction' value='type:4'>Motion</button> "
-                                      "<button name='zbAction' value='type:5'>Button</button></form>"));
+                                      "<button name='zbAction' value='type:5'>Button</button> "
+                                      "<button name='zbAction' value='type:6'>KPOP</button></form>"));
       } else {
         Supla::sendFlash(sender, PSTR("<h4>Step 2: Sources and formats</h4>"));
         sender->send(measurementName(measurementType));
@@ -534,16 +583,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         if (knownMapping && knownMapping->measurementType != measurementType)
           knownMapping = nullptr;
         if (measurementType == ZigbeeBridge::MeasurementType::Motion) {
-          Supla::sendFlash(sender, PSTR("<p>Verify the motion source. Select a light source only if the device reports illuminance.</p>"));
+          Supla::sendFlash(sender, PSTR("<p>Verify the motion source.</p>"));
           sendMotionSource(sender, discovered,
                            knownMapping ? knownMapping->motionDp
                                         : soleCandidate(discovered, 0x04, 0, 1));
-          Supla::sendFlash(sender, PSTR("<p>Additional channel: None or KPOP (illuminance)</p>"));
-          sendSource(sender, "Illuminance (optional)", "light", discovered,
-                     knownMapping ? knownMapping->illuminance.dp
-                                  : 0,
-                     knownMapping ? knownMapping->illuminance.divisor : 1);
-        } else if (measurementType != ZigbeeBridge::MeasurementType::Humidity)
+        } else if (measurementType != ZigbeeBridge::MeasurementType::Humidity &&
+                   measurementType != ZigbeeBridge::MeasurementType::Kpop)
           sendSource(sender, "Temperature", "temp", discovered,
                      knownMapping ? knownMapping->temperature.dp
                                   : suggestedMeasurement,
@@ -554,6 +599,19 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                      knownMapping ? knownMapping->humidity.dp
                                   : suggestedMeasurement,
                      knownMapping ? knownMapping->humidity.divisor : 1);
+        if (measurementType == ZigbeeBridge::MeasurementType::Motion ||
+            measurementType == ZigbeeBridge::MeasurementType::Kpop) {
+          Supla::sendFlash(sender, measurementType == ZigbeeBridge::MeasurementType::Motion
+              ? PSTR("<p>Optional additional illuminance channel (lux).</p>")
+              : PSTR("<p>Independent general-purpose measurement channel.</p>"));
+          sendSource(sender,
+                     measurementType == ZigbeeBridge::MeasurementType::Motion
+                         ? "Illuminance (optional)" : "KPOP measurement",
+                     "kpop", discovered,
+                     knownMapping ? knownMapping->illuminance.dp : 0,
+                     knownMapping ? knownMapping->illuminance.divisor : 1);
+          sendKpopZclSources(sender, discovered);
+        }
         Supla::sendFlash(sender, PSTR("<p>Battery (optional)<br>Source: <select name='batteryDp' id='batteryDp' onchange='zbBatteryPreview()'>"
                                       "<option value='0'>None</option>"));
         for (uint8_t i = 0; i < discovered.valueCount; ++i) {
@@ -577,11 +635,18 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                       "<script>function zbPreview(id){"
                                       "var s=document.getElementById(id+'Dp'),d=document.getElementById(id+'Div'),p=document.getElementById(id+'Preview');"
                                       "if(!s||!d||!p)return;"
-                                      "if(s.value==='0'){p.textContent='Select a source';return;}"
+                                      "if(id==='kpop'&&document.getElementById('kpopZcl').value!=='0')s=document.getElementById('kpopZcl');"
+                                      "if(s.value==='0'){var z=s.options[0].getAttribute('data-physical');"
+                                      "p.textContent=id!=='kpop'&&s.options[0].textContent==='Standard ZCL'?"
+                                      "'Standard ZCL -> '+z+(id==='temp'?' '+String.fromCharCode(176)+'C':' %'):"
+                                      "'Select a source';return;}"
                                       "var raw=Number(s.options[s.selectedIndex].getAttribute('data-raw'));"
                                       "var v=raw/Number(d.value);"
-                                      "p.textContent=raw+' -> '+v.toFixed(d.value==='1'?0:d.value==='10'?1:2)+(id==='temp'?' '+String.fromCharCode(176)+'C':id==='light'?' lx':' %');"
-                                      "}function zbMotionPreview(){"
+                                      "p.textContent=raw+' -> '+v.toFixed(d.value==='1'?0:d.value==='10'?1:2)+(id==='temp'?' '+String.fromCharCode(176)+'C':id==='kpop'?'':' %');"
+                                      "}function zbKpopDpChanged(){document.getElementById('kpopZcl').value='0';zbPreview('kpop')}"
+                                      "function zbKpopZclChanged(){if(document.getElementById('kpopZcl').value!=='0')"
+                                      "document.getElementById('kpopDp').value='0';zbPreview('kpop')}"
+                                      "function zbMotionPreview(){"
                                       "var s=document.getElementById('motionDp'),p=document.getElementById('motionPreview');"
                                       "if(!s||!p)return;"
                                       "p.textContent=s.value==='0'?'Select a source':"
@@ -592,7 +657,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                       "if(!s||!p)return;"
                                       "p.textContent=s.value==='0'?'Select a source':"
                                       "s.options[s.selectedIndex].getAttribute('data-raw')+' %';"
-                                      "}zbPreview('temp');zbPreview('humi');zbPreview('light');"
+                                      "}zbPreview('temp');zbPreview('humi');zbPreview('kpop');"
                                       "zbMotionPreview();zbBatteryPreview();</script>"));
         }
       }
@@ -632,9 +697,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         Supla::sendFlash(sender, discovered.motion
                                      ? PSTR("<p>Motion: detected</p>")
                                      : PSTR("<p>Motion: clear</p>"));
-      if (discovered.hasIlluminance) {
-        snprintf(readings, sizeof(readings), "<p>Illuminance: %.0f lx</p>",
-                 discovered.illuminance);
+      if (discovered.hasKpop) {
+        snprintf(readings, sizeof(readings), "<p>Additional measurement: %.2f</p>",
+                 discovered.kpop);
         sender->send(readings);
       }
     }
@@ -729,16 +794,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     else if (device.hasHumidity)
       snprintf(lastValue, sizeof(lastValue), "%.1f %%", device.humidity);
     else if (device.measurementType == ZigbeeBridge::MeasurementType::Motion &&
-             device.hasMotion && device.hasIlluminance)
-      snprintf(lastValue, sizeof(lastValue), "%s / %.0f lx",
-               device.motion ? "Motion" : "Clear", device.illuminance);
-    else if (device.measurementType == ZigbeeBridge::MeasurementType::Motion &&
              device.hasMotion)
       snprintf(lastValue, sizeof(lastValue), "%s",
                device.motion ? "Motion" : "Clear");
-    else if (device.measurementType == ZigbeeBridge::MeasurementType::Motion &&
-             device.hasIlluminance)
-      snprintf(lastValue, sizeof(lastValue), "%.0f lx", device.illuminance);
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::Kpop &&
+             device.hasKpop)
+      snprintf(lastValue, sizeof(lastValue), "%.2f", device.kpop);
     else if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger)
       snprintf(lastValue, sizeof(lastValue), "Press the button to send an action");
     else
@@ -767,6 +828,18 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
              lastValue);
     sender->send(row);
+    if (device.secondaryChannel) {
+      if (device.hasKpop)
+        snprintf(row, sizeof(row),
+                 "<div>Additional measurement [%u]: %.2f%s</div>",
+                 device.secondaryChannel, device.kpop,
+                 device.kpopIsIlluminance ? " lx" : "");
+      else
+        snprintf(row, sizeof(row),
+                 "<div>Additional measurement [%u]: Waiting for report</div>",
+                 device.secondaryChannel);
+      sender->send(row);
+    }
     if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger ||
         device.measurementType == ZigbeeBridge::MeasurementType::Motion) {
       const bool motionSource =
@@ -833,11 +906,6 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       Supla::sendFlash(sender, PSTR("<button type='submit'>Save local control</button>"
                                     "</form></details>"));
     }
-    if (device.secondaryChannel) {
-      snprintf(row, sizeof(row), "<div>Illuminance channel: %u</div>",
-               device.secondaryChannel);
-      sender->send(row);
-    }
     if (device.hasBattery) {
       snprintf(row, sizeof(row), "<div>Battery: %u %%</div>",
                device.batteryLevel);
@@ -887,8 +955,22 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "humiDp") == 0) { humidity.dp = parseByte(value); return true; }
   if (strcmp(key, "humiDiv") == 0) { humidity.divisor = parseByte(value); return true; }
   if (strcmp(key, "motionDp") == 0) { motionDp = parseByte(value); return true; }
-  if (strcmp(key, "lightDp") == 0) { illuminance.dp = parseByte(value); return true; }
-  if (strcmp(key, "lightDiv") == 0) { illuminance.divisor = parseByte(value); return true; }
+  if (strcmp(key, "kpopDp") == 0) { kpop.dp = parseByte(value); return true; }
+  if (strcmp(key, "kpopDiv") == 0) { kpop.divisor = parseByte(value); return true; }
+  if (strcmp(key, "kpopZcl") == 0) {
+    kpopCluster = kpopAttribute = 0;
+    if (value && strlen(value) == 8) {
+      uint32_t selected = 0;
+      for (uint8_t i = 0; i < 8; ++i) {
+        const int digit = hexDigit(value[i]);
+        if (digit < 0) return true;
+        selected = (selected << 4) | digit;
+      }
+      kpopCluster = selected >> 16;
+      kpopAttribute = selected;
+    }
+    return true;
+  }
   if (strcmp(key, "batteryDp") == 0) { batteryDp = parseByte(value); return true; }
   if (strcmp(key, "zbAction") != 0) return false;
   if (parseLocalAction(value, localIeee, &localEndpoint, &localButton)) {
@@ -903,7 +985,8 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
       wizardStep = 1;
       temperature = {};
       humidity = {};
-      illuminance = {};
+      kpop = {};
+      kpopCluster = kpopAttribute = 0;
       batteryDp = 0;
       motionDp = 0;
       memset(buttonSignatures, 0, sizeof(buttonSignatures));
@@ -912,12 +995,13 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   if (strncmp(value, "type:", 5) == 0 && value[5] >= '1' &&
-      value[5] <= '5' && !value[6] && wizardStep == 1) {
+      value[5] <= '6' && !value[6] && wizardStep == 1) {
     measurementType = static_cast<ZigbeeBridge::MeasurementType>(value[5] - '0');
     wizardStep = 2;
     temperature = {};
     humidity = {};
-    illuminance = {};
+    kpop = {};
+    kpopCluster = kpopAttribute = 0;
     batteryDp = 0;
     motionDp = 0;
     memset(buttonSignatures, 0, sizeof(buttonSignatures));
@@ -1020,7 +1104,8 @@ void ZigbeeParameter::onProcessingEnd() {
                                            buttonSignatures)
            : ZigbeeBridge::configureDiscovered(measurementType, temperature,
                                                humidity, batteryDp, motionDp,
-                                               illuminance))) {
+                                               kpop, kpopCluster,
+                                               kpopAttribute))) {
     wizardStep = 0;
     learningEvent = 0xFF;
     WebMessage::success("Zigbee profile saved; device may restart");
