@@ -92,8 +92,20 @@ struct LastCommand {
   uint16_t payloadLength;
   uint8_t payload[24];
   uint8_t capturedLength;
+  uint32_t serial;
+};
+struct ButtonSignature {
+  uint16_t cluster;
+  uint8_t command;
+  uint8_t length;
+  uint8_t payload[24];
+  bool enabled;
 };
 bool getLastCommand(LastCommand *command);
+bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
+                         ButtonSignature signatures[3]);
+bool configureButton(const uint8_t ieee[8], uint8_t endpoint,
+                     const ButtonSignature signatures[3]);
 
 void begin();
 bool isChannelAssigned(uint8_t channel);

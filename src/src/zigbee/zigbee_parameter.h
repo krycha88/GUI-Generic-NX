@@ -26,6 +26,9 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   ZigbeeBridge::Source illuminance = {};
   uint8_t batteryDp = 0;
   uint8_t motionDp = 0;
+  ZigbeeBridge::ButtonSignature buttonSignatures[3] = {};
+  uint8_t learningEvent = 0xFF;
+  uint32_t learningAfter = 0;
   bool saveRequested = false;
   ZigbeeBridge::LocalBinding localBindings[3] = {};
   uint8_t localIeee[8] = {};
