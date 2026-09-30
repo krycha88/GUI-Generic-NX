@@ -69,6 +69,7 @@
 			"additionalProperties": {"$ref": "#/$defs/option"}
 		},
 		"translation": {
+			"description": "Teksty opcji w danym języku. W alertOn i alertOff dozwolony HTML jak w tekstach polskich.",
 			"type": "object",
 			"required": ["name", "desc"],
 			"properties": {
@@ -85,8 +86,8 @@
 			"properties": {
 				"name": {"description": "Polska nazwa opcji.", "type": "string", "minLength": 1},
 				"desc": {"description": "Polski opis opcji.", "type": "string"},
-				"alertOn": {"description": "Komunikat przy włączeniu opcji.", "type": "string"},
-				"alertOff": {"description": "Komunikat przy wyłączeniu opcji.", "type": "string"},
+				"alertOn": {"description": "Komunikat przy włączeniu opcji. Dozwolony HTML: a (href z adresem http lub https), b, strong, i, em, u, code, br, p, ul, ol, li — pozostałe znaczniki i atrybuty builder usuwa; dosłowne znaki < i & zapisywać jako &lt; i &amp;.", "type": "string"},
+				"alertOff": {"description": "Komunikat przy wyłączeniu opcji. Dozwolony HTML: a (href z adresem http lub https), b, strong, i, em, u, code, br, p, ul, ol, li — pozostałe znaczniki i atrybuty builder usuwa; dosłowne znaki < i & zapisywać jako &lt; i &amp;.", "type": "string"},
 				"defOn": {"description": "Opcja domyślnie włączona.", "type": "boolean"},
 				"new": {"description": "Oznaczenie opcji jako nowej.", "type": "boolean"},
 				"test": {"description": "Oznaczenie opcji jako testowej.", "type": "boolean"},
