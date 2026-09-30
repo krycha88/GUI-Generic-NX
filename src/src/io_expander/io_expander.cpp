@@ -56,7 +56,12 @@ PinConfig pins[MAX_PINS] = {};
 uint8_t deviceCount = 0;
 uint8_t pinCount = 0;
 Supla::Io::Base *ioDevices[MAX_DEVICES] = {};
-Supla::Control::Relay *relayByGroup[33] = {};
+struct ExpanderRelay {
+  uint8_t group;
+  Supla::Control::Relay *relay;
+};
+ExpanderRelay expanderRelays[MAX_PINS] = {};
+uint8_t expanderRelayCount = 0;
 #ifdef SUPLA_ROLLERSHUTTER
 Supla::Control::RollerShutter *rollerByGroup[33] = {};
 #endif
@@ -453,7 +458,8 @@ void setup() {
 #ifdef SUPLA_OUTPUT_PROTECTION
     OutputProtection::registerOutput(pin.suplaChannel, relay);
 #endif
-    if (pin.group && pin.group < 33) relayByGroup[pin.group] = relay;
+    if (pin.group && pin.group < 33 && expanderRelayCount < MAX_PINS)
+      expanderRelays[expanderRelayCount++] = {pin.group, relay};
   }
   for (uint8_t i = 0; i < pinCount; ++i) {
     const auto &pin = pins[i];
@@ -488,10 +494,12 @@ bool attachButtonToTargets(uint8_t group,
                            Supla::Control::ActionTrigger *actionTrigger) {
   if (!group || group > 32 || !button || !actionTrigger) return false;
   bool attached = false;
-  if (relayByGroup[group]) {
-    button->addAction(Supla::TOGGLE, relayByGroup[group], Supla::ON_CLICK_1);
-    actionTrigger->setRelatedChannel(relayByGroup[group]);
-    attached = true;
+  for (uint8_t i = 0; i < expanderRelayCount; ++i) {
+    if (expanderRelays[i].group == group && expanderRelays[i].relay) {
+      expanderRelays[i].relay->attach(button);
+      actionTrigger->setRelatedChannel(expanderRelays[i].relay);
+      attached = true;
+    }
   }
 #ifdef SUPLA_ROLLERSHUTTER
   if (rollerByGroup[group] && function == BUTTON_FUNCTION_ROLLER_UP) {
