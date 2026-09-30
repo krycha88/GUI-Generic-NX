@@ -44,6 +44,9 @@ Wi-Fi is ready in normal mode. SUPLA registration is not required for Zigbee;
 the Zigbee radio stays off while
 the configuration AP is active and pauses while Wi-Fi reconnects. Open the
 **ZIGBEE** page in the local web interface and select **Pair new device**.
+The **Advanced / Raw Zigbee data** section shows the last received Zigbee
+command. Press a remote button and refresh the page to compare its cluster,
+command and payload; only the latest command is held in RAM.
 The network accepts pairing for 180 seconds. Put a TH03Z
 (`TS0201`, `_TZ3000_dowj6gyi` or `_TZ3000_qsefbina`) into pairing mode during
 that interval. The device appears in the Zigbee network list after its
@@ -79,8 +82,11 @@ does not assume that every `TS0601` has the same DP mapping. Pair only intended
 sensors during the open interval. The C6
 partition table keeps the previous file-system location and uses
 the former coredump area for Zigbee network storage. Because the firmware
-exceeds the former OTA slot size, the 4 MB layout has one factory app slot
-and no OTA update support. Firmware must be uploaded over USB/UART. Flashing
+uses nearly all of a 1,966,080-byte OTA slot, this environment enables
+`SUPLA_HTTP_UPDATE` with two OTA slots in 4 MB. Check the firmware size after
+building: each OTA image must fit in one slot.
+The **TOOLS** page accepts a firmware file for OTA updates. The first update
+to this partition layout must be uploaded over USB/UART. Flashing
 a device with existing coredump data may require erasing that area before
 first pairing.
 
