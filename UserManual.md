@@ -34,8 +34,7 @@ attached to an existing sensor channel when the device reports it.
 For an unknown Tuya sensor, the profile wizard also offers an optional battery
 DP. Select a DP that reports a raw percentage from 0 to 100; the preview shows
 the received value before saving. The battery uses the sensor's existing SUPLA
-channel. Experimental Zigbee configuration format version 5 does not load
-earlier saved Zigbee mappings; recreate those mappings after updating.
+channel. Zigbee configuration versions 5 and 6 are read by the current firmware.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity
@@ -65,11 +64,29 @@ Calibration remains in SUPLA. Profiles are matched by Manufacturer and Model
 for subsequent devices. A saved GUI profile takes precedence over a built-in
 Tuya definition for the same device. Temperature-only devices use `BASE_TEMP`; temperature
 and humidity devices use `BASE_TEMP_HUMID`.
+For `_TZE200_3towulqd / TS0601`, automatic profile matching is disabled
+while manual setup is being tested. The manual wizard works with any unknown
+device reporting suitable values. It lists received DP values by datatype.
+For a known manufacturer and model it suggests the definition's DP mapping;
+otherwise it preselects a source only if there is one compatible candidate.
+When several numeric DPs exist, the wizard may tentatively suggest the only
+value above the 0–100 battery percentage range for illuminance. This does not
+identify the DP; change the lighting and confirm which raw value changes.
+Verify the live previews before saving. A manual motion and illuminance profile
+adds two SUPLA channels. For `_TZE200_3towulqd`, DP 1 is motion
+(0 = detected, 1 = clear), DP 12 is illuminance in lx, and DP 4 supplies the
+battery percentage. Motion uses a
+free channel in `BASE_BINARY_SENSOR` and illuminance uses a free channel in
+`BASE_KPOP`; both are allocated automatically. The sensor may report inflated
+illuminance values, so compare them with a reference before relying on lux
+thresholds.
 
 This variant stores up to 16 Zigbee devices, subject to the available SUPLA
 channel ranges. Temperature uses channels 50–54; humidity and combined
 temperature/humidity share channels 55–59. The ZIGBEE page lists IEEE addresses, endpoints
-and SUPLA channel numbers. **Remove** deletes a sensor's mapping and restarts
+and SUPLA channel numbers. Motion uses channels 110–123 and illuminance uses
+channels 80–89.
+**Remove** deletes a sensor's mapping and restarts
 the gateway even if the coordinator is temporarily unavailable. When active,
 the coordinator also asks a reachable sensor to leave the Zigbee network. Its SUPLA channel can be
 reused by the next sensor after restart. If the
@@ -93,8 +110,9 @@ first pairing.
 When backup support is enabled, the archive includes `/supla/zigbee` but does
 not include the Zigbee network partition;
 restoring onto a different ESP32-C6 requires pairing the sensor again.
-The experimental Zigbee configuration format is version 4. Earlier Zigbee
-device mappings and profiles are not imported; add those devices to SUPLA again.
+The experimental Zigbee configuration format is version 7. It reads saved
+versions 5 and 6. New device-specific channel data is stored in optional
+per-device extensions, leaving the base channel records unchanged.
 
 `SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**

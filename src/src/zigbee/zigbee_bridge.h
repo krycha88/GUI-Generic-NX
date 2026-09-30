@@ -10,6 +10,7 @@ enum class MeasurementType : uint8_t {
   Temperature = 1,
   TemperatureHumidity = 2,
   Humidity = 3,
+  MotionIlluminance = 4,
 };
 struct Source {
   uint8_t dp;
@@ -29,17 +30,24 @@ struct DeviceInfo {
   uint8_t ieee[8];
   uint8_t endpoint;
   uint8_t channel;
+  uint8_t illuminanceChannel;
   MeasurementType measurementType;
   float temperature;
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
+  bool motion;
+  bool hasMotion;
+  float illuminance;
+  bool hasIlluminance;
   uint8_t batteryLevel;
   bool hasBattery;
   MappingOrigin mappingOrigin;
   Source temperatureSource;
   Source humiditySource;
   uint8_t batteryDp;
+  uint8_t motionDp;
+  Source illuminanceSource;
   uint8_t requiredSignature;
 };
 using NetworkState = ZigbeeInterview::NetworkState;
@@ -57,6 +65,10 @@ struct DiscoveredDevice {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
+  bool motion;
+  bool hasMotion;
+  float illuminance;
+  bool hasIlluminance;
   uint8_t batteryLevel;
   bool hasBattery;
 };
@@ -82,7 +94,8 @@ bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureDiscovered(MeasurementType type, Source temperature,
-                         Source humidity, uint8_t batteryDp);
+                         Source humidity, uint8_t batteryDp,
+                         uint8_t motionDp = 0, Source illuminance = {});
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
                    MeasurementType selectedType = MeasurementType::TemperatureHumidity);
 bool isReady();

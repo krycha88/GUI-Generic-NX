@@ -20,8 +20,9 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
     // Pobranie wolnej pamięci
     uint32_t freeHeap = ESP.getFreeHeap();
 
-    char buffer[20];
-    snprintf(buffer, sizeof(buffer), " %u bytes", freeHeap);
+    char buffer[32];
+    snprintf(buffer, sizeof(buffer), " %lu bytes",
+             static_cast<unsigned long>(freeHeap));
     sender->send(buffer);
 
 #if defined(ARDUINO_ARCH_ESP8266)
@@ -39,7 +40,8 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
 #if defined(ESP32)
     // Dodatkowo można wyświetlić DRAM/PSRAM jeśli ESP32
     uint32_t dram = heap_caps_get_free_size(MALLOC_CAP_DEFAULT);
-    snprintf(buffer, sizeof(buffer), " (DRAM: %u bytes)", dram);
+    snprintf(buffer, sizeof(buffer), " (DRAM: %lu bytes)",
+             static_cast<unsigned long>(dram));
     sender->send(buffer);
 #endif
 

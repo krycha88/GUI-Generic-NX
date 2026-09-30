@@ -18,6 +18,8 @@
 #include <supla/sensor/virtual_therm_hygro_meter.h>
 #include <supla/sensor/virtual_thermometer.h>
 #include <supla/sensor/virtual_hygromometer.h>
+#include <supla/sensor/virtual_binary.h>
+#include <supla/sensor/general_purpose_measurement.h>
 
 #include "../device/device_config.h"
 #include "zigbee_interview.h"
@@ -39,7 +41,10 @@ class BasicClientEndpoint : public ZigbeeEP {
   void zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) override;
 };
 BasicClientEndpoint basicClientEndpoint;
-constexpr uint8_t kStorageVersion = 5;
+constexpr uint8_t kStorageVersion = 7;
+constexpr uint8_t kBaseRecordSize = 12;
+constexpr uint8_t kIlluminanceChannelTag = 1;
+constexpr uint8_t kMotionProfileTag = 2;
 constexpr uint8_t kMaxSensors = 16;
 constexpr uint8_t kNetworkQueueSize = 16;
 constexpr uint16_t kDeviceAnnounceCluster = 0x0013;
@@ -56,8 +61,10 @@ struct SensorRecord {
   uint8_t channel;
   uint8_t profileId;
   ZigbeeBridge::MeasurementType measurementType;
+  uint8_t illuminanceChannel;
 };
-static_assert(sizeof(SensorRecord) == 12, "Invalid Zigbee sensor record size");
+static_assert(sizeof(SensorRecord) == kBaseRecordSize + 1,
+              "Invalid Zigbee sensor record size");
 struct Profile {
   char manufacturer[33];
   char model[33];
@@ -65,6 +72,8 @@ struct Profile {
   ZigbeeBridge::Source temperature;
   ZigbeeBridge::Source humidity;
   uint8_t batteryDp;
+  uint8_t motionDp;
+  ZigbeeBridge::Source illuminance;
 };
 constexpr uint8_t kStandardProfile = 0xFF;
 struct PendingReading {
@@ -74,6 +83,10 @@ struct PendingReading {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
+  bool motion;
+  bool hasMotion;
+  float illuminance;
+  bool hasIlluminance;
   uint8_t batteryLevel;
   bool hasBattery;
   bool occupied;
@@ -84,6 +97,10 @@ struct LatestReading {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
+  bool motion;
+  bool hasMotion;
+  float illuminance;
+  bool hasIlluminance;
   uint8_t batteryLevel;
   bool hasBattery;
 };
@@ -91,6 +108,8 @@ LatestReading latest[kMaxSensors] = {};
 Supla::Sensor::VirtualThermHygroMeter *sensors[BASE_TEMP_PRESS - BASE_TEMP_HUMID] = {};
 Supla::Sensor::VirtualThermometer *thermometers[BASE_TEMP_HUMID - BASE_TEMP] = {};
 Supla::Sensor::VirtualHygroMeter *hygrometers[BASE_TEMP_PRESS - BASE_TEMP_HUMID] = {};
+Supla::Sensor::VirtualBinary *motionSensors[BASE_UNSUPPORTED - BASE_BINARY_SENSOR] = {};
+Supla::Sensor::GeneralPurposeMeasurement *illuminanceSensors[BASE_RGB - BASE_KPOP] = {};
 PendingReading pending[kMaxSensors] = {};
 Profile profiles[kMaxSensors] = {};
 uint8_t recordCount = 0;
@@ -224,7 +243,9 @@ bool channelUsed(uint8_t number) {
 
 bool recordUsesChannel(uint8_t channel) {
   for (uint8_t i = 0; i < recordCount; ++i)
-    if (records[i].channel == channel) return true;
+    if (records[i].channel == channel ||
+        (records[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance &&
+         records[i].illuminanceChannel == channel)) return true;
   return false;
 }
 
@@ -234,16 +255,29 @@ bool validChannelForType(uint8_t channel,
     return channel >= BASE_TEMP && channel < BASE_TEMP_HUMID;
   if (type == ZigbeeBridge::MeasurementType::Humidity)
     return channel >= BASE_TEMP_HUMID && channel < BASE_TEMP_PRESS;
+  if (type == ZigbeeBridge::MeasurementType::MotionIlluminance)
+    return channel >= BASE_BINARY_SENSOR && channel < BASE_UNSUPPORTED;
   return type == ZigbeeBridge::MeasurementType::TemperatureHumidity &&
          channel >= BASE_TEMP_HUMID && channel < BASE_TEMP_PRESS;
 }
 
 uint8_t freeChannel(ZigbeeBridge::MeasurementType type) {
-  const uint8_t begin = type == ZigbeeBridge::MeasurementType::Temperature
-                            ? BASE_TEMP : BASE_TEMP_HUMID;
-  const uint8_t end = type == ZigbeeBridge::MeasurementType::Temperature
-                          ? BASE_TEMP_HUMID : BASE_TEMP_PRESS;
+  const uint8_t begin = type == ZigbeeBridge::MeasurementType::MotionIlluminance
+                            ? BASE_BINARY_SENSOR
+                            : type == ZigbeeBridge::MeasurementType::Temperature
+                                  ? BASE_TEMP : BASE_TEMP_HUMID;
+  const uint8_t end = type == ZigbeeBridge::MeasurementType::MotionIlluminance
+                          ? BASE_UNSUPPORTED
+                          : type == ZigbeeBridge::MeasurementType::Temperature
+                                ? BASE_TEMP_HUMID : BASE_TEMP_PRESS;
   for (uint8_t candidate = begin; candidate < end; ++candidate)
+    if (candidate < SUPLA_CHANNELMAXCOUNT && !recordUsesChannel(candidate) &&
+        !channelUsed(candidate)) return candidate;
+  return 0xFF;
+}
+
+uint8_t freeIlluminanceChannel() {
+  for (uint8_t candidate = BASE_KPOP; candidate < BASE_RGB; ++candidate)
     if (candidate < SUPLA_CHANNELMAXCOUNT && !recordUsesChannel(candidate) &&
         !channelUsed(candidate)) return candidate;
   return 0xFF;
@@ -258,19 +292,26 @@ bool loadConfig() {
   }
   uint8_t header[4] = {};
   const bool headerRead = file.read(header, sizeof(header)) == sizeof(header);
-  if (headerRead && header[0] != kStorageVersion)
+  if (headerRead && header[0] != 5 && header[0] != 6 &&
+      header[0] != kStorageVersion)
     SUPLA_LOG_WARNING("Unsupported Zigbee configuration version %u", header[0]);
   bool valid = headerRead &&
-               header[0] == kStorageVersion && header[1] <= kMaxSensors &&
+               (header[0] == 5 || header[0] == 6 ||
+                header[0] == kStorageVersion) &&
+               header[1] <= kMaxSensors &&
                header[2] <= kMaxSensors &&
                header[3] <= ZigbeeInterview::kMaxDevices;
   if (valid) {
     for (uint8_t i = 0; valid && i < header[1]; ++i) {
       SensorRecord record = {};
-      valid = file.read(reinterpret_cast<uint8_t *>(&record), sizeof(record)) == sizeof(record);
+      const uint8_t recordSize = header[0] == 6
+                                     ? sizeof(record) : kBaseRecordSize;
+      valid = file.read(reinterpret_cast<uint8_t *>(&record), recordSize) == recordSize;
       if (!valid || !record.endpoint || record.channel >= SUPLA_CHANNELMAXCOUNT ||
           channelUsed(record.channel) || recordUsesChannel(record.channel) ||
           !validChannelForType(record.channel, record.measurementType) ||
+          (header[0] == 5 &&
+           record.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) ||
           (record.profileId >= header[2] &&
            record.profileId != kStandardProfile &&
            !ZigbeeDefinitions::byProfileId(record.profileId))) {
@@ -297,12 +338,14 @@ bool loadConfig() {
       profile.batteryDp = fields[5];
       valid = profile.manufacturer[0] && profile.model[0] &&
               profile.measurementType >= ZigbeeBridge::MeasurementType::Temperature &&
-              profile.measurementType <= ZigbeeBridge::MeasurementType::Humidity &&
+              profile.measurementType <= ZigbeeBridge::MeasurementType::MotionIlluminance &&
               (profile.measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+               profile.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance ||
                (profile.temperature.dp &&
                 (profile.temperature.divisor == 1 || profile.temperature.divisor == 10 ||
                  profile.temperature.divisor == 100))) &&
               (profile.measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+               profile.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance ||
                (profile.humidity.dp &&
                 (profile.humidity.divisor == 1 || profile.humidity.divisor == 10 ||
                  profile.humidity.divisor == 100)));
@@ -322,6 +365,62 @@ bool loadConfig() {
               file.read(reinterpret_cast<uint8_t *>(model), fields[2]) == fields[2] &&
               ZigbeeInterview::restore(ieee, manufacturer, model,
                                        fields[0] & 0x0F, fields[0] >> 4);
+    }
+    if (valid && header[0] == kStorageVersion) {
+      uint8_t extensionCount = 0;
+      valid = file.read(&extensionCount, 1) == 1 &&
+              extensionCount <= 2 * kMaxSensors;
+      for (uint8_t i = 0; valid && i < extensionCount; ++i) {
+        uint8_t extension[3] = {};
+        valid = file.read(extension, sizeof(extension)) == sizeof(extension);
+        if (!valid) break;
+        if (extension[1] == kIlluminanceChannelTag && extension[2] == 1 &&
+            extension[0] < recordCount &&
+            records[extension[0]].illuminanceChannel == 0) {
+          valid = file.read(&records[extension[0]].illuminanceChannel, 1) == 1;
+        } else if (extension[1] == kMotionProfileTag && extension[2] == 3 &&
+                   extension[0] < profileCount &&
+                   profiles[extension[0]].motionDp == 0) {
+          uint8_t fields[3] = {};
+          valid = file.read(fields, sizeof(fields)) == sizeof(fields);
+          if (valid) {
+            profiles[extension[0]].motionDp = fields[0];
+            profiles[extension[0]].illuminance = {fields[1], fields[2]};
+          }
+        } else {
+          valid = false;
+        }
+      }
+    }
+    for (uint8_t i = 0; valid && i < profileCount; ++i) {
+      const Profile &profile = profiles[i];
+      if (profile.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance)
+        valid = profile.motionDp && profile.illuminance.dp &&
+                profile.motionDp != profile.illuminance.dp &&
+                profile.illuminance.divisor &&
+                (profile.illuminance.divisor == 1 ||
+                 profile.illuminance.divisor == 10 ||
+                 profile.illuminance.divisor == 100) &&
+                profile.temperature.dp == 0 && profile.humidity.dp == 0;
+    }
+    for (uint8_t i = 0; valid && i < recordCount; ++i) {
+      const SensorRecord &record = records[i];
+      if (record.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+        const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
+        const bool profileValid = record.profileId < profileCount
+                                      ? profiles[record.profileId].measurementType ==
+                                            ZigbeeBridge::MeasurementType::MotionIlluminance
+                                      : definition && definition->measurementType ==
+                                            ZigbeeBridge::MeasurementType::MotionIlluminance;
+        valid = record.illuminanceChannel >= BASE_KPOP &&
+                record.illuminanceChannel < BASE_RGB &&
+                record.illuminanceChannel < SUPLA_CHANNELMAXCOUNT &&
+                !channelUsed(record.illuminanceChannel) && profileValid;
+        for (uint8_t j = 0; valid && j < i; ++j)
+          valid = records[j].illuminanceChannel != record.illuminanceChannel;
+      } else {
+        valid = record.illuminanceChannel == 0;
+      }
     }
     valid = valid && !file.available();
   }
@@ -344,10 +443,10 @@ bool saveConfig() {
     const uint8_t networkCount = ZigbeeInterview::deviceCount();
     uint8_t header[] = {kStorageVersion, recordCount, profileCount,
                         networkCount};
-    valid = file.write(header, sizeof(header)) == sizeof(header) &&
-            file.write(reinterpret_cast<const uint8_t *>(records),
-                       recordCount * sizeof(SensorRecord)) ==
-                recordCount * sizeof(SensorRecord);
+    valid = file.write(header, sizeof(header)) == sizeof(header);
+    for (uint8_t i = 0; valid && i < recordCount; ++i)
+      valid = file.write(reinterpret_cast<const uint8_t *>(&records[i]),
+                         kBaseRecordSize) == kBaseRecordSize;
     for (uint8_t i = 0; valid && i < profileCount; ++i) {
       const auto &profile = profiles[i];
       const uint8_t manufacturerSize = strlen(profile.manufacturer);
@@ -377,6 +476,30 @@ bool saveConfig() {
               file.write(fields, sizeof(fields)) == sizeof(fields) &&
               file.write(reinterpret_cast<const uint8_t *>(info.manufacturer), manufacturerSize) == manufacturerSize &&
               file.write(reinterpret_cast<const uint8_t *>(info.model), modelSize) == modelSize;
+    }
+    uint8_t extensionCount = 0;
+    for (uint8_t i = 0; i < recordCount; ++i)
+      if (records[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance)
+        ++extensionCount;
+    for (uint8_t i = 0; i < profileCount; ++i)
+      if (profiles[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance)
+        ++extensionCount;
+    if (valid) valid = file.write(extensionCount) == 1;
+    for (uint8_t i = 0; valid && i < recordCount; ++i) {
+      if (records[i].measurementType != ZigbeeBridge::MeasurementType::MotionIlluminance)
+        continue;
+      const uint8_t extension[] = {i, kIlluminanceChannelTag, 1,
+                                   records[i].illuminanceChannel};
+      valid = file.write(extension, sizeof(extension)) == sizeof(extension);
+    }
+    for (uint8_t i = 0; valid && i < profileCount; ++i) {
+      if (profiles[i].measurementType != ZigbeeBridge::MeasurementType::MotionIlluminance)
+        continue;
+      const uint8_t extension[] = {i, kMotionProfileTag, 3,
+                                   profiles[i].motionDp,
+                                   profiles[i].illuminance.dp,
+                                   profiles[i].illuminance.divisor};
+      valid = file.write(extension, sizeof(extension)) == sizeof(extension);
     }
     file.close();
   }
@@ -455,6 +578,63 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
     } else {
       pending[slot].humidity = value;
       pending[slot].hasHumidity = true;
+    }
+  }
+  portEXIT_CRITICAL(&readingsLock);
+}
+
+void queueMotionIlluminance(float value, bool isMotion, uint8_t endpoint,
+                            const uint8_t ieee[8]) {
+  if (!endpoint || !ieee || value < 0 ||
+      (isMotion ? value > 1 : value > 10000)) return;
+  portENTER_CRITICAL(&readingsLock);
+  for (uint8_t i = 0; i < recordCount; ++i)
+    if (records[i].endpoint == endpoint &&
+        memcmp(records[i].ieee, ieee, 8) == 0 &&
+        records[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+      if (isMotion) {
+        latest[i].motion = value == 0;
+        latest[i].hasMotion = true;
+      } else {
+        latest[i].illuminance = value;
+        latest[i].hasIlluminance = true;
+      }
+      break;
+    }
+  if (discoveryPresent && discovered.endpoint == endpoint &&
+      memcmp(discovered.ieee, ieee, 8) == 0) {
+    if (isMotion) {
+      discovered.motion = value == 0;
+      discovered.hasMotion = true;
+    } else {
+      discovered.illuminance = value;
+      discovered.hasIlluminance = true;
+    }
+  }
+  int slot = -1;
+  for (uint8_t i = 0; i < kMaxSensors; ++i)
+    if (pending[i].occupied && pending[i].endpoint == endpoint &&
+        memcmp(pending[i].ieee, ieee, 8) == 0) {
+      slot = i;
+      break;
+    }
+  if (slot < 0)
+    for (uint8_t i = 0; i < kMaxSensors; ++i)
+      if (!pending[i].occupied) {
+        slot = i;
+        pending[i] = {};
+        memcpy(pending[i].ieee, ieee, 8);
+        pending[i].endpoint = endpoint;
+        pending[i].occupied = true;
+        break;
+      }
+  if (slot >= 0) {
+    if (isMotion) {
+      pending[slot].motion = value == 0;
+      pending[slot].hasMotion = true;
+    } else {
+      pending[slot].illuminance = value;
+      pending[slot].hasIlluminance = true;
     }
   }
   portEXIT_CRITICAL(&readingsLock);
@@ -599,6 +779,8 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
       ZigbeeBridge::Source temperature = {};
       ZigbeeBridge::Source humidity = {};
       uint8_t batteryDp = 0;
+      uint8_t motionDp = 0;
+      ZigbeeBridge::Source illuminance = {};
       portENTER_CRITICAL(&readingsLock);
       if (!discoveryPresent) {
         memcpy(discovered.ieee, ieee, sizeof(ieee));
@@ -628,10 +810,14 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
         temperature = profile.temperature;
         humidity = profile.humidity;
         batteryDp = profile.batteryDp;
+        motionDp = profile.motionDp;
+        illuminance = profile.illuminance;
       } else if (const auto *selected = ZigbeeDefinitions::byProfileId(profileId)) {
         temperature = selected->temperature;
         humidity = selected->humidity;
         batteryDp = selected->batteryDp;
+        motionDp = selected->motionDp;
+        illuminance = selected->illuminance;
       }
       portEXIT_CRITICAL(&readingsLock);
       if (profileId != kStandardProfile) {
@@ -646,6 +832,12 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
                        frame.src_endpoint, source);
         if (dp == batteryDp && type == 0x02 && value >= 0 && value <= 100)
           queueBattery(static_cast<uint8_t>(value), frame.src_endpoint, ieee);
+        if (motionDp && dp == motionDp && type == 0x04 && value >= 0 && value <= 1)
+          queueMotionIlluminance(value, true, frame.src_endpoint, ieee);
+        if (illuminance.dp && dp == illuminance.dp && type == 0x02 && illuminance.divisor &&
+            value >= 0 && value <= 10000 * illuminance.divisor)
+          queueMotionIlluminance(static_cast<float>(value) / illuminance.divisor,
+                                 false, frame.src_endpoint, ieee);
       }
   }
   return true;
@@ -702,7 +894,9 @@ void begin() {
   for (uint8_t i = 0; i < recordCount; ++i) {
     const SensorRecord &record = records[i];
     const uint8_t channel = record.channel;
-    if (channelUsed(channel)) {
+    if (channelUsed(channel) ||
+        (record.measurementType == MeasurementType::MotionIlluminance &&
+         channelUsed(record.illuminanceChannel))) {
       SUPLA_LOG_WARNING("Zigbee channel %u already in use", channel);
       continue;
     }
@@ -715,6 +909,15 @@ void begin() {
       auto &sensor = hygrometers[channel - BASE_TEMP_HUMID];
       sensor = new Supla::Sensor::VirtualHygroMeter;
       suplaChannel = sensor->getChannel();
+    } else if (record.measurementType == MeasurementType::MotionIlluminance) {
+      auto &motion = motionSensors[channel - BASE_BINARY_SENSOR];
+      motion = new Supla::Sensor::VirtualBinary;
+      suplaChannel = motion->getChannel();
+      suplaChannel->setDefaultFunction(SUPLA_CHANNELFNC_MOTION_SENSOR);
+      auto &light = illuminanceSensors[record.illuminanceChannel - BASE_KPOP];
+      light = new Supla::Sensor::GeneralPurposeMeasurement;
+      light->setDefaultUnitAfterValue("lx");
+      light->getChannel()->setChannelNumber(record.illuminanceChannel);
     } else {
       auto &sensor = sensors[channel - BASE_TEMP_HUMID];
       sensor = new Supla::Sensor::VirtualThermHygroMeter;
@@ -725,7 +928,12 @@ void begin() {
     const uint8_t batteryDp = record.profileId < profileCount
                                   ? profiles[record.profileId].batteryDp
                                   : (definition ? definition->batteryDp : 0);
-    if (batteryDp) suplaChannel->setBatteryPowered(true);
+    if (batteryDp) {
+      suplaChannel->setBatteryPowered(true);
+      if (record.measurementType == MeasurementType::MotionIlluminance)
+        illuminanceSensors[record.illuminanceChannel - BASE_KPOP]
+            ->getChannel()->setBatteryPowered(true);
+    }
   }
   endpoint.setManufacturerAndModel("Supla", "ZigbeeBridge");
   endpoint.allowMultipleBinding(true);
@@ -905,6 +1113,17 @@ void loop() {
     auto sensor = hygrometers[record.channel - BASE_TEMP_HUMID];
     if (sensor) channel = sensor->getChannel();
     if (sensor && reading.hasHumidity) sensor->setValue(reading.humidity);
+  } else if (record.measurementType == MeasurementType::MotionIlluminance) {
+    auto motion = motionSensors[record.channel - BASE_BINARY_SENSOR];
+    auto light = illuminanceSensors[record.illuminanceChannel - BASE_KPOP];
+    if (motion) channel = motion->getChannel();
+    if (motion && reading.hasMotion) {
+      if (reading.motion) motion->set();
+      else motion->clear();
+    }
+    if (light && reading.hasIlluminance) light->setValue(reading.illuminance);
+    if (light && reading.hasBattery)
+      light->getChannel()->setBatteryLevel(reading.batteryLevel);
   } else {
     auto sensor = sensors[record.channel - BASE_TEMP_HUMID];
     if (sensor) channel = sensor->getChannel();
@@ -939,17 +1158,24 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
   memcpy(info->ieee, records[index].ieee, sizeof(info->ieee));
   info->endpoint = records[index].endpoint;
   info->channel = records[index].channel;
+  info->illuminanceChannel = records[index].illuminanceChannel;
   info->measurementType = records[index].measurementType;
   info->temperature = latest[index].temperature;
   info->humidity = latest[index].humidity;
   info->hasTemperature = latest[index].hasTemperature;
   info->hasHumidity = latest[index].hasHumidity;
+  info->motion = latest[index].motion;
+  info->hasMotion = latest[index].hasMotion;
+  info->illuminance = latest[index].illuminance;
+  info->hasIlluminance = latest[index].hasIlluminance;
   info->batteryLevel = latest[index].batteryLevel;
   info->hasBattery = latest[index].hasBattery;
   const uint8_t profileId = records[index].profileId;
   info->temperatureSource = {};
   info->humiditySource = {};
   info->batteryDp = 0;
+  info->motionDp = 0;
+  info->illuminanceSource = {};
   info->requiredSignature = 0;
   if (profileId == kStandardProfile) {
     info->mappingOrigin = MappingOrigin::StandardZcl;
@@ -958,12 +1184,16 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
     info->temperatureSource = profiles[profileId].temperature;
     info->humiditySource = profiles[profileId].humidity;
     info->batteryDp = profiles[profileId].batteryDp;
+    info->motionDp = profiles[profileId].motionDp;
+    info->illuminanceSource = profiles[profileId].illuminance;
   } else {
     info->mappingOrigin = MappingOrigin::BuiltinDefinition;
     if (const auto *definition = ZigbeeDefinitions::byProfileId(profileId)) {
       info->temperatureSource = definition->temperature;
       info->humiditySource = definition->humidity;
       info->batteryDp = definition->batteryDp;
+      info->motionDp = definition->motionDp;
+      info->illuminanceSource = definition->illuminance;
       info->requiredSignature = definition->signature;
     }
   }
@@ -1032,6 +1262,10 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
   }
   const uint8_t channel = freeChannel(type);
   if (channel == 0xFF) return false;
+  const uint8_t illuminanceChannel = type == MeasurementType::MotionIlluminance
+                                         ? freeIlluminanceChannel() : 0;
+  if (type == MeasurementType::MotionIlluminance && illuminanceChannel == 0xFF)
+    return false;
   portENTER_CRITICAL(&readingsLock);
   SensorRecord &record = records[recordCount];
   record = {};
@@ -1039,6 +1273,7 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
   memcpy(record.ieee, ieee, sizeof(record.ieee));
   record.endpoint = endpoint;
   record.channel = channel;
+  record.illuminanceChannel = illuminanceChannel;
   record.profileId = profileId;
   record.measurementType = type;
   ++recordCount;
@@ -1055,9 +1290,10 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
 }
 
 bool configureDiscovered(MeasurementType type, Source temperature,
-                         Source humidity, uint8_t batteryDp) {
+                         Source humidity, uint8_t batteryDp,
+                         uint8_t motionDp, Source illuminance) {
   if (!isReady() || recordCount >= kMaxSensors ||
-      type < MeasurementType::Temperature || type > MeasurementType::Humidity)
+      type < MeasurementType::Temperature || type > MeasurementType::MotionIlluminance)
     return false;
   DiscoveredDevice device = {};
   if (!getDiscoveredDevice(&device) || !device.manufacturer[0] ||
@@ -1069,11 +1305,36 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   if (existingProfile >= 0)
     for (uint8_t i = 0; i < recordCount; ++i)
       if (records[i].profileId == existingProfile) return false;
-  if (type == MeasurementType::Humidity) temperature = {};
-  if (type == MeasurementType::Temperature) humidity = {};
+  if (type == MeasurementType::Humidity ||
+      type == MeasurementType::MotionIlluminance) temperature = {};
+  if (type == MeasurementType::Temperature ||
+      type == MeasurementType::MotionIlluminance) humidity = {};
+  if (type != MeasurementType::MotionIlluminance) {
+    motionDp = 0;
+    illuminance = {};
+  }
   if (temperature.dp && humidity.dp && temperature.dp == humidity.dp) return false;
-  if (batteryDp && (batteryDp == temperature.dp || batteryDp == humidity.dp))
+  if (batteryDp && (batteryDp == temperature.dp || batteryDp == humidity.dp ||
+                    batteryDp == motionDp || batteryDp == illuminance.dp))
     return false;
+  if (type == MeasurementType::MotionIlluminance) {
+    if (!motionDp || !illuminance.dp || motionDp == illuminance.dp ||
+        (illuminance.divisor != 1 && illuminance.divisor != 10 &&
+         illuminance.divisor != 100)) return false;
+    bool validMotion = false;
+    bool validIlluminance = false;
+    for (uint8_t i = 0; i < device.valueCount; ++i) {
+      const auto &value = device.values[i];
+      if (value.dp == motionDp && value.datatype == 0x04 &&
+          value.value >= 0 && value.value <= 1)
+        validMotion = true;
+      if (value.dp == illuminance.dp && value.datatype == 0x02 &&
+          value.value >= 0 &&
+          value.value <= 10000 * illuminance.divisor)
+        validIlluminance = true;
+    }
+    if (!validMotion || !validIlluminance) return false;
+  }
   if (batteryDp) {
     bool validBattery = false;
     for (uint8_t i = 0; i < device.valueCount; ++i)
@@ -1096,11 +1357,17 @@ bool configureDiscovered(MeasurementType type, Source temperature,
       }
     return false;
   };
-  if (!sourceValid(temperature, type != MeasurementType::Humidity, true) ||
-      !sourceValid(humidity, type != MeasurementType::Temperature, false))
+  if (!sourceValid(temperature, type == MeasurementType::Temperature ||
+                                    type == MeasurementType::TemperatureHumidity, true) ||
+      !sourceValid(humidity, type == MeasurementType::Humidity ||
+                                 type == MeasurementType::TemperatureHumidity, false))
     return false;
   const uint8_t channel = freeChannel(type);
   if (channel == 0xFF) return false;
+  const uint8_t illuminanceChannel = type == MeasurementType::MotionIlluminance
+                                         ? freeIlluminanceChannel() : 0;
+  if (type == MeasurementType::MotionIlluminance && illuminanceChannel == 0xFF)
+    return false;
   const uint8_t profileId = existingProfile >= 0 ? existingProfile : profileCount;
   const Profile oldProfile = profiles[profileId];
   portENTER_CRITICAL(&readingsLock);
@@ -1112,12 +1379,15 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   profile.temperature = temperature;
   profile.humidity = humidity;
   profile.batteryDp = batteryDp;
+  profile.motionDp = motionDp;
+  profile.illuminance = illuminance;
   SensorRecord &record = records[recordCount];
   record = {};
   latest[recordCount] = {};
   memcpy(record.ieee, device.ieee, sizeof(record.ieee));
   record.endpoint = device.endpoint;
   record.channel = channel;
+  record.illuminanceChannel = illuminanceChannel;
   record.profileId = profileId;
   record.measurementType = type;
   if (existingProfile < 0) ++profileCount;
@@ -1206,6 +1476,11 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
       } else if (record.measurementType == MeasurementType::Humidity) {
         auto sensor = hygrometers[record.channel - BASE_TEMP_HUMID];
         if (sensor) sensor->setValue(HUMIDITY_NOT_AVAILABLE);
+      } else if (record.measurementType == MeasurementType::MotionIlluminance) {
+        auto motion = motionSensors[record.channel - BASE_BINARY_SENSOR];
+        auto light = illuminanceSensors[record.illuminanceChannel - BASE_KPOP];
+        if (motion) motion->clear();
+        if (light) light->setValue(NAN);
       } else {
         auto sensor = sensors[record.channel - BASE_TEMP_HUMID];
         if (sensor) {
