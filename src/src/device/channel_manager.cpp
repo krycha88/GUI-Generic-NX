@@ -398,7 +398,7 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
 void ChannelManager::processDs18(const ChannelConfig &c) {
   auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
   handler->setChannelNumberOffset(c.suplaChannelNumber);
-  handler->setMaxDeviceCount(10);
+  handler->setMaxDeviceCount(MULTI_DS_MAX_DEVICES_COUNT);
 }
 #endif
 
@@ -871,7 +871,7 @@ void ChannelManager::initI2C() {
       case I2C_SENSOR_BME280: {
         auto *s = new Supla::Sensor::BME280(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
-        s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
+        s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;
 #endif
 
@@ -879,7 +879,7 @@ void ChannelManager::initI2C() {
       case I2C_SENSOR_BMP280: {
         auto *s = new Supla::Sensor::BMP280(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
-        s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
+        s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;
 #endif
 
@@ -887,7 +887,7 @@ void ChannelManager::initI2C() {
       case I2C_SENSOR_BMP180: {
         auto *s = new Supla::Sensor::BMP180(desc->address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
-        s->getSecondaryChannel()->setChannelNumber(cfg.suplaChannelNumber + 1);
+        s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;
 #endif
 

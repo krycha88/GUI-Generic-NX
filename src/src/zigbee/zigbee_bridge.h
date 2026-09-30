@@ -96,6 +96,7 @@ struct LastCommand {
 bool getLastCommand(LastCommand *command);
 
 void begin();
+bool isChannelAssigned(uint8_t channel);
 void loop();
 uint8_t deviceCount();
 uint8_t networkDeviceCount();

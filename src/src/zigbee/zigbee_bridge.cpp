@@ -52,6 +52,7 @@ constexpr uint8_t kMotionProfileTag = 2;
 constexpr uint8_t kLocalBindingTag = 3;
 constexpr uint8_t kLegacyRecordSize = 13;
 constexpr uint8_t kMaxSensors = 16;
+bool assignmentsLoaded = false;
 constexpr uint8_t kNetworkQueueSize = 16;
 constexpr uint8_t kEventQueueSize = 8;
 constexpr uint16_t kDeviceAnnounceCluster = 0x0013;
@@ -126,12 +127,12 @@ struct LatestReading {
   bool hasBattery;
 };
 LatestReading latest[kMaxSensors] = {};
-Supla::Sensor::VirtualThermHygroMeter *sensors[BASE_TEMP_PRESS - BASE_TEMP_HUMID] = {};
-Supla::Sensor::VirtualThermometer *thermometers[BASE_TEMP_HUMID - BASE_TEMP] = {};
-Supla::Sensor::VirtualHygroMeter *hygrometers[BASE_TEMP_PRESS - BASE_TEMP_HUMID] = {};
-Supla::Sensor::VirtualBinary *motionSensors[BASE_UNSUPPORTED - BASE_BINARY_SENSOR] = {};
-Supla::Sensor::GeneralPurposeMeasurement *illuminanceSensors[BASE_RGB - BASE_KPOP] = {};
-Supla::Control::ActionTrigger *buttonTriggers[BASE_LED - BASE_BUTTON] = {};
+Supla::Sensor::VirtualThermHygroMeter *sensors[kMaxSensors] = {};
+Supla::Sensor::VirtualThermometer *thermometers[kMaxSensors] = {};
+Supla::Sensor::VirtualHygroMeter *hygrometers[kMaxSensors] = {};
+Supla::Sensor::VirtualBinary *motionSensors[kMaxSensors] = {};
+Supla::Sensor::GeneralPurposeMeasurement *illuminanceSensors[kMaxSensors] = {};
+Supla::Control::ActionTrigger *buttonTriggers[kMaxSensors] = {};
 Supla::LocalAction localActions[kMaxSensors] = {};
 ZigbeeEvent eventQueue[kEventQueueSize] = {};
 uint8_t eventQueueHead = 0;
@@ -292,7 +293,7 @@ void leaveCallback(esp_zb_zdp_status_t status, void *) {
 }
 
 bool channelUsed(uint8_t number) {
-  if (isSuplaChannelConfigured(number)) return true;
+  if (isLocalSuplaChannelConfigured(number)) return true;
   for (auto element = Supla::Element::begin(); element; element = element->next()) {
     if ((element->getChannel() && element->getChannel()->getChannelNumber() == number) ||
         (element->getSecondaryChannel() &&
@@ -312,42 +313,22 @@ bool recordUsesChannel(uint8_t channel) {
 
 bool validChannelForType(uint8_t channel,
                          ZigbeeBridge::MeasurementType type) {
-  if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
-    return channel >= BASE_BUTTON && channel < BASE_LED;
-  if (type == ZigbeeBridge::MeasurementType::Temperature)
-    return channel >= BASE_TEMP && channel < BASE_TEMP_HUMID;
-  if (type == ZigbeeBridge::MeasurementType::Humidity)
-    return channel >= BASE_TEMP_HUMID && channel < BASE_TEMP_PRESS;
-  if (type == ZigbeeBridge::MeasurementType::MotionIlluminance)
-    return channel >= BASE_BINARY_SENSOR && channel < BASE_UNSUPPORTED;
-  return type == ZigbeeBridge::MeasurementType::TemperatureHumidity &&
-         channel >= BASE_TEMP_HUMID && channel < BASE_TEMP_PRESS;
+  return channel < SUPLA_CHANNELMAXCOUNT &&
+         type >= ZigbeeBridge::MeasurementType::Temperature &&
+         type <= ZigbeeBridge::MeasurementType::ActionTrigger;
 }
 
 uint8_t freeChannel(ZigbeeBridge::MeasurementType type) {
-  const uint8_t begin = type == ZigbeeBridge::MeasurementType::ActionTrigger
-                            ? BASE_BUTTON
-                            : type == ZigbeeBridge::MeasurementType::MotionIlluminance
-                            ? BASE_BINARY_SENSOR
-                            : type == ZigbeeBridge::MeasurementType::Temperature
-                                  ? BASE_TEMP : BASE_TEMP_HUMID;
-  const uint8_t end = type == ZigbeeBridge::MeasurementType::ActionTrigger
-                          ? BASE_LED
-                          : type == ZigbeeBridge::MeasurementType::MotionIlluminance
-                          ? BASE_UNSUPPORTED
-                          : type == ZigbeeBridge::MeasurementType::Temperature
-                                ? BASE_TEMP_HUMID : BASE_TEMP_PRESS;
-  for (uint8_t candidate = begin; candidate < end; ++candidate)
-    if (candidate < SUPLA_CHANNELMAXCOUNT && !recordUsesChannel(candidate) &&
-        !channelUsed(candidate)) return candidate;
-  return 0xFF;
+  if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
+    return findLowestFreeSuplaChannel(BASE_BUTTON);
+  if (type == ZigbeeBridge::MeasurementType::MotionIlluminance)
+    return findFreeSensorChannel(BASE_BINARY_SENSOR);
+  return findFreeSensorChannel(type == ZigbeeBridge::MeasurementType::Temperature
+                                   ? BASE_TEMP : BASE_TEMP_HUMID);
 }
 
-uint8_t freeIlluminanceChannel() {
-  for (uint8_t candidate = BASE_KPOP; candidate < BASE_RGB; ++candidate)
-    if (candidate < SUPLA_CHANNELMAXCOUNT && !recordUsesChannel(candidate) &&
-        !channelUsed(candidate)) return candidate;
-  return 0xFF;
+uint8_t freeIlluminanceChannel(uint8_t excluded) {
+  return findFreeSensorChannel(BASE_KPOP, 1, excluded);
 }
 
 bool loadConfig() {
@@ -359,26 +340,18 @@ bool loadConfig() {
   }
   uint8_t header[4] = {};
   const bool headerRead = file.read(header, sizeof(header)) == sizeof(header);
-  if (headerRead && header[0] != 5 && header[0] != 6 &&
-      header[0] != kStorageVersion)
-    SUPLA_LOG_WARNING("Unsupported Zigbee configuration version %u", header[0]);
-  bool valid = headerRead &&
-               (header[0] == 5 || header[0] == 6 ||
-                header[0] == kStorageVersion) &&
+  bool valid = headerRead && header[0] == kStorageVersion &&
                header[1] <= kMaxSensors &&
                header[2] <= kMaxSensors &&
                header[3] <= ZigbeeInterview::kMaxDevices;
   if (valid) {
     for (uint8_t i = 0; valid && i < header[1]; ++i) {
       SensorRecord record = {};
-      const uint8_t recordSize = header[0] == 6
-                                     ? kLegacyRecordSize : kBaseRecordSize;
+      const uint8_t recordSize = kBaseRecordSize;
       valid = file.read(reinterpret_cast<uint8_t *>(&record), recordSize) == recordSize;
       if (!valid || !record.endpoint || record.channel >= SUPLA_CHANNELMAXCOUNT ||
           channelUsed(record.channel) || recordUsesChannel(record.channel) ||
           !validChannelForType(record.channel, record.measurementType) ||
-          (header[0] == 5 &&
-           record.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) ||
           (record.profileId >= header[2] &&
            record.profileId != kStandardProfile &&
            !ZigbeeDefinitions::byProfileId(record.profileId))) {
@@ -433,7 +406,7 @@ bool loadConfig() {
               ZigbeeInterview::restore(ieee, manufacturer, model,
                                        fields[0] & 0x0F, fields[0] >> 4);
     }
-    if (valid && header[0] == kStorageVersion) {
+    if (valid) {
       uint8_t extensionCount = 0;
       valid = file.read(&extensionCount, 1) == 1 &&
               extensionCount <= 3 * kMaxSensors;
@@ -493,12 +466,13 @@ bool loadConfig() {
                                             ZigbeeBridge::MeasurementType::MotionIlluminance
                                       : definition && definition->measurementType ==
                                             ZigbeeBridge::MeasurementType::MotionIlluminance;
-        valid = record.illuminanceChannel >= BASE_KPOP &&
-                record.illuminanceChannel < BASE_RGB &&
+        valid = record.illuminanceChannel != record.channel &&
                 record.illuminanceChannel < SUPLA_CHANNELMAXCOUNT &&
                 !channelUsed(record.illuminanceChannel) && profileValid;
-        for (uint8_t j = 0; valid && j < i; ++j)
-          valid = records[j].illuminanceChannel != record.illuminanceChannel;
+        for (uint8_t j = 0; valid && j < recordCount; ++j)
+          if (j != i)
+            valid = records[j].channel != record.illuminanceChannel &&
+                    records[j].illuminanceChannel != record.illuminanceChannel;
       } else {
         valid = record.illuminanceChannel == 0;
       }
@@ -1027,8 +1001,20 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
 }  // namespace
 
 namespace ZigbeeBridge {
+void loadAssignments() {
+  if (!assignmentsLoaded) {
+    assignmentsLoaded = true;
+    loadConfig();
+  }
+}
+
+bool isChannelAssigned(uint8_t channel) {
+  loadAssignments();
+  return recordUsesChannel(channel);
+}
+
 void begin() {
-  loadConfig();
+  loadAssignments();
   for (uint8_t i = 0; i < recordCount; ++i) {
     const SensorRecord &record = records[i];
     const uint8_t channel = record.channel;
@@ -1040,31 +1026,31 @@ void begin() {
     }
     Supla::Channel *suplaChannel = nullptr;
     if (record.measurementType == MeasurementType::Temperature) {
-      auto &sensor = thermometers[channel - BASE_TEMP];
+      auto &sensor = thermometers[i];
       sensor = new Supla::Sensor::VirtualThermometer;
       suplaChannel = sensor->getChannel();
     } else if (record.measurementType == MeasurementType::Humidity) {
-      auto &sensor = hygrometers[channel - BASE_TEMP_HUMID];
+      auto &sensor = hygrometers[i];
       sensor = new Supla::Sensor::VirtualHygroMeter;
       suplaChannel = sensor->getChannel();
     } else if (record.measurementType == MeasurementType::MotionIlluminance) {
-      auto &motion = motionSensors[channel - BASE_BINARY_SENSOR];
+      auto &motion = motionSensors[i];
       motion = new Supla::Sensor::VirtualBinary;
       suplaChannel = motion->getChannel();
       suplaChannel->setDefaultFunction(SUPLA_CHANNELFNC_MOTION_SENSOR);
-      auto &light = illuminanceSensors[record.illuminanceChannel - BASE_KPOP];
+      auto &light = illuminanceSensors[i];
       light = new Supla::Sensor::GeneralPurposeMeasurement;
       light->setDefaultUnitAfterValue("lx");
       light->getChannel()->setChannelNumber(record.illuminanceChannel);
     } else if (record.measurementType == MeasurementType::ActionTrigger) {
-      auto &trigger = buttonTriggers[channel - BASE_BUTTON];
+      auto &trigger = buttonTriggers[i];
       trigger = new Supla::Control::ActionTrigger;
       trigger->activateAction(Supla::SEND_AT_SHORT_PRESS_x1);
       trigger->activateAction(Supla::SEND_AT_SHORT_PRESS_x2);
       trigger->activateAction(Supla::SEND_AT_HOLD);
       suplaChannel = trigger->getChannel();
     } else {
-      auto &sensor = sensors[channel - BASE_TEMP_HUMID];
+      auto &sensor = sensors[i];
       sensor = new Supla::Sensor::VirtualThermHygroMeter;
       suplaChannel = sensor->getChannel();
     }
@@ -1076,7 +1062,7 @@ void begin() {
     if (batteryDp) {
       suplaChannel->setBatteryPowered(true);
       if (record.measurementType == MeasurementType::MotionIlluminance)
-        illuminanceSensors[record.illuminanceChannel - BASE_KPOP]
+        illuminanceSensors[i]
             ->getChannel()->setBatteryPowered(true);
     }
     if (record.measurementType == MeasurementType::ActionTrigger ||
@@ -1292,7 +1278,7 @@ void loop() {
                                       MeasurementType::ActionTrigger &&
              zigbeeEvent.button == 1 &&
              zigbeeEvent.event <= LocalEvent::Hold) {
-      auto *trigger = buttonTriggers[records[sourceRecord].channel - BASE_BUTTON];
+      auto *trigger = buttonTriggers[sourceRecord];
       if (trigger) {
         dispatchLocalEvent(sourceRecord, zigbeeEvent.event);
         const int action = zigbeeEvent.event == LocalEvent::SinglePress
@@ -1321,16 +1307,16 @@ void loop() {
   const auto &record = records[index];
   Supla::Channel *channel = nullptr;
   if (record.measurementType == MeasurementType::Temperature) {
-    auto sensor = thermometers[record.channel - BASE_TEMP];
+    auto sensor = thermometers[index];
     if (sensor) channel = sensor->getChannel();
     if (sensor && reading.hasTemperature) sensor->setValue(reading.temperature);
   } else if (record.measurementType == MeasurementType::Humidity) {
-    auto sensor = hygrometers[record.channel - BASE_TEMP_HUMID];
+    auto sensor = hygrometers[index];
     if (sensor) channel = sensor->getChannel();
     if (sensor && reading.hasHumidity) sensor->setValue(reading.humidity);
   } else if (record.measurementType == MeasurementType::MotionIlluminance) {
-    auto motion = motionSensors[record.channel - BASE_BINARY_SENSOR];
-    auto light = illuminanceSensors[record.illuminanceChannel - BASE_KPOP];
+    auto motion = motionSensors[index];
+    auto light = illuminanceSensors[index];
     if (motion) channel = motion->getChannel();
     if (motion && reading.hasMotion) {
       if (reading.motion) motion->set();
@@ -1340,7 +1326,7 @@ void loop() {
     if (light && reading.hasBattery)
       light->getChannel()->setBatteryLevel(reading.batteryLevel);
   } else if (record.measurementType == MeasurementType::TemperatureHumidity) {
-    auto sensor = sensors[record.channel - BASE_TEMP_HUMID];
+    auto sensor = sensors[index];
     if (sensor) channel = sensor->getChannel();
     if (sensor) {
       if (reading.hasTemperature) sensor->setTemp(reading.temperature);
@@ -1359,8 +1345,8 @@ Supla::LocalAction *actionSource(uint8_t channel) {
   for (uint8_t i = 0; i < recordCount; ++i)
     if (records[i].channel == channel &&
         records[i].measurementType == MeasurementType::ActionTrigger &&
-        channel >= BASE_BUTTON && channel < BASE_LED &&
-        buttonTriggers[channel - BASE_BUTTON])
+        channel >= BASE_BUTTON && channel < BASE_ROLLER_SHUTTER &&
+        buttonTriggers[i])
       return &localActions[i];
   return nullptr;
 }
@@ -1490,7 +1476,7 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
   const uint8_t channel = freeChannel(type);
   if (channel == 0xFF) return false;
   const uint8_t illuminanceChannel = type == MeasurementType::MotionIlluminance
-                                         ? freeIlluminanceChannel() : 0;
+                                         ? freeIlluminanceChannel(channel) : 0;
   if (type == MeasurementType::MotionIlluminance && illuminanceChannel == 0xFF)
     return false;
   portENTER_CRITICAL(&readingsLock);
@@ -1623,7 +1609,7 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   const uint8_t channel = freeChannel(type);
   if (channel == 0xFF) return false;
   const uint8_t illuminanceChannel = type == MeasurementType::MotionIlluminance
-                                         ? freeIlluminanceChannel() : 0;
+                                         ? freeIlluminanceChannel(channel) : 0;
   if (type == MeasurementType::MotionIlluminance && illuminanceChannel == 0xFF)
     return false;
   const uint8_t profileId = existingProfile >= 0 ? existingProfile : profileCount;
@@ -1729,18 +1715,18 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     if (memcmp(previous[i].ieee, ieee, 8) == 0) {
       const auto &record = previous[i];
       if (record.measurementType == MeasurementType::Temperature) {
-        auto sensor = thermometers[record.channel - BASE_TEMP];
+        auto sensor = thermometers[i];
         if (sensor) sensor->setValue(TEMPERATURE_NOT_AVAILABLE);
       } else if (record.measurementType == MeasurementType::Humidity) {
-        auto sensor = hygrometers[record.channel - BASE_TEMP_HUMID];
+        auto sensor = hygrometers[i];
         if (sensor) sensor->setValue(HUMIDITY_NOT_AVAILABLE);
       } else if (record.measurementType == MeasurementType::MotionIlluminance) {
-        auto motion = motionSensors[record.channel - BASE_BINARY_SENSOR];
-        auto light = illuminanceSensors[record.illuminanceChannel - BASE_KPOP];
+        auto motion = motionSensors[i];
+        auto light = illuminanceSensors[i];
         if (motion) motion->clear();
         if (light) light->setValue(NAN);
       } else {
-        auto sensor = sensors[record.channel - BASE_TEMP_HUMID];
+        auto sensor = sensors[i];
         if (sensor) {
           sensor->setTemp(TEMPERATURE_NOT_AVAILABLE);
           sensor->setHumi(HUMIDITY_NOT_AVAILABLE);
