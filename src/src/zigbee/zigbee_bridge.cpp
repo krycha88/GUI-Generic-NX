@@ -104,6 +104,8 @@ uint16_t networkEventsDropped = 0;
 ZigbeeBridge::DiscoveredDevice discovered = {};
 uint16_t discoveredShortAddress = 0xFFFF;
 bool discoveryPresent = false;
+ZigbeeBridge::LastCommand lastCommand = {};
+bool lastCommandPresent = false;
 bool tuyaQueryPending = false;
 bool tuyaGatewayStatusPending = false;
 uint16_t tuyaGatewayStatusAddress = 0xFFFF;
@@ -650,6 +652,28 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
 }
 
 bool apsHandler(esp_zb_apsde_data_ind_t frame) {
+  if (frame.status == 0 && frame.profile_id == ESP_ZB_AF_HA_PROFILE_ID &&
+      frame.src_endpoint && frame.asdu && frame.asdu_length >= 3 &&
+      (frame.asdu[0] & 0x03) == 0x01) {
+    const uint8_t headerSize = (frame.asdu[0] & 0x04) ? 5 : 3;
+    if (frame.asdu_length >= headerSize) {
+      ZigbeeBridge::LastCommand command = {};
+      command.nwk = frame.src_short_addr;
+      command.cluster = frame.cluster_id;
+      command.endpoint = frame.src_endpoint;
+      command.sequence = frame.asdu[headerSize - 2];
+      command.command = frame.asdu[headerSize - 1];
+      command.payloadLength = frame.asdu_length - headerSize;
+      command.capturedLength = command.payloadLength > sizeof(command.payload)
+                                   ? sizeof(command.payload) : command.payloadLength;
+      memcpy(command.payload, frame.asdu + headerSize, command.capturedLength);
+      esp_zb_ieee_address_by_short(frame.src_short_addr, command.ieee);
+      portENTER_CRITICAL(&readingsLock);
+      lastCommand = command;
+      lastCommandPresent = true;
+      portEXIT_CRITICAL(&readingsLock);
+    }
+  }
   receiveStandardZcl(frame);
   if (frame.status == 0 && frame.asdu)
     ZigbeeInterview::onBasicFrame(frame.src_short_addr, frame.src_endpoint,
@@ -957,6 +981,15 @@ bool getDiscoveredDevice(DiscoveredDevice *info) {
     info->addedToSupla = findRecord(info->ieee, info->endpoint) >= 0;
     if (info->addedToSupla) info->recognized = true;
   }
+  return present;
+}
+
+bool getLastCommand(LastCommand *command) {
+  if (!command) return false;
+  portENTER_CRITICAL(&readingsLock);
+  const bool present = lastCommandPresent;
+  if (present) *command = lastCommand;
+  portEXIT_CRITICAL(&readingsLock);
   return present;
 }
 

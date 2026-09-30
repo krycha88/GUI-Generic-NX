@@ -61,6 +61,19 @@ struct DiscoveredDevice {
   bool hasBattery;
 };
 
+struct LastCommand {
+  uint8_t ieee[8];
+  uint16_t nwk;
+  uint16_t cluster;
+  uint8_t endpoint;
+  uint8_t sequence;
+  uint8_t command;
+  uint16_t payloadLength;
+  uint8_t payload[24];
+  uint8_t capturedLength;
+};
+bool getLastCommand(LastCommand *command);
+
 void begin();
 void loop();
 uint8_t deviceCount();

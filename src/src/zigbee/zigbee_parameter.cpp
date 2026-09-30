@@ -258,11 +258,35 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                static_cast<long>(discovered.values[i].value));
       sender->send(value);
     }
+    ZigbeeBridge::LastCommand command = {};
+    if (ZigbeeBridge::getLastCommand(&command)) {
+      Supla::sendFlash(sender, PSTR("<h4>Last Zigbee command</h4>"));
+      Supla::sendFlash(sender, PSTR("<p>Latest command from any Zigbee device; refresh after pressing the button.</p>"));
+      char row[230] = {};
+      snprintf(row, sizeof(row),
+               "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X<br>"
+               "NWK: 0x%04X; endpoint: %u<br>Cluster: 0x%04X; command: 0x%02X; sequence: %u</p>",
+               command.ieee[7], command.ieee[6], command.ieee[5], command.ieee[4],
+               command.ieee[3], command.ieee[2], command.ieee[1], command.ieee[0],
+               command.nwk, command.endpoint, command.cluster, command.command,
+               command.sequence);
+      sender->send(row);
+      char payload[3 * sizeof(command.payload) + 1] = {};
+      for (uint8_t i = 0; i < command.capturedLength; ++i)
+        snprintf(payload + 3 * i, sizeof(payload) - 3 * i,
+                 "%02X ", command.payload[i]);
+      snprintf(row, sizeof(row),
+               "<p>Payload (%u B%s): %s</p>", command.payloadLength,
+               command.payloadLength > command.capturedLength ? ", first 24 B shown" : "",
+               command.capturedLength ? payload : "empty");
+      sender->send(row);
+    }
     Supla::sendFlash(sender, PSTR("</details>"));
   } else {
     Supla::sendFlash(sender, PSTR("<p>No Zigbee device detected since gateway start. Open pairing and reset the sensor, then refresh this page.</p>"));
   }
-  Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>SUPLA channels</h3>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\"><h3>SUPLA channels</h3>"));
   if (!ZigbeeBridge::deviceCount()) {
     Supla::sendFlash(sender, PSTR("<p>No saved Zigbee devices.</p>"));
   }
