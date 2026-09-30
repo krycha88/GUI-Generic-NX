@@ -96,7 +96,7 @@ const char *measurementName(ZigbeeBridge::MeasurementType type) {
     case ZigbeeBridge::MeasurementType::Temperature: return "Temperature";
     case ZigbeeBridge::MeasurementType::TemperatureHumidity: return "Temperature + humidity";
     case ZigbeeBridge::MeasurementType::Humidity: return "Humidity";
-    case ZigbeeBridge::MeasurementType::MotionIlluminance: return "Motion + illuminance";
+    case ZigbeeBridge::MeasurementType::Motion: return "Motion";
     case ZigbeeBridge::MeasurementType::ActionTrigger: return "Button (ActionTrigger)";
   }
   return "Unknown";
@@ -108,7 +108,8 @@ void sendSource(Supla::WebSender *sender, const char *label,
   char line[320] = {};
   snprintf(line, sizeof(line),
            "<p>%s<br>Source: <select name='%sDp' id='%sDp' onchange='zbPreview(\"%s\")'>"
-           "<option value='0'>Select DP</option>", label, id, id, id);
+           "<option value='0'>%s</option>", label, id, id, id,
+           strcmp(id, "light") == 0 ? "None" : "Select DP");
   sender->send(line);
   for (uint8_t i = 0; i < device.valueCount; ++i) {
     const auto &value = device.values[i];
@@ -217,13 +218,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       snprintf(row, sizeof(row),
                "<p>SUPLA channel %u%s, endpoint %u: %s</p>",
                saved.channel,
-               saved.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance
-                   ? " (motion; illuminance below)" : "",
+               saved.measurementType == ZigbeeBridge::MeasurementType::Motion
+                   ? " (motion)" : "",
                saved.endpoint, origin);
       sender->send(row);
-      if (saved.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+      if (saved.secondaryChannel) {
         snprintf(row, sizeof(row), "<p>Illuminance: SUPLA channel %u</p>",
-                 saved.illuminanceChannel);
+                 saved.secondaryChannel);
         sender->send(row);
       }
       if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::BuiltinDefinition &&
@@ -442,7 +443,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                       "<button name='zbAction' value='type:1'>Temperature</button> "
                                       "<button name='zbAction' value='type:2'>Temperature + humidity</button> "
                                       "<button name='zbAction' value='type:3'>Humidity</button> "
-                                      "<button name='zbAction' value='type:4'>Motion + illuminance</button></form>"));
+                                      "<button name='zbAction' value='type:4'>Motion</button></form>"));
       } else {
         Supla::sendFlash(sender, PSTR("<h4>Step 2: Sources and formats</h4>"));
         sender->send(measurementName(measurementType));
@@ -456,25 +457,19 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         const uint8_t suggestedMeasurement =
             measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity
                 ? 0 : onlyNumeric;
-        const uint8_t suggestedLight = suggestedMeasurement
-                                           ? suggestedMeasurement
-                                           : soleCandidate(discovered, 0x02, 101, 1000000);
         const auto *knownMapping = ZigbeeDefinitions::suggestedMapping(
             discovered.manufacturer, discovered.model);
         if (knownMapping && knownMapping->measurementType != measurementType)
           knownMapping = nullptr;
-        if (measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
-          Supla::sendFlash(sender, PSTR("<p>Verify each suggested source and its preview before saving. Unknown mappings are preselected only when one compatible DP was received.</p>"));
-          if (!knownMapping && suggestedLight && !suggestedMeasurement)
-            Supla::sendFlash(sender, PSTR("<p>Illuminance source is only a tentative hint: it is the sole numeric DP above the battery percentage range. Change the lighting and verify that this DP changes before saving.</p>"));
-          else if (!knownMapping && !suggestedLight)
-            Supla::sendFlash(sender, PSTR("<p>Several numeric DPs were received. Change the lighting, refresh this page, and compare their raw values before choosing illuminance.</p>"));
+        if (measurementType == ZigbeeBridge::MeasurementType::Motion) {
+          Supla::sendFlash(sender, PSTR("<p>Verify the motion source. Select a light source only if the device reports illuminance.</p>"));
           sendMotionSource(sender, discovered,
                            knownMapping ? knownMapping->motionDp
                                         : soleCandidate(discovered, 0x04, 0, 1));
-          sendSource(sender, "Illuminance", "light", discovered,
+          Supla::sendFlash(sender, PSTR("<p>Additional channel: None or KPOP (illuminance)</p>"));
+          sendSource(sender, "Illuminance (optional)", "light", discovered,
                      knownMapping ? knownMapping->illuminance.dp
-                                  : suggestedLight,
+                                  : 0,
                      knownMapping ? knownMapping->illuminance.divisor : 1);
         } else if (measurementType != ZigbeeBridge::MeasurementType::Humidity)
           sendSource(sender, "Temperature", "temp", discovered,
@@ -660,15 +655,15 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       snprintf(lastValue, sizeof(lastValue), "%.2f &deg;C", device.temperature);
     else if (device.hasHumidity)
       snprintf(lastValue, sizeof(lastValue), "%.1f %%", device.humidity);
-    else if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance &&
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::Motion &&
              device.hasMotion && device.hasIlluminance)
       snprintf(lastValue, sizeof(lastValue), "%s / %.0f lx",
                device.motion ? "Motion" : "Clear", device.illuminance);
-    else if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance &&
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::Motion &&
              device.hasMotion)
       snprintf(lastValue, sizeof(lastValue), "%s",
                device.motion ? "Motion" : "Clear");
-    else if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance &&
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::Motion &&
              device.hasIlluminance)
       snprintf(lastValue, sizeof(lastValue), "%.0f lx", device.illuminance);
     else if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger)
@@ -700,9 +695,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              lastValue);
     sender->send(row);
     if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger ||
-        device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+        device.measurementType == ZigbeeBridge::MeasurementType::Motion) {
       const bool motionSource =
-          device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance;
+          device.measurementType == ZigbeeBridge::MeasurementType::Motion;
       snprintf(row, sizeof(row),
                "<details><summary>Local control</summary>"
                "<form method='post' action='/zigbee'>"
@@ -765,9 +760,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       Supla::sendFlash(sender, PSTR("<button type='submit'>Save local control</button>"
                                     "</form></details>"));
     }
-    if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+    if (device.secondaryChannel) {
       snprintf(row, sizeof(row), "<div>Illuminance channel: %u</div>",
-               device.illuminanceChannel);
+               device.secondaryChannel);
       sender->send(row);
     }
     if (device.hasBattery) {

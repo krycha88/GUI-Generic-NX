@@ -10,7 +10,7 @@ constexpr ZigbeeDefinitions::Definition definitions[] = {
      ZigbeeBridge::MeasurementType::TemperatureHumidity, {1, 10}, {2, 1},
      4, ZigbeeDefinitions::Query, 0, {}, ZigbeeDefinitions::ButtonProtocol::None, 0},
     {2, "_TZE200_3towulqd", "TS0601", 0,
-     ZigbeeBridge::MeasurementType::MotionIlluminance, {}, {},
+     ZigbeeBridge::MeasurementType::Motion, {}, {},
      4, ZigbeeDefinitions::Query | ZigbeeDefinitions::ManualOnly, 1, {12, 1},
      ZigbeeDefinitions::ButtonProtocol::None, 0},
     {3, nullptr, "TS0041", 0, ZigbeeBridge::MeasurementType::ActionTrigger,

@@ -394,7 +394,7 @@ void stateSourceLabel(uint8_t number, char *label, size_t capacity) {
         measurementLabel(number, "Zigbee button", label, capacity);
         return;
       }
-      if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+      if (device.measurementType == ZigbeeBridge::MeasurementType::Motion) {
         measurementLabel(number, "Zigbee motion", label, capacity);
         return;
       }

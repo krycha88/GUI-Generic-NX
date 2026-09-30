@@ -12,7 +12,7 @@ enum class MeasurementType : uint8_t {
   Temperature = 1,
   TemperatureHumidity = 2,
   Humidity = 3,
-  MotionIlluminance = 4,
+  Motion = 4,
   ActionTrigger = 5,
 };
 struct Source {
@@ -38,7 +38,7 @@ struct DeviceInfo {
   uint8_t ieee[8];
   uint8_t endpoint;
   uint8_t channel;
-  uint8_t illuminanceChannel;
+  uint8_t secondaryChannel;
   MeasurementType measurementType;
   float temperature;
   float humidity;
