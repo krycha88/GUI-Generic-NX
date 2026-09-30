@@ -191,6 +191,7 @@ bool stackStarted = false;
 bool stackStopped = false;
 bool stackAttempted = false;
 bool restartScheduled = false;
+bool restartPending = false;
 bool pairingAllowed = false;
 uint32_t pairingUntil = 0;
 bool leavePending = false;
@@ -1714,8 +1715,7 @@ bool configureButton(const uint8_t ieee[8], uint8_t endpoint,
     memset(buttonSignatures[index], 0, sizeof(buttonSignatures[index]));
     return false;
   }
-  restartScheduled = true;
-  SuplaDevice.scheduleSoftRestart(2000);
+  restartPending = true;
   return true;
 }
 
@@ -1979,16 +1979,22 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   portENTER_CRITICAL(&readingsLock);
   discovered.recognized = true;
   portEXIT_CRITICAL(&readingsLock);
-  pairingAllowed = false;
-  Zigbee.closeNetwork();
-  restartScheduled = true;
-  SuplaDevice.scheduleSoftRestart(2000);
+  restartPending = true;
   return true;
 }
 
 bool isReady() { return stackStarted && !stackStopped && !restartScheduled; }
 
 bool isPairingOpen() { return isReady() && pairingAllowed; }
+
+bool restartRequired() { return restartPending; }
+
+bool restartGateway() {
+  if (!restartPending || restartScheduled) return false;
+  restartScheduled = true;
+  SuplaDevice.scheduleSoftRestart(2000);
+  return true;
+}
 
 bool openPairing() {
   if (!isReady()) return false;

@@ -924,7 +924,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     }
     sender->send("</div>");
   }
-  Supla::sendFlash(sender, PSTR("<p>The gateway restarts after adding a new SUPLA channel or removing a device. Removed channels remain available for reuse.</p>"));
+  if (ZigbeeBridge::restartRequired())
+    Supla::sendFlash(sender, PSTR("<p>New Zigbee channels will become active after restart.</p>"
+                                  "<form method='post' action='/zigbee'><button name='zbAction' value='restart'>Restart gateway</button></form>"));
+  else
+    Supla::sendFlash(sender, PSTR("<p>Removed channels remain available for reuse.</p>"));
   Supla::sendFlash(sender, PSTR("</div>"));
 }
 
@@ -973,6 +977,13 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   if (strcmp(key, "batteryDp") == 0) { batteryDp = parseByte(value); return true; }
   if (strcmp(key, "zbAction") != 0) return false;
+  if (strcmp(value, "restart") == 0) {
+    if (ZigbeeBridge::restartGateway())
+      WebMessage::success("Zigbee gateway restarting.", true, "/zigbee");
+    else
+      WebMessage::error("No Zigbee restart is pending");
+    return true;
+  }
   if (parseLocalAction(value, localIeee, &localEndpoint, &localButton)) {
     localSaveRequested = true;
     return true;
@@ -1067,7 +1078,7 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   if (addRequested) {
     if (ZigbeeBridge::addDiscovered(ieee, endpoint, selectedType))
-      WebMessage::success("Zigbee device added. Restarting.", true, "/zigbee");
+      WebMessage::success("Zigbee device added. Add more devices or restart the gateway.", true, "/zigbee");
     else
       WebMessage::error("Could not add Zigbee device or no free SUPLA channel");
     return true;
@@ -1108,7 +1119,7 @@ void ZigbeeParameter::onProcessingEnd() {
                                                kpopAttribute))) {
     wizardStep = 0;
     learningEvent = 0xFF;
-    WebMessage::success("Zigbee profile saved; device may restart");
+    WebMessage::success("Zigbee profile saved. Add more devices or restart the gateway.");
   } else {
     WebMessage::error("Invalid mapping or no free SUPLA channel");
   }

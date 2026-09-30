@@ -140,6 +140,8 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
 bool isReady();
 bool isPairingOpen();
 bool openPairing();
+bool restartRequired();
+bool restartGateway();
 bool removeDevice(const uint8_t ieee[8], uint8_t endpoint);
 bool forgetNetworkDevice(const uint8_t ieee[8]);
 }
