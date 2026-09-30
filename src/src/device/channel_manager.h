@@ -3,10 +3,9 @@
 #include "channel_manager_config.h"
 #include "../sensor/i2c_sensor_parameter.h"
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_RGBW) || defined(SUPLA_BUTTON) || \
-    defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_HVAC)
+#include <Embedded_Template_Library.h>
 #include <etl/flat_map.h>
-#endif
+
 
 #include <HardwareSerial.h>
 
