@@ -85,7 +85,7 @@ Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_L
 #elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
 Supla::ESPETH ethernet(ETH_PHY_LAN8720, SUPLA_LAN_PHY_ADDR, SUPLA_LAN_MDC, SUPLA_LAN_MDIO, SUPLA_LAN_POWER, SUPLA_LAN_CLK_MODE);
 #endif
-Supla::LittleFsConfig configSupla;
+Supla::LittleFsConfig configSupla(2048);
 
 #define SAVE_PERIOD_NORMAL 5000  // 5 sekund
 #define SAVE_PERIOD_METER  600000  // 10 minut
