@@ -7,6 +7,8 @@
 namespace ZigbeeDefinitions {
 constexpr uint8_t kProfileBase = 0x80;
 enum : uint8_t { Query = 1, ManualOnly = 2 };
+enum class ButtonProtocol : uint8_t { None, TuyaOnOff };
+enum class ButtonAction : uint8_t { Single, Double, Hold };
 
 struct Definition {
   uint8_t id;
@@ -20,12 +22,17 @@ struct Definition {
   uint8_t flags;
   uint8_t motionDp;
   ZigbeeBridge::Source illuminance;
+  ButtonProtocol buttonProtocol;
+  uint8_t buttonCount;
 };
 
 const Definition *find(const ZigbeeInterview::Info &device);
 const Definition *suggestedMapping(const char *manufacturer, const char *model);
 const Definition *byProfileId(uint8_t profileId);
 uint8_t profileId(const Definition &definition);
+bool decodeButton(const Definition &definition, uint16_t cluster,
+                  uint8_t command, const uint8_t *payload, uint16_t length,
+                  uint8_t endpoint, uint8_t *button, ButtonAction *action);
 }
 
 #endif

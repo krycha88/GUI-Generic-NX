@@ -27,6 +27,12 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   uint8_t batteryDp = 0;
   uint8_t motionDp = 0;
   bool saveRequested = false;
+  ZigbeeBridge::LocalBinding localBindings[3] = {};
+  uint8_t localIeee[8] = {};
+  uint8_t localEndpoint = 0;
+  uint8_t localButton = 0;
+  bool localSaveRequested = false;
+  uint8_t localFieldsSeen = 0;
 };
 
 }  // namespace Html

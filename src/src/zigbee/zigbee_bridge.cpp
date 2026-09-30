@@ -14,14 +14,17 @@
 #include <SuplaDevice.h>
 #include <LittleFS.h>
 #include <supla/log_wrapper.h>
-#include <supla/network/network.h>
 #include <supla/sensor/virtual_therm_hygro_meter.h>
 #include <supla/sensor/virtual_thermometer.h>
 #include <supla/sensor/virtual_hygromometer.h>
 #include <supla/sensor/virtual_binary.h>
 #include <supla/sensor/general_purpose_measurement.h>
+#include <supla/control/action_trigger.h>
+#include <supla/local_action.h>
+#include <supla/events.h>
 
 #include "../device/device_config.h"
+#include "../device/channel_manager.h"
 #include "zigbee_interview.h"
 #include "zigbee_capabilities.h"
 #include "zigbee_definitions.h"
@@ -30,6 +33,7 @@
 #include <cmath>
 
 bool zb_apsde_data_indication_handler(esp_zb_apsde_data_ind_t frame);
+extern ChannelManager cm;
 
 namespace {
 constexpr char kZigbeeConfig[] = "/supla/zigbee";
@@ -45,8 +49,11 @@ constexpr uint8_t kStorageVersion = 7;
 constexpr uint8_t kBaseRecordSize = 12;
 constexpr uint8_t kIlluminanceChannelTag = 1;
 constexpr uint8_t kMotionProfileTag = 2;
+constexpr uint8_t kLocalBindingTag = 3;
+constexpr uint8_t kLegacyRecordSize = 13;
 constexpr uint8_t kMaxSensors = 16;
 constexpr uint8_t kNetworkQueueSize = 16;
+constexpr uint8_t kEventQueueSize = 8;
 constexpr uint16_t kDeviceAnnounceCluster = 0x0013;
 enum class NetworkEventType : uint8_t { Announce, Leave };
 struct NetworkEvent {
@@ -55,6 +62,19 @@ struct NetworkEvent {
   uint8_t flags;
   NetworkEventType type;
 };
+enum class LocalEvent : uint8_t {
+  SinglePress,
+  DoublePress,
+  Hold,
+  MotionDetected,
+  MotionCleared,
+};
+struct ZigbeeEvent {
+  uint8_t ieee[8];
+  uint8_t endpoint;
+  uint8_t button;
+  LocalEvent event;
+};
 struct SensorRecord {
   uint8_t ieee[8];
   uint8_t endpoint;
@@ -62,8 +82,9 @@ struct SensorRecord {
   uint8_t profileId;
   ZigbeeBridge::MeasurementType measurementType;
   uint8_t illuminanceChannel;
+  ZigbeeBridge::LocalBinding localBindings[3];
 };
-static_assert(sizeof(SensorRecord) == kBaseRecordSize + 1,
+static_assert(sizeof(SensorRecord) == kLegacyRecordSize + 6,
               "Invalid Zigbee sensor record size");
 struct Profile {
   char manufacturer[33];
@@ -110,12 +131,19 @@ Supla::Sensor::VirtualThermometer *thermometers[BASE_TEMP_HUMID - BASE_TEMP] = {
 Supla::Sensor::VirtualHygroMeter *hygrometers[BASE_TEMP_PRESS - BASE_TEMP_HUMID] = {};
 Supla::Sensor::VirtualBinary *motionSensors[BASE_UNSUPPORTED - BASE_BINARY_SENSOR] = {};
 Supla::Sensor::GeneralPurposeMeasurement *illuminanceSensors[BASE_RGB - BASE_KPOP] = {};
+Supla::Control::ActionTrigger *buttonTriggers[BASE_LED - BASE_BUTTON] = {};
+Supla::LocalAction localActions[kMaxSensors] = {};
+ZigbeeEvent eventQueue[kEventQueueSize] = {};
+uint8_t eventQueueHead = 0;
+uint8_t eventQueueCount = 0;
+uint16_t eventsDropped = 0;
 PendingReading pending[kMaxSensors] = {};
 Profile profiles[kMaxSensors] = {};
 uint8_t recordCount = 0;
 uint8_t profileCount = 0;
 portMUX_TYPE readingsLock = portMUX_INITIALIZER_UNLOCKED;
 portMUX_TYPE networkLock = portMUX_INITIALIZER_UNLOCKED;
+portMUX_TYPE eventLock = portMUX_INITIALIZER_UNLOCKED;
 NetworkEvent networkQueue[kNetworkQueueSize] = {};
 uint8_t networkQueueHead = 0;
 uint8_t networkQueueCount = 0;
@@ -140,6 +168,28 @@ uint32_t pairingUntil = 0;
 bool leavePending = false;
 uint8_t leavingIeee[8] = {};
 
+uint16_t suplaEvent(LocalEvent event) {
+  switch (event) {
+    case LocalEvent::SinglePress: return Supla::ON_CLICK_1;
+    case LocalEvent::DoublePress: return Supla::ON_CLICK_2;
+    case LocalEvent::Hold: return Supla::ON_HOLD;
+    case LocalEvent::MotionDetected: return Supla::ON_TURN_ON;
+    case LocalEvent::MotionCleared: return Supla::ON_TURN_OFF;
+  }
+  return 0;
+}
+
+void dispatchLocalEvent(uint8_t recordIndex, LocalEvent event) {
+  if (recordIndex < recordCount) localActions[recordIndex].runAction(suplaEvent(event));
+}
+
+bool hasLocalBindings() {
+  for (uint8_t i = 0; i < recordCount; ++i)
+    for (const auto &binding : records[i].localBindings)
+      if (binding.command != ZigbeeBridge::LocalCommand::None) return true;
+  return false;
+}
+
 void queueNetworkEvent(const NetworkEvent &event) {
   portENTER_CRITICAL(&networkLock);
   if (networkQueueCount < kNetworkQueueSize) {
@@ -149,6 +199,17 @@ void queueNetworkEvent(const NetworkEvent &event) {
     ++networkEventsDropped;
   }
   portEXIT_CRITICAL(&networkLock);
+}
+
+void queueZigbeeEvent(const ZigbeeEvent &event) {
+  portENTER_CRITICAL(&eventLock);
+  if (eventQueueCount < kEventQueueSize) {
+    eventQueue[(eventQueueHead + eventQueueCount) % kEventQueueSize] = event;
+    ++eventQueueCount;
+  } else {
+    ++eventsDropped;
+  }
+  portEXIT_CRITICAL(&eventLock);
 }
 
 bool saveConfig();
@@ -251,6 +312,8 @@ bool recordUsesChannel(uint8_t channel) {
 
 bool validChannelForType(uint8_t channel,
                          ZigbeeBridge::MeasurementType type) {
+  if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
+    return channel >= BASE_BUTTON && channel < BASE_LED;
   if (type == ZigbeeBridge::MeasurementType::Temperature)
     return channel >= BASE_TEMP && channel < BASE_TEMP_HUMID;
   if (type == ZigbeeBridge::MeasurementType::Humidity)
@@ -262,11 +325,15 @@ bool validChannelForType(uint8_t channel,
 }
 
 uint8_t freeChannel(ZigbeeBridge::MeasurementType type) {
-  const uint8_t begin = type == ZigbeeBridge::MeasurementType::MotionIlluminance
+  const uint8_t begin = type == ZigbeeBridge::MeasurementType::ActionTrigger
+                            ? BASE_BUTTON
+                            : type == ZigbeeBridge::MeasurementType::MotionIlluminance
                             ? BASE_BINARY_SENSOR
                             : type == ZigbeeBridge::MeasurementType::Temperature
                                   ? BASE_TEMP : BASE_TEMP_HUMID;
-  const uint8_t end = type == ZigbeeBridge::MeasurementType::MotionIlluminance
+  const uint8_t end = type == ZigbeeBridge::MeasurementType::ActionTrigger
+                          ? BASE_LED
+                          : type == ZigbeeBridge::MeasurementType::MotionIlluminance
                           ? BASE_UNSUPPORTED
                           : type == ZigbeeBridge::MeasurementType::Temperature
                                 ? BASE_TEMP_HUMID : BASE_TEMP_PRESS;
@@ -305,7 +372,7 @@ bool loadConfig() {
     for (uint8_t i = 0; valid && i < header[1]; ++i) {
       SensorRecord record = {};
       const uint8_t recordSize = header[0] == 6
-                                     ? sizeof(record) : kBaseRecordSize;
+                                     ? kLegacyRecordSize : kBaseRecordSize;
       valid = file.read(reinterpret_cast<uint8_t *>(&record), recordSize) == recordSize;
       if (!valid || !record.endpoint || record.channel >= SUPLA_CHANNELMAXCOUNT ||
           channelUsed(record.channel) || recordUsesChannel(record.channel) ||
@@ -369,7 +436,7 @@ bool loadConfig() {
     if (valid && header[0] == kStorageVersion) {
       uint8_t extensionCount = 0;
       valid = file.read(&extensionCount, 1) == 1 &&
-              extensionCount <= 2 * kMaxSensors;
+              extensionCount <= 3 * kMaxSensors;
       for (uint8_t i = 0; valid && i < extensionCount; ++i) {
         uint8_t extension[3] = {};
         valid = file.read(extension, sizeof(extension)) == sizeof(extension);
@@ -387,6 +454,20 @@ bool loadConfig() {
             profiles[extension[0]].motionDp = fields[0];
             profiles[extension[0]].illuminance = {fields[1], fields[2]};
           }
+        } else if (extension[1] == kLocalBindingTag && extension[2] == 6 &&
+                   extension[0] < recordCount &&
+                   (records[extension[0]].measurementType ==
+                        ZigbeeBridge::MeasurementType::ActionTrigger ||
+                    records[extension[0]].measurementType ==
+                        ZigbeeBridge::MeasurementType::MotionIlluminance)) {
+          auto &bindings = records[extension[0]].localBindings;
+          valid = file.read(reinterpret_cast<uint8_t *>(bindings),
+                            sizeof(bindings)) == sizeof(bindings);
+          for (const auto &binding : bindings)
+            if (binding.command > ZigbeeBridge::LocalCommand::Toggle ||
+                (binding.command != ZigbeeBridge::LocalCommand::None &&
+                 binding.targetChannel >= SUPLA_CHANNELMAXCOUNT))
+              valid = false;
         } else {
           valid = false;
         }
@@ -484,6 +565,15 @@ bool saveConfig() {
     for (uint8_t i = 0; i < profileCount; ++i)
       if (profiles[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance)
         ++extensionCount;
+    for (uint8_t i = 0; i < recordCount; ++i)
+      if (records[i].measurementType == ZigbeeBridge::MeasurementType::ActionTrigger ||
+          records[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+        const auto &bindings = records[i].localBindings;
+        if (bindings[0].command != ZigbeeBridge::LocalCommand::None ||
+            bindings[1].command != ZigbeeBridge::LocalCommand::None ||
+            bindings[2].command != ZigbeeBridge::LocalCommand::None)
+          ++extensionCount;
+      }
     if (valid) valid = file.write(extensionCount) == 1;
     for (uint8_t i = 0; valid && i < recordCount; ++i) {
       if (records[i].measurementType != ZigbeeBridge::MeasurementType::MotionIlluminance)
@@ -499,6 +589,22 @@ bool saveConfig() {
                                    profiles[i].motionDp,
                                    profiles[i].illuminance.dp,
                                    profiles[i].illuminance.divisor};
+      valid = file.write(extension, sizeof(extension)) == sizeof(extension);
+    }
+    for (uint8_t i = 0; valid && i < recordCount; ++i) {
+      if (records[i].measurementType != ZigbeeBridge::MeasurementType::ActionTrigger &&
+          records[i].measurementType != ZigbeeBridge::MeasurementType::MotionIlluminance)
+        continue;
+      const auto &bindings = records[i].localBindings;
+      if (bindings[0].command == ZigbeeBridge::LocalCommand::None &&
+          bindings[1].command == ZigbeeBridge::LocalCommand::None &&
+          bindings[2].command == ZigbeeBridge::LocalCommand::None)
+        continue;
+      const uint8_t extension[] = {
+          i, kLocalBindingTag, sizeof(bindings),
+          bindings[0].targetChannel, static_cast<uint8_t>(bindings[0].command),
+          bindings[1].targetChannel, static_cast<uint8_t>(bindings[1].command),
+          bindings[2].targetChannel, static_cast<uint8_t>(bindings[2].command)};
       valid = file.write(extension, sizeof(extension)) == sizeof(extension);
     }
     file.close();
@@ -587,12 +693,14 @@ void queueMotionIlluminance(float value, bool isMotion, uint8_t endpoint,
                             const uint8_t ieee[8]) {
   if (!endpoint || !ieee || value < 0 ||
       (isMotion ? value > 1 : value > 10000)) return;
+  bool motionChanged = false;
   portENTER_CRITICAL(&readingsLock);
   for (uint8_t i = 0; i < recordCount; ++i)
     if (records[i].endpoint == endpoint &&
         memcmp(records[i].ieee, ieee, 8) == 0 &&
         records[i].measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
       if (isMotion) {
+        motionChanged = !latest[i].hasMotion || latest[i].motion != (value == 0);
         latest[i].motion = value == 0;
         latest[i].hasMotion = true;
       } else {
@@ -638,6 +746,14 @@ void queueMotionIlluminance(float value, bool isMotion, uint8_t endpoint,
     }
   }
   portEXIT_CRITICAL(&readingsLock);
+  if (motionChanged) {
+    ZigbeeEvent event = {};
+    memcpy(event.ieee, ieee, sizeof(event.ieee));
+    event.endpoint = endpoint;
+    event.event = value == 0 ? LocalEvent::MotionDetected
+                             : LocalEvent::MotionCleared;
+    queueZigbeeEvent(event);
+  }
 }
 
 void queueBattery(uint8_t level, uint8_t endpoint, const uint8_t ieee[8]) {
@@ -864,6 +980,28 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       lastCommand = command;
       lastCommandPresent = true;
       portEXIT_CRITICAL(&readingsLock);
+      const int stored = findRecord(command.ieee, frame.src_endpoint);
+      const auto *definition = stored >= 0
+                                   ? ZigbeeDefinitions::byProfileId(records[stored].profileId)
+                                   : nullptr;
+      if (definition && definition->buttonProtocol !=
+                            ZigbeeDefinitions::ButtonProtocol::None) {
+        ZigbeeEvent event = {};
+        memcpy(event.ieee, command.ieee, sizeof(event.ieee));
+        event.endpoint = frame.src_endpoint;
+        ZigbeeDefinitions::ButtonAction buttonAction = {};
+        if (ZigbeeDefinitions::decodeButton(*definition, command.cluster,
+                                            command.command, command.payload,
+                                            command.payloadLength,
+                                            frame.src_endpoint, &event.button,
+                                            &buttonAction)) {
+          event.event = buttonAction == ZigbeeDefinitions::ButtonAction::Single
+                            ? LocalEvent::SinglePress
+                        : buttonAction == ZigbeeDefinitions::ButtonAction::Double
+                            ? LocalEvent::DoublePress : LocalEvent::Hold;
+          queueZigbeeEvent(event);
+        }
+      }
     }
   }
   receiveStandardZcl(frame);
@@ -918,6 +1056,13 @@ void begin() {
       light = new Supla::Sensor::GeneralPurposeMeasurement;
       light->setDefaultUnitAfterValue("lx");
       light->getChannel()->setChannelNumber(record.illuminanceChannel);
+    } else if (record.measurementType == MeasurementType::ActionTrigger) {
+      auto &trigger = buttonTriggers[channel - BASE_BUTTON];
+      trigger = new Supla::Control::ActionTrigger;
+      trigger->activateAction(Supla::SEND_AT_SHORT_PRESS_x1);
+      trigger->activateAction(Supla::SEND_AT_SHORT_PRESS_x2);
+      trigger->activateAction(Supla::SEND_AT_HOLD);
+      suplaChannel = trigger->getChannel();
     } else {
       auto &sensor = sensors[channel - BASE_TEMP_HUMID];
       sensor = new Supla::Sensor::VirtualThermHygroMeter;
@@ -934,6 +1079,29 @@ void begin() {
         illuminanceSensors[record.illuminanceChannel - BASE_KPOP]
             ->getChannel()->setBatteryPowered(true);
     }
+    if (record.measurementType == MeasurementType::ActionTrigger ||
+        record.measurementType == MeasurementType::MotionIlluminance) {
+      const bool motionSource =
+          record.measurementType == MeasurementType::MotionIlluminance;
+      const LocalEvent buttonEvents[] = {LocalEvent::SinglePress,
+                                         LocalEvent::DoublePress,
+                                         LocalEvent::Hold};
+      const LocalEvent motionEvents[] = {LocalEvent::MotionDetected,
+                                         LocalEvent::MotionCleared};
+      const uint16_t actions[] = {0, Supla::TURN_ON, Supla::TURN_OFF,
+                                  Supla::TOGGLE};
+      for (uint8_t event = 0; event < (motionSource ? 2 : 3); ++event) {
+        const auto &binding = record.localBindings[event];
+        if (binding.command == LocalCommand::None) continue;
+        auto *target = cm.getLocalActionTarget(binding.targetChannel);
+        if (target)
+          localActions[i].addAction(actions[static_cast<uint8_t>(binding.command)],
+                                    target,
+                                    suplaEvent(motionSource ? motionEvents[event]
+                                                            : buttonEvents[event]),
+                                    true);
+      }
+    }
   }
   endpoint.setManufacturerAndModel("Supla", "ZigbeeBridge");
   endpoint.allowMultipleBinding(true);
@@ -946,28 +1114,21 @@ void begin() {
 
 void loop() {
   processNetworkEvents();
-  if (SuplaDevice.getDeviceMode() == Supla::DEVICE_MODE_CONFIG) {
+  if (SuplaDevice.getDeviceMode() == Supla::DEVICE_MODE_CONFIG &&
+      !hasLocalBindings()) {
     if (stackStarted && !stackStopped) {
       Zigbee.stop();
       stackStopped = true;
       pairingAllowed = false;
       SUPLA_LOG_INFO("Zigbee paused in configuration mode");
     }
-  } else if (SuplaDevice.getDeviceMode() == Supla::DEVICE_MODE_NORMAL) {
-    if (!Supla::Network::IsReady()) {
-      if (stackStarted && !stackStopped) {
-        Zigbee.stop();
-        stackStopped = true;
-        pairingAllowed = false;
-        SUPLA_LOG_INFO("Zigbee paused while WiFi reconnects");
-      }
-    } else if (!stackAttempted) {
+  } else if (SuplaDevice.getDeviceMode() == Supla::DEVICE_MODE_NORMAL ||
+             hasLocalBindings()) {
+    if (!stackAttempted) {
       stackAttempted = true;
       const uint32_t heapBefore = ESP.getFreeHeap();
-      if (esp_coex_wifi_i154_enable() != ESP_OK) {
-        SUPLA_LOG_ERROR("WiFi/Zigbee coexistence failed to start");
-        return;
-      }
+      if (esp_coex_wifi_i154_enable() != ESP_OK)
+        SUPLA_LOG_WARNING("WiFi/Zigbee coexistence setup unavailable");
       stackStarted = Zigbee.begin(ZIGBEE_COORDINATOR);
       if (!stackStarted) {
         SUPLA_LOG_ERROR("Zigbee coordinator failed to start");
@@ -976,6 +1137,7 @@ void loop() {
         const uint32_t staticBuffers = sizeof(records) + sizeof(latest) +
             sizeof(sensors) + sizeof(thermometers) + sizeof(hygrometers) +
             sizeof(pending) + sizeof(profiles) + sizeof(networkQueue) +
+            sizeof(eventQueue) + sizeof(localActions) +
             sizeof(discovered) + ZigbeeInterview::staticStorageBytes();
         SUPLA_LOG_INFO("Zigbee coordinator started: heap %u -> %u B, static buffers %u B",
                        static_cast<unsigned>(heapBefore),
@@ -1009,14 +1171,23 @@ void loop() {
                    static_cast<unsigned>(ESP.getFreeHeap()));
   }
   if (interviewCompleted && interview.endpointCount) {
+    const auto *definition = ZigbeeDefinitions::find(interview);
     uint8_t sourceEndpoint = 0;
+    if (definition && definition->buttonProtocol !=
+                          ZigbeeDefinitions::ButtonProtocol::None)
+      for (uint8_t i = 0; i < interview.endpointCount && !sourceEndpoint; ++i)
+        for (uint8_t j = 0; j < interview.endpoints[i].outputCount; ++j)
+          if (interview.endpoints[i].output[j] == 0x0006) {
+            sourceEndpoint = interview.endpoints[i].id;
+            break;
+          }
     for (uint8_t i = 0; i < interview.endpointCount; ++i)
-      if (interview.endpoints[i].id != 242 && interview.endpoints[i].described) {
+      if (!sourceEndpoint && interview.endpoints[i].id != 242 &&
+          interview.endpoints[i].described) {
         sourceEndpoint = interview.endpoints[i].id;
         break;
       }
     if (!sourceEndpoint) sourceEndpoint = interview.endpoints[0].id;
-    const auto *definition = ZigbeeDefinitions::find(interview);
     portENTER_CRITICAL(&readingsLock);
     if (!discoveryPresent || discovered.endpoint != sourceEndpoint ||
         memcmp(discovered.ieee, interview.ieee, sizeof(interview.ieee)) != 0) {
@@ -1037,6 +1208,11 @@ void loop() {
     portEXIT_CRITICAL(&readingsLock);
     if ((interview.manufacturer[0] || interview.model[0]) && !saveConfig())
       SUPLA_LOG_WARNING("Zigbee interview save failed");
+    if (definition && definition->buttonProtocol !=
+                          ZigbeeDefinitions::ButtonProtocol::None &&
+        findRecord(interview.ieee, sourceEndpoint) < 0 &&
+        !ZigbeeBridge::addDiscovered(interview.ieee, sourceEndpoint))
+      SUPLA_LOG_WARNING("Zigbee button could not be added to SUPLA");
   }
   if (stackStarted && !stackStopped && tuyaGatewayStatusPending &&
       esp_zb_lock_acquire(0)) {
@@ -1090,6 +1266,45 @@ void loop() {
   }
   if (restartScheduled) return;
 
+  ZigbeeEvent zigbeeEvent = {};
+  bool hasZigbeeEvent = false;
+  uint16_t droppedEvents = 0;
+  portENTER_CRITICAL(&eventLock);
+  if (eventQueueCount) {
+    zigbeeEvent = eventQueue[eventQueueHead];
+    eventQueueHead = (eventQueueHead + 1) % kEventQueueSize;
+    --eventQueueCount;
+    hasZigbeeEvent = true;
+  }
+  droppedEvents = eventsDropped;
+  eventsDropped = 0;
+  portEXIT_CRITICAL(&eventLock);
+  if (droppedEvents)
+    SUPLA_LOG_WARNING("Zigbee local events dropped: %u", droppedEvents);
+  if (hasZigbeeEvent) {
+    const int sourceRecord = findRecord(zigbeeEvent.ieee, zigbeeEvent.endpoint);
+    if (sourceRecord >= 0 &&
+        records[sourceRecord].measurementType == MeasurementType::MotionIlluminance &&
+        (zigbeeEvent.event == LocalEvent::MotionDetected ||
+         zigbeeEvent.event == LocalEvent::MotionCleared))
+      dispatchLocalEvent(sourceRecord, zigbeeEvent.event);
+    else if (sourceRecord >= 0 && records[sourceRecord].measurementType ==
+                                      MeasurementType::ActionTrigger &&
+             zigbeeEvent.button == 1 &&
+             zigbeeEvent.event <= LocalEvent::Hold) {
+      auto *trigger = buttonTriggers[records[sourceRecord].channel - BASE_BUTTON];
+      if (trigger) {
+        dispatchLocalEvent(sourceRecord, zigbeeEvent.event);
+        const int action = zigbeeEvent.event == LocalEvent::SinglePress
+                               ? Supla::SEND_AT_SHORT_PRESS_x1
+                           : zigbeeEvent.event == LocalEvent::DoublePress
+                               ? Supla::SEND_AT_SHORT_PRESS_x2
+                               : Supla::SEND_AT_HOLD;
+        trigger->handleAction(0, action);
+      }
+    }
+  }
+
   PendingReading reading = {};
   portENTER_CRITICAL(&readingsLock);
   for (uint8_t i = 0; i < kMaxSensors; ++i)
@@ -1124,7 +1339,7 @@ void loop() {
     if (light && reading.hasIlluminance) light->setValue(reading.illuminance);
     if (light && reading.hasBattery)
       light->getChannel()->setBatteryLevel(reading.batteryLevel);
-  } else {
+  } else if (record.measurementType == MeasurementType::TemperatureHumidity) {
     auto sensor = sensors[record.channel - BASE_TEMP_HUMID];
     if (sensor) channel = sensor->getChannel();
     if (sensor) {
@@ -1139,6 +1354,16 @@ void loop() {
 }
 
 uint8_t deviceCount() { return recordCount; }
+
+Supla::LocalAction *actionSource(uint8_t channel) {
+  for (uint8_t i = 0; i < recordCount; ++i)
+    if (records[i].channel == channel &&
+        records[i].measurementType == MeasurementType::ActionTrigger &&
+        channel >= BASE_BUTTON && channel < BASE_LED &&
+        buttonTriggers[channel - BASE_BUTTON])
+      return &localActions[i];
+  return nullptr;
+}
 
 uint8_t networkDeviceCount() {
   return ZigbeeInterview::deviceCount();
@@ -1177,6 +1402,8 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
   info->motionDp = 0;
   info->illuminanceSource = {};
   info->requiredSignature = 0;
+  memcpy(info->localBindings, records[index].localBindings,
+         sizeof(info->localBindings));
   if (profileId == kStandardProfile) {
     info->mappingOrigin = MappingOrigin::StandardZcl;
   } else if (profileId < profileCount) {
@@ -1282,6 +1509,37 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
     portENTER_CRITICAL(&readingsLock);
     --recordCount;
     portEXIT_CRITICAL(&readingsLock);
+    return false;
+  }
+  restartScheduled = true;
+  SuplaDevice.scheduleSoftRestart(2000);
+  return true;
+}
+
+bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
+                      const LocalBinding bindings[3]) {
+  if (!ieee || !bindings) return false;
+  const int index = findRecord(ieee, endpoint);
+  if (index < 0) return false;
+  const bool buttonSource =
+      records[index].measurementType == MeasurementType::ActionTrigger;
+  const bool motionSource =
+      records[index].measurementType == MeasurementType::MotionIlluminance;
+  if ((!buttonSource || button != 1) && (!motionSource || button != 0))
+    return false;
+  if (motionSource && bindings[2].command != LocalCommand::None) return false;
+  for (uint8_t i = 0; i < 3; ++i) {
+    if (bindings[i].command > LocalCommand::Toggle) return false;
+    if (bindings[i].command != LocalCommand::None &&
+        (bindings[i].targetChannel == records[index].channel ||
+         !cm.getLocalActionTarget(bindings[i].targetChannel)))
+      return false;
+  }
+  LocalBinding previous[3] = {};
+  memcpy(previous, records[index].localBindings, sizeof(previous));
+  memcpy(records[index].localBindings, bindings, sizeof(previous));
+  if (!saveConfig()) {
+    memcpy(records[index].localBindings, previous, sizeof(previous));
     return false;
   }
   restartScheduled = true;

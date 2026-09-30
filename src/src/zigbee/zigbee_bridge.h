@@ -5,12 +5,15 @@
 #include <stdint.h>
 #include "zigbee_interview.h"
 
+namespace Supla { class LocalAction; }
+
 namespace ZigbeeBridge {
 enum class MeasurementType : uint8_t {
   Temperature = 1,
   TemperatureHumidity = 2,
   Humidity = 3,
   MotionIlluminance = 4,
+  ActionTrigger = 5,
 };
 struct Source {
   uint8_t dp;
@@ -25,6 +28,11 @@ enum class MappingOrigin : uint8_t {
   StandardZcl,
   UserProfile,
   BuiltinDefinition,
+};
+enum class LocalCommand : uint8_t { None, TurnOn, TurnOff, Toggle };
+struct LocalBinding {
+  uint8_t targetChannel;
+  LocalCommand command;
 };
 struct DeviceInfo {
   uint8_t ieee[8];
@@ -49,6 +57,7 @@ struct DeviceInfo {
   uint8_t motionDp;
   Source illuminanceSource;
   uint8_t requiredSignature;
+  LocalBinding localBindings[3];
 };
 using NetworkState = ZigbeeInterview::NetworkState;
 using NetworkDevice = ZigbeeInterview::NetworkDevice;
@@ -92,12 +101,15 @@ uint8_t deviceCount();
 uint8_t networkDeviceCount();
 bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
+Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
                          uint8_t motionDp = 0, Source illuminance = {});
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
                    MeasurementType selectedType = MeasurementType::TemperatureHumidity);
+bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
+                      const LocalBinding bindings[3]);
 bool isReady();
 bool isPairingOpen();
 bool openPairing();

@@ -8,10 +8,15 @@
 #include "zigbee_definitions.h"
 #include "../html/web_message.h"
 #include "../network/flash_web.h"
+#include "../device/channel_manager.h"
+#include "../device/device_config.h"
+#include <supla/channels/channel.h>
 
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+
+extern ChannelManager cm;
 
 namespace {
 int hexDigit(char c) {
@@ -65,6 +70,20 @@ bool parseDevice(const char *value, const char *prefix, uint8_t ieee[8], uint8_t
   return *endpoint != 0;
 }
 
+bool parseLocalAction(const char *value, uint8_t ieee[8], uint8_t *endpoint,
+                      uint8_t *button) {
+  constexpr size_t prefixSize = sizeof("local:") - 1;
+  if (!value || strncmp(value, "local:", prefixSize) != 0 ||
+      strlen(value) != prefixSize + 21 || value[prefixSize + 19] != ':' ||
+      value[prefixSize + 20] < '0' || value[prefixSize + 20] > '4')
+    return false;
+  char device[32] = {};
+  memcpy(device, value, prefixSize + 19);
+  if (!parseDevice(device, "local:", ieee, endpoint)) return false;
+  *button = value[prefixSize + 20] - '0';
+  return true;
+}
+
 uint8_t parseByte(const char *value) {
   if (!value || !*value) return 0;
   char *end = nullptr;
@@ -78,6 +97,7 @@ const char *measurementName(ZigbeeBridge::MeasurementType type) {
     case ZigbeeBridge::MeasurementType::TemperatureHumidity: return "Temperature + humidity";
     case ZigbeeBridge::MeasurementType::Humidity: return "Humidity";
     case ZigbeeBridge::MeasurementType::MotionIlluminance: return "Motion + illuminance";
+    case ZigbeeBridge::MeasurementType::ActionTrigger: return "Button (ActionTrigger)";
   }
   return "Unknown";
 }
@@ -211,7 +231,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         Supla::sendFlash(sender, PSTR("<p>Matched by manufacturer, model and EF00 cluster.</p>"));
       else if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile)
         Supla::sendFlash(sender, PSTR("<p>Matched by manufacturer and model.</p>"));
-      if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::StandardZcl) {
+      if (saved.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
+        Supla::sendFlash(sender, PSTR("<p>Actions: cluster 0x0006, Tuya command 0xFD; 0 = single, 1 = double, 2 = hold.</p>"));
+      } else if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::StandardZcl) {
         if (saved.measurementType != ZigbeeBridge::MeasurementType::Humidity)
           Supla::sendFlash(sender, PSTR("<p>Temperature: ZCL 0x0402, attribute 0x0000 / 100</p>"));
         if (saved.measurementType != ZigbeeBridge::MeasurementType::Temperature)
@@ -649,6 +671,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     else if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance &&
              device.hasIlluminance)
       snprintf(lastValue, sizeof(lastValue), "%.0f lx", device.illuminance);
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger)
+      snprintf(lastValue, sizeof(lastValue), "Press the button to send an action");
     else
       snprintf(lastValue, sizeof(lastValue), "Waiting for report");
     char row[380] = {};
@@ -675,6 +699,72 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
              lastValue);
     sender->send(row);
+    if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger ||
+        device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
+      const bool motionSource =
+          device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance;
+      snprintf(row, sizeof(row),
+               "<details><summary>Local control</summary>"
+               "<form method='post' action='/zigbee'>"
+               "<input type='hidden' name='zbAction' "
+               "value='local:%02X%02X%02X%02X%02X%02X%02X%02X:%02X:%u'>",
+               device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+               device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
+               device.endpoint, motionSource ? 0 : 1);
+      sender->send(row);
+      const char *buttonEvents[] = {"Single press", "Double press", "Hold"};
+      const char *motionEvents[] = {"Motion detected", "No motion"};
+      const char *commands[] = {"No local action", "Turn on", "Turn off", "Toggle"};
+      for (uint8_t event = 0; event < (motionSource ? 2 : 3); ++event) {
+        snprintf(row, sizeof(row), "<p>%s<br>Action: <select name='zbCommand%u'>",
+                 motionSource ? motionEvents[event] : buttonEvents[event], event);
+        sender->send(row);
+        for (uint8_t command = 0; command < 4; ++command) {
+          snprintf(row, sizeof(row), "<option value='%u'%s>%s</option>",
+                   command,
+                   device.localBindings[event].command ==
+                           static_cast<ZigbeeBridge::LocalCommand>(command)
+                       ? " selected" : "",
+                   commands[command]);
+          sender->send(row);
+        }
+        snprintf(row, sizeof(row),
+                 "</select><br>Local target: <select name='zbTarget%u'>"
+                 "<option value='255'>Select target</option>", event);
+        sender->send(row);
+        for (uint16_t target = 0; target < SUPLA_CHANNELMAXCOUNT; ++target) {
+          if (!cm.getLocalActionTarget(static_cast<uint8_t>(target))) continue;
+          auto *channel = Supla::Channel::GetByChannelNumber(target);
+          const bool relay = channel &&
+              channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
+          char targetLabel[64];
+          int gpio = -1;
+          if (relay)
+            for (uint8_t i = 0; i < config.channelCount; ++i)
+              if (config.channels[i].suplaChannelNumber == target &&
+                  channelBase(config.channels[i].type) == CHANNEL_RELAY) {
+                gpio = config.channels[i].gpio;
+                break;
+              }
+          if (relay && gpio >= 0)
+            snprintf(targetLabel, sizeof(targetLabel), "Relay / GPIO %d [%u]",
+                     gpio, target);
+          else
+            snprintf(targetLabel, sizeof(targetLabel), "%s [%u]",
+                     relay ? "Relay" : "RGBCCT", target);
+          snprintf(row, sizeof(row),
+                   "<option value='%u'%s>%s</option>", target,
+                   device.localBindings[event].targetChannel == target &&
+                           device.localBindings[event].command !=
+                               ZigbeeBridge::LocalCommand::None
+                       ? " selected" : "", targetLabel);
+          sender->send(row);
+        }
+        Supla::sendFlash(sender, PSTR("</select></p>"));
+      }
+      Supla::sendFlash(sender, PSTR("<button type='submit'>Save local control</button>"
+                                    "</form></details>"));
+    }
     if (device.measurementType == ZigbeeBridge::MeasurementType::MotionIlluminance) {
       snprintf(row, sizeof(row), "<div>Illuminance channel: %u</div>",
                device.illuminanceChannel);
@@ -704,6 +794,26 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 
 bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   if (!key || !value) return false;
+  if (strncmp(key, "zbTarget", 8) == 0 && key[8] >= '0' && key[8] <= '2' &&
+      !key[9]) {
+    char *end = nullptr;
+    const long target = strtol(value, &end, 10);
+    if (end != value && !*end &&
+        (target == 255 || (target >= 0 && target < SUPLA_CHANNELMAXCOUNT))) {
+      localBindings[key[8] - '0'].targetChannel = static_cast<uint8_t>(target);
+      localFieldsSeen |= 1 << (key[8] - '0');
+    }
+    return true;
+  }
+  if (strncmp(key, "zbCommand", 9) == 0 && key[9] >= '0' && key[9] <= '2' &&
+      !key[10]) {
+    if (strlen(value) == 1 && value[0] >= '0' && value[0] <= '3') {
+      localBindings[key[9] - '0'].command =
+          static_cast<ZigbeeBridge::LocalCommand>(value[0] - '0');
+      localFieldsSeen |= 1 << (key[9] - '0' + 3);
+    }
+    return true;
+  }
   if (strcmp(key, "tempDp") == 0) { temperature.dp = parseByte(value); return true; }
   if (strcmp(key, "tempDiv") == 0) { temperature.divisor = parseByte(value); return true; }
   if (strcmp(key, "humiDp") == 0) { humidity.dp = parseByte(value); return true; }
@@ -713,6 +823,10 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "lightDiv") == 0) { illuminance.divisor = parseByte(value); return true; }
   if (strcmp(key, "batteryDp") == 0) { batteryDp = parseByte(value); return true; }
   if (strcmp(key, "zbAction") != 0) return false;
+  if (parseLocalAction(value, localIeee, &localEndpoint, &localButton)) {
+    localSaveRequested = true;
+    return true;
+  }
   if (strcmp(value, "configure") == 0) {
     ZigbeeBridge::DiscoveredDevice device = {};
     if (ZigbeeBridge::getDiscoveredDevice(&device) && !device.recognized &&
@@ -793,6 +907,19 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
 }
 
 void ZigbeeParameter::onProcessingEnd() {
+  if (localSaveRequested) {
+    localSaveRequested = false;
+    if (localFieldsSeen == (localButton == 0 ? 0x1B : 0x3F) &&
+        ZigbeeBridge::setLocalBindings(localIeee, localEndpoint, localButton,
+                                       localBindings))
+      WebMessage::success("Zigbee local control saved. Restarting.", true,
+                          "/zigbee");
+    else
+      WebMessage::error("Could not save Zigbee local control");
+  }
+  memset(localBindings, 0, sizeof(localBindings));
+  localEndpoint = localButton = 0;
+  localFieldsSeen = 0;
   if (!saveRequested) return;
   saveRequested = false;
   ZigbeeBridge::DiscoveredDevice device = {};

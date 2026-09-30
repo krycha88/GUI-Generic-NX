@@ -603,6 +603,21 @@ void ChannelManager::initLeds() {
 }
 #endif
 
+#ifdef SUPLA_ZIGBEE
+Supla::ActionHandler *ChannelManager::getLocalActionTarget(uint8_t channel) const {
+#ifdef SUPLA_RELAY
+  auto relay = relays.find(channel);
+  if (relay != relays.end() && relay->second.ptr) return relay->second.ptr;
+#endif
+#ifdef SUPLA_RGBW
+  for (const auto &entry : leds)
+    if (entry.second.suplaChannel == channel && entry.second.ptr)
+      return entry.second.ptr;
+#endif
+  return nullptr;
+}
+#endif
+
 #ifdef SUPLA_BUTTON
 void ChannelManager::attachButtonToTargets(
     uint8_t group,

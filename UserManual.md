@@ -38,10 +38,24 @@ channel. Zigbee configuration versions 5 and 6 are read by the current firmware.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
 `SuplaDevice_ESP32C6_ZIGBEE` environment. It creates SUPLA temperature/humidity
-channels for saved sensors, then starts an ESP32-C6 Zigbee coordinator when
-Wi-Fi is ready in normal mode. SUPLA registration is not required for Zigbee;
-the Zigbee radio stays off while
-the configuration AP is active and pauses while Wi-Fi reconnects. Open the
+channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cluster
+are added as SUPLA ActionTrigger channels after interview and restart.
+Single, double and hold presses map to the corresponding SUPLA actions;
+enable the desired actions in SUPLA to receive them.
+For a saved Zigbee button or motion sensor, expand **Local control** under its
+SUPLA channel. Assign a local relay or RGBW channel and choose Turn on, Turn off
+or Toggle for each press or motion transition. Motion still updates its SUPLA
+binary sensor. Local actions use SuplaDevice's LocalAction mechanism and run
+independently of Wi-Fi, Internet and the SUPLA Cloud while the coordinator is
+running in normal mode. Saving the mapping
+restarts the gateway; the mapping stays in `/supla/zigbee` and is included in
+configuration backups.
+The coordinator starts in normal mode, even without a Wi-Fi connection. With
+saved local actions it also remains active in configuration mode, so those
+actions can continue without configured Wi-Fi.
+SUPLA registration is not required for Zigbee;
+without local actions the Zigbee radio stays off while the configuration AP is
+active. Open the
 **ZIGBEE** page in the local web interface and select **Pair new device**.
 The **Advanced / Raw Zigbee data** section shows the last received Zigbee
 command. Press a remote button and refresh the page to compare its cluster,
@@ -139,7 +153,10 @@ For relay, binary input and button sources, a second measurement may be
 selected as an optional condition. The action runs after the delay and when
 that measurement is above or below its threshold; invalid readings keep it
 pending. The opposite relay or binary-input transition cancels a pending
-action. Button events include Pressing 1x, press, release and hold. A delayed
+action. Zigbee motion sensors with a SUPLA channel appear as "Zigbee motion"
+and support ON/OFF events. Zigbee buttons with a SUPLA channel appear as
+"Zigbee button" and support Pressing 1x, Pressing 2x and hold. Other button
+events include press and release. A delayed
 measurement-source rule is cancelled when its source crosses back over the
 threshold. Delayed actions start on a source event, not on restart. The same
 relay may be the source and output, for example to switch it off after it
