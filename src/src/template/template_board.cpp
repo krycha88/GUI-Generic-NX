@@ -107,7 +107,7 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewRelay6:
     case NewRelay7:
     case NewRelay8:
-      return getFunctionByType(CHANNEL_RELAY);
+      return getFunctionByType(CHANNEL_RELAY_INVERTED);
 
     case NewRelay1i:
     case NewRelay2i:
@@ -117,7 +117,7 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewRelay6i:
     case NewRelay7i:
     case NewRelay8i:
-      return getFunctionByType(CHANNEL_RELAY_INVERTED);
+      return getFunctionByType(CHANNEL_RELAY);
 
     case NewButton1:
     case NewButton2:
@@ -218,7 +218,7 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const bool inverted = channelIsInverted(channel.type);
   switch (type) {
     case CHANNEL_RELAY:
-      return group <= 8 ? (inverted ? NewRelay1i : NewRelay1) + group - 1 : NewNone;
+      return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;
     case CHANNEL_BUTTON:
       return inverted ? (group <= 4 ? NewButton1n + group - 1 : NewNone) : (group <= 8 ? NewButton1 + group - 1 : NewNone);
     case CHANNEL_LED:
