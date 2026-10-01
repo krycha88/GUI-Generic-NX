@@ -34,7 +34,8 @@ jobs:
         run: pio run -e "${{ matrix.environment }}"
 
       - name: Report firmware size
-        run: stat -c '%n: %s bytes' ".pio/build/${{ matrix.environment }}/firmware.bin"
+        run: |
+          stat -c '%n: %s bytes' ".pio/build/${{ matrix.environment }}/firmware.bin"
 
       - name: Copy firmware binary
         run: |
