@@ -14,18 +14,18 @@
     "url": "https://github.com/ETLCPP/etl-arduino.git"
   },
   "build": {
-    "includeDir": "include"
+    "includeDir": "src"
   },
   "export": {
     "include": [
-      "include",
+      "src",
       "examples",
       "LICENSE",
       "README.md"
     ],
     "exclude": [
-      "include/etl/experimental",
-      "include/etl/deprecated",
+      "src/etl/experimental",
+      "src/etl/deprecated",
       "**/__vm",
       "**/.vs",
       "**/*.filters",

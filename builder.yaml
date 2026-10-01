@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.09.27.8"
+version: "26.09.30"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -63,6 +63,7 @@ Opis struktury:
         alertOff: '[opcja] Francuski komunikat przy wyłączeniu opcji'
   dla SEKCJA: Patrz element SECTIONS, gdzie jest SEKCJA i tłumaczenia jej nazwy
   dla SUPLA_OPTION: Identyfikatory opcji rozpoczynające się w GUI Generic od SUPLA_
+  dla alertOn i alertOff: 'W komunikatach (polskich i tłumaczeniach) dozwolony HTML: a (href z adresem http lub https), b, strong, i, em, u, code, br, p, ul, ol, li. Pozostałe znaczniki i atrybuty builder usuwa. Dosłowne znaki < i & zapisywać jako &lt; i &amp;. W name i desc tylko zwykły tekst'
   dla BOARDS: 'Układy obsługiwane przez firmware, pokazywane w builderze: klucz = identyfikator układu (esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3 — jak w polu soc), wartość = {} albo {"fqbn": "..."}, gdy płytka arduino-cli ma być inna niż domyślna. Brak sekcji = domyślna lista buildera'
 BOARDS:
   esp8266: {}
