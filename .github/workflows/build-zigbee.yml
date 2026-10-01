@@ -27,6 +27,16 @@ jobs:
       - name: Install PlatformIO
         run: pip install "platformio>=6.2.0"
 
+      - name: Read firmware version
+        id: version
+        run: |
+          version=$(sed -nE "s/.*BUILD_VERSION='\"([^\"]+)\"'.*/\1/p" platformio.ini | head -n 1)
+          if [ -z "$version" ]; then
+            echo "BUILD_VERSION was not found in platformio.ini"
+            exit 1
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
       - name: Fix PlatformIO SCons (avoid FortranCommon regression)
         run: pio pkg install -g -t "platformio/tool-scons@~4.41101.0"
 
@@ -40,10 +50,10 @@ jobs:
       - name: Copy firmware binary
         run: |
           mkdir -p release
-          cp ".pio/build/${{ matrix.environment }}/firmware.bin" "release/${{ matrix.artifact }}.bin"
+          cp ".pio/build/${{ matrix.environment }}/firmware.bin" "release/${{ matrix.artifact }}-${{ steps.version.outputs.value }}.bin"
 
       - name: Upload firmware artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: release/${{ matrix.artifact }}.bin
+          name: ${{ matrix.artifact }}-${{ steps.version.outputs.value }}
+          path: release/${{ matrix.artifact }}-${{ steps.version.outputs.value }}.bin
