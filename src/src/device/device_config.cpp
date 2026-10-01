@@ -7,6 +7,13 @@
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <supla-common/proto.h>
+#include <supla/channels/channel.h>
+#ifdef SUPLA_DS18B20
+#include <supla/sensor/multi_ds_handler_base.h>
+#endif
+#ifdef SUPLA_ZIGBEE
+#include "../zigbee/zigbee_bridge.h"
+#endif
 
 // ===================== DEFINICJE GLOBALNE =====================
 
@@ -53,13 +60,13 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText36, CHANNEL_BUTTON_RESISTOR_LADDER, BASE_BUTTON, true, false},
 #endif
 
-    {gpioFunctionsText7, CHANNEL_LED, BASE_LED, true, false},
-    {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_LED, true, false},
-    {gpioFunctionsText39, CHANNEL_STATUS_LED, BASE_LED, false, false},
-    {gpioFunctionsText39, CHANNEL_STATUS_LED_INVERTED, BASE_LED, false, false},
+    {gpioFunctionsText7, CHANNEL_LED, BASE_NONE, true, false},
+    {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_NONE, true, false},
+    {gpioFunctionsText39, CHANNEL_STATUS_LED, BASE_NONE, false, false},
+    {gpioFunctionsText39, CHANNEL_STATUS_LED_INVERTED, BASE_NONE, false, false},
 
 #ifdef SUPLA_DS18B20
-    {gpioFunctionsText9, CHANNEL_DS18X20, BASE_DS18X20, false, false},
+    {gpioFunctionsText9, CHANNEL_DS18X20, BASE_TEMP, false, false},
 #endif
 
 #ifdef SUPLA_DHT22
@@ -117,54 +124,100 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 const uint8_t gpioFunctionsCount = sizeof(gpioFunctions) / sizeof(gpioFunctions[0]);
 
 // ===================== IMPLEMENTACJA FUNKCJI =====================
-uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
-  if (base == BASE_NONE)
-    return 0xFF;
-
-  const uint8_t channelCount =
-      (base == BASE_TEMP_PRESS || base == BASE_TEMP_HUMID_PRESS) ? 2 : 1;
-
-  for (uint8_t offset = 0; offset < 16; offset++) {
-    uint8_t candidate = base + offset;
-    if (candidate + channelCount > SUPLA_CHANNELMAXCOUNT) continue;
-
-    bool used = false;
-    for (uint8_t channelOffset = 0; channelOffset < channelCount && !used;
-         channelOffset++) {
-      const uint8_t channelNumber = candidate + channelOffset;
-      for (uint8_t i = 0; i < config.channelCount; i++) {
-        if (config.channels[i].suplaChannelNumber == channelNumber) {
-          used = true;
-          break;
-        }
-      }
-
-      for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
-        const auto &sensor = config.i2cSensors[i];
-        if (!sensor.enabled)
-          continue;
-
-        if (sensor.suplaChannelNumber == channelNumber ||
-            ((sensor.type == I2C_SENSOR_BMP180 ||
-              sensor.type == I2C_SENSOR_BMP280 ||
-              sensor.type == I2C_SENSOR_BME280) &&
-             sensor.suplaChannelNumber + 1 == channelNumber)) {
-          used = true;
-          break;
-        }
-      }
-
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
-      if (Supla::IoExpander::isChannelUsed(channelNumber))
-        used = true;
+bool isSuplaChannelConfigured(uint8_t channelNumber) {
+#ifdef SUPLA_ZIGBEE
+  if (ZigbeeBridge::isChannelAssigned(channelNumber)) return true;
 #endif
-    }
+  return isLocalSuplaChannelConfigured(channelNumber);
+}
 
-    if (!used)
-      return candidate;
+uint8_t getReservedChannelSpan(ChannelType type) {
+#ifdef SUPLA_DS18B20
+  return channelBase(type) == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
+#else
+  (void)type;
+  return 1;
+#endif
+}
+
+bool isLocalSuplaChannelConfigured(uint8_t channelNumber) {
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    const uint8_t start = channel.suplaChannelNumber;
+    const uint16_t end = static_cast<uint16_t>(start) +
+                         getReservedChannelSpan(channel.type);
+    if (start < SUPLA_CHANNELMAXCOUNT &&
+        channelNumber >= start && channelNumber < end)
+      return true;
   }
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
+    const auto &sensor = config.i2cSensors[i];
+    if (!sensor.enabled) continue;
+    if (sensor.suplaChannelNumber == channelNumber ||
+        (sensor.pressureChannelNumber != 0xFF &&
+         sensor.pressureChannelNumber == channelNumber))
+      return true;
+  }
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  if (Supla::IoExpander::isChannelUsed(channelNumber)) return true;
+#endif
+  return false;
+}
 
+namespace {
+uint16_t rangeEnd(SuplaBase base) {
+  switch (base) {
+    case BASE_RELAY: return BASE_BUTTON;
+    case BASE_BUTTON: return BASE_ROLLER_SHUTTER;
+    case BASE_ROLLER_SHUTTER: return BASE_THERMOSTAT;
+    case BASE_THERMOSTAT: return BASE_ELECTRICITY_METER;
+    case BASE_ELECTRICITY_METER: return BASE_TEMP;
+    case BASE_TEMP: return BASE_TEMP_HUMID;
+    case BASE_TEMP_HUMID: return BASE_PRESSURE;
+    case BASE_PRESSURE: return BASE_BINARY_SENSOR;
+    case BASE_BINARY_SENSOR: return BASE_KPOP;
+    case BASE_KPOP: return BASE_SENSOR_COMMON;
+    case BASE_SENSOR_COMMON: return BASE_RGBW;
+    case BASE_RGBW: return SUPLA_CHANNELMAXCOUNT;
+    default: return 0;
+  }
+}
+
+bool channelsFree(uint16_t first, uint8_t width, uint8_t excluded,
+                  uint8_t secondExcluded = 0xFF) {
+  for (uint8_t offset = 0; offset < width; ++offset)
+    if (first + offset == excluded ||
+        first + offset == secondExcluded ||
+        isSuplaChannelConfigured(first + offset) ||
+        Supla::Channel::GetByChannelNumber(first + offset)) return false;
+  return true;
+}
+
+uint8_t freeInRange(uint16_t begin, uint16_t end, uint8_t width,
+                    uint8_t excluded = 0xFF,
+                    uint8_t secondExcluded = 0xFF) {
+  for (uint16_t candidate = begin; candidate + width <= end; ++candidate)
+    if (channelsFree(candidate, width, excluded, secondExcluded)) return candidate;
   return 0xFF;
+}
+}
+
+uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
+                              uint8_t excluded, uint8_t secondExcluded) {
+  if (!width || !rangeEnd(base) || base < BASE_TEMP || base >= BASE_RGBW)
+    return 0xFF;
+  const uint8_t primary = freeInRange(base, rangeEnd(base), width,
+                                      excluded, secondExcluded);
+  return primary != 0xFF ? primary :
+      freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width,
+                  excluded, secondExcluded);
+}
+
+uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
+  if (base == BASE_NONE) return 0xFF;
+  if (base >= BASE_TEMP && base < BASE_RGBW)
+    return findFreeSensorChannel(base);
+  return freeInRange(base, rangeEnd(base), 1);
 }
 
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
@@ -181,8 +234,8 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
     return findLowestFreeSuplaChannel(base);
   }
 
-  uint8_t candidate = base + (group - 1);
-  if (candidate >= SUPLA_CHANNELMAXCOUNT)
+  const uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
+  if (candidate >= rangeEnd(base))
     return findLowestFreeSuplaChannel(base);
 
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
@@ -201,8 +254,7 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
       return findLowestFreeSuplaChannel(base);
     }
   }
-
-  return candidate;
+  return static_cast<uint8_t>(candidate);
 }
 
 GpioFunction getGpioFunction(uint8_t index) {

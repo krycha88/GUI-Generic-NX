@@ -272,6 +272,7 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
+                    sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");
       for (uint8_t slot = 0; result && slot < 4; ++slot) {

@@ -100,30 +100,16 @@ enum SuplaBase : uint8_t
 
   BASE_RELAY = 0,
   BASE_BUTTON = 16,
-  BASE_LED = 32,
-  BASE_ROLLER_SHUTTER = 36,
-  BASE_THERMOSTAT = 40,
-
-  BASE_ELECTRICITY_METER = 45,
-
-  BASE_THERMOMETER = 48,
-  BASE_TEMP = 50,
-  BASE_TEMP_HUMID = 55,
-  BASE_TEMP_PRESS = 60,
-  BASE_TEMP_HUMID_PRESS = 65,
-  BASE_DS18X20 = 70,
-
-  BASE_KPOP = 80,
-
-  BASE_RGB = 90,
-  BASE_RGBW = 95,
-  BASE_DIMMER = 100,
-
-  BASE_CCT = 105,
-
-  BASE_BINARY_SENSOR = 110,
-
-  BASE_UNSUPPORTED = 124
+  BASE_ROLLER_SHUTTER = 32,
+  BASE_THERMOSTAT = 36,
+  BASE_ELECTRICITY_METER = 40,
+  BASE_TEMP = 43,
+  BASE_TEMP_HUMID = 53,
+  BASE_PRESSURE = 63,
+  BASE_BINARY_SENSOR = 65,
+  BASE_KPOP = 81,
+  BASE_SENSOR_COMMON = 97,
+  BASE_RGBW = 112
 };
 
 enum I2CSensorType : uint8_t
@@ -150,6 +136,7 @@ struct __attribute__((packed)) I2CSensorConfig {
   I2CSensorType type;
   bool enabled;
   uint8_t suplaChannelNumber;
+  uint8_t pressureChannelNumber;
 };
 
 struct GpioFunction {

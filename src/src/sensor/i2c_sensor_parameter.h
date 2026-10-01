@@ -21,6 +21,7 @@ struct I2CSensorDesc {
   uint8_t address;
   const char *label;
   SuplaBase base;
+  SuplaBase secondaryBase;
 };
 
 extern const I2CSensorDesc i2cSensorList[];

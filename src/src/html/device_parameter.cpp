@@ -284,6 +284,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         auto f = getFunctionByType(ch.type);
         if (f.name && f.grouped) {
           ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base);
+          if (ch.suplaChannelNumber == 0xFF) {
+            ch.group = oldGroup;
+            ch.suplaChannelNumber = oldChannel;
+            WebMessage::error("No free SUPLA channel");
+            return true;
+          }
         }
 
         saveGpioConfiguration(oldGroup != ch.group || oldChannel != ch.suplaChannelNumber);
@@ -371,8 +377,17 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       }
       else {
         if (!oldFunc.name || oldFunc.base != newFunc.base) {
-          ch.suplaChannelNumber = findLowestFreeSuplaChannel(newFunc.base);
+          ch.suplaChannelNumber = channelBase(newFunc.type) == CHANNEL_DS18X20 ?
+              findFreeSensorChannel(BASE_TEMP, getReservedChannelSpan(newFunc.type)) :
+              findLowestFreeSuplaChannel(newFunc.base);
         }
+      }
+
+      if (newFunc.base != BASE_NONE && ch.suplaChannelNumber == 0xFF) {
+        ch.type = oldType;
+        ch.suplaChannelNumber = oldChannel;
+        WebMessage::error("No free SUPLA channel");
+        return true;
       }
 
       saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber);
@@ -402,7 +417,14 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base);
   }
   else {
-    newCh.suplaChannelNumber = findLowestFreeSuplaChannel(newFunc.base);
+    newCh.suplaChannelNumber = channelBase(newFunc.type) == CHANNEL_DS18X20 ?
+        findFreeSensorChannel(BASE_TEMP, getReservedChannelSpan(newFunc.type)) :
+        findLowestFreeSuplaChannel(newFunc.base);
+  }
+
+  if (newFunc.base != BASE_NONE && newCh.suplaChannelNumber == 0xFF) {
+    WebMessage::error("No free SUPLA channel");
+    return true;
   }
 
   config.channelCount++;

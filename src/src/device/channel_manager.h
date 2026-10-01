@@ -3,7 +3,6 @@
 #include "channel_manager_config.h"
 #include "../sensor/i2c_sensor_parameter.h"
 
-#include <Embedded_Template_Library.h>
 #include <etl/flat_map.h>
 
 
@@ -50,6 +49,10 @@ class ChannelManager {
  public:
   void processAllChannels(const ChannelConfig channels[], uint8_t count);
   void initializeAll();
+
+#ifdef SUPLA_ZIGBEE
+  Supla::ActionHandler *getLocalActionTarget(uint8_t channel) const;
+#endif
 
 #ifdef SUPLA_BUTTON
   Supla::Control::Button *getButtonByChannelNumber(uint8_t channelNumber) const;

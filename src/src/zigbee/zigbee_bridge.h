@@ -1,0 +1,165 @@
+#pragma once
+
+#ifdef SUPLA_ZIGBEE
+
+#include <stdint.h>
+#include "zigbee_interview.h"
+
+namespace Supla { class LocalAction; }
+
+namespace ZigbeeBridge {
+enum class MeasurementType : uint8_t {
+  Temperature = 1,
+  TemperatureHumidity = 2,
+  Humidity = 3,
+  VirtualBinary = 4,
+  ActionTrigger = 5,
+  Kpop = 6,
+};
+struct Source {
+  uint8_t dp;
+  uint8_t divisor;
+};
+struct RawDp {
+  uint8_t dp;
+  uint8_t datatype;
+  int32_t value;
+};
+struct RawZcl {
+  uint16_t cluster;
+  uint16_t attribute;
+  uint8_t datatype;
+  int32_t value;
+};
+enum class MappingOrigin : uint8_t {
+  StandardZcl,
+  UserProfile,
+  BuiltinDefinition,
+};
+enum class LocalCommand : uint8_t { None, TurnOn, TurnOff, Toggle };
+struct LocalBinding {
+  uint8_t targetChannel;
+  LocalCommand command;
+};
+struct DeviceInfo {
+  uint8_t ieee[8];
+  uint8_t endpoint;
+  uint8_t channel;
+  MeasurementType measurementType;
+  float temperature;
+  float humidity;
+  bool hasTemperature;
+  bool hasHumidity;
+  bool binary;
+  bool hasBinary;
+  double kpop;
+  bool hasKpop;
+  uint8_t kpopUnit;
+  uint16_t binaryFunction;
+  uint8_t batteryLevel;
+  bool hasBattery;
+  MappingOrigin mappingOrigin;
+  Source temperatureSource;
+  Source humiditySource;
+  uint8_t batteryDp;
+  uint8_t binaryDp;
+  Source kpopSource;
+  uint16_t kpopCluster;
+  uint16_t kpopAttribute;
+  uint8_t requiredSignature;
+  LocalBinding localBindings[3];
+};
+using NetworkState = ZigbeeInterview::NetworkState;
+using NetworkDevice = ZigbeeInterview::NetworkDevice;
+struct DiscoveredDevice {
+  uint8_t ieee[8];
+  uint8_t endpoint;
+  char manufacturer[33];
+  char model[33];
+  RawDp values[12];
+  uint8_t valueCount;
+  RawZcl zclValues[8];
+  uint8_t zclValueCount;
+  bool recognized;
+  bool addedToSupla;
+  float temperature;
+  float humidity;
+  bool hasTemperature;
+  bool hasHumidity;
+  bool binary;
+  bool hasBinary;
+  double kpop;
+  bool hasKpop;
+  uint8_t batteryLevel;
+  bool hasBattery;
+};
+
+struct LastCommand {
+  uint8_t ieee[8];
+  uint16_t nwk;
+  uint16_t cluster;
+  uint8_t endpoint;
+  uint8_t sequence;
+  uint8_t command;
+  uint16_t payloadLength;
+  uint8_t payload[24];
+  uint8_t capturedLength;
+  uint32_t serial;
+};
+struct ButtonSignature {
+  uint8_t endpoint;
+  uint16_t cluster;
+  uint8_t command;
+  uint8_t length;
+  uint8_t payload[24];
+  bool enabled;
+};
+struct PhysicalButtonIdentity {
+  bool known;
+  uint8_t value;
+};
+constexpr uint8_t kMaxActionTriggerButtons = 16;
+struct ButtonConfiguration {
+  ButtonSignature signatures[3];
+};
+bool getLastCommand(LastCommand *command);
+bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
+                         uint8_t channel,
+                         ButtonSignature signatures[3]);
+bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
+                      const ButtonConfiguration buttons[],
+                      uint8_t buttonCount);
+
+void begin();
+bool isChannelAssigned(uint8_t channel);
+void loop();
+uint8_t deviceCount();
+uint8_t networkDeviceCount();
+bool getNetworkDevice(uint8_t index, NetworkDevice *info);
+bool getDevice(uint8_t index, DeviceInfo *info);
+Supla::LocalAction *actionSource(uint8_t channel);
+bool getDiscoveredDevice(DiscoveredDevice *info);
+bool configureDiscovered(MeasurementType type, Source temperature,
+                         Source humidity, uint8_t batteryDp,
+                         uint8_t binaryDp = 0, Source kpop = {},
+                         uint16_t kpopCluster = 0,
+                         uint16_t kpopAttribute = 0,
+                         uint8_t kpopUnit = 0,
+                         uint16_t binaryFunction = 0);
+bool setBinaryFunction(const uint8_t ieee[8], uint8_t endpoint,
+                       uint16_t function);
+bool setKpopUnit(const uint8_t ieee[8], uint8_t endpoint, uint8_t unit);
+bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
+                   MeasurementType selectedType = MeasurementType::TemperatureHumidity);
+bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
+                      const LocalBinding bindings[3]);
+bool isReady();
+bool isPairingOpen();
+bool openPairing();
+bool restartRequired();
+bool restartGateway();
+bool removeDevice(const uint8_t ieee[8], uint8_t endpoint);
+bool forgetNetworkDevice(const uint8_t ieee[8]);
+}
+
+#endif

@@ -9,23 +9,23 @@
 const I2CSensorDesc i2cSensorList[] = {
 
 #ifdef SUPLA_BMP280
-    {I2C_SENSOR_BMP280, 0x76, "BMP280", BASE_TEMP_PRESS},
+    {I2C_SENSOR_BMP280, 0x76, "BMP280", BASE_TEMP, BASE_PRESSURE},
 #endif
 
 #ifdef SUPLA_BMP180
-    {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP_PRESS},
+    {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP, BASE_PRESSURE},
 #endif
 
 #ifdef SUPLA_BME280
-    {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID_PRESS},
+    {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID, BASE_PRESSURE},
 #endif
 
 #ifdef SUPLA_BH1750
-    {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP},
+    {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP, BASE_NONE},
 #endif
 
 #ifdef SUPLA_OLED
-    {I2C_OLED, 0xFF, "OLED", BASE_NONE},
+    {I2C_OLED, 0xFF, "OLED", BASE_NONE, BASE_NONE},
 #endif
 };
 
@@ -157,6 +157,21 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
 
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == desc.type) {
+      if (enabled && !config.i2cSensors[i].enabled && desc.base != BASE_NONE) {
+        const bool hasSecondary = desc.secondaryBase != BASE_NONE;
+        const uint8_t primary = config.i2cSensors[i].suplaChannelNumber;
+        const uint8_t secondary = config.i2cSensors[i].pressureChannelNumber;
+        if (primary == 0xFF || isSuplaChannelConfigured(primary) ||
+            (hasSecondary && (secondary == 0xFF || secondary == primary ||
+                              isSuplaChannelConfigured(secondary)))) {
+          const uint8_t newPrimary = findFreeSensorChannel(desc.base);
+          const uint8_t newSecondary = hasSecondary ?
+              findFreeSensorChannel(desc.secondaryBase, 1, newPrimary) : 0xFF;
+          if (newPrimary == 0xFF || (hasSecondary && newSecondary == 0xFF)) return false;
+          config.i2cSensors[i].suplaChannelNumber = newPrimary;
+          config.i2cSensors[i].pressureChannelNumber = newSecondary;
+        }
+      }
       config.i2cSensors[i].enabled = enabled;
       saveChannels();
       return true;
@@ -166,9 +181,16 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   if (enabled) {
     for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
       if (config.i2cSensors[i].type == I2C_SENSOR_NONE || !config.i2cSensors[i].enabled) {
+        const uint8_t primary = desc.base == BASE_NONE ? 0xFF :
+            findFreeSensorChannel(desc.base);
+        const uint8_t secondary = desc.secondaryBase == BASE_NONE ? 0xFF :
+            findFreeSensorChannel(desc.secondaryBase, 1, primary);
+        if ((desc.base != BASE_NONE && primary == 0xFF) ||
+            (desc.secondaryBase != BASE_NONE && secondary == 0xFF)) return false;
         config.i2cSensors[i].type = desc.type;
         config.i2cSensors[i].enabled = true;
-        config.i2cSensors[i].suplaChannelNumber = findLowestFreeSuplaChannel(desc.base);
+        config.i2cSensors[i].suplaChannelNumber = primary;
+        config.i2cSensors[i].pressureChannelNumber = secondary;
         saveChannels();
         return true;
       }

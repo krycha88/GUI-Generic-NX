@@ -1,5 +1,10 @@
 #include <SuplaDevice.h>
 
+#ifdef SUPLA_ZIGBEE
+#include "src/zigbee/zigbee_bridge.h"
+#include "src/zigbee/zigbee_parameter.h"
+#endif
+
 #include <supla/network/esp_web_server.h>
 #include <supla/network/html/wifi_parameters.h>
 #ifdef SUPLA_BUTTON
@@ -80,7 +85,7 @@ Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_L
 #elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
 Supla::ESPETH ethernet(ETH_PHY_LAN8720, SUPLA_LAN_PHY_ADDR, SUPLA_LAN_MDC, SUPLA_LAN_MDIO, SUPLA_LAN_POWER, SUPLA_LAN_CLK_MODE);
 #endif
-Supla::LittleFsConfig configSupla;
+Supla::LittleFsConfig configSupla(2048);
 
 #define SAVE_PERIOD_NORMAL 5000  // 5 sekund
 #define SAVE_PERIOD_METER  600000  // 10 minut
@@ -154,6 +159,9 @@ void setup() {
   new Supla::Html::AuthParameters(&authServer);
 
   new Supla::Html::ToolsParameter(&authServer);
+#ifdef SUPLA_ZIGBEE
+  new Supla::Html::ZigbeeParameter;
+#endif
 
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON
@@ -172,6 +180,9 @@ void setup() {
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
+#ifdef SUPLA_ZIGBEE
+  ZigbeeBridge::begin();
+#endif
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   Supla::IoExpander::connectButtons(cm);
 #endif
@@ -197,6 +208,9 @@ void setup() {
 }
 
 void loop() {
+#ifdef SUPLA_ZIGBEE
+  ZigbeeBridge::loop();
+#endif
   // uint32_t now = millis();
 
   // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {

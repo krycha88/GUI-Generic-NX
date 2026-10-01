@@ -22,6 +22,9 @@
 
 #include "device_types.h"
 #include "device_config.h"
+#ifdef SUPLA_ZIGBEE
+#include "../zigbee/zigbee_bridge.h"
+#endif
 #ifdef SUPLA_BUTTON
 #include "channel_manager.h"
 extern ChannelManager cm;
@@ -71,6 +74,7 @@ constexpr uint8_t kButtonEventMask = 0x38;
 struct Binding : public Supla::ActionHandler {
   Supla::Channel *source = nullptr;
   Supla::Control::Button *button = nullptr;
+  Supla::LocalAction *zigbeeAction = nullptr;
   Supla::Channel *measurement = nullptr;
   Supla::Element *measurementElement = nullptr;
   Supla::ConditionGetter *getter = nullptr;
@@ -150,6 +154,7 @@ uint16_t buttonEvent(uint8_t flags) {
     case 2: return Supla::ON_PRESS;
     case 3: return Supla::ON_RELEASE;
     case 4: return Supla::ON_HOLD;
+    case 5: return Supla::ON_CLICK_2;
     default: return 0;
   }
 }
@@ -160,8 +165,18 @@ const char *triggerLabel(uint8_t flags) {
     case 2: return "press";
     case 3: return "release";
     case 4: return "hold";
+    case 5: return "Pressing 2x";
     default: return flags & kTriggerOn ? "ON" : "OFF";
   }
+}
+
+Supla::LocalAction *findZigbeeAction(uint8_t channel) {
+#ifdef SUPLA_ZIGBEE
+  return ZigbeeBridge::actionSource(channel);
+#else
+  (void)channel;
+  return nullptr;
+#endif
 }
 
 bool measurementMet(Supla::Channel *measurement, Supla::Element *element,
@@ -304,6 +319,9 @@ void unbind() {
     if (binding.button)
       Supla::LocalAction::DeleteAction(binding.button, &binding,
                                        binding.buttonEvent, Supla::TURN_ON);
+    if (binding.zigbeeAction)
+      Supla::LocalAction::DeleteAction(binding.zigbeeAction, &binding,
+                                       binding.buttonEvent, Supla::TURN_ON);
     delete binding.getter;
   }
   delete[] bindings;
@@ -368,6 +386,20 @@ void measurementLabel(uint8_t number, const char *measure, char *label,
 
 void stateSourceLabel(uint8_t number, char *label, size_t capacity) {
   auto *channel = Supla::Channel::GetByChannelNumber(number);
+#ifdef SUPLA_ZIGBEE
+  ZigbeeBridge::DeviceInfo device;
+  for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i)
+    if (ZigbeeBridge::getDevice(i, &device) && device.channel == number) {
+      if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
+        measurementLabel(number, "Zigbee button", label, capacity);
+        return;
+      }
+      if (device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
+        measurementLabel(number, "Zigbee binary", label, capacity);
+        return;
+      }
+    }
+#endif
   if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER)
     measurementLabel(number, "Button", label, capacity);
   else if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_BINARYSENSOR)
@@ -434,7 +466,7 @@ void load() {
     TimedRecord record;
     memcpy(&record, blob + 3 + blob[1] * sizeof(Record) +
                    i * sizeof(TimedRecord), sizeof(record));
-    if (record.delaySeconds > 3600 || record.flags > 39 ||
+    if (record.delaySeconds > 3600 || record.flags > 47 ||
         record.limit100 < -1000000 || record.limit100 > 10000000 ||
         (record.measurementSource != 255 && record.measure > Humidity)) continue;
     nextTimed[nextTimedCount++] = record;
@@ -516,11 +548,12 @@ void bind() {
     const bool isButton = sourceChannel &&
         sourceChannel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER;
     auto *button = isButton ? findButton(record.source) : nullptr;
+    auto *zigbeeAction = isButton ? findZigbeeAction(record.source) : nullptr;
     auto *element = isButton ? nullptr :
         Supla::Element::getElementByChannelNumber(record.source);
     auto *measurement = record.measurementSource == 255 ? nullptr :
                         Supla::Channel::GetByChannelNumber(record.measurementSource);
-    if (!target || (isButton ? (!button || !buttonEvent(record.flags)) :
+    if (!target || (isButton ? ((!button && !zigbeeAction) || !buttonEvent(record.flags)) :
                     (!element || !supportedSource(record.source, RelayState) ||
                      buttonEvent(record.flags))) ||
         (record.measurementSource != 255 &&
@@ -528,6 +561,7 @@ void bind() {
     Binding &binding = bindings[static_cast<uint16_t>(count) + i];
     binding.source = isButton ? nullptr : sourceChannel;
     binding.button = button;
+    binding.zigbeeAction = zigbeeAction;
     binding.stateSource = !isButton;
     binding.triggerOn = record.flags & kTriggerOn;
     binding.measurement = measurement;
@@ -544,6 +578,9 @@ void bind() {
     if (button) {
       binding.buttonEvent = buttonEvent(record.flags);
       button->addAction(Supla::TURN_ON, &binding, binding.buttonEvent, true);
+    } else if (zigbeeAction) {
+      binding.buttonEvent = buttonEvent(record.flags);
+      zigbeeAction->addAction(Supla::TURN_ON, &binding, binding.buttonEvent, true);
     } else {
       auto *source = static_cast<Supla::ElementWithChannelActions *>(element);
       binding.trigger = (record.flags & kTriggerOn) ?
@@ -669,7 +706,8 @@ void send(Supla::WebSender *sender) {
         for (uint8_t kind = Temperature; kind <= RelayState + 1; ++kind) {
           if (kind == RelayState + 1 ?
               (source->getChannelType() != SUPLA_CHANNELTYPE_ACTIONTRIGGER ||
-               !findButton(number)) : !supportedSource(number, kind)) continue;
+                !findButton(number) && !findZigbeeAction(number)) :
+               !supportedSource(number, kind)) continue;
           char label[96];
           if (kind == RelayState || kind == RelayState + 1)
             stateSourceLabel(number, label, sizeof(label));
@@ -688,6 +726,7 @@ void send(Supla::WebSender *sender) {
       sender->selectOption(3, "Button: press", false);
       sender->selectOption(4, "Button: release", false);
       sender->selectOption(5, "Button: hold", false);
+      sender->selectOption(9, "Button: Pressing 2x", false);
       sender->selectOption(6, "Measurement above threshold", false);
       sender->selectOption(7, "Measurement below threshold", false);
       sender->selectOption(8, "Follow source state (two immediate rules)", false);
@@ -779,7 +818,7 @@ bool handle(const char *key, const char *value) {
         ruleDraft.gateMeasure = selected % 8;
       } else editError = true;
     } else if (strcmp(field, "Trigger") == 0) {
-      if (selected >= 0 && selected <= 8) ruleDraft.trigger = selected;
+      if (selected >= 0 && selected <= 9) ruleDraft.trigger = selected;
       else editError = true;
     } else if (strcmp(field, "Action") == 0 || strcmp(field, "Compare") == 0) {
       if (selected != 0 && selected != 1) editError = true;
@@ -876,7 +915,9 @@ bool save() {
     const bool isButton = ruleDraft.kind == RelayState + 1;
     const bool sourceValid = isButton ?
         (sourceChannel && sourceChannel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER &&
-         findButton(ruleDraft.source) && ruleDraft.trigger >= 2 && ruleDraft.trigger <= 5) :
+          (findButton(ruleDraft.source) || findZigbeeAction(ruleDraft.source)) &&
+          ((ruleDraft.trigger >= 2 && ruleDraft.trigger <= 5) ||
+           ruleDraft.trigger == 9)) :
         (supportedSource(ruleDraft.source, RelayState) && ruleDraft.trigger <= 1);
     if (!findTarget(ruleDraft.target) || !sourceValid ||
         (ruleDraft.gateSource != 255 &&
@@ -886,7 +927,8 @@ bool save() {
     uint8_t flags = (ruleDraft.trigger == 0 ? kTriggerOn : 0) |
                     (ruleDraft.action ? kActionOn : 0) |
                     (ruleDraft.gateAbove ? kMeasureAbove : 0);
-    if (isButton) flags |= (ruleDraft.trigger - 1) << kButtonEventShift;
+    if (isButton) flags |= (ruleDraft.trigger == 9 ? 5 : ruleDraft.trigger - 1)
+                           << kButtonEventShift;
     TimedRecord next = {ruleDraft.target, ruleDraft.source,
                         ruleDraft.gateSource, ruleDraft.gateMeasure,
                         flags, ruleDraft.delaySeconds, ruleDraft.gateLimit100};

@@ -1,5 +1,137 @@
 # SuplaDeviceGUI user manual
 
+## Zigbee temperature and humidity sensor (ESP32-C6)
+
+The **ZIGBEE** page lists devices announced on the Zigbee network since the
+gateway started. Each entry shows its IEEE address, current NWK address and
+Join/Rejoin/Leave state. Pairing does not require a free SUPLA channel; an
+unknown device may join and remain visible without a supported measurement.
+The page separates network/interview status, the last received device data and
+saved SUPLA channels. Each channel entry shows the latest values received since
+the gateway started.
+The gateway saves device IEEE addresses and available Manufacturer/Model data.
+After a restart, saved devices appear as "Saved before restart" until they announce
+again; NWK addresses and measurement values are refreshed from live reports.
+"Forget from list" removes an entry without a SUPLA channel from this saved
+list; it does not remove the device from the Zigbee network.
+After an announcement, the gateway interviews one device at a time: it reads
+active endpoints, their simple descriptors and Basic attributes when available.
+The page shows interview status, endpoint IDs, profile/device IDs and bounded
+cluster lists. **Retry interview** repeats discovery without pairing or changing
+SUPLA channels. Sleeping battery devices may show Partial or Failed until they
+wake and answer; details are retained in RAM for the most recently interviewed
+device. Saved Manufacturer/Model data remains available after a restart.
+
+The gateway also lists standard ZCL temperature (0x0402) and humidity (0x0405)
+capabilities. A cluster in the endpoint descriptor is only a candidate; a
+valid measured-value report confirms it. Values are normalized from ZCL units
+before they reach SuplaDevice. Joining or confirming a capability does not
+create a SUPLA channel. For an endpoint with confirmed values, choose
+temperature, humidity, or both on the Zigbee page to add the corresponding
+SUPLA channel. Battery percentage from Power Configuration (0x0001) is
+attached to an existing sensor channel when the device reports it.
+
+For an unknown Tuya sensor, the profile wizard also offers an optional battery
+DP. Select a DP that reports a raw percentage from 0 to 100; the preview shows
+the received value before saving. The battery uses the sensor's existing SUPLA
+channel. The wizard can create an independent general purpose measurement
+(KPOP) channel from a numeric Tuya DP or a numeric ZCL attribute already
+received by the gateway. A motion profile can additionally create an optional
+illuminance channel with the `lx` unit. Choose the divisor and check the
+converted preview. Use dedicated SUPLA channels for temperature and humidity;
+pressure requires a dedicated Zigbee profile and is unavailable in this wizard.
+
+`SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
+`SuplaDevice_ESP32C6_ZIGBEE_4MB` environment. It creates SUPLA temperature/humidity
+channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cluster
+are added as SUPLA ActionTrigger channels after interview and restart.
+Single, double and hold presses map to the corresponding SUPLA actions;
+enable the desired actions in SUPLA to receive them.
+For a saved Zigbee button or motion sensor, expand **Local control** under its
+SUPLA channel. Assign a local relay or RGBW channel and choose Turn on, Turn off
+or Toggle for each press or motion transition. Motion still updates its SUPLA
+binary sensor. Local actions use SuplaDevice's LocalAction mechanism and run
+independently of Wi-Fi, Internet and the SUPLA Cloud while the coordinator is
+running in normal mode. Saving the mapping
+restarts the gateway; the mapping stays in `/supla/zigbee` and is included in
+configuration backups.
+The coordinator starts in normal mode, even without a Wi-Fi connection. With
+saved local actions it also remains active in configuration mode, so those
+actions can continue without configured Wi-Fi.
+SUPLA registration is not required for Zigbee;
+without local actions the Zigbee radio stays off while the configuration AP is
+active. Open the
+**ZIGBEE** page in the local web interface and select **Pair new device**.
+The **Advanced / Raw Zigbee data** section shows the last received Zigbee
+command. Press a remote button and refresh the page to compare its cluster,
+command and payload; only the latest command is held in RAM.
+The network accepts pairing for 180 seconds. Put a TH03Z
+(`TS0201`, `_TZ3000_dowj6gyi` or `_TZ3000_qsefbina`) into pairing mode during
+that interval. The device appears in the Zigbee network list after its
+announcement. Pairing alone does not assign a SUPLA channel. The gateway restarts
+if a channel is later added through configuration. The Zigbee stack stores the network and
+bindings across restarts. Device mappings and custom profiles are stored in
+`/supla/zigbee`.
+The ZIGBEE page also shows the IEEE address, endpoint, Manufacturer and Model
+of the last detected device, including devices that do not yet have a SUPLA
+channel. Open pairing, reset the sensor and refresh the page. This diagnostic
+raw measurements are kept in RAM until the gateway restarts. For an unknown Tuya
+device, the page shows its latest DP values. Select **Configure**, choose
+Temperature, Temperature + humidity, or Humidity, then select the DP source and
+format for each measurement. The preview shows the converted physical value.
+Calibration remains in SUPLA. Profiles are matched by Manufacturer and Model
+for subsequent devices. A saved GUI profile takes precedence over a built-in
+Tuya definition for the same device. Temperature-only devices use `BASE_TEMP`; temperature
+and humidity devices use `BASE_TEMP_HUMID`.
+For `_TZE200_3towulqd / TS0601`, automatic profile matching is disabled
+while manual setup is being tested. The manual wizard works with any unknown
+device reporting suitable values. It lists received DP values by datatype.
+For a known manufacturer and model it suggests the definition's DP mapping;
+otherwise it preselects a source only if there is one compatible candidate.
+When several numeric DPs exist, the wizard may tentatively suggest the only
+value above the 0–100 battery percentage range for illuminance. This does not
+identify the DP; change the lighting and confirm which raw value changes.
+Verify the live previews before saving. A manual motion and illuminance profile
+adds two SUPLA channels. For `_TZE200_3towulqd`, DP 1 is motion
+(0 = detected, 1 = clear), DP 12 is illuminance in lx, and DP 4 supplies the
+battery percentage. Motion uses a
+free channel in `BASE_BINARY_SENSOR` and illuminance uses a free channel in
+`BASE_KPOP`; both are allocated automatically. The sensor may report inflated
+illuminance values, so compare them with a reference before relying on lux
+thresholds.
+
+This variant stores up to 16 Zigbee devices, subject to the available SUPLA
+channel ranges. Temperature uses channels 50–54; humidity and combined
+temperature/humidity share channels 55–59. The ZIGBEE page lists IEEE addresses, endpoints
+and SUPLA channel numbers. Motion uses channels 110–123 and illuminance uses
+channels 80–89.
+**Remove** deletes a sensor's mapping and restarts
+the gateway even if the coordinator is temporarily unavailable. When active,
+the coordinator also asks a reachable sensor to leave the Zigbee network. Its SUPLA channel can be
+reused by the next sensor after restart. If the
+sensor is offline, reset it before pairing it again. The firmware does not yet verify
+Zigbee models for standard temperature/humidity reports. A small built-in
+definition reads Tuya temperature (DP 1 / 10) and humidity (DP 2) from
+`TS0601 / _TZE200_vvmbj46n` when its interview confirms input cluster
+`0xEF00`. Other Tuya models can use profiles created in the GUI; the firmware
+does not assume that every `TS0601` has the same DP mapping. Pair only intended
+sensors during the open interval. The C6
+partition table keeps the previous file-system location and uses
+the former coredump area for Zigbee network storage. Because the firmware
+uses nearly all of a 1,966,080-byte OTA slot, this environment enables
+`SUPLA_HTTP_UPDATE` with two OTA slots in 4 MB. Check the firmware size after
+building: each OTA image must fit in one slot.
+The **TOOLS** page accepts a firmware file for OTA updates. The first update
+to this partition layout must be uploaded over USB/UART. Flashing
+a device with existing coredump data may require erasing that area before
+first pairing.
+
+When backup support is enabled, the archive includes `/supla/zigbee` but does
+not include the Zigbee network partition;
+restoring onto a different ESP32-C6 requires pairing the sensor again.
+The experimental Zigbee configuration format is version 10. It does not read
+previous Zigbee configuration formats.
+
 `SUPLA_GPIO_PARAMETERS` is enabled automatically when `SUPLA_RELAY` or
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**
 page for relay, LED and binary-sensor active-state and pull-up settings.
@@ -25,7 +157,10 @@ For relay, binary input and button sources, a second measurement may be
 selected as an optional condition. The action runs after the delay and when
 that measurement is above or below its threshold; invalid readings keep it
 pending. The opposite relay or binary-input transition cancels a pending
-action. Button events include Pressing 1x, press, release and hold. A delayed
+action. Zigbee motion sensors with a SUPLA channel appear as "Zigbee motion"
+and support ON/OFF events. Zigbee buttons with a SUPLA channel appear as
+"Zigbee button" and support Pressing 1x, Pressing 2x and hold. Other button
+events include press and release. A delayed
 measurement-source rule is cancelled when its source crosses back over the
 threshold. Delayed actions start on a source event, not on restart. The same
 relay may be the source and output, for example to switch it off after it

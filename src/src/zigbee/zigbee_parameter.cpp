@@ -1,0 +1,1602 @@
+#include "zigbee_parameter.h"
+
+#ifdef SUPLA_ZIGBEE
+
+#include "zigbee_bridge.h"
+#include "zigbee_interview.h"
+#include "zigbee_capabilities.h"
+#include "zigbee_definitions.h"
+#include "../html/web_message.h"
+#include "../network/flash_web.h"
+#include "../device/channel_manager.h"
+#include "../device/device_config.h"
+#include <supla/channels/channel.h>
+#include <supla/channels/binary_sensor_channel.h>
+
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+
+extern ChannelManager cm;
+
+namespace {
+int hexDigit(char c) {
+  if (c >= '0' && c <= '9') return c - '0';
+  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+  return -1;
+}
+
+bool parseNetworkAction(const char *value, const char *prefix, uint8_t ieee[8]) {
+  const size_t offset = strlen(prefix);
+  if (!value || strncmp(value, prefix, offset) != 0 ||
+      strlen(value) != offset + 16)
+    return false;
+  for (uint8_t i = 0; i < 8; ++i) {
+    const int high = hexDigit(value[offset + 2 * i]);
+    const int low = hexDigit(value[offset + 1 + 2 * i]);
+    if (high < 0 || low < 0) return false;
+    ieee[7 - i] = (high << 4) | low;
+  }
+  return true;
+}
+
+const char *interviewState(ZigbeeInterview::State state) {
+  switch (state) {
+    case ZigbeeInterview::State::Joined: return "Waiting";
+    case ZigbeeInterview::State::Interviewing: return "Interviewing";
+    case ZigbeeInterview::State::Ready: return "Ready";
+    case ZigbeeInterview::State::Partial: return "Partial";
+    case ZigbeeInterview::State::Failed: return "Failed";
+    case ZigbeeInterview::State::Left: return "Left";
+  }
+  return "Unknown";
+}
+
+bool parseDevice(const char *value, const char *prefix, uint8_t ieee[8], uint8_t *endpoint) {
+  const size_t offset = strlen(prefix);
+  if (!value || strncmp(value, prefix, offset) != 0 ||
+      strlen(value) != offset + 19 || value[offset + 16] != ':')
+    return false;
+  for (uint8_t i = 0; i < 8; ++i) {
+    const int high = hexDigit(value[offset + 2 * i]);
+    const int low = hexDigit(value[offset + 1 + 2 * i]);
+    if (high < 0 || low < 0) return false;
+    ieee[7 - i] = (high << 4) | low;
+  }
+  const int high = hexDigit(value[offset + 17]);
+  const int low = hexDigit(value[offset + 18]);
+  if (high < 0 || low < 0) return false;
+  *endpoint = (high << 4) | low;
+  return *endpoint != 0;
+}
+
+bool parseLocalAction(const char *value, uint8_t ieee[8], uint8_t *endpoint,
+                      uint8_t *button) {
+  constexpr size_t prefixSize = sizeof("local:") - 1;
+  if (!value || strncmp(value, "local:", prefixSize) != 0 ||
+      strlen(value) != prefixSize + 21 || value[prefixSize + 19] != ':' ||
+      value[prefixSize + 20] < '0' || value[prefixSize + 20] > '4')
+    return false;
+  char device[32] = {};
+  memcpy(device, value, prefixSize + 19);
+  if (!parseDevice(device, "local:", ieee, endpoint)) return false;
+  *button = value[prefixSize + 20] - '0';
+  return true;
+}
+
+uint8_t parseByte(const char *value) {
+  if (!value || !*value) return 0;
+  char *end = nullptr;
+  const long parsed = strtol(value, &end, 10);
+  return *end || parsed < 1 || parsed > 255 ? 0 : static_cast<uint8_t>(parsed);
+}
+
+Supla::Html::ZigbeeSourceSelection parseSourceSelection(const char *value) {
+  Supla::Html::ZigbeeSourceSelection source = {};
+  if (value && strcmp(value, "N") == 0) return source;
+  source.kind = Supla::Html::ZigbeeSourceSelection::Kind::Invalid;
+  if (!value) return source;
+  if (value[0] == 'D') {
+    source.dp = parseByte(value + 1);
+    if (source.dp)
+      source.kind = Supla::Html::ZigbeeSourceSelection::Kind::TuyaDp;
+  } else if (value[0] == 'Z' && strlen(value) == 9) {
+    uint32_t address = 0;
+    for (uint8_t i = 1; i < 9; ++i) {
+      const int digit = hexDigit(value[i]);
+      if (digit < 0) return source;
+      address = (address << 4) | digit;
+    }
+    source.cluster = address >> 16;
+    source.attribute = address;
+    source.kind = Supla::Html::ZigbeeSourceSelection::Kind::Zcl;
+  }
+  return source;
+}
+
+const char *measurementName(ZigbeeBridge::MeasurementType type) {
+  switch (type) {
+    case ZigbeeBridge::MeasurementType::Temperature: return "Temperature";
+    case ZigbeeBridge::MeasurementType::TemperatureHumidity: return "Temperature + humidity";
+    case ZigbeeBridge::MeasurementType::Humidity: return "Humidity";
+    case ZigbeeBridge::MeasurementType::VirtualBinary: return "VirtualBinary";
+    case ZigbeeBridge::MeasurementType::ActionTrigger: return "Button (ActionTrigger)";
+    case ZigbeeBridge::MeasurementType::Kpop: return "General-purpose measurement (KPOP)";
+  }
+  return "Unknown";
+}
+
+enum SourceSlot : uint8_t { TemperatureSource, HumiditySource,
+                            KpopSource, BinarySource };
+
+bool supportsZclSource(SourceSlot slot, const ZigbeeBridge::RawZcl &value) {
+  if (slot == TemperatureSource)
+    return value.cluster == 0x0402 && value.attribute == 0 &&
+           value.datatype == 0x29;
+  if (slot == HumiditySource)
+    return value.cluster == 0x0405 && value.attribute == 0 &&
+           value.datatype == 0x21;
+  if (slot == BinarySource)
+    return value.cluster == 0x0406 && value.attribute == 0 &&
+           (value.datatype == 0x18 || value.datatype == 0x20);
+  if (value.cluster == 0x0400)
+    return value.attribute == 0 && value.datatype == 0x21;
+  const bool numeric = value.datatype == 0x18 || value.datatype == 0x20 ||
+                       value.datatype == 0x21 || value.datatype == 0x23 ||
+                       value.datatype == 0x28 || value.datatype == 0x29 ||
+                       value.datatype == 0x2B;
+  return numeric && value.cluster != 0x0000 && value.cluster != 0x0001 &&
+         value.cluster != 0x0006 && value.cluster != 0x0406 &&
+         value.cluster != 0x0500 && value.cluster != 0x0702 &&
+         value.cluster != 0x0B04;
+}
+
+void sendKpopUnit(Supla::WebSender *sender, uint8_t selected);
+
+void sendSource(Supla::WebSender *sender, SourceSlot slot,
+                const ZigbeeBridge::DiscoveredDevice &device,
+                uint8_t suggestedDp = 0, uint8_t suggestedDivisor = 1,
+                uint8_t suggestedUnit = 0) {
+  const char *labels[] = {"Temperature", "Humidity", "KPOP", "VirtualBinary"};
+  const char *divisors[] = {"tempDiv", "humiDiv", "kpopDiv"};
+  char line[320] = {};
+  snprintf(line, sizeof(line),
+           "<p>%s</p><label>Source"
+           "<select name='source%u' id='source%u' onchange='zbSourcePreview(%u)'>"
+           "<option value='N'>%s</option>", labels[slot], slot, slot, slot,
+           slot == KpopSource ? "None" : "Select source");
+  sender->send(line);
+  for (uint8_t i = 0; i < device.valueCount; ++i) {
+    const auto &value = device.values[i];
+    if (slot == BinarySource
+            ? value.datatype != 0x04 || value.value < 0 || value.value > 1 ||
+                  value.dp == 0xFF
+            : value.datatype != 0x02)
+      continue;
+    snprintf(line, sizeof(line),
+             "<option value='D%u' data-raw='%ld'%s>Tuya DP %u (raw %ld)</option>",
+             value.dp, static_cast<long>(value.value),
+             suggestedDp && value.dp == suggestedDp ? " selected" : "",
+             value.dp, static_cast<long>(value.value));
+    sender->send(line);
+  }
+  bool hasStandardZcl = false;
+  for (uint8_t i = 0; i < device.zclValueCount; ++i)
+    if (supportsZclSource(slot, device.zclValues[i]))
+      hasStandardZcl = true;
+  if (!hasStandardZcl && slot == TemperatureSource && device.hasTemperature) {
+    snprintf(line, sizeof(line),
+             "<option value='Z04020000' data-raw='%.0f'%s>ZCL Temperature Measurement</option>",
+             device.temperature * 100, !suggestedDp ? " selected" : "");
+    sender->send(line);
+  } else if (!hasStandardZcl && slot == HumiditySource && device.hasHumidity) {
+    snprintf(line, sizeof(line),
+             "<option value='Z04050000' data-raw='%.0f'%s>ZCL Relative Humidity</option>",
+             device.humidity * 100, !suggestedDp ? " selected" : "");
+    sender->send(line);
+  }
+  for (uint8_t i = 0; i < device.zclValueCount; ++i) {
+    const auto &value = device.zclValues[i];
+    if (!supportsZclSource(slot, value)) continue;
+    const char *name = slot == TemperatureSource ? "Temperature Measurement"
+                       : slot == HumiditySource ? "Relative Humidity"
+                       : slot == BinarySource ? "Occupancy Sensing"
+                       : value.cluster == 0x0400 ? "Illuminance Measurement"
+                       : "measurement";
+    snprintf(line, sizeof(line),
+             "<option value='Z%04X%04X' data-raw='%ld'%s>ZCL %s 0x%04X / 0x%04X (raw %ld)</option>",
+             value.cluster, value.attribute, static_cast<long>(value.value),
+             !suggestedDp && slot != KpopSource ? " selected" : "",
+             name, value.cluster, value.attribute, static_cast<long>(value.value));
+    sender->send(line);
+  }
+  Supla::sendFlash(sender, PSTR("</select></label>"));
+  if (slot == KpopSource) {
+    Supla::sendFlash(sender, PSTR("<div id='kpopExtras'>"));
+    sendKpopUnit(sender, suggestedUnit);
+  }
+  if (slot != BinarySource) {
+    snprintf(line, sizeof(line),
+             "<label id='format%u'>Format<select name='%s' id='div%u' onchange='zbSourcePreview(%u)'>"
+             "<option value='1'%s>1</option><option value='10'%s>0.1</option>"
+             "<option value='100'%s>0.01</option></select></label>",
+             slot, divisors[slot], slot, slot,
+             suggestedDivisor == 1 ? " selected" : "",
+             suggestedDivisor == 10 ? " selected" : "",
+             suggestedDivisor == 100 ? " selected" : "");
+    sender->send(line);
+  }
+  snprintf(line, sizeof(line),
+           "<p>Preview: <span id='preview%u'>Select a source</span></p>%s",
+           slot, slot == KpopSource ? "</div>" : "");
+  sender->send(line);
+}
+
+uint8_t soleCandidate(const ZigbeeBridge::DiscoveredDevice &device,
+                      uint8_t datatype, int32_t minimum, int32_t maximum) {
+  uint8_t candidate = 0;
+  for (uint8_t i = 0; i < device.valueCount; ++i) {
+    const auto &value = device.values[i];
+    if (value.datatype != datatype || value.value < minimum ||
+        value.value > maximum) continue;
+    if (candidate) return 0;
+    candidate = value.dp;
+  }
+  return candidate;
+}
+
+
+void sendBinaryFunction(Supla::WebSender *sender, uint16_t selected) {
+  struct FunctionOption { uint16_t function; const char *name; };
+  static const FunctionOption options[] = {
+      {SUPLA_CHANNELFNC_NONE, "Disabled"},
+      {SUPLA_CHANNELFNC_NOLIQUIDSENSOR, "No liquid"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_DOOR, "Door opening"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_WINDOW, "Window opening"},
+      {SUPLA_CHANNELFNC_HOTELCARDSENSOR, "Hotel card"},
+      {SUPLA_CHANNELFNC_ALARMARMAMENTSENSOR, "Alarm armament"},
+      {SUPLA_CHANNELFNC_MAILSENSOR, "Mail"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_ROLLERSHUTTER, "Roller shutter opening"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_ROOFWINDOW, "Roof window opening"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_GARAGEDOOR, "Garage door opening"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_GATE, "Gate opening"},
+      {SUPLA_CHANNELFNC_OPENINGSENSOR_GATEWAY, "Gateway opening"},
+      {SUPLA_CHANNELFNC_CONTAINER_LEVEL_SENSOR, "Container level"},
+      {SUPLA_CHANNELFNC_FLOOD_SENSOR, "Flood"},
+      {SUPLA_CHANNELFNC_BINARY_SENSOR, "Binary sensor"},
+      {SUPLA_CHANNELFNC_MOTION_SENSOR, "Motion sensor"},
+  };
+  Supla::BinarySensorChannel channel;
+  Supla::sendFlash(sender, PSTR("<label>SUPLA channel function<select name='binaryFunction'>"));
+  for (const auto &option : options) {
+    if (!channel.isFunctionValid(option.function)) continue;
+    char line[112] = {};
+    snprintf(line, sizeof(line), "<option value='%u'%s>%s</option>",
+             option.function, option.function == selected ? " selected" : "",
+             option.name);
+    sender->send(line);
+  }
+  Supla::sendFlash(sender, PSTR("</select></label>"));
+}
+
+const char *kpopUnitName(uint8_t unit) {
+  switch (unit) {
+    case 1: return " lx";
+    case 2: return " \xC2\xB0" "C";
+    case 3: return " %";
+    default: return "";
+  }
+}
+
+void sendKpopUnit(Supla::WebSender *sender, uint8_t selected) {
+  Supla::sendFlash(sender, PSTR("<label>Unit<select name='kpopUnit' id='kpopUnit' onchange=\"if(typeof zbSourcePreview==='function')zbSourcePreview(2)\">"));
+  const char *names[] = {"No unit", "lx", "&deg;C", "%"};
+  for (uint8_t i = 0; i < 4; ++i) {
+    char option[80] = {};
+    snprintf(option, sizeof(option), "<option value='%u'%s>%s</option>",
+             i, i == selected ? " selected" : "", names[i]);
+    sender->send(option);
+  }
+  Supla::sendFlash(sender, PSTR("</select></label>"));
+}
+}  // namespace
+
+namespace Supla {
+namespace Html {
+
+ZigbeeParameter::ZigbeeParameter()
+    : Supla::CustomHtmlElement("/zigbee", HTML_SECTION_BUTTON_AFTER) {}
+
+void ZigbeeParameter::send(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/zigbee'\">ZIGBEE</button>"));
+}
+
+void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
+  auto sendNetworkDetails = [&](const ZigbeeBridge::NetworkDevice &device,
+                                bool added, uint8_t endpointFilter) {
+    const char *state = device.state == ZigbeeBridge::NetworkState::Left
+                            ? "Left"
+                            : device.state == ZigbeeBridge::NetworkState::Saved
+                                  ? "Saved before restart"
+                            : device.state == ZigbeeBridge::NetworkState::Rejoined
+                                  ? "Rejoined" : "Joined";
+    char row[180] = {};
+    char nwk[8] = "unknown";
+    if (device.state != ZigbeeBridge::NetworkState::Saved)
+      snprintf(nwk, sizeof(nwk), "0x%04X", device.nwk);
+    if (added)
+      snprintf(row, sizeof(row), "<p>NWK: %s; State: %s</p>", nwk, state);
+    else
+      snprintf(row, sizeof(row),
+               "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X"
+               "<br>NWK: %s<br>State: %s</p>",
+               device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+               device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
+               nwk, state);
+    sender->send(row);
+    for (uint8_t savedIndex = 0; savedIndex < ZigbeeBridge::deviceCount();
+         ++savedIndex) {
+      ZigbeeBridge::DeviceInfo saved = {};
+      if (!ZigbeeBridge::getDevice(savedIndex, &saved) ||
+          memcmp(saved.ieee, device.ieee, sizeof(device.ieee)) != 0 ||
+          (added && saved.endpoint != endpointFilter))
+        continue;
+      const char *origin = saved.mappingOrigin == ZigbeeBridge::MappingOrigin::StandardZcl
+                               ? "standard ZCL"
+                           : saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile
+                               ? "profile configured in GUI"
+                               : "built-in device definition";
+      snprintf(row, sizeof(row),
+               "<p>SUPLA channel %u%s, endpoint %u: %s</p>",
+               saved.channel,
+               saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary
+                   ? " (VirtualBinary)" : "",
+               saved.endpoint, origin);
+      sender->send(row);
+      if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
+          saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile) {
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"));
+        sendBinaryFunction(sender, saved.binaryFunction);
+        snprintf(row, sizeof(row),
+                 "<button name='zbAction' value='function:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Save channel function</button></form>",
+                 saved.ieee[7], saved.ieee[6], saved.ieee[5], saved.ieee[4],
+                 saved.ieee[3], saved.ieee[2], saved.ieee[1], saved.ieee[0],
+                 saved.endpoint);
+        sender->send(row);
+      }
+      if (saved.measurementType == ZigbeeBridge::MeasurementType::Kpop &&
+          saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile) {
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"));
+        sendKpopUnit(sender, saved.kpopUnit);
+        snprintf(row, sizeof(row),
+                 "<button name='zbAction' value='unit:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Save KPOP unit</button></form>",
+                 saved.ieee[7], saved.ieee[6], saved.ieee[5], saved.ieee[4],
+                 saved.ieee[3], saved.ieee[2], saved.ieee[1], saved.ieee[0],
+                 saved.endpoint);
+        sender->send(row);
+      }
+      if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::BuiltinDefinition &&
+          (saved.requiredSignature & ZigbeeInterview::kTuyaSignature))
+        Supla::sendFlash(sender, PSTR("<p>Matched by manufacturer, model and EF00 cluster.</p>"));
+      else if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile &&
+               saved.measurementType != ZigbeeBridge::MeasurementType::ActionTrigger)
+        Supla::sendFlash(sender, PSTR("<p>Matched by manufacturer and model.</p>"));
+      if (saved.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
+        if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::BuiltinDefinition)
+          Supla::sendFlash(sender, PSTR("<p>Actions: cluster 0x0006, Tuya command 0xFD; 0 = single, 1 = double, 2 = hold.</p>"));
+        else {
+          ZigbeeBridge::ButtonSignature signatures[3] = {};
+          if (ZigbeeBridge::getButtonSignatures(saved.ieee, saved.endpoint,
+                                                 saved.channel, signatures))
+            for (uint8_t event = 0; event < 3; ++event) {
+              const auto &signature = signatures[event];
+              char payloadHex[49] = {};
+              for (uint8_t i = 0; i < signature.length; ++i)
+                snprintf(payloadHex + i * 2, sizeof(payloadHex) - i * 2,
+                         "%02X", signature.payload[i]);
+              snprintf(row, sizeof(row), "<p>%s: %s</p>",
+                       event == 0 ? "Single click" : event == 1 ? "Double click" : "Hold",
+                       signature.enabled ? "Learned" : "Not learned");
+              sender->send(row);
+              if (signature.enabled) {
+                snprintf(row, sizeof(row),
+                         "<p>endpoint=%u cluster=0x%04X command=0x%02X payload=%s</p>",
+                         signature.endpoint, signature.cluster, signature.command, payloadHex);
+                sender->send(row);
+              }
+            }
+        }
+      } else if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::StandardZcl) {
+        if (saved.measurementType != ZigbeeBridge::MeasurementType::Humidity)
+          Supla::sendFlash(sender, PSTR("<p>Temperature: ZCL 0x0402, attribute 0x0000 / 100</p>"));
+        if (saved.measurementType != ZigbeeBridge::MeasurementType::Temperature)
+          Supla::sendFlash(sender, PSTR("<p>Humidity: ZCL 0x0405, attribute 0x0000 / 100</p>"));
+        Supla::sendFlash(sender, PSTR("<p>Battery, if reported: ZCL 0x0001, attribute 0x0021 / 2</p>"));
+      } else {
+        if ((saved.measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+             saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity) &&
+            saved.temperatureSource.dp) {
+          snprintf(row, sizeof(row), "<p>Temperature: DP %u / %u</p>",
+                   saved.temperatureSource.dp, saved.temperatureSource.divisor);
+          sender->send(row);
+        } else if (saved.measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+                   saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity)
+          Supla::sendFlash(sender, PSTR("<p>Temperature: standard ZCL 0x0402</p>"));
+        if ((saved.measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+             saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity) &&
+            saved.humiditySource.dp) {
+          snprintf(row, sizeof(row), "<p>Humidity: DP %u / %u</p>",
+                   saved.humiditySource.dp, saved.humiditySource.divisor);
+          sender->send(row);
+        } else if (saved.measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+                   saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity)
+          Supla::sendFlash(sender, PSTR("<p>Humidity: standard ZCL 0x0405</p>"));
+        if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
+            saved.binaryDp == 0xFF)
+          Supla::sendFlash(sender, PSTR("<p>VirtualBinary source: standard ZCL Occupancy Sensing</p>"));
+        else if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
+                 saved.binaryDp) {
+          snprintf(row, sizeof(row), "<p>VirtualBinary source: DP %u (0 = active, 1 = inactive)</p>",
+                   saved.binaryDp);
+          sender->send(row);
+        } else if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary)
+          Supla::sendFlash(sender, PSTR("<p>VirtualBinary source: standard ZCL Occupancy Sensing</p>"));
+        if (saved.measurementType == ZigbeeBridge::MeasurementType::Kpop &&
+            saved.kpopSource.dp) {
+          snprintf(row, sizeof(row), "<p>Measurement: DP %u / %u%s</p>",
+                   saved.kpopSource.dp,
+                   saved.kpopSource.divisor,
+                   kpopUnitName(saved.kpopUnit));
+          sender->send(row);
+        } else if (saved.measurementType == ZigbeeBridge::MeasurementType::Kpop &&
+                   saved.kpopCluster) {
+          snprintf(row, sizeof(row),
+                   "<p>Measurement: ZCL 0x%04X / 0x%04X / %u%s</p>",
+                   saved.kpopCluster, saved.kpopAttribute,
+                   saved.kpopSource.divisor,
+                   kpopUnitName(saved.kpopUnit));
+          sender->send(row);
+        }
+        if (saved.batteryDp) {
+          snprintf(row, sizeof(row), "<p>Battery: DP %u (raw %%)</p>",
+                   saved.batteryDp);
+          sender->send(row);
+        }
+      }
+    }
+    ZigbeeInterview::Info interview = {};
+    if (ZigbeeInterview::get(device.ieee, &interview)) {
+      char detail[190] = {};
+      snprintf(detail, sizeof(detail),
+               "<p>Interview: %s; endpoints: %u%s</p>",
+               interviewState(interview.state), interview.endpointCount,
+               interview.truncated ? " (limited)" : "");
+      sender->send(detail);
+      if (!added) {
+        snprintf(detail, sizeof(detail),
+                 "<form method='post' action='/zigbee'><button name='zbAction' value='forget:%02X%02X%02X%02X%02X%02X%02X%02X'>Forget from list</button></form>",
+                 device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+                 device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0]);
+        sender->send(detail);
+      }
+      for (uint8_t capabilityIndex = 0;
+           capabilityIndex < interview.capabilityCount; ++capabilityIndex) {
+        const auto &capability = interview.capabilities[capabilityIndex];
+        if (added && capability.endpoint != endpointFilter) continue;
+        if (capability.candidates & ZigbeeCapabilities::Temperature) {
+          snprintf(detail, sizeof(detail),
+                   "<p>Endpoint %u temperature: %s</p>", capability.endpoint,
+                   capability.confirmed & ZigbeeCapabilities::Temperature
+                       ? "confirmed by ZCL value" : "cluster declared; awaiting ZCL value");
+          sender->send(detail);
+        }
+        if (capability.candidates & ZigbeeCapabilities::Humidity) {
+          snprintf(detail, sizeof(detail),
+                   "<p>Endpoint %u humidity: %s</p>", capability.endpoint,
+                   capability.confirmed & ZigbeeCapabilities::Humidity
+                       ? "confirmed by ZCL value" : "cluster declared; awaiting ZCL value");
+          sender->send(detail);
+        }
+        if (capability.candidates & ZigbeeCapabilities::Battery) {
+          snprintf(detail, sizeof(detail),
+                   "<p>Endpoint %u battery: %s</p>", capability.endpoint,
+                   capability.confirmed & ZigbeeCapabilities::Battery
+                       ? "confirmed by ZCL value"
+                       : "cluster declared; awaiting ZCL value");
+          sender->send(detail);
+        }
+        if (capability.confirmed && device.state != ZigbeeBridge::NetworkState::Saved) {
+          bool endpointAdded = false;
+          for (uint8_t savedIndex = 0; savedIndex < ZigbeeBridge::deviceCount(); ++savedIndex) {
+            ZigbeeBridge::DeviceInfo saved = {};
+            if (ZigbeeBridge::getDevice(savedIndex, &saved) &&
+                memcmp(saved.ieee, device.ieee, 8) == 0 &&
+                saved.endpoint == capability.endpoint)
+              endpointAdded = true;
+          }
+          if (!endpointAdded) {
+            char action[180] = {};
+            const uint8_t confirmed = capability.confirmed;
+            const char *prefixes[] = {"addt:", "addh:", "add:"};
+            const char *labels[] = {"temperature", "humidity", "temperature + humidity"};
+            const uint8_t required[] = {ZigbeeCapabilities::Temperature,
+                                        ZigbeeCapabilities::Humidity,
+                                        ZigbeeCapabilities::Temperature | ZigbeeCapabilities::Humidity};
+            for (uint8_t choice = 0; choice < 3; ++choice) {
+              if ((confirmed & required[choice]) != required[choice]) continue;
+              snprintf(action, sizeof(action),
+                       "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Add %s (endpoint %u)</button></form>",
+                       prefixes[choice], device.ieee[7], device.ieee[6],
+                       device.ieee[5], device.ieee[4], device.ieee[3],
+                       device.ieee[2], device.ieee[1], device.ieee[0],
+                       capability.endpoint, labels[choice], capability.endpoint);
+              sender->send(action);
+            }
+          }
+        }
+      }
+      if (interview.manufacturer[0] || interview.model[0]) {
+        snprintf(detail, sizeof(detail), "<p>Manufacturer: %s; Model: %s</p>",
+                 interview.manufacturer[0] ? interview.manufacturer : "unknown",
+                 interview.model[0] ? interview.model : "unknown");
+        sender->send(detail);
+      }
+      for (uint8_t epIndex = 0; interview.hasDetails &&
+                                  epIndex < interview.endpointCount; ++epIndex) {
+        const auto &ep = interview.endpoints[epIndex];
+        if (added && ep.id != endpointFilter) continue;
+        snprintf(detail, sizeof(detail),
+                 "<p>Endpoint %u: profile 0x%04X, device 0x%04X%s</p>",
+                 ep.id, ep.profileId, ep.deviceId,
+                 ep.described ? "" : " (descriptor unavailable)");
+        sender->send(detail);
+        if (!ep.described) continue;
+        Supla::sendFlash(sender, PSTR("<p>Input clusters: "));
+        for (uint8_t cluster = 0; cluster < ep.inputCount; ++cluster) {
+          snprintf(detail, sizeof(detail), "0x%04X ", ep.input[cluster]);
+          sender->send(detail);
+        }
+        Supla::sendFlash(sender, PSTR("</p><p>Output clusters: "));
+        for (uint8_t cluster = 0; cluster < ep.outputCount; ++cluster) {
+          snprintf(detail, sizeof(detail), "0x%04X ", ep.output[cluster]);
+          sender->send(detail);
+        }
+        Supla::sendFlash(sender, PSTR("</p>"));
+      }
+      if (device.state != ZigbeeBridge::NetworkState::Saved &&
+          device.state != ZigbeeBridge::NetworkState::Left) {
+        snprintf(detail, sizeof(detail),
+                 "<form method='post' action='/zigbee'><button name='zbAction' value='retry:%02X%02X%02X%02X%02X%02X%02X%02X'>Retry interview</button></form>",
+                 device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+                 device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0]);
+        sender->send(detail);
+      } else if (device.state == ZigbeeBridge::NetworkState::Saved) {
+        Supla::sendFlash(sender, PSTR("<p>Retry interview is available after the device rejoins and its NWK address is known.</p>"));
+      }
+    }
+  };
+  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendFlash(sender, PSTR("<h3>Zigbee network and pairing</h3>"));
+  if (!ZigbeeBridge::isReady()) {
+    Supla::sendFlash(sender, PSTR("<p>Pairing unavailable: Zigbee coordinator is not running. Connect Wi-Fi in normal mode and refresh this page. If the problem persists, check the device log for the coordinator startup error.</p>"));
+  } else if (ZigbeeBridge::isPairingOpen()) {
+    Supla::sendFlash(sender, PSTR("<p>Pairing is open for up to 180 seconds.</p>"));
+  } else {
+    Supla::sendFlash(sender, PSTR("<p>Pairing is closed.</p>"));
+  }
+
+  if (ZigbeeBridge::isReady())
+    Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                  "<button type='submit' name='zbAction' value='pair'>Pair new device (180 s)</button>"
+                                  "</form>"));
+  Supla::sendFlash(sender, PSTR("<details><summary>Device does not pair?</summary>"
+                                "<p>Open pairing, then put the sensor into pairing mode within 180 seconds. "
+                                "If it was joined to another Zigbee network, reset it according to its instructions. "
+                                "Wake battery sensors and refresh this page to check the device list. "
+                                "If the device appears there but has no SUPLA channel, open its details or retry the interview.</p>"
+                                "</details>"));
+  Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>Last discovered device</h3>"
+                                "<p>Details and profile setup for one device.</p>"));
+  ZigbeeBridge::DiscoveredDevice discovered = {};
+  const bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
+  if (hasDiscovered) {
+    if (wizardStep && memcmp(wizardIeee, discovered.ieee, sizeof(wizardIeee)) != 0)
+      discovered = wizardDevice;
+    if (wizardStep == 2 && measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+        learningButton < buttonCount && learningEvent < 3 &&
+        memcmp(wizardIeee, discovered.ieee, 8) == 0) {
+      if (static_cast<uint32_t>(millis() - learningStarted) >= 30000) {
+        learningButton = 0xFF;
+        learningEvent = 0xFF;
+        learningDiscovery = false;
+        snprintf(learningStatus, sizeof(learningStatus), "Learning timed out. Learned actions have been kept.");
+      } else {
+        ZigbeeBridge::LastCommand command = {};
+        if (ZigbeeBridge::getLastCommand(&command) &&
+            command.serial != learningAfter &&
+            memcmp(command.ieee, wizardIeee, 8) == 0) {
+          learningAfter = command.serial;
+          uint8_t expectedEndpoint = 0;
+          for (uint8_t action = 0; action < 3; ++action) {
+            const auto &existing = buttonConfigurations[learningButton].signatures[action];
+            if (existing.enabled) expectedEndpoint = existing.endpoint;
+          }
+          const bool ts0044 = strcmp(discovered.model, "TS0044") == 0;
+          if (!command.endpoint || command.payloadLength != command.capturedLength ||
+              command.capturedLength > sizeof(command.payload) ||
+              (expectedEndpoint && expectedEndpoint != command.endpoint) ||
+              (ts0044 && (command.cluster != 0x0006 || command.command != 0xFD ||
+                          command.capturedLength != 1 || command.payload[0] != learningEvent))) {
+            snprintf(learningStatus, sizeof(learningStatus), "Command does not match the selected button/action. Try again.");
+            SUPLA_LOG_WARNING("Zigbee learning rejected: endpoint or command does not match selected action");
+          } else {
+            uint8_t duplicateButton = 0xFF;
+            uint8_t duplicateAction = 0xFF;
+            for (uint8_t button = 0; button < buttonCount; ++button) {
+              for (uint8_t action = 0; action < 3; ++action) {
+                if (button == learningButton && action == learningEvent) continue;
+                const auto &other = buttonConfigurations[button].signatures[action];
+                if (other.enabled && other.endpoint == command.endpoint &&
+                    other.cluster == command.cluster && other.command == command.command &&
+                    other.length == command.capturedLength &&
+                    memcmp(other.payload, command.payload, other.length) == 0) {
+                  duplicateButton = button;
+                  duplicateAction = action;
+                }
+              }
+            }
+            const char *actions[] = {"Single click", "Double click", "Hold"};
+            if (duplicateButton != 0xFF) {
+              snprintf(learningStatus, sizeof(learningStatus),
+                       "Cannot learn %s. This Zigbee command is already assigned to: Button %u -> %s",
+                       actions[learningEvent], duplicateButton + 1, actions[duplicateAction]);
+              SUPLA_LOG_WARNING("Zigbee learning rejected: duplicate signature");
+            } else {
+              auto &signature = buttonConfigurations[learningButton].signatures[learningEvent];
+              signature = {};
+              signature.endpoint = command.endpoint;
+              signature.cluster = command.cluster;
+              signature.command = command.command;
+              signature.length = command.capturedLength;
+              memcpy(signature.payload, command.payload, signature.length);
+              signature.enabled = true;
+              learningStatus[0] = 0;
+              uint8_t nextButton = learningButton + 1;
+              if (learningDiscovery && learningEvent != 0) {
+                for (; nextButton < buttonCount; ++nextButton) {
+                  bool configured = false;
+                  for (uint8_t action = 0; action < 3; ++action)
+                    configured |= buttonConfigurations[nextButton].signatures[action].enabled;
+                  if (configured) break;
+                }
+              }
+              if (learningDiscovery &&
+                  (learningEvent == 0
+                       ? nextButton < ZigbeeBridge::kMaxActionTriggerButtons
+                       : nextButton < buttonCount)) {
+                learningButton = nextButton;
+                if (learningEvent == 0 && learningButton >= buttonCount) ++buttonCount;
+                learningStarted = millis();
+              } else {
+                learningButton = 0xFF;
+                learningEvent = 0xFF;
+                learningDiscovery = false;
+              }
+            }
+          }
+        }
+      }
+    }
+    char row[320] = {};
+    snprintf(row, sizeof(row),
+             "<h4>%s</h4>"
+             "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X; endpoint: %u<br>"
+             "Manufacturer: %s<br>Model: %s</p>",
+             discovered.recognized ? "Recognized Zigbee device" :
+             (!discovered.manufacturer[0] || !discovered.model[0])
+                 ? "Waiting for interview" : "Unknown Zigbee device",
+             discovered.ieee[7], discovered.ieee[6], discovered.ieee[5],
+             discovered.ieee[4], discovered.ieee[3], discovered.ieee[2],
+             discovered.ieee[1], discovered.ieee[0], discovered.endpoint,
+             discovered.manufacturer[0] ? discovered.manufacturer : "waiting for response",
+             discovered.model[0] ? discovered.model : "waiting for response");
+    sender->send(row);
+    if (!discovered.recognized) {
+      Supla::sendFlash(sender, PSTR("<h4>Received values</h4>"));
+      if (!discovered.valueCount)
+        Supla::sendFlash(sender, PSTR("<p>Waiting for Zigbee values. Wake the sensor and refresh this page.</p>"));
+      for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+        char value[80] = {};
+        snprintf(value, sizeof(value), "<p>DP %u &nbsp; %ld</p>",
+                 discovered.values[i].dp,
+                 static_cast<long>(discovered.values[i].value));
+        sender->send(value);
+      }
+      if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
+        wizardStep = 0;
+      if (!discovered.manufacturer[0] || !discovered.model[0]) {
+        Supla::sendFlash(sender, PSTR("<p>Waiting for manufacturer and model. Wake the sensor, retry interview and refresh this page.</p>"));
+      } else if (!wizardStep) {
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                      "<button name='zbAction' value='configure'>Configure</button></form>"));
+      } else if (wizardStep == 1) {
+        Supla::sendFlash(sender, PSTR("<h4>Step 1: Measurement</h4>"
+                                      "<form method='post' action='/zigbee'>"
+                                      "<button name='zbAction' value='type:1'>Temperature</button> "
+                                      "<button name='zbAction' value='type:2'>Temperature + humidity</button> "
+                                      "<button name='zbAction' value='type:3'>Humidity</button> "
+                                      "<button name='zbAction' value='type:4'>VirtualBinary</button> "
+                                      "<button name='zbAction' value='type:5'>Button</button> "
+                                      "<button name='zbAction' value='type:6'>KPOP</button></form>"));
+      } else {
+        Supla::sendFlash(sender, PSTR("<h4>Step 2: Sources and formats</h4>"));
+        if (measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
+          sender->send(measurementName(measurementType));
+          const char *actions[] = {"Single click", "Double click", "Hold"};
+          const bool learning = learningButton < buttonCount && learningEvent < 3;
+          if (learning) {
+            char heading[120] = {};
+            snprintf(heading, sizeof(heading), "<h4>Learn buttons - %s</h4>",
+                     actions[learningEvent]);
+            sender->send(heading);
+            for (uint8_t button = 0; button < buttonCount; ++button) {
+              bool configured = false;
+              for (uint8_t event = 0; event < 3; ++event)
+                configured |= buttonConfigurations[button].signatures[event].enabled;
+              char row[200] = {};
+              snprintf(row, sizeof(row), button == learningButton
+                                             ? "<p><strong>&rarr; %s Button %u</strong></p>"
+                                             : "<p>%s Button %u</p>",
+                       button == learningButton ? "Waiting:" :
+                       configured ? "&#10003;" : "&#9675;", button + 1);
+              sender->send(row);
+            }
+            char instruction[280] = {};
+            snprintf(instruction, sizeof(instruction),
+                     "<p><strong>Perform %s on Button %u, then refresh this page.</strong></p>",
+                     actions[learningEvent], learningButton + 1);
+            sender->send(instruction);
+            if (learningStatus[0]) {
+              char status[220] = {};
+              snprintf(status, sizeof(status), "<p>%s</p>", learningStatus);
+              sender->send(status);
+            }
+            Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                          "<button name='zbAction' value='finishbutton'>Finish</button> "
+                                          "<button name='zbAction' value='stoplearning'>Stop learning</button></form>"));
+          } else {
+            Supla::sendFlash(sender, PSTR("<p>Each configured physical button gets its own ActionTrigger channel.</p>"));
+            for (uint8_t button = 0; button < buttonCount; ++button) {
+              char row[240] = {};
+              snprintf(row, sizeof(row), "<p><strong>Button %u</strong> &nbsp; Single %s &nbsp; Double %s &nbsp; Hold %s</p>",
+                       button + 1,
+                       buttonConfigurations[button].signatures[0].enabled ? "&#10003;" : "-",
+                       buttonConfigurations[button].signatures[1].enabled ? "&#10003;" : "-",
+                       buttonConfigurations[button].signatures[2].enabled ? "&#10003;" : "-");
+              sender->send(row);
+            }
+            Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                          "<button name='zbAction' value='learnbuttons'>Learn buttons</button></form>"
+                                          "<details><summary>Advanced / Raw Zigbee data</summary>"));
+            for (uint8_t button = 0; button < buttonCount; ++button) {
+              for (uint8_t event = 0; event < 3; ++event) {
+                const auto &signature = buttonConfigurations[button].signatures[event];
+                if (!signature.enabled) continue;
+                char payloadHex[49] = {};
+                for (uint8_t i = 0; i < signature.length; ++i)
+                  snprintf(payloadHex + i * 2, sizeof(payloadHex) - i * 2, "%02X", signature.payload[i]);
+                char row[320] = {};
+                snprintf(row, sizeof(row),
+                         "<p><strong>Button %u / %s</strong><br>endpoint=%u<br>cluster=0x%04X<br>command=0x%02X<br>payload=%s</p>",
+                         button + 1, actions[event], signature.endpoint, signature.cluster,
+                         signature.command, payloadHex);
+                sender->send(row);
+              }
+            }
+            Supla::sendFlash(sender, PSTR("</details><form method='post' action='/zigbee'>"
+                                          "<button name='zbAction' value='save'>Save and add to SUPLA</button></form>"));
+          }
+        } else {
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                      "<input type='hidden' name='zbAction' value='save'>"));
+        const uint8_t onlyNumeric = soleCandidate(
+            discovered, 0x02,
+            measurementType == ZigbeeBridge::MeasurementType::Temperature
+                ? -10000 : 0, 1000000);
+        const uint8_t suggestedBattery = soleCandidate(discovered, 0x02, 0, 100);
+        const uint8_t suggestedMeasurement =
+            measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity
+                ? 0 : onlyNumeric;
+        const auto *knownMapping = ZigbeeDefinitions::suggestedMapping(
+            discovered.manufacturer, discovered.model);
+        if (knownMapping && knownMapping->measurementType != measurementType)
+          knownMapping = nullptr;
+        if (measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
+          sendSource(sender, BinarySource, discovered,
+                           knownMapping ? knownMapping->binaryDp
+                           : soleCandidate(discovered, 0x04, 0, 1));
+          sendBinaryFunction(sender, binaryFunction);
+        }
+        if (measurementType != ZigbeeBridge::MeasurementType::VirtualBinary &&
+            measurementType != ZigbeeBridge::MeasurementType::Humidity &&
+                   measurementType != ZigbeeBridge::MeasurementType::Kpop)
+          sendSource(sender, TemperatureSource, discovered,
+                     knownMapping ? knownMapping->temperature.dp
+                                  : suggestedMeasurement,
+                     knownMapping ? knownMapping->temperature.divisor : 10);
+        if (measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+            measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity)
+          sendSource(sender, HumiditySource, discovered,
+                     knownMapping ? knownMapping->humidity.dp
+                                  : suggestedMeasurement,
+                     knownMapping ? knownMapping->humidity.divisor : 1);
+        if (measurementType != ZigbeeBridge::MeasurementType::Kpop)
+          Supla::sendFlash(sender, PSTR("<p><strong>Additional channel</strong></p>"));
+        sendSource(sender, KpopSource, discovered,
+                   knownMapping ? knownMapping->kpop.dp : 0,
+                   knownMapping ? knownMapping->kpop.divisor : 1,
+                   knownMapping && knownMapping->kpop.dp ? 1 : 0);
+        Supla::sendFlash(sender, PSTR("<p>Device information</p><p><strong>Battery</strong></p>"
+                                      "<label>Source<select name='batteryDp' id='batteryDp' onchange='zbBatteryPreview()'>"
+                                      "<option value='0'>None</option>"));
+        for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+          const auto &value = discovered.values[i];
+          if (value.datatype != 0x02 || value.value < 0 || value.value > 100)
+            continue;
+          char option[90] = {};
+          snprintf(option, sizeof(option),
+                   "<option value='%u' data-raw='%ld'%s>DP %u (raw %ld)</option>",
+                   value.dp, static_cast<long>(value.value),
+                   (knownMapping ? value.dp == knownMapping->batteryDp
+                                 : suggestedBattery &&
+                                       suggestedBattery != suggestedMeasurement &&
+                                       value.dp == suggestedBattery)
+                       ? " selected" : "",
+                   value.dp, static_cast<long>(value.value));
+          sender->send(option);
+        }
+        Supla::sendFlash(sender, PSTR("</select></label><p>Preview: "
+                                      "<span id='batteryPreview'>Select a source</span></p>"));
+        Supla::sendFlash(sender, PSTR("<button type='submit'>Save profile and add to SUPLA</button></form>"
+                                      "<script>function zbSourcePreview(i){"
+                                      "var s=document.getElementById('source'+i),p=document.getElementById('preview'+i);"
+                                      "if(!s||!p)return;var source=s.value,f=document.getElementById('format'+i);"
+                                      "if(i===2){var e=document.getElementById('kpopExtras');"
+                                      "if(e)e.style.display=source==='N'?'none':'';}"
+                                      "if(f)f.style.display=source.charAt(0)==='Z'&&(i!==2||source==='Z04000000')?'none':'';"
+                                      "if(source==='N'){p.textContent='Select a source';return;}"
+                                      "var raw=Number(s.options[s.selectedIndex].getAttribute('data-raw'));"
+                                      "if(i===3){p.textContent=raw+' -> '+"
+                                      "(source.charAt(0)==='Z'?(raw&1?'active':'inactive'):"
+                                      "(raw===0?'active':'inactive'));return;}"
+                                      "var d=document.getElementById('div'+i),scale=Number(d.value),v=raw/scale;"
+                                      "if(source==='Z04000000'){v=raw===0?0:Math.pow(10,(raw-1)/10000);"
+                                      "document.getElementById('kpopUnit').value='1';}"
+                                      "else if(source.charAt(0)==='Z'&&i!==2)v=raw/100;"
+                                      "p.textContent=raw+' -> '+v.toFixed(source.charAt(0)==='Z'&&i!==2?2:"
+                                      "scale===1?0:scale===10?1:2)+(i===0?' '+String.fromCharCode(176)+'C':"
+                                      "i===1?' %':i===2?document.getElementById('kpopUnit').selectedOptions[0].textContent"
+                                      "==='No unit'?'':' '+document.getElementById('kpopUnit').selectedOptions[0].textContent:'');"
+                                      "}function zbBatteryPreview(){"
+                                      "var s=document.getElementById('batteryDp'),p=document.getElementById('batteryPreview');"
+                                      "if(!s||!p)return;"
+                                      "p.textContent=s.value==='0'?'Select a source':"
+                                      "s.options[s.selectedIndex].getAttribute('data-raw')+' %';"
+                                      "}for(var i=0;i<4;i++)zbSourcePreview(i);zbBatteryPreview();</script>"));
+        }
+      }
+      if (wizardStep)
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                      "<button name='zbAction' value='cancel'>Cancel</button></form>"));
+    } else {
+      if (discovered.addedToSupla) {
+        Supla::sendFlash(sender, PSTR("<p>Device added to SUPLA.</p>"));
+      } else {
+        Supla::sendFlash(sender, PSTR("<p>Profile recognized. Add this device to SUPLA:</p>"));
+        char action[150] = {};
+        snprintf(action, sizeof(action),
+                 "<form method='post' action='/zigbee'><button name='zbAction' value='add:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Add to SUPLA</button></form>",
+                 discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
+                 discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
+                 discovered.endpoint);
+        sender->send(action);
+      }
+      char readings[100] = {};
+      if (discovered.hasTemperature) {
+        snprintf(readings, sizeof(readings), "<p>Temperature: %.2f &deg;C</p>",
+                 discovered.temperature);
+        sender->send(readings);
+      }
+      if (discovered.hasHumidity) {
+        snprintf(readings, sizeof(readings), "<p>Humidity: %.1f %%</p>",
+                 discovered.humidity);
+        sender->send(readings);
+      }
+      if (discovered.hasBattery) {
+        snprintf(readings, sizeof(readings), "<p>Battery: %u %%</p>",
+                 discovered.batteryLevel);
+        sender->send(readings);
+      }
+      if (discovered.hasBinary)
+        Supla::sendFlash(sender, discovered.binary
+                                     ? PSTR("<p>Binary source: active</p>")
+                                     : PSTR("<p>Binary source: inactive</p>"));
+      if (discovered.hasKpop) {
+        snprintf(readings, sizeof(readings), "<p>Additional measurement: %.2f</p>",
+                 discovered.kpop);
+        sender->send(readings);
+      }
+    }
+    Supla::sendFlash(sender, PSTR("<details><summary>Advanced / Raw Zigbee data</summary>"));
+    for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+      char value[100] = {};
+      snprintf(value, sizeof(value), "<p>Endpoint %u, DP %u, datatype 0x%02X, raw %ld</p>",
+               discovered.endpoint, discovered.values[i].dp,
+               discovered.values[i].datatype,
+               static_cast<long>(discovered.values[i].value));
+      sender->send(value);
+    }
+    ZigbeeBridge::LastCommand command = {};
+    if (ZigbeeBridge::getLastCommand(&command)) {
+      Supla::sendFlash(sender, PSTR("<h4>Last Zigbee command</h4>"));
+      Supla::sendFlash(sender, PSTR("<p>Latest command from any Zigbee device; refresh after pressing the button.</p>"));
+      char row[230] = {};
+      snprintf(row, sizeof(row),
+               "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X<br>"
+               "NWK: 0x%04X; endpoint: %u<br>Cluster: 0x%04X; command: 0x%02X; sequence: %u</p>",
+               command.ieee[7], command.ieee[6], command.ieee[5], command.ieee[4],
+               command.ieee[3], command.ieee[2], command.ieee[1], command.ieee[0],
+               command.nwk, command.endpoint, command.cluster, command.command,
+               command.sequence);
+      sender->send(row);
+      char payload[3 * sizeof(command.payload) + 1] = {};
+      for (uint8_t i = 0; i < command.capturedLength; ++i)
+        snprintf(payload + 3 * i, sizeof(payload) - 3 * i,
+                 "%02X ", command.payload[i]);
+      snprintf(row, sizeof(row),
+               "<p>Payload (%u B%s): %s</p>", command.payloadLength,
+               command.payloadLength > command.capturedLength ? ", first 24 B shown" : "",
+               command.capturedLength ? payload : "empty");
+      sender->send(row);
+    }
+    for (uint8_t i = 0; i < ZigbeeBridge::networkDeviceCount(); ++i) {
+      ZigbeeBridge::NetworkDevice network = {};
+      if (ZigbeeBridge::getNetworkDevice(i, &network) &&
+          memcmp(network.ieee, discovered.ieee, sizeof(discovered.ieee)) == 0) {
+        Supla::sendFlash(sender, PSTR("<h4>Network and interview</h4>"));
+        sendNetworkDetails(network, discovered.addedToSupla,
+                           discovered.endpoint);
+        break;
+      }
+    }
+    Supla::sendFlash(sender, PSTR("</details>"));
+  } else {
+    Supla::sendFlash(sender, PSTR("<p>No Zigbee device detected since gateway start. Open pairing and reset the sensor, then refresh this page.</p>"));
+  }
+  Supla::sendFlash(sender, PSTR("</div>"));
+  bool hasUnassigned = false;
+  for (uint8_t i = 0; i < ZigbeeBridge::networkDeviceCount(); ++i) {
+    ZigbeeBridge::NetworkDevice network = {};
+    if (!ZigbeeBridge::getNetworkDevice(i, &network)) continue;
+    bool assigned = false;
+    for (uint8_t j = 0; j < ZigbeeBridge::deviceCount(); ++j) {
+      ZigbeeBridge::DeviceInfo saved = {};
+      if (ZigbeeBridge::getDevice(j, &saved) &&
+          memcmp(saved.ieee, network.ieee, 8) == 0) assigned = true;
+    }
+    if (assigned) continue;
+    if (hasDiscovered &&
+        memcmp(network.ieee, discovered.ieee, sizeof(discovered.ieee)) == 0)
+      continue;
+    if (!hasUnassigned)
+      Supla::sendFlash(sender, PSTR("<div class=\"box\"><details><summary>Zigbee network devices not added to SUPLA</summary>"));
+    hasUnassigned = true;
+    sendNetworkDetails(network, false, 0);
+  }
+  if (hasUnassigned) Supla::sendFlash(sender, PSTR("</details></div>"));
+  Supla::sendFlash(sender, PSTR("<div class=\"box\"><h3>SUPLA channels</h3>"));
+  if (!ZigbeeBridge::deviceCount()) {
+    Supla::sendFlash(sender, PSTR("<p>No Zigbee devices added to SUPLA.</p>"));
+  }
+
+  Supla::sendFlash(sender, PSTR("<style>.zigbee-channel{padding:10px 0}"
+                                ".zigbee-channel+.zigbee-channel{border-top:1px solid #ddd}"
+                                ".zigbee-channel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}"
+                                ".zigbee-channel form{display:inline;margin:0;flex:0 0 auto}"
+                                ".zigbee-channel button.zigbee-remove{display:inline-flex;align-items:center;justify-content:center;"
+                                "width:28px!important;min-width:28px!important;height:28px;padding:0!important;margin:0;line-height:1}"
+                                ".zigbee-ieee{overflow-wrap:anywhere}</style>"));
+  for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
+    ZigbeeBridge::DeviceInfo device = {};
+    if (!ZigbeeBridge::getDevice(i, &device)) continue;
+    char lastValue[80] = {};
+    if (device.hasTemperature && device.hasHumidity)
+      snprintf(lastValue, sizeof(lastValue), "%.2f &deg;C / %.1f %%",
+               device.temperature, device.humidity);
+    else if (device.hasTemperature)
+      snprintf(lastValue, sizeof(lastValue), "%.2f &deg;C", device.temperature);
+    else if (device.hasHumidity)
+      snprintf(lastValue, sizeof(lastValue), "%.1f %%", device.humidity);
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
+             device.hasBinary)
+      snprintf(lastValue, sizeof(lastValue), "%s",
+               device.binary ? "Active" : "Inactive");
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::Kpop &&
+             device.hasKpop)
+      snprintf(lastValue, sizeof(lastValue), "%.2f%s", device.kpop,
+               kpopUnitName(device.kpopUnit));
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger)
+      snprintf(lastValue, sizeof(lastValue), "Press the button to send an action");
+    else
+      snprintf(lastValue, sizeof(lastValue), "Waiting for report");
+    char row[380] = {};
+    snprintf(row, sizeof(row),
+             "<div class='zigbee-channel'><div class='zigbee-channel-head'>"
+             "<strong>Channel %u</strong>"
+             "<form method='post' action='/zigbee'>"
+             "<button class='zigbee-remove' type='submit' name='zbAction' "
+             "value='remove:%02X%02X%02X%02X%02X%02X%02X%02X:%02X' "
+             "title='Remove device' aria-label='Remove device' "
+             "onclick=\"return confirm('Remove this device?')\">&times;</button>"
+             "</form></div>",
+             device.channel,
+             device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+             device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
+             device.endpoint);
+    sender->send(row);
+    snprintf(row, sizeof(row),
+             "<div>%s &middot; endpoint %u</div>"
+             "<div class='zigbee-ieee'>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X</div>"
+             "<div>Last value: %s</div>",
+             measurementName(device.measurementType), device.endpoint,
+             device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+             device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
+             lastValue);
+    sender->send(row);
+    if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger ||
+        device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
+      const bool binarySource =
+          device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary;
+      snprintf(row, sizeof(row),
+               "<details><summary>Local control</summary>"
+               "<form method='post' action='/zigbee'>"
+               "<input type='hidden' name='zbAction' "
+               "value='local:%02X%02X%02X%02X%02X%02X%02X%02X:%02X:%u'>",
+               device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+               device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
+               device.endpoint, binarySource ? 0 : 1);
+      sender->send(row);
+      const char *buttonEvents[] = {"Single press", "Double press", "Hold"};
+      const char *binaryEvents[] = {"Binary active", "Binary inactive"};
+      const char *commands[] = {"No local action", "Turn on", "Turn off", "Toggle"};
+      for (uint8_t event = 0; event < (binarySource ? 2 : 3); ++event) {
+        snprintf(row, sizeof(row), "<p>%s<br>Action: <select name='zbCommand%u'>",
+                 binarySource ? binaryEvents[event] : buttonEvents[event], event);
+        sender->send(row);
+        for (uint8_t command = 0; command < 4; ++command) {
+          snprintf(row, sizeof(row), "<option value='%u'%s>%s</option>",
+                   command,
+                   device.localBindings[event].command ==
+                           static_cast<ZigbeeBridge::LocalCommand>(command)
+                       ? " selected" : "",
+                   commands[command]);
+          sender->send(row);
+        }
+        snprintf(row, sizeof(row),
+                 "</select><br>Local target: <select name='zbTarget%u'>"
+                 "<option value='255'>Select target</option>", event);
+        sender->send(row);
+        for (uint16_t target = 0; target < SUPLA_CHANNELMAXCOUNT; ++target) {
+          if (!cm.getLocalActionTarget(static_cast<uint8_t>(target))) continue;
+          auto *channel = Supla::Channel::GetByChannelNumber(target);
+          const bool relay = channel &&
+              channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
+          char targetLabel[64];
+          int gpio = -1;
+          if (relay)
+            for (uint8_t i = 0; i < config.channelCount; ++i)
+              if (config.channels[i].suplaChannelNumber == target &&
+                  channelBase(config.channels[i].type) == CHANNEL_RELAY) {
+                gpio = config.channels[i].gpio;
+                break;
+              }
+          if (relay && gpio >= 0)
+            snprintf(targetLabel, sizeof(targetLabel), "Relay / GPIO %d [%u]",
+                     gpio, target);
+          else
+            snprintf(targetLabel, sizeof(targetLabel), "%s [%u]",
+                     relay ? "Relay" : "RGBCCT", target);
+          snprintf(row, sizeof(row),
+                   "<option value='%u'%s>%s</option>", target,
+                   device.localBindings[event].targetChannel == target &&
+                           device.localBindings[event].command !=
+                               ZigbeeBridge::LocalCommand::None
+                       ? " selected" : "", targetLabel);
+          sender->send(row);
+        }
+        Supla::sendFlash(sender, PSTR("</select></p>"));
+      }
+      Supla::sendFlash(sender, PSTR("<button type='submit'>Save local control</button>"
+                                    "</form></details>"));
+    }
+    if (device.hasBattery) {
+      snprintf(row, sizeof(row), "<div>Battery: %u %%</div>",
+               device.batteryLevel);
+      sender->send(row);
+    }
+    for (uint8_t networkIndex = 0;
+         networkIndex < ZigbeeBridge::networkDeviceCount(); ++networkIndex) {
+      ZigbeeBridge::NetworkDevice network = {};
+      if (ZigbeeBridge::getNetworkDevice(networkIndex, &network) &&
+          memcmp(network.ieee, device.ieee, 8) == 0) {
+        Supla::sendFlash(sender, PSTR("<details><summary>Zigbee details</summary>"));
+        sendNetworkDetails(network, true, device.endpoint);
+        Supla::sendFlash(sender, PSTR("</details>"));
+        break;
+      }
+    }
+    sender->send("</div>");
+  }
+  if (ZigbeeBridge::restartRequired())
+    Supla::sendFlash(sender, PSTR("<p>New Zigbee channels will become active after restart.</p>"
+                                  "<form method='post' action='/zigbee'><button name='zbAction' value='restart'>Restart gateway</button></form>"));
+  else
+    Supla::sendFlash(sender, PSTR("<p>Removed channels remain available for reuse.</p>"));
+  Supla::sendFlash(sender, PSTR("</div>"));
+}
+
+bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
+  if (!key || !value) return false;
+  if (strncmp(key, "zbTarget", 8) == 0 && key[8] >= '0' && key[8] <= '2' &&
+      !key[9]) {
+    char *end = nullptr;
+    const long target = strtol(value, &end, 10);
+    if (end != value && !*end &&
+        (target == 255 || (target >= 0 && target < SUPLA_CHANNELMAXCOUNT))) {
+      localBindings[key[8] - '0'].targetChannel = static_cast<uint8_t>(target);
+      localFieldsSeen |= 1 << (key[8] - '0');
+    }
+    return true;
+  }
+  if (strncmp(key, "zbCommand", 9) == 0 && key[9] >= '0' && key[9] <= '2' &&
+      !key[10]) {
+    if (strlen(value) == 1 && value[0] >= '0' && value[0] <= '3') {
+      localBindings[key[9] - '0'].command =
+          static_cast<ZigbeeBridge::LocalCommand>(value[0] - '0');
+      localFieldsSeen |= 1 << (key[9] - '0' + 3);
+    }
+    return true;
+  }
+  if (strncmp(key, "source", 6) == 0 && key[6] >= '0' && key[6] <= '3' &&
+      !key[7]) {
+    sources[key[6] - '0'] = parseSourceSelection(value);
+    return true;
+  }
+  if (strcmp(key, "tempDiv") == 0) { temperature.divisor = parseByte(value); return true; }
+  if (strcmp(key, "humiDiv") == 0) { humidity.divisor = parseByte(value); return true; }
+  if (strcmp(key, "binaryFunction") == 0) {
+    char *end = nullptr;
+    const unsigned long parsed = value ? strtoul(value, &end, 10) : 65536;
+    binaryFunction = end && !*end && parsed <= 65535
+                         ? static_cast<uint16_t>(parsed) : 0xFFFF;
+    return true;
+  }
+  if (strcmp(key, "kpopDiv") == 0) { kpop.divisor = parseByte(value); return true; }
+  if (strcmp(key, "kpopUnit") == 0) {
+    kpopUnit = parseByte(value);
+    return true;
+  }
+  if (strcmp(key, "batteryDp") == 0) { batteryDp = parseByte(value); return true; }
+  if (strcmp(key, "zbAction") != 0) return false;
+  if (strcmp(value, "restart") == 0) {
+    if (ZigbeeBridge::restartGateway())
+      WebMessage::success("Zigbee gateway restarting.", true, "/zigbee");
+    else
+      WebMessage::error("No Zigbee restart is pending");
+    return true;
+  }
+  if (parseDevice(value, "function:", functionIeee, &functionEndpoint)) {
+    functionSaveRequested = true;
+    return true;
+  }
+  if (parseDevice(value, "unit:", unitIeee, &unitEndpoint)) {
+    unitSaveRequested = true;
+    return true;
+  }
+  if (parseLocalAction(value, localIeee, &localEndpoint, &localButton)) {
+    localSaveRequested = true;
+    return true;
+  }
+  if (strcmp(value, "configure") == 0) {
+    ZigbeeBridge::DiscoveredDevice device = {};
+    if (ZigbeeBridge::getDiscoveredDevice(&device) && !device.recognized &&
+        device.manufacturer[0] && device.model[0]) {
+      wizardDevice = device;
+      memcpy(wizardIeee, device.ieee, sizeof(wizardIeee));
+      wizardStep = 1;
+      temperature = {};
+      humidity = {};
+      kpop = {};
+      for (auto &source : sources) source = {};
+      kpopCluster = kpopAttribute = 0;
+      kpopUnit = 0;
+      batteryDp = 0;
+      binaryDp = 0;
+      binaryFunction = SUPLA_CHANNELFNC_BINARY_SENSOR;
+      memset(buttonConfigurations, 0, sizeof(buttonConfigurations));
+      buttonCount = 1;
+      learningButton = 0xFF;
+      learningEvent = 0xFF;
+      learningDiscovery = false;
+      learningStatus[0] = 0;
+    }
+    return true;
+  }
+  if (strncmp(value, "type:", 5) == 0 && value[5] >= '1' &&
+      value[5] <= '6' && !value[6] && wizardStep == 1) {
+    measurementType = static_cast<ZigbeeBridge::MeasurementType>(value[5] - '0');
+    wizardStep = 2;
+    temperature = {};
+    humidity = {};
+    kpop = {};
+    for (auto &source : sources) source = {};
+    kpopCluster = kpopAttribute = 0;
+    kpopUnit = 0;
+    batteryDp = 0;
+    binaryDp = 0;
+    binaryFunction = SUPLA_CHANNELFNC_BINARY_SENSOR;
+    memset(buttonConfigurations, 0, sizeof(buttonConfigurations));
+    buttonCount = 1;
+    learningButton = 0xFF;
+    learningEvent = 0xFF;
+    learningDiscovery = false;
+    learningStatus[0] = 0;
+    return true;
+  }
+  if (wizardStep == 2 && measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      (strncmp(value, "learn:", 6) == 0 || strncmp(value, "clear:", 6) == 0)) {
+    char *end = nullptr;
+    const long button = strtol(value + 6, &end, 10);
+    if (!end || *end != ':' || button < 0 ||
+        button >= buttonCount || end[1] < '0' || end[1] > '2' || end[2])
+      return false;
+    const uint8_t event = static_cast<uint8_t>(end[1] - '0');
+    if (value[0] == 'c') {
+      buttonConfigurations[button].signatures[event] = {};
+      learningEvent = 0xFF;
+      learningButton = 0xFF;
+      learningDiscovery = false;
+    } else {
+      ZigbeeBridge::LastCommand command = {};
+      learningAfter = ZigbeeBridge::getLastCommand(&command) ? command.serial : 0;
+      learningButton = static_cast<uint8_t>(button);
+      learningEvent = event;
+      learningDiscovery = false;
+      learningStarted = millis();
+    }
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      (strcmp(value, "learnbuttons") == 0 ||
+       strcmp(value, "learnbuttons:1") == 0 ||
+       strcmp(value, "learnbuttons:2") == 0)) {
+    uint8_t event = 0;
+    for (; event < 3; ++event) {
+      bool complete = true;
+      for (uint8_t button = 0; button < buttonCount; ++button)
+        complete &= buttonConfigurations[button].signatures[event].enabled;
+      if (!complete) break;
+    }
+    if (event >= 3) event = 0;
+    uint8_t button = 0;
+    if (event != 0) {
+      for (; button < buttonCount; ++button) {
+        if (buttonConfigurations[button].signatures[event].enabled) continue;
+        break;
+      }
+      if (button >= buttonCount) return false;
+    }
+    learningButton = button;
+    learningEvent = event;
+    learningDiscovery = true;
+    learningStatus[0] = 0;
+    learningStarted = millis();
+    learningAfter = 0;
+    ZigbeeBridge::LastCommand command = {};
+    if (ZigbeeBridge::getLastCommand(&command)) learningAfter = command.serial;
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strncmp(value, "learnbutton:", 12) == 0) {
+    const long button = strtol(value + 12, nullptr, 10);
+    if (button < 0 || button >= buttonCount) return false;
+    learningButton = static_cast<uint8_t>(button);
+    learningEvent = 0;
+    learningDiscovery = false;
+    learningStatus[0] = 0;
+    learningStarted = millis();
+    learningAfter = 0;
+    ZigbeeBridge::LastCommand command = {};
+    if (ZigbeeBridge::getLastCommand(&command)) learningAfter = command.serial;
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strncmp(value, "learnaction:", 12) == 0) {
+    char *end = nullptr;
+    const long button = strtol(value + 12, &end, 10);
+    if (!end || *end != ':' || button < 0 || button >= buttonCount ||
+        end[1] < '0' || end[1] > '2' || end[2])
+      return false;
+    learningButton = static_cast<uint8_t>(button);
+    learningEvent = static_cast<uint8_t>(end[1] - '0');
+    learningDiscovery = false;
+    learningStatus[0] = 0;
+    learningStarted = millis();
+    learningAfter = 0;
+    ZigbeeBridge::LastCommand command = {};
+    if (ZigbeeBridge::getLastCommand(&command)) learningAfter = command.serial;
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strcmp(value, "finishbutton") == 0) {
+    while (buttonCount > 1) {
+      bool configured = false;
+      for (uint8_t action = 0; action < 3; ++action)
+        configured |= buttonConfigurations[buttonCount - 1].signatures[action].enabled;
+      if (configured) break;
+      --buttonCount;
+    }
+    learningButton = 0xFF;
+    learningEvent = 0xFF;
+    learningDiscovery = false;
+    learningStatus[0] = 0;
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strcmp(value, "skipaction") == 0) {
+    if (learningButton >= buttonCount || learningEvent >= 3) return false;
+    learningStatus[0] = 0;
+    ++learningEvent;
+    learningDiscovery = false;
+    learningStarted = millis();
+    ZigbeeBridge::LastCommand command = {};
+    if (ZigbeeBridge::getLastCommand(&command)) learningAfter = command.serial;
+    if (learningEvent >= 3) {
+      learningButton = 0xFF;
+      learningEvent = 0xFF;
+      learningDiscovery = false;
+      learningStatus[0] = 0;
+    }
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strcmp(value, "stoplearning") == 0) {
+    while (buttonCount > 1) {
+      bool configured = false;
+      for (uint8_t action = 0; action < 3; ++action)
+        configured |= buttonConfigurations[buttonCount - 1].signatures[action].enabled;
+      if (configured) break;
+      --buttonCount;
+    }
+    learningButton = 0xFF;
+    learningEvent = 0xFF;
+    learningDiscovery = false;
+    learningStatus[0] = 0;
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strcmp(value, "addbutton") == 0 &&
+      buttonCount < ZigbeeBridge::kMaxActionTriggerButtons) {
+    uint8_t button = buttonCount - 1;
+    bool configured = false;
+    for (uint8_t action = 0; action < 3; ++action)
+      configured |= buttonConfigurations[button].signatures[action].enabled;
+    if (configured) button = buttonCount++;
+    learningButton = button;
+    learningEvent = 0;
+    learningDiscovery = true;
+    learningStatus[0] = 0;
+    learningStarted = millis();
+    ZigbeeBridge::LastCommand command = {};
+    learningAfter = ZigbeeBridge::getLastCommand(&command) ? command.serial : 0;
+    return true;
+  }
+  if (wizardStep == 2 &&
+      measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+      strncmp(value, "removebutton:", 13) == 0) {
+    char *end = nullptr;
+    const long button = strtol(value + 13, &end, 10);
+    if (!end || *end || button <= 0 || button >= buttonCount) return false;
+    for (uint8_t i = static_cast<uint8_t>(button); i + 1 < buttonCount; ++i)
+      buttonConfigurations[i] = buttonConfigurations[i + 1];
+    buttonConfigurations[buttonCount - 1] = {};
+    --buttonCount;
+    learningButton = 0xFF;
+    learningEvent = 0xFF;
+    learningDiscovery = false;
+    return true;
+  }
+  if (strcmp(value, "save") == 0 && wizardStep == 2) {
+    if (measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+        learningButton < buttonCount && learningEvent < 3) {
+      WebMessage::error("Finish or stop learning before saving.");
+      return false;
+    }
+    saveRequested = true;
+    return true;
+  }
+  if (strcmp(value, "cancel") == 0) {
+    wizardStep = 0;
+    learningButton = 0xFF;
+    learningEvent = 0xFF;
+    learningDiscovery = false;
+    return true;
+  }
+  if (strcmp(value, "pair") == 0) {
+    if (ZigbeeBridge::openPairing())
+      WebMessage::success("Zigbee pairing open for 180 seconds");
+    else
+      WebMessage::error("Pairing unavailable: Zigbee coordinator is not running");
+    return true;
+  }
+  uint8_t ieee[8] = {};
+  uint8_t endpoint = 0;
+  if (parseNetworkAction(value, "retry:", ieee)) {
+    if (ZigbeeInterview::retry(ieee))
+      WebMessage::success("Zigbee interview queued");
+    else
+      WebMessage::error("Could not retry Zigbee interview");
+    return true;
+  }
+  if (parseNetworkAction(value, "forget:", ieee)) {
+    if (ZigbeeBridge::forgetNetworkDevice(ieee))
+      WebMessage::success("Zigbee device removed from saved list");
+    else
+      WebMessage::error("Could not forget Zigbee device");
+    return true;
+  }
+  ZigbeeBridge::MeasurementType selectedType =
+      ZigbeeBridge::MeasurementType::TemperatureHumidity;
+  bool addRequested = parseDevice(value, "add:", ieee, &endpoint);
+  if (!addRequested && parseDevice(value, "addt:", ieee, &endpoint)) {
+    selectedType = ZigbeeBridge::MeasurementType::Temperature;
+    addRequested = true;
+  }
+  if (!addRequested && parseDevice(value, "addh:", ieee, &endpoint)) {
+    selectedType = ZigbeeBridge::MeasurementType::Humidity;
+    addRequested = true;
+  }
+  if (addRequested) {
+    if (ZigbeeBridge::addDiscovered(ieee, endpoint, selectedType))
+      WebMessage::success("Zigbee device added. Add more devices or restart the gateway.", true, "/zigbee");
+    else
+      WebMessage::error("Could not add Zigbee device or no free SUPLA channel");
+    return true;
+  }
+  if (parseDevice(value, "remove:", ieee, &endpoint) &&
+      ZigbeeBridge::removeDevice(ieee, endpoint))
+    WebMessage::success("Zigbee device removed. Restarting.", true, "/zigbee");
+  else
+    WebMessage::error("Could not remove Zigbee device");
+  return true;
+}
+
+void ZigbeeParameter::onProcessingEnd() {
+  if (unitSaveRequested) {
+    unitSaveRequested = false;
+    if (ZigbeeBridge::setKpopUnit(unitIeee, unitEndpoint, kpopUnit))
+      WebMessage::success("KPOP unit saved. Restart Zigbee gateway to apply it.");
+    else
+      WebMessage::error("Could not save KPOP unit");
+    return;
+  }
+  if (functionSaveRequested) {
+    functionSaveRequested = false;
+    if (ZigbeeBridge::setBinaryFunction(functionIeee, functionEndpoint,
+                                       binaryFunction))
+      WebMessage::success("VirtualBinary function saved. Restart Zigbee gateway to apply it.");
+    else
+      WebMessage::error("Could not save VirtualBinary function");
+    return;
+  }
+  if (localSaveRequested) {
+    localSaveRequested = false;
+    if (localFieldsSeen == (localButton == 0 ? 0x1B : 0x3F) &&
+        ZigbeeBridge::setLocalBindings(localIeee, localEndpoint, localButton,
+                                       localBindings))
+      WebMessage::success("Zigbee local control saved. Restarting.", true,
+                          "/zigbee");
+    else
+      WebMessage::error("Could not save Zigbee local control");
+  }
+  memset(localBindings, 0, sizeof(localBindings));
+  localEndpoint = localButton = 0;
+  localFieldsSeen = 0;
+  if (!saveRequested) return;
+  saveRequested = false;
+  using Kind = ZigbeeSourceSelection::Kind;
+  if (measurementType != ZigbeeBridge::MeasurementType::ActionTrigger) {
+    const bool needsTemperature =
+        measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+        measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity;
+    const bool needsHumidity =
+        measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+        measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity;
+    const bool needsBinary =
+        measurementType == ZigbeeBridge::MeasurementType::VirtualBinary;
+    const bool needsKpop = measurementType == ZigbeeBridge::MeasurementType::Kpop;
+    bool valid = true;
+    for (const auto &source : sources)
+      valid &= source.kind != Kind::Invalid;
+    valid &= (!needsTemperature || sources[TemperatureSource].kind != Kind::None) &&
+             (!needsHumidity || sources[HumiditySource].kind != Kind::None) &&
+             (!needsBinary || sources[BinarySource].kind != Kind::None) &&
+             (!needsKpop || sources[KpopSource].kind != Kind::None);
+    valid &= sources[TemperatureSource].kind != Kind::Zcl ||
+             (sources[TemperatureSource].cluster == 0x0402 &&
+              sources[TemperatureSource].attribute == 0);
+    valid &= sources[HumiditySource].kind != Kind::Zcl ||
+             (sources[HumiditySource].cluster == 0x0405 &&
+              sources[HumiditySource].attribute == 0);
+    valid &= sources[BinarySource].kind != Kind::Zcl ||
+             (sources[BinarySource].cluster == 0x0406 &&
+              sources[BinarySource].attribute == 0);
+    valid &= sources[BinarySource].kind != Kind::TuyaDp ||
+             sources[BinarySource].dp != 0xFF;
+    if (!valid) {
+      WebMessage::error("Select a valid Zigbee source for each main channel");
+      return;
+    }
+    temperature.dp = sources[TemperatureSource].kind == Kind::TuyaDp
+                         ? sources[TemperatureSource].dp : 0;
+    humidity.dp = sources[HumiditySource].kind == Kind::TuyaDp
+                      ? sources[HumiditySource].dp : 0;
+    if (sources[TemperatureSource].kind != Kind::TuyaDp) temperature.divisor = 0;
+    if (sources[HumiditySource].kind != Kind::TuyaDp) humidity.divisor = 0;
+    binaryDp = sources[BinarySource].kind == Kind::TuyaDp
+                   ? sources[BinarySource].dp
+               : sources[BinarySource].kind == Kind::Zcl ? 0xFF : 0;
+    kpop.dp = sources[KpopSource].kind == Kind::TuyaDp
+                  ? sources[KpopSource].dp : 0;
+    kpopCluster = sources[KpopSource].kind == Kind::Zcl
+                      ? sources[KpopSource].cluster : 0;
+    kpopAttribute = sources[KpopSource].kind == Kind::Zcl
+                        ? sources[KpopSource].attribute : 0;
+    if (sources[KpopSource].kind == Kind::None) kpop.divisor = 0;
+  }
+  ZigbeeBridge::DiscoveredDevice device = {};
+  const bool currentDevice = ZigbeeBridge::getDiscoveredDevice(&device);
+  if (currentDevice && memcmp(wizardIeee, device.ieee, sizeof(wizardIeee)) != 0)
+    device = wizardDevice;
+  if (currentDevice &&
+      memcmp(wizardIeee, device.ieee, sizeof(wizardIeee)) == 0 &&
+      (measurementType == ZigbeeBridge::MeasurementType::ActionTrigger
+           ? ZigbeeBridge::configureButtons(device.ieee, device.endpoint,
+                                            buttonConfigurations, buttonCount)
+           : ZigbeeBridge::configureDiscovered(measurementType, temperature,
+                                               humidity, batteryDp, binaryDp,
+                                               kpop, kpopCluster,
+                                               kpopAttribute,
+                                               kpopUnit, binaryFunction))) {
+    wizardStep = 0;
+    learningButton = 0xFF;
+    learningEvent = 0xFF;
+    learningDiscovery = false;
+    WebMessage::success("Zigbee profile saved. Add more devices or restart the gateway.");
+  } else {
+    WebMessage::error("Invalid mapping or no free SUPLA channel");
+  }
+}
+
+}  // namespace Html
+}  // namespace Supla
+
+#endif

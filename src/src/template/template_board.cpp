@@ -511,7 +511,14 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base);
         }
         else {
-          ch.suplaChannelNumber = findLowestFreeSuplaChannel(func.base);
+          ch.suplaChannelNumber = channelBase(func.type) == CHANNEL_DS18X20 ?
+              findFreeSensorChannel(BASE_TEMP, getReservedChannelSpan(func.type)) :
+              findLowestFreeSuplaChannel(func.base);
+        }
+
+        if (func.base != BASE_NONE && ch.suplaChannelNumber == 0xFF) {
+          unsupportedFound = true;
+          continue;
         }
 
         SUPLA_LOG_DEBUG("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
