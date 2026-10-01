@@ -15,15 +15,15 @@ constexpr ZigbeeDefinitions::Definition definitions[] = {
      .humidity = {.dp = 2, .divisor = 1},
      .batteryDp = 4,
      .flags = ZigbeeDefinitions::Query},
-    {.id = 2,
-     .manufacturer = "_TZE200_3towulqd",
-     .model = "TS0601",
-     .measurementType = ZigbeeBridge::MeasurementType::VirtualBinary,
-     .batteryDp = 4,
-     .flags = ZigbeeDefinitions::Query,
-     .binaryDp = 1,
-     .kpop = {.dp = 12, .divisor = 1},
-     .kpopUnit = 1},
+    // {.id = 2,
+    //  .manufacturer = "_TZE200_3towulqd",
+    //  .model = "TS0601",
+    //  .measurementType = ZigbeeBridge::MeasurementType::VirtualBinary,
+    //  .batteryDp = 4,
+    //  .flags = ZigbeeDefinitions::Query,
+    //  .binaryDp = 1,
+    //  .kpop = {.dp = 12, .divisor = 1},
+    //  .kpopUnit = 1},
     {.id = 3,
      .model = "TS0041",
      .measurementType = ZigbeeBridge::MeasurementType::ActionTrigger,
@@ -101,12 +101,15 @@ uint8_t profileId(const Definition &definition) {
 
 bool decodeButton(const Definition &definition, uint16_t cluster,
                   uint8_t command, const uint8_t *payload, uint16_t length,
-                  uint8_t endpoint, uint8_t *button, ButtonAction *action) {
+                  uint8_t endpoint,
+                  ZigbeeBridge::PhysicalButtonIdentity *button,
+                  ButtonAction *action) {
   if (!button || !action || !endpoint || !payload || !length ||
       !definition.buttonCount) return false;
   if (definition.buttonProtocol == ButtonProtocol::TuyaOnOff &&
       cluster == 0x0006 && command == 0xFD && payload[0] <= 2) {
-    *button = 1;
+    button->known = true;
+    button->value = 1;
     *action = static_cast<ButtonAction>(payload[0]);
     return true;
   }

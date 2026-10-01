@@ -26,6 +26,7 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
  private:
   uint8_t wizardStep = 0;
   uint8_t wizardIeee[8] = {};
+  ZigbeeBridge::DiscoveredDevice wizardDevice = {};
   ZigbeeBridge::MeasurementType measurementType =
       ZigbeeBridge::MeasurementType::TemperatureHumidity;
   ZigbeeBridge::Source temperature = {};
@@ -38,9 +39,15 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   uint16_t binaryFunction = 0;
   uint8_t batteryDp = 0;
   uint8_t binaryDp = 0;
-  ZigbeeBridge::ButtonSignature buttonSignatures[3] = {};
+  ZigbeeBridge::ButtonConfiguration buttonConfigurations[
+      ZigbeeBridge::kMaxActionTriggerButtons] = {};
+  uint8_t buttonCount = 1;
+  uint8_t learningButton = 0xFF;
   uint8_t learningEvent = 0xFF;
   uint32_t learningAfter = 0;
+  uint32_t learningStarted = 0;
+  bool learningDiscovery = false;
+  char learningStatus[160] = {};
   bool saveRequested = false;
   ZigbeeBridge::LocalBinding localBindings[3] = {};
   uint8_t localIeee[8] = {};

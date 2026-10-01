@@ -107,17 +107,28 @@ struct LastCommand {
   uint32_t serial;
 };
 struct ButtonSignature {
+  uint8_t endpoint;
   uint16_t cluster;
   uint8_t command;
   uint8_t length;
   uint8_t payload[24];
   bool enabled;
 };
+struct PhysicalButtonIdentity {
+  bool known;
+  uint8_t value;
+};
+constexpr uint8_t kMaxActionTriggerButtons = 16;
+struct ButtonConfiguration {
+  ButtonSignature signatures[3];
+};
 bool getLastCommand(LastCommand *command);
 bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
+                         uint8_t channel,
                          ButtonSignature signatures[3]);
-bool configureButton(const uint8_t ieee[8], uint8_t endpoint,
-                     const ButtonSignature signatures[3]);
+bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
+                      const ButtonConfiguration buttons[],
+                      uint8_t buttonCount);
 
 void begin();
 bool isChannelAssigned(uint8_t channel);

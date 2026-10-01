@@ -33,7 +33,9 @@ const Definition *byProfileId(uint8_t profileId);
 uint8_t profileId(const Definition &definition);
 bool decodeButton(const Definition &definition, uint16_t cluster,
                   uint8_t command, const uint8_t *payload, uint16_t length,
-                  uint8_t endpoint, uint8_t *button, ButtonAction *action);
+                  uint8_t endpoint,
+                  ZigbeeBridge::PhysicalButtonIdentity *button,
+                  ButtonAction *action);
 }
 
 #endif

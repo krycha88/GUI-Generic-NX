@@ -67,7 +67,7 @@ class BasicClientEndpoint : public ZigbeeEP {
   void zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) override;
 };
 BasicClientEndpoint basicClientEndpoint;
-constexpr uint8_t kStorageVersion = 12;
+constexpr uint8_t kStorageVersion = 14;
 constexpr uint8_t kBaseRecordSize = 12;
 constexpr uint8_t kBinaryProfileTag = 2;
 constexpr uint8_t kLocalBindingTag = 3;
@@ -95,7 +95,8 @@ enum class LocalEvent : uint8_t {
 struct ZigbeeEvent {
   uint8_t ieee[8];
   uint8_t endpoint;
-  uint8_t button;
+  ZigbeeBridge::PhysicalButtonIdentity button;
+  uint8_t recordIndex;
   LocalEvent event;
 };
 struct SensorRecord {
@@ -558,21 +559,23 @@ bool loadConfig() {
                  binding.targetChannel >= SUPLA_CHANNELMAXCOUNT))
               valid = false;
         } else if (extension[1] == kButtonSignatureTag &&
-                   extension[0] < recordCount && extension[2] >= 5 &&
-                   extension[2] <= 29 &&
+                   extension[0] < recordCount && extension[2] >= 6 &&
+                   extension[2] <= 30 &&
                    records[extension[0]].measurementType ==
                        ZigbeeBridge::MeasurementType::ActionTrigger &&
                    records[extension[0]].profileId == kStandardProfile) {
-          uint8_t fields[5] = {};
+          uint8_t fields[6] = {};
           valid = file.read(fields, sizeof(fields)) == sizeof(fields) &&
-                  fields[0] < 3 && fields[4] <= 24 &&
-                  extension[2] == 5 + fields[4] &&
+                  fields[0] < 3 && fields[1] == records[extension[0]].endpoint &&
+                  fields[5] <= 24 &&
+                  extension[2] == 6 + fields[5] &&
                   !buttonSignatures[extension[0]][fields[0]].enabled;
           if (valid) {
             auto &signature = buttonSignatures[extension[0]][fields[0]];
-            signature.cluster = fields[1] | (static_cast<uint16_t>(fields[2]) << 8);
-            signature.command = fields[3];
-            signature.length = fields[4];
+            signature.endpoint = fields[1];
+            signature.cluster = fields[2] | (static_cast<uint16_t>(fields[3]) << 8);
+            signature.command = fields[4];
+            signature.length = fields[5];
             valid = file.read(signature.payload, signature.length) == signature.length;
             signature.enabled = valid;
           }
@@ -803,8 +806,8 @@ bool saveConfig() {
         const auto &signature = buttonSignatures[i][event];
         if (!signature.enabled) continue;
         const uint8_t fields[] = {
-            i, kButtonSignatureTag, static_cast<uint8_t>(5 + signature.length),
-            event, static_cast<uint8_t>(signature.cluster),
+            i, kButtonSignatureTag, static_cast<uint8_t>(6 + signature.length),
+            event, signature.endpoint, static_cast<uint8_t>(signature.cluster),
             static_cast<uint8_t>(signature.cluster >> 8), signature.command,
             signature.length};
         valid = file.write(fields, sizeof(fields)) == sizeof(fields) &&
@@ -1332,13 +1335,19 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       lastCommandPresent = true;
       portEXIT_CRITICAL(&readingsLock);
       const int stored = findRecord(command.ieee, frame.src_endpoint);
-      if (stored >= 0 && records[stored].measurementType ==
-                             ZigbeeBridge::MeasurementType::ActionTrigger &&
-          records[stored].profileId == kStandardProfile) {
-        bool matched = false;
+      bool matched = false;
+      for (uint8_t recordIndex = 0; recordIndex < recordCount; ++recordIndex) {
+        if (records[recordIndex].endpoint != frame.src_endpoint ||
+            records[recordIndex].measurementType !=
+                ZigbeeBridge::MeasurementType::ActionTrigger ||
+            records[recordIndex].profileId != kStandardProfile ||
+            memcmp(records[recordIndex].ieee, command.ieee,
+                   sizeof(command.ieee)) != 0)
+          continue;
         for (uint8_t action = 0; action < 3; ++action) {
-          const auto &signature = buttonSignatures[stored][action];
+          const auto &signature = buttonSignatures[recordIndex][action];
           if (!signature.enabled || signature.cluster != command.cluster ||
+              signature.endpoint != command.endpoint ||
               signature.command != command.command ||
               signature.length != command.payloadLength ||
               memcmp(signature.payload, command.payload, signature.length) != 0)
@@ -1346,19 +1355,20 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
           ZigbeeEvent event = {};
           memcpy(event.ieee, command.ieee, sizeof(event.ieee));
           event.endpoint = command.endpoint;
-          event.button = 1;
+          event.button = {true, 1};
+          event.recordIndex = recordIndex;
           event.event = static_cast<LocalEvent>(action);
           queueZigbeeEvent(event);
           matched = true;
           break;
         }
-        if (!matched)
-          SUPLA_LOG_DEBUG("Unmapped Zigbee button %02X%02X%02X%02X%02X%02X%02X%02X ep=%u cluster=0x%04X cmd=0x%02X len=%u first=0x%02X",
-                          command.ieee[7], command.ieee[6], command.ieee[5], command.ieee[4],
-                          command.ieee[3], command.ieee[2], command.ieee[1], command.ieee[0],
-                          command.endpoint, command.cluster, command.command,
-                          command.payloadLength, command.payloadLength ? command.payload[0] : 0);
       }
+      if (!matched)
+        SUPLA_LOG_DEBUG("Unmapped Zigbee button %02X%02X%02X%02X%02X%02X%02X%02X ep=%u cluster=0x%04X cmd=0x%02X len=%u first=0x%02X",
+                        command.ieee[7], command.ieee[6], command.ieee[5], command.ieee[4],
+                        command.ieee[3], command.ieee[2], command.ieee[1], command.ieee[0],
+                        command.endpoint, command.cluster, command.command,
+                        command.payloadLength, command.payloadLength ? command.payload[0] : 0);
       const auto *definition = stored >= 0
                                    ? ZigbeeDefinitions::byProfileId(records[stored].profileId)
                                    : nullptr;
@@ -1367,6 +1377,7 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
         ZigbeeEvent event = {};
         memcpy(event.ieee, command.ieee, sizeof(event.ieee));
         event.endpoint = frame.src_endpoint;
+        event.recordIndex = stored >= 0 ? static_cast<uint8_t>(stored) : 0xFF;
         ZigbeeDefinitions::ButtonAction buttonAction = {};
         if (ZigbeeDefinitions::decodeButton(*definition, command.cluster,
                                             command.command, command.payload,
@@ -1678,9 +1689,14 @@ void loop() {
   if (hasZigbeeEvent) {
     const bool binaryEvent = zigbeeEvent.event == LocalEvent::BinaryActive ||
                              zigbeeEvent.event == LocalEvent::BinaryInactive;
-    const int sourceRecord = findRecord(
-        zigbeeEvent.ieee, zigbeeEvent.endpoint,
-        binaryEvent ? MeasurementType::VirtualBinary : MeasurementType::ActionTrigger);
+    const int sourceRecord =
+        !binaryEvent && zigbeeEvent.recordIndex < recordCount &&
+                records[zigbeeEvent.recordIndex].measurementType ==
+                    MeasurementType::ActionTrigger
+            ? zigbeeEvent.recordIndex
+            : findRecord(zigbeeEvent.ieee, zigbeeEvent.endpoint,
+                         binaryEvent ? MeasurementType::VirtualBinary
+                                     : MeasurementType::ActionTrigger);
     if (sourceRecord >= 0 &&
         records[sourceRecord].measurementType == MeasurementType::VirtualBinary &&
         (zigbeeEvent.event == LocalEvent::BinaryActive ||
@@ -1688,7 +1704,7 @@ void loop() {
       dispatchLocalEvent(sourceRecord, zigbeeEvent.event);
     else if (sourceRecord >= 0 && records[sourceRecord].measurementType ==
                                       MeasurementType::ActionTrigger &&
-             zigbeeEvent.button == 1 &&
+             zigbeeEvent.button.known && zigbeeEvent.button.value == 1 &&
              zigbeeEvent.event <= LocalEvent::Hold) {
       auto *trigger = buttonTriggers[sourceRecord];
       if (trigger) {
@@ -1863,54 +1879,134 @@ bool getLastCommand(LastCommand *command) {
 }
 
 bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
+                         uint8_t channel,
                          ButtonSignature signatures[3]) {
   if (!ieee || !signatures) return false;
-  const int index = findRecord(ieee, endpoint);
+  int index = -1;
+  for (uint8_t i = 0; i < recordCount; ++i)
+    if (records[i].endpoint == endpoint && records[i].channel == channel &&
+        memcmp(records[i].ieee, ieee, 8) == 0) {
+      index = i;
+      break;
+    }
   if (index < 0 || records[index].measurementType != MeasurementType::ActionTrigger ||
       records[index].profileId != kStandardProfile) return false;
   memcpy(signatures, buttonSignatures[index], sizeof(buttonSignatures[index]));
   return true;
 }
 
-bool configureButton(const uint8_t ieee[8], uint8_t endpoint,
-                     const ButtonSignature signatures[3]) {
-  if (!ieee || !endpoint || !signatures || !isReady() ||
-      recordCount >= kMaxSensors || findRecord(ieee, endpoint) >= 0)
+bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
+                      const ButtonConfiguration buttons[],
+                      uint8_t buttonCount) {
+  if (!ieee || !endpoint || !buttons || !isReady() ||
+      !buttonCount || buttonCount > kMaxActionTriggerButtons) {
+    SUPLA_LOG_WARNING("Zigbee button mapping rejected: invalid input or coordinator state");
     return false;
+  }
+  if (findRecord(ieee, endpoint) >= 0) {
+    SUPLA_LOG_WARNING("Zigbee button mapping rejected: device already configured");
+    return false;
+  }
   ZigbeeInterview::Info device = {};
   if (!ZigbeeInterview::get(ieee, &device) || !device.manufacturer[0] ||
-      !device.model[0] || ZigbeeDefinitions::find(device)) return false;
-  bool any = false;
-  for (uint8_t i = 0; i < 3; ++i) {
-    const auto &signature = signatures[i];
-    if (!signature.enabled) continue;
-    any = true;
-    if (signature.length > sizeof(signature.payload)) return false;
-    for (uint8_t j = 0; j < i; ++j) {
-      const auto &other = signatures[j];
-      if (other.enabled && other.cluster == signature.cluster &&
-          other.command == signature.command && other.length == signature.length &&
-          memcmp(other.payload, signature.payload, signature.length) == 0)
+      !device.model[0]) {
+    SUPLA_LOG_WARNING("Zigbee button mapping rejected: incomplete interview");
+    return false;
+  }
+  if (ZigbeeDefinitions::find(device)) {
+    SUPLA_LOG_WARNING("Zigbee button mapping rejected: built-in profile");
+    return false;
+  }
+  uint8_t selectedButtons[kMaxActionTriggerButtons] = {};
+  uint8_t configuredButtonCount = 0;
+  for (uint8_t button = 0; button < buttonCount; ++button) {
+    bool configured = false;
+    for (uint8_t action = 0; action < 3; ++action)
+      configured |= buttons[button].signatures[action].enabled;
+    if (configured) selectedButtons[configuredButtonCount++] = button;
+  }
+  if (!configuredButtonCount ||
+      recordCount + configuredButtonCount > kMaxSensors) {
+    SUPLA_LOG_WARNING("Zigbee button mapping rejected: no configured buttons or free records");
+    return false;
+  }
+  for (uint8_t button = 0; button < buttonCount; ++button) {
+    uint8_t buttonEndpoint = 0;
+    for (uint8_t action = 0; action < 3; ++action) {
+      const auto &signature = buttons[button].signatures[action];
+      if (!signature.enabled) continue;
+      if (!signature.endpoint || (buttonEndpoint && buttonEndpoint != signature.endpoint)) {
+        SUPLA_LOG_WARNING("Zigbee button mapping rejected: inconsistent endpoint");
         return false;
+      }
+      buttonEndpoint = signature.endpoint;
+      if (signature.length > sizeof(signature.payload)) {
+        SUPLA_LOG_WARNING("Zigbee button mapping rejected: signature payload too long");
+        return false;
+      }
+      for (uint8_t otherButton = 0; otherButton <= button; ++otherButton) {
+        const uint8_t actionLimit = otherButton == button ? action : 3;
+        for (uint8_t otherAction = 0; otherAction < actionLimit;
+             ++otherAction) {
+          const auto &other = buttons[otherButton].signatures[otherAction];
+          if (other.enabled && other.endpoint == signature.endpoint &&
+              other.cluster == signature.cluster &&
+              other.command == signature.command &&
+              other.length == signature.length &&
+              memcmp(other.payload, signature.payload, signature.length) == 0) {
+            SUPLA_LOG_WARNING("Zigbee button mapping rejected: duplicate signature");
+            return false;
+          }
+        }
+      }
     }
   }
-  if (!any) return false;
-  const uint8_t channel = freeChannel(MeasurementType::ActionTrigger);
-  if (channel == 0xFF) return false;
-  const uint8_t index = recordCount;
-  SensorRecord &record = records[index];
-  record = {};
-  latest[index] = {};
-  memcpy(record.ieee, ieee, sizeof(record.ieee));
-  record.endpoint = endpoint;
-  record.channel = channel;
-  record.profileId = kStandardProfile;
-  record.measurementType = MeasurementType::ActionTrigger;
-  memcpy(buttonSignatures[index], signatures, sizeof(buttonSignatures[index]));
-  ++recordCount;
+  uint8_t channels[kMaxActionTriggerButtons] = {};
+  for (uint8_t button = 0; button < configuredButtonCount; ++button) {
+    const uint8_t first = freeChannel(MeasurementType::ActionTrigger);
+    if (first == 0xFF) {
+      SUPLA_LOG_WARNING("Zigbee button mapping rejected: no free channel");
+      return false;
+    }
+    uint8_t channel = first;
+    for (; channel < BASE_ROLLER_SHUTTER; ++channel) {
+      bool selected = channelUsed(channel) || recordUsesChannel(channel);
+      for (uint8_t previous = 0; previous < button; ++previous)
+        selected |= channels[previous] == channel;
+      if (!selected) break;
+    }
+    if (channel >= BASE_ROLLER_SHUTTER) {
+      SUPLA_LOG_WARNING("Zigbee button mapping rejected: no free channel range");
+      return false;
+    }
+    channels[button] = channel;
+  }
+  const uint8_t firstIndex = recordCount;
+  for (uint8_t button = 0; button < configuredButtonCount; ++button) {
+    const uint8_t index = recordCount;
+    SensorRecord &record = records[index];
+    record = {};
+    latest[index] = {};
+    memcpy(record.ieee, ieee, sizeof(record.ieee));
+    const auto &configuration = buttons[selectedButtons[button]];
+    for (uint8_t action = 0; action < 3; ++action)
+      if (configuration.signatures[action].enabled)
+        record.endpoint = configuration.signatures[action].endpoint;
+    record.channel = channels[button];
+    record.profileId = kStandardProfile;
+    record.measurementType = MeasurementType::ActionTrigger;
+    memcpy(buttonSignatures[index], configuration.signatures,
+           sizeof(buttonSignatures[index]));
+    ++recordCount;
+  }
   if (!saveConfig()) {
-    --recordCount;
-    memset(buttonSignatures[index], 0, sizeof(buttonSignatures[index]));
+    SUPLA_LOG_WARNING("Zigbee button mapping rejected: configuration save failed");
+    recordCount = firstIndex;
+    for (uint8_t index = firstIndex;
+         index < firstIndex + configuredButtonCount; ++index) {
+      records[index] = {};
+      memset(buttonSignatures[index], 0, sizeof(buttonSignatures[index]));
+    }
     return false;
   }
   restartPending = true;
