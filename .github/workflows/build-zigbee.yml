@@ -1,0 +1,48 @@
+name: Build ESP32-C6 Zigbee firmware
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - environment: SuplaDevice_ESP32C6_ZIGBEE_4MB
+            artifact: ESP32C6-ZIGBEE-4MB
+          - environment: SuplaDevice_ESP32C6_ZIGBEE_8MB_OTA
+            artifact: ESP32C6-ZIGBEE-8MB-OTA
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO
+        run: pip install "platformio>=6.2.0"
+
+      - name: Fix PlatformIO SCons (avoid FortranCommon regression)
+        run: pio pkg install -g -t "platformio/tool-scons@~4.41101.0"
+
+      - name: Build ${{ matrix.environment }}
+        run: pio run -e "${{ matrix.environment }}"
+
+      - name: Report firmware size
+        run: stat -c '%n: %s bytes' ".pio/build/${{ matrix.environment }}/firmware.bin"
+
+      - name: Copy firmware binary
+        run: |
+          mkdir -p release
+          cp ".pio/build/${{ matrix.environment }}/firmware.bin" "release/${{ matrix.artifact }}.bin"
+
+      - name: Upload firmware artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/${{ matrix.artifact }}.bin

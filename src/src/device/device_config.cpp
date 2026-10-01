@@ -183,29 +183,34 @@ uint16_t rangeEnd(SuplaBase base) {
   }
 }
 
-bool channelsFree(uint16_t first, uint8_t width, uint8_t excluded) {
+bool channelsFree(uint16_t first, uint8_t width, uint8_t excluded,
+                  uint8_t secondExcluded = 0xFF) {
   for (uint8_t offset = 0; offset < width; ++offset)
     if (first + offset == excluded ||
+        first + offset == secondExcluded ||
         isSuplaChannelConfigured(first + offset) ||
         Supla::Channel::GetByChannelNumber(first + offset)) return false;
   return true;
 }
 
 uint8_t freeInRange(uint16_t begin, uint16_t end, uint8_t width,
-                    uint8_t excluded = 0xFF) {
+                    uint8_t excluded = 0xFF,
+                    uint8_t secondExcluded = 0xFF) {
   for (uint16_t candidate = begin; candidate + width <= end; ++candidate)
-    if (channelsFree(candidate, width, excluded)) return candidate;
+    if (channelsFree(candidate, width, excluded, secondExcluded)) return candidate;
   return 0xFF;
 }
 }
 
 uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
-                              uint8_t excluded) {
+                              uint8_t excluded, uint8_t secondExcluded) {
   if (!width || !rangeEnd(base) || base < BASE_TEMP || base >= BASE_RGBW)
     return 0xFF;
-  const uint8_t primary = freeInRange(base, rangeEnd(base), width, excluded);
+  const uint8_t primary = freeInRange(base, rangeEnd(base), width,
+                                      excluded, secondExcluded);
   return primary != 0xFF ? primary :
-      freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width, excluded);
+      freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width,
+                  excluded, secondExcluded);
 }
 
 uint8_t findLowestFreeSuplaChannel(SuplaBase base) {

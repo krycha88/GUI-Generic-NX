@@ -12,7 +12,7 @@ enum class MeasurementType : uint8_t {
   Temperature = 1,
   TemperatureHumidity = 2,
   Humidity = 3,
-  Motion = 4,
+  VirtualBinary = 4,
   ActionTrigger = 5,
   Kpop = 6,
 };
@@ -45,24 +45,24 @@ struct DeviceInfo {
   uint8_t ieee[8];
   uint8_t endpoint;
   uint8_t channel;
-  uint8_t secondaryChannel;
   MeasurementType measurementType;
   float temperature;
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
-  bool motion;
-  bool hasMotion;
+  bool binary;
+  bool hasBinary;
   double kpop;
   bool hasKpop;
-  bool kpopIsIlluminance;
+  uint8_t kpopUnit;
+  uint16_t binaryFunction;
   uint8_t batteryLevel;
   bool hasBattery;
   MappingOrigin mappingOrigin;
   Source temperatureSource;
   Source humiditySource;
   uint8_t batteryDp;
-  uint8_t motionDp;
+  uint8_t binaryDp;
   Source kpopSource;
   uint16_t kpopCluster;
   uint16_t kpopAttribute;
@@ -86,8 +86,8 @@ struct DiscoveredDevice {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
-  bool motion;
-  bool hasMotion;
+  bool binary;
+  bool hasBinary;
   double kpop;
   bool hasKpop;
   uint8_t batteryLevel;
@@ -130,9 +130,14 @@ Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
-                         uint8_t motionDp = 0, Source kpop = {},
+                         uint8_t binaryDp = 0, Source kpop = {},
                          uint16_t kpopCluster = 0,
-                         uint16_t kpopAttribute = 0);
+                         uint16_t kpopAttribute = 0,
+                         uint8_t kpopUnit = 0,
+                         uint16_t binaryFunction = 0);
+bool setBinaryFunction(const uint8_t ieee[8], uint8_t endpoint,
+                       uint16_t function);
+bool setKpopUnit(const uint8_t ieee[8], uint8_t endpoint, uint8_t unit);
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
                    MeasurementType selectedType = MeasurementType::TemperatureHumidity);
 bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,

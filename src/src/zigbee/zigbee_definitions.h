@@ -20,8 +20,9 @@ struct Definition {
   ZigbeeBridge::Source humidity;
   uint8_t batteryDp;
   uint8_t flags;
-  uint8_t motionDp;
-  ZigbeeBridge::Source illuminance;
+  uint8_t binaryDp;
+  ZigbeeBridge::Source kpop;
+  uint8_t kpopUnit;
   ButtonProtocol buttonProtocol;
   uint8_t buttonCount;
 };

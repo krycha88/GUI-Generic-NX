@@ -67,14 +67,12 @@ class BasicClientEndpoint : public ZigbeeEP {
   void zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) override;
 };
 BasicClientEndpoint basicClientEndpoint;
-constexpr uint8_t kStorageVersion = 10;
+constexpr uint8_t kStorageVersion = 12;
 constexpr uint8_t kBaseRecordSize = 12;
-constexpr uint8_t kKpopChannelTag = 1;
-constexpr uint8_t kMotionProfileTag = 2;
+constexpr uint8_t kBinaryProfileTag = 2;
 constexpr uint8_t kLocalBindingTag = 3;
 constexpr uint8_t kButtonSignatureTag = 4;
 constexpr uint8_t kKpopProfileTag = 5;
-constexpr uint8_t kLegacyRecordSize = 13;
 constexpr uint8_t kMaxSensors = 16;
 bool assignmentsLoaded = false;
 constexpr uint8_t kNetworkQueueSize = 16;
@@ -91,8 +89,8 @@ enum class LocalEvent : uint8_t {
   SinglePress,
   DoublePress,
   Hold,
-  MotionDetected,
-  MotionCleared,
+  BinaryActive,
+  BinaryInactive,
 };
 struct ZigbeeEvent {
   uint8_t ieee[8];
@@ -106,10 +104,9 @@ struct SensorRecord {
   uint8_t channel;
   uint8_t profileId;
   ZigbeeBridge::MeasurementType measurementType;
-  uint8_t secondaryChannel;
   ZigbeeBridge::LocalBinding localBindings[3];
 };
-static_assert(sizeof(SensorRecord) == kLegacyRecordSize + 6,
+static_assert(sizeof(SensorRecord) == 18,
               "Invalid Zigbee sensor record size");
 struct Profile {
   char manufacturer[33];
@@ -118,10 +115,12 @@ struct Profile {
   ZigbeeBridge::Source temperature;
   ZigbeeBridge::Source humidity;
   uint8_t batteryDp;
-  uint8_t motionDp;
+  uint8_t binaryDp;
+  uint16_t binaryFunction;
   ZigbeeBridge::Source kpop;
   uint16_t kpopCluster;
   uint16_t kpopAttribute;
+  uint8_t kpopUnit;
 };
 constexpr uint8_t kStandardProfile = 0xFF;
 struct PendingReading {
@@ -131,8 +130,8 @@ struct PendingReading {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
-  bool motion;
-  bool hasMotion;
+  bool binary;
+  bool hasBinary;
   double kpop;
   bool hasKpop;
   uint8_t batteryLevel;
@@ -145,8 +144,8 @@ struct LatestReading {
   float humidity;
   bool hasTemperature;
   bool hasHumidity;
-  bool motion;
-  bool hasMotion;
+  bool binary;
+  bool hasBinary;
   double kpop;
   bool hasKpop;
   uint8_t batteryLevel;
@@ -156,7 +155,7 @@ LatestReading latest[kMaxSensors] = {};
 Supla::Sensor::VirtualThermHygroMeter *sensors[kMaxSensors] = {};
 Supla::Sensor::VirtualThermometer *thermometers[kMaxSensors] = {};
 Supla::Sensor::VirtualHygroMeter *hygrometers[kMaxSensors] = {};
-Supla::Sensor::VirtualBinary *motionSensors[kMaxSensors] = {};
+Supla::Sensor::VirtualBinary *binarySensors[kMaxSensors] = {};
 Supla::Sensor::GeneralPurposeMeasurement *kpopSensors[kMaxSensors] = {};
 Supla::Control::ActionTrigger *buttonTriggers[kMaxSensors] = {};
 Supla::LocalAction localActions[kMaxSensors] = {};
@@ -202,8 +201,8 @@ uint16_t suplaEvent(LocalEvent event) {
     case LocalEvent::SinglePress: return Supla::ON_CLICK_1;
     case LocalEvent::DoublePress: return Supla::ON_CLICK_2;
     case LocalEvent::Hold: return Supla::ON_HOLD;
-    case LocalEvent::MotionDetected: return Supla::ON_TURN_ON;
-    case LocalEvent::MotionCleared: return Supla::ON_TURN_OFF;
+    case LocalEvent::BinaryActive: return Supla::ON_TURN_ON;
+    case LocalEvent::BinaryInactive: return Supla::ON_TURN_OFF;
   }
   return 0;
 }
@@ -333,21 +332,8 @@ bool channelUsed(uint8_t number) {
 
 bool recordUsesChannel(uint8_t channel) {
   for (uint8_t i = 0; i < recordCount; ++i)
-    if (records[i].channel == channel ||
-        (records[i].secondaryChannel &&
-         records[i].secondaryChannel == channel)) return true;
+    if (records[i].channel == channel) return true;
   return false;
-}
-
-enum class SecondaryChannelType : uint8_t { None, KPOP };
-
-SecondaryChannelType secondaryChannelType(bool hasKpop) {
-  return hasKpop ? SecondaryChannelType::KPOP : SecondaryChannelType::None;
-}
-
-uint8_t freeSecondaryChannel(SecondaryChannelType type, uint8_t excluded) {
-  return type == SecondaryChannelType::KPOP
-             ? findFreeSensorChannel(BASE_KPOP, 1, excluded) : 0;
 }
 
 bool validChannelForType(uint8_t channel,
@@ -357,15 +343,42 @@ bool validChannelForType(uint8_t channel,
          type <= ZigbeeBridge::MeasurementType::Kpop;
 }
 
-uint8_t freeChannel(ZigbeeBridge::MeasurementType type) {
+constexpr bool recordMatchesProfile(ZigbeeBridge::MeasurementType recordType,
+                                    ZigbeeBridge::MeasurementType profileType,
+                                    bool hasKpop) {
+  return recordType == profileType ||
+         (recordType == ZigbeeBridge::MeasurementType::Kpop &&
+          profileType != ZigbeeBridge::MeasurementType::Kpop && hasKpop);
+}
+
+static_assert(recordMatchesProfile(ZigbeeBridge::MeasurementType::VirtualBinary,
+                                   ZigbeeBridge::MeasurementType::VirtualBinary, false) &&
+              recordMatchesProfile(ZigbeeBridge::MeasurementType::Kpop,
+                                   ZigbeeBridge::MeasurementType::Kpop, false) &&
+              recordMatchesProfile(ZigbeeBridge::MeasurementType::Kpop,
+                                   ZigbeeBridge::MeasurementType::VirtualBinary, true) &&
+              recordMatchesProfile(ZigbeeBridge::MeasurementType::Kpop,
+                                   ZigbeeBridge::MeasurementType::Temperature, true) &&
+              recordMatchesProfile(ZigbeeBridge::MeasurementType::Kpop,
+                                   ZigbeeBridge::MeasurementType::Humidity, true) &&
+              recordMatchesProfile(ZigbeeBridge::MeasurementType::Kpop,
+                                   ZigbeeBridge::MeasurementType::TemperatureHumidity, true) &&
+              !recordMatchesProfile(ZigbeeBridge::MeasurementType::Kpop,
+                                    ZigbeeBridge::MeasurementType::VirtualBinary, false),
+              "Zigbee primary and optional KPOP records must share a profile");
+
+uint8_t freeChannel(ZigbeeBridge::MeasurementType type,
+                    uint8_t excluded = 0xFF,
+                    uint8_t secondExcluded = 0xFF) {
   if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
     return findLowestFreeSuplaChannel(BASE_BUTTON);
-  if (type == ZigbeeBridge::MeasurementType::Motion)
-    return findFreeSensorChannel(BASE_BINARY_SENSOR);
+  if (type == ZigbeeBridge::MeasurementType::VirtualBinary)
+    return findFreeSensorChannel(BASE_BINARY_SENSOR, 1, excluded, secondExcluded);
   if (type == ZigbeeBridge::MeasurementType::Kpop)
-    return findFreeSensorChannel(BASE_KPOP);
+    return findFreeSensorChannel(BASE_KPOP, 1, excluded, secondExcluded);
   return findFreeSensorChannel(type == ZigbeeBridge::MeasurementType::Temperature
-                                   ? BASE_TEMP : BASE_TEMP_HUMID);
+                                   ? BASE_TEMP : BASE_TEMP_HUMID,
+                               1, excluded, secondExcluded);
 }
 
 bool loadConfig() {
@@ -382,17 +395,54 @@ bool loadConfig() {
   ConfigBuffer file{data, static_cast<size_t>(blobSize)};
   uint8_t header[4] = {};
   const bool headerRead = file.read(header, sizeof(header)) == sizeof(header);
+  if (headerRead && header[0] != kStorageVersion) {
+    delete[] data;
+    recordCount = profileCount = 0;
+    memset(buttonSignatures, 0, sizeof(buttonSignatures));
+    ZigbeeInterview::clear();
+    return false;
+  }
   bool valid = headerRead && header[0] == kStorageVersion &&
                header[1] <= kMaxSensors &&
                header[2] <= kMaxSensors &&
                header[3] <= ZigbeeInterview::kMaxDevices;
+  struct LoadedConfig {
+    SensorRecord records[kMaxSensors] = {};
+    Profile profiles[kMaxSensors] = {};
+    ZigbeeBridge::ButtonSignature buttonSignatures[kMaxSensors][3] = {};
+    uint8_t recordCount = 0;
+    uint8_t profileCount = 0;
+  };
+  LoadedConfig *loaded = valid ? new (std::nothrow) LoadedConfig : nullptr;
+  if (valid && !loaded) valid = false;
+  SensorRecord (&activeRecords)[kMaxSensors] = records;
+  Profile (&activeProfiles)[kMaxSensors] = profiles;
+  ZigbeeBridge::ButtonSignature (&activeButtonSignatures)[kMaxSensors][3] =
+      buttonSignatures;
+  uint8_t &activeRecordCount = recordCount;
+  uint8_t &activeProfileCount = profileCount;
+  if (!valid) {
+    delete loaded;
+    delete[] data;
+    return false;
+  }
+  auto &records = loaded->records;
+  auto &profiles = loaded->profiles;
+  auto &buttonSignatures = loaded->buttonSignatures;
+  uint8_t &recordCount = loaded->recordCount;
+  uint8_t &profileCount = loaded->profileCount;
+  size_t networkOffsets[ZigbeeInterview::kMaxDevices] = {};
   if (valid) {
     for (uint8_t i = 0; valid && i < header[1]; ++i) {
       SensorRecord record = {};
       const uint8_t recordSize = kBaseRecordSize;
       valid = file.read(reinterpret_cast<uint8_t *>(&record), recordSize) == recordSize;
+      bool duplicateChannel = false;
+      for (uint8_t j = 0; j < recordCount; ++j)
+        duplicateChannel |= records[j].channel == record.channel;
       if (!valid || !record.endpoint || record.channel >= SUPLA_CHANNELMAXCOUNT ||
-          channelUsed(record.channel) || recordUsesChannel(record.channel) ||
+          (channelUsed(record.channel) && !recordUsesChannel(record.channel)) ||
+          duplicateChannel ||
           !validChannelForType(record.channel, record.measurementType) ||
           (record.profileId >= header[2] &&
            record.profileId != kStandardProfile &&
@@ -422,18 +472,19 @@ bool loadConfig() {
               profile.measurementType >= ZigbeeBridge::MeasurementType::Temperature &&
               profile.measurementType <= ZigbeeBridge::MeasurementType::Kpop &&
               (profile.measurementType == ZigbeeBridge::MeasurementType::Humidity ||
-               profile.measurementType == ZigbeeBridge::MeasurementType::Motion ||
+               profile.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary ||
                (!profile.temperature.dp ||
                 profile.temperature.divisor == 1 || profile.temperature.divisor == 10 ||
                 profile.temperature.divisor == 100)) &&
               (profile.measurementType == ZigbeeBridge::MeasurementType::Temperature ||
-               profile.measurementType == ZigbeeBridge::MeasurementType::Motion ||
+               profile.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary ||
                (!profile.humidity.dp ||
                 profile.humidity.divisor == 1 || profile.humidity.divisor == 10 ||
                 profile.humidity.divisor == 100));
       ++profileCount;
     }
     for (uint8_t i = 0; valid && i < header[3]; ++i) {
+      networkOffsets[i] = file.position;
       uint8_t ieee[8] = {};
       uint8_t fields[3] = {};
       char manufacturer[33] = {};
@@ -444,9 +495,9 @@ bool loadConfig() {
               fields[1] <= 32 && fields[2] <= 32;
       if (!valid) break;
       valid = file.read(reinterpret_cast<uint8_t *>(manufacturer), fields[1]) == fields[1] &&
-              file.read(reinterpret_cast<uint8_t *>(model), fields[2]) == fields[2] &&
-              ZigbeeInterview::restore(ieee, manufacturer, model,
-                                       fields[0] & 0x0F, fields[0] >> 4);
+              file.read(reinterpret_cast<uint8_t *>(model), fields[2]) == fields[2];
+      for (uint8_t j = 0; valid && j < i; ++j)
+        valid = memcmp(data + networkOffsets[j], ieee, sizeof(ieee)) != 0;
     }
     if (valid) {
       uint8_t extensionCount = 0;
@@ -456,32 +507,40 @@ bool loadConfig() {
         uint8_t extension[3] = {};
         valid = file.read(extension, sizeof(extension)) == sizeof(extension);
         if (!valid) break;
-        if (extension[1] == kKpopChannelTag && extension[2] == 1 &&
-            extension[0] < recordCount &&
-            records[extension[0]].secondaryChannel == 0) {
-          valid = file.read(&records[extension[0]].secondaryChannel, 1) == 1;
-        } else if (extension[1] == kMotionProfileTag && extension[2] == 1 &&
+        if (extension[1] == kBinaryProfileTag && extension[2] == 3 &&
                    extension[0] < profileCount &&
-                   profiles[extension[0]].measurementType ==
-                       ZigbeeBridge::MeasurementType::Motion &&
-                   profiles[extension[0]].motionDp == 0) {
-          valid = file.read(&profiles[extension[0]].motionDp, 1) == 1;
+                   profiles[extension[0]].binaryDp == 0) {
+          valid = file.read(&profiles[extension[0]].binaryDp, 1) == 1;
+          if (valid) {
+            uint8_t function[2] = {};
+            valid = file.read(function, sizeof(function)) == sizeof(function);
+            if (valid)
+              profiles[extension[0]].binaryFunction =
+                  function[0] | (static_cast<uint16_t>(function[1]) << 8);
+          }
         } else if (extension[1] == kKpopProfileTag &&
-                   (extension[2] == 2 || extension[2] == 5) &&
+                   (extension[2] == 3 || extension[2] == 6) &&
                    extension[0] < profileCount &&
                    profiles[extension[0]].kpop.dp == 0 &&
                    profiles[extension[0]].kpopCluster == 0) {
-          if (extension[2] == 2) {
-            uint8_t fields[2] = {};
-            valid = file.read(fields, sizeof(fields)) == sizeof(fields);
-            if (valid) profiles[extension[0]].kpop = {fields[0], fields[1]};
-          } else {
-            uint8_t fields[5] = {};
+          auto &profile = profiles[extension[0]];
+          if (extension[2] == 3) {
+            uint8_t fields[3] = {};
             valid = file.read(fields, sizeof(fields)) == sizeof(fields);
             if (valid) {
-              profiles[extension[0]].kpopCluster = fields[0] | (fields[1] << 8);
-              profiles[extension[0]].kpopAttribute = fields[2] | (fields[3] << 8);
-              profiles[extension[0]].kpop.divisor = fields[4];
+              profile.kpop = {fields[0], fields[1]};
+              profile.kpopUnit = fields[2];
+              valid = fields[2] <= 3;
+            }
+          } else {
+            uint8_t fields[6] = {};
+            valid = file.read(fields, sizeof(fields)) == sizeof(fields);
+            if (valid) {
+              profile.kpopCluster = fields[0] | (fields[1] << 8);
+              profile.kpopAttribute = fields[2] | (fields[3] << 8);
+              profile.kpop.divisor = fields[4];
+              profile.kpopUnit = fields[5];
+              valid = fields[5] <= 3;
             }
           }
         } else if (extension[1] == kLocalBindingTag && extension[2] == 6 &&
@@ -489,7 +548,7 @@ bool loadConfig() {
                    (records[extension[0]].measurementType ==
                         ZigbeeBridge::MeasurementType::ActionTrigger ||
                     records[extension[0]].measurementType ==
-                        ZigbeeBridge::MeasurementType::Motion)) {
+                        ZigbeeBridge::MeasurementType::VirtualBinary)) {
           auto &bindings = records[extension[0]].localBindings;
           valid = file.read(reinterpret_cast<uint8_t *>(bindings),
                             sizeof(bindings)) == sizeof(bindings);
@@ -524,29 +583,30 @@ bool loadConfig() {
     }
     for (uint8_t i = 0; valid && i < profileCount; ++i) {
       const Profile &profile = profiles[i];
-      if (profile.measurementType == ZigbeeBridge::MeasurementType::Motion)
-        valid = profile.motionDp && profile.temperature.dp == 0 &&
-                profile.humidity.dp == 0;
+      valid = (profile.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary)
+                  == (profile.binaryDp != 0);
       if (valid && profile.measurementType == ZigbeeBridge::MeasurementType::Kpop)
-        valid = profile.temperature.dp == 0 && profile.humidity.dp == 0 &&
-                profile.motionDp == 0 &&
-                (profile.kpop.dp || profile.kpopCluster);
+        valid = profile.kpop.dp || profile.kpopCluster;
+      if (valid && (profile.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary ||
+                    profile.binaryDp)) {
+        Supla::BinarySensorChannel binaryChannel;
+        valid = binaryChannel.isFunctionValid(profile.binaryFunction);
+      }
       if (valid && (profile.kpop.dp || profile.kpopCluster))
         valid = (profile.kpop.divisor == 1 || profile.kpop.divisor == 10 ||
                  profile.kpop.divisor == 100) &&
+                (profile.kpopCluster != 0x0400 || profile.kpopUnit == 1) &&
                 !(profile.kpop.dp && profile.kpopCluster) &&
                 (!profile.kpop.dp ||
                  (profile.kpop.dp != profile.temperature.dp &&
                   profile.kpop.dp != profile.humidity.dp &&
-                  profile.kpop.dp != profile.motionDp &&
+                  profile.kpop.dp != profile.binaryDp &&
                   profile.kpop.dp != profile.batteryDp)) &&
                 (!profile.kpopCluster ||
                  (profile.kpopCluster != 0x0001 &&
                   profile.kpopCluster != 0x0006 &&
-                  profile.kpopCluster != 0x0400 &&
-                  profile.kpopCluster != 0x0402 &&
-                  profile.kpopCluster != 0x0403 &&
-                  profile.kpopCluster != 0x0405 &&
+                  (profile.kpopCluster != 0x0400 ||
+                   profile.kpopAttribute != 0) &&
                   profile.kpopCluster != 0x0406 &&
                   profile.kpopCluster != 0x0500 &&
                   profile.kpopCluster != 0x0702 &&
@@ -554,42 +614,72 @@ bool loadConfig() {
     }
     for (uint8_t i = 0; valid && i < recordCount; ++i) {
       const SensorRecord &record = records[i];
-      if (record.measurementType == ZigbeeBridge::MeasurementType::Motion) {
+      if (record.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
         const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
         const bool profileValid = record.profileId < profileCount
                                       ? profiles[record.profileId].measurementType ==
-                                            ZigbeeBridge::MeasurementType::Motion
-                                      : definition && definition->measurementType ==
-                                            ZigbeeBridge::MeasurementType::Motion;
-        valid = profileValid;
+                                            ZigbeeBridge::MeasurementType::VirtualBinary ||
+                                            profiles[record.profileId].binaryDp != 0
+                                      : definition && (definition->measurementType ==
+                                            ZigbeeBridge::MeasurementType::VirtualBinary ||
+                                            definition->binaryDp != 0);
+        valid = valid && profileValid;
       }
       const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
-      const bool hasSecondary = record.measurementType ==
-                                    ZigbeeBridge::MeasurementType::Motion &&
+      const bool hasKpop = record.measurementType !=
+                                    ZigbeeBridge::MeasurementType::Kpop &&
                                 (record.profileId < profileCount
                                      ? (profiles[record.profileId].kpop.dp != 0 ||
                                         profiles[record.profileId].kpopCluster != 0)
-                                     : definition && definition->illuminance.dp != 0);
-      valid = valid && (record.secondaryChannel != 0) == hasSecondary;
-      if (valid && hasSecondary) {
-        valid = record.secondaryChannel != record.channel &&
-                record.secondaryChannel < SUPLA_CHANNELMAXCOUNT &&
-                !channelUsed(record.secondaryChannel);
-        for (uint8_t j = 0; valid && j < recordCount; ++j)
-          if (j != i)
-            valid = records[j].channel != record.secondaryChannel &&
-                    records[j].secondaryChannel != record.secondaryChannel;
+                                     : definition && definition->kpop.dp != 0);
+      bool hasSeparateKpop = false;
+      if (hasKpop)
+        for (uint8_t j = 0; j < recordCount; ++j)
+          hasSeparateKpop |= records[j].measurementType ==
+                                ZigbeeBridge::MeasurementType::Kpop &&
+                             records[j].endpoint == record.endpoint &&
+                             memcmp(records[j].ieee, record.ieee, 8) == 0;
+      valid = valid && (!hasKpop || hasSeparateKpop);
+      if (record.profileId < profileCount) {
+        const Profile &profile = profiles[record.profileId];
+        valid = valid && recordMatchesProfile(
+            record.measurementType, profile.measurementType,
+            profile.kpop.dp || profile.kpopCluster);
       }
     }
     valid = valid && !file.available();
   }
-  delete[] data;
   if (!valid) {
-    recordCount = profileCount = 0;
-    memset(buttonSignatures, 0, sizeof(buttonSignatures));
-    ZigbeeInterview::clear();
+    delete loaded;
+    delete[] data;
     return false;
   }
+  ZigbeeInterview::clear();
+  for (uint8_t i = 0; i < header[3]; ++i) {
+    const uint8_t *network = data + networkOffsets[i];
+    const uint8_t endpointCount = network[8] & 0x0F;
+    const uint8_t signature = network[8] >> 4;
+    const uint8_t manufacturerSize = network[9];
+    const uint8_t modelSize = network[10];
+    char manufacturer[33] = {};
+    char model[33] = {};
+    memcpy(manufacturer, network + 11, manufacturerSize);
+    memcpy(model, network + 11 + manufacturerSize, modelSize);
+    ZigbeeInterview::restore(network, manufacturer, model,
+                             endpointCount, signature);
+  }
+  portENTER_CRITICAL(&readingsLock);
+  memcpy(activeRecords, records, sizeof(activeRecords));
+  memcpy(activeProfiles, profiles, sizeof(activeProfiles));
+  memcpy(activeButtonSignatures, buttonSignatures,
+         sizeof(activeButtonSignatures));
+  activeRecordCount = recordCount;
+  activeProfileCount = profileCount;
+  memset(latest, 0, sizeof(latest));
+  memset(pending, 0, sizeof(pending));
+  portEXIT_CRITICAL(&readingsLock);
+  delete loaded;
+  delete[] data;
   return true;
 }
 
@@ -639,17 +729,15 @@ bool saveConfig() {
               file.write(reinterpret_cast<const uint8_t *>(info.model), modelSize) == modelSize;
     }
     uint8_t extensionCount = 0;
-    for (uint8_t i = 0; i < recordCount; ++i)
-      if (records[i].secondaryChannel)
-        ++extensionCount;
     for (uint8_t i = 0; i < profileCount; ++i)
-      if (profiles[i].measurementType == ZigbeeBridge::MeasurementType::Motion)
+      if (profiles[i].measurementType == ZigbeeBridge::MeasurementType::VirtualBinary ||
+          profiles[i].binaryDp)
         ++extensionCount;
     for (uint8_t i = 0; i < profileCount; ++i)
       if (profiles[i].kpop.dp || profiles[i].kpopCluster) ++extensionCount;
     for (uint8_t i = 0; i < recordCount; ++i)
       if (records[i].measurementType == ZigbeeBridge::MeasurementType::ActionTrigger ||
-          records[i].measurementType == ZigbeeBridge::MeasurementType::Motion) {
+          records[i].measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
         const auto &bindings = records[i].localBindings;
         if (bindings[0].command != ZigbeeBridge::LocalCommand::None ||
             bindings[1].command != ZigbeeBridge::LocalCommand::None ||
@@ -662,41 +750,39 @@ bool saveConfig() {
         for (uint8_t event = 0; event < 3; ++event)
           if (buttonSignatures[i][event].enabled) ++extensionCount;
     if (valid) valid = file.write(extensionCount) == 1;
-    for (uint8_t i = 0; valid && i < recordCount; ++i) {
-      if (!records[i].secondaryChannel)
-        continue;
-      const uint8_t extension[] = {i, kKpopChannelTag, 1,
-                                   records[i].secondaryChannel};
-      valid = file.write(extension, sizeof(extension)) == sizeof(extension);
-    }
     for (uint8_t i = 0; valid && i < profileCount; ++i) {
-      if (profiles[i].measurementType != ZigbeeBridge::MeasurementType::Motion)
+      if (profiles[i].measurementType != ZigbeeBridge::MeasurementType::VirtualBinary &&
+          !profiles[i].binaryDp)
         continue;
-      const uint8_t extension[] = {i, kMotionProfileTag, 1,
-                                   profiles[i].motionDp};
+      const uint8_t extension[] = {
+          i, kBinaryProfileTag, 3, profiles[i].binaryDp,
+          static_cast<uint8_t>(profiles[i].binaryFunction),
+          static_cast<uint8_t>(profiles[i].binaryFunction >> 8)};
       valid = file.write(extension, sizeof(extension)) == sizeof(extension);
     }
     for (uint8_t i = 0; valid && i < profileCount; ++i) {
       if (!profiles[i].kpop.dp && !profiles[i].kpopCluster) continue;
       if (profiles[i].kpopCluster) {
         const uint8_t extension[] = {
-            i, kKpopProfileTag, 5,
+            i, kKpopProfileTag, 6,
             static_cast<uint8_t>(profiles[i].kpopCluster),
             static_cast<uint8_t>(profiles[i].kpopCluster >> 8),
             static_cast<uint8_t>(profiles[i].kpopAttribute),
             static_cast<uint8_t>(profiles[i].kpopAttribute >> 8),
-            profiles[i].kpop.divisor};
+            profiles[i].kpop.divisor,
+            profiles[i].kpopUnit};
         valid = file.write(extension, sizeof(extension)) == sizeof(extension);
       } else {
-        const uint8_t extension[] = {i, kKpopProfileTag, 2,
+        const uint8_t extension[] = {i, kKpopProfileTag, 3,
                                      profiles[i].kpop.dp,
-                                     profiles[i].kpop.divisor};
+                                     profiles[i].kpop.divisor,
+                                     profiles[i].kpopUnit};
         valid = file.write(extension, sizeof(extension)) == sizeof(extension);
       }
     }
     for (uint8_t i = 0; valid && i < recordCount; ++i) {
       if (records[i].measurementType != ZigbeeBridge::MeasurementType::ActionTrigger &&
-          records[i].measurementType != ZigbeeBridge::MeasurementType::Motion)
+          records[i].measurementType != ZigbeeBridge::MeasurementType::VirtualBinary)
         continue;
       const auto &bindings = records[i].localBindings;
       if (bindings[0].command == ZigbeeBridge::LocalCommand::None &&
@@ -727,12 +813,27 @@ bool saveConfig() {
     }
   }
   if (valid) {
-    valid = cfg->setBlob(kZigbeeConfigKey,
-                         reinterpret_cast<const char *>(data), file.position);
-    if (valid) cfg->saveWithDelay(5000);
+    uint8_t *readback = new (std::nothrow) uint8_t[file.position];
+    valid = readback != nullptr;
+    if (valid) {
+      valid = cfg->setBlob(kZigbeeConfigKey,
+                           reinterpret_cast<const char *>(data), file.position) &&
+              cfg->getBlobSize(kZigbeeConfigKey) ==
+                  static_cast<int>(file.position) &&
+              cfg->getBlob(kZigbeeConfigKey,
+                           reinterpret_cast<char *>(readback), file.position) &&
+              memcmp(data, readback, file.position) == 0;
+      if (valid) cfg->saveWithDelay(5000);
+    }
+    if (!valid) SUPLA_LOG_ERROR("Zigbee config blob persistence verification failed");
+    delete[] readback;
   }
   delete[] data;
   return valid;
+}
+
+void commitConfigBeforeRestart() {
+  if (auto *cfg = Supla::Storage::ConfigInstance()) cfg->commit();
 }
 
 int findRecord(const uint8_t ieee[8], uint8_t sourceEndpoint) {
@@ -743,8 +844,53 @@ int findRecord(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   return -1;
 }
 
+int findRecord(const uint8_t ieee[8], uint8_t sourceEndpoint,
+               ZigbeeBridge::MeasurementType type) {
+  for (uint8_t i = 0; i < recordCount; ++i)
+    if (records[i].endpoint == sourceEndpoint &&
+        records[i].measurementType == type && memcmp(records[i].ieee, ieee, 8) == 0)
+      return i;
+  return -1;
+}
+
+bool acceptsMeasurementSource(const SensorRecord &record,
+                              ZigbeeBridge::MeasurementType capability,
+                              uint8_t dp, uint16_t cluster,
+                              uint16_t attribute) {
+  const Profile *profile = record.profileId < profileCount
+                               ? &profiles[record.profileId] : nullptr;
+  const auto *definition = profile ? nullptr
+      : ZigbeeDefinitions::byProfileId(record.profileId);
+  if (capability == ZigbeeBridge::MeasurementType::Temperature ||
+      capability == ZigbeeBridge::MeasurementType::Humidity) {
+    const bool temperature = capability == ZigbeeBridge::MeasurementType::Temperature;
+    const uint8_t configuredDp = profile
+        ? (temperature ? profile->temperature.dp : profile->humidity.dp)
+        : definition
+            ? (temperature ? definition->temperature.dp : definition->humidity.dp) : 0;
+    return dp ? configuredDp == dp
+              : configuredDp == 0 && cluster == (temperature ? 0x0402 : 0x0405) &&
+                    attribute == 0;
+  }
+  if (capability == ZigbeeBridge::MeasurementType::VirtualBinary) {
+    const uint8_t configuredDp = profile ? profile->binaryDp
+                                 : definition ? definition->binaryDp : 0;
+    return dp ? configuredDp == dp && dp != 0xFF
+              : (configuredDp == 0 || configuredDp == 0xFF) &&
+                    cluster == 0x0406 && attribute == 0;
+  }
+  if (capability == ZigbeeBridge::MeasurementType::Kpop) {
+    if (profile)
+      return dp ? profile->kpop.dp == dp && profile->kpopCluster == 0
+                : profile->kpopCluster != 0 && profile->kpopCluster == cluster &&
+                      profile->kpopAttribute == attribute;
+    return dp && definition && definition->kpop.dp == dp;
+  }
+  return false;
+}
+
 void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
-                  esp_zb_zcl_addr_t source) {
+                  esp_zb_zcl_addr_t source, uint8_t sourceDp = 0) {
   if (sourceEndpoint == 0 || !std::isfinite(value) ||
       (isTemperature ? (value < -100 || value > 100) : (value < 0 || value > 100)))
     return;
@@ -757,10 +903,20 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
     return;
   }
 
+  const auto capability = isTemperature
+      ? ZigbeeBridge::MeasurementType::Temperature
+      : ZigbeeBridge::MeasurementType::Humidity;
+  bool accepted = false;
   portENTER_CRITICAL(&readingsLock);
   for (uint8_t i = 0; i < recordCount; ++i)
     if (records[i].endpoint == sourceEndpoint &&
-        memcmp(records[i].ieee, ieee, sizeof(ieee)) == 0) {
+        memcmp(records[i].ieee, ieee, sizeof(ieee)) == 0 &&
+        (records[i].measurementType == capability ||
+         records[i].measurementType ==
+             ZigbeeBridge::MeasurementType::TemperatureHumidity) &&
+        acceptsMeasurementSource(records[i], capability, sourceDp,
+                                 isTemperature ? 0x0402 : 0x0405, 0)) {
+      accepted = true;
       if (isTemperature) {
         latest[i].temperature = value;
         latest[i].hasTemperature = true;
@@ -779,6 +935,10 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
       discovered.humidity = value;
       discovered.hasHumidity = true;
     }
+  }
+  if (!accepted) {
+    portEXIT_CRITICAL(&readingsLock);
+    return;
   }
   int slot = -1;
   for (uint8_t i = 0; i < kMaxSensors; ++i)
@@ -809,21 +969,28 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
   portEXIT_CRITICAL(&readingsLock);
 }
 
-void queueMeasurement(double value, bool isMotion, uint8_t endpoint,
-                      const uint8_t ieee[8]) {
+void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
+                      const uint8_t ieee[8], uint8_t sourceDp = 0,
+                      uint16_t sourceCluster = 0,
+                      uint16_t sourceAttribute = 0) {
   if (!endpoint || !ieee || !std::isfinite(value) ||
-      (isMotion && (value < 0 || value > 1))) return;
-  bool motionChanged = false;
+      (isBinary && (value < 0 || value > 1))) return;
+  bool binaryChanged = false;
+  bool accepted = false;
   portENTER_CRITICAL(&readingsLock);
   for (uint8_t i = 0; i < recordCount; ++i)
     if (records[i].endpoint == endpoint &&
         memcmp(records[i].ieee, ieee, 8) == 0 &&
-        (!isMotion || records[i].measurementType ==
-                          ZigbeeBridge::MeasurementType::Motion)) {
-      if (isMotion) {
-        motionChanged = !latest[i].hasMotion || latest[i].motion != (value == 0);
-        latest[i].motion = value == 0;
-        latest[i].hasMotion = true;
+        records[i].measurementType == (isBinary
+            ? ZigbeeBridge::MeasurementType::VirtualBinary
+            : ZigbeeBridge::MeasurementType::Kpop) &&
+        acceptsMeasurementSource(records[i], records[i].measurementType,
+                                 sourceDp, sourceCluster, sourceAttribute)) {
+      accepted = true;
+      if (isBinary) {
+        binaryChanged = !latest[i].hasBinary || latest[i].binary != (value == 0);
+        latest[i].binary = value == 0;
+        latest[i].hasBinary = true;
       } else {
         latest[i].kpop = value;
         latest[i].hasKpop = true;
@@ -832,13 +999,17 @@ void queueMeasurement(double value, bool isMotion, uint8_t endpoint,
     }
   if (discoveryPresent && discovered.endpoint == endpoint &&
       memcmp(discovered.ieee, ieee, 8) == 0) {
-    if (isMotion) {
-      discovered.motion = value == 0;
-      discovered.hasMotion = true;
+    if (isBinary) {
+      discovered.binary = value == 0;
+      discovered.hasBinary = true;
     } else {
       discovered.kpop = value;
       discovered.hasKpop = true;
     }
+  }
+  if (!accepted) {
+    portEXIT_CRITICAL(&readingsLock);
+    return;
   }
   int slot = -1;
   for (uint8_t i = 0; i < kMaxSensors; ++i)
@@ -858,21 +1029,21 @@ void queueMeasurement(double value, bool isMotion, uint8_t endpoint,
         break;
       }
   if (slot >= 0) {
-    if (isMotion) {
-      pending[slot].motion = value == 0;
-      pending[slot].hasMotion = true;
+    if (isBinary) {
+      pending[slot].binary = value == 0;
+      pending[slot].hasBinary = true;
     } else {
       pending[slot].kpop = value;
       pending[slot].hasKpop = true;
     }
   }
   portEXIT_CRITICAL(&readingsLock);
-  if (motionChanged) {
+  if (binaryChanged) {
     ZigbeeEvent event = {};
     memcpy(event.ieee, ieee, sizeof(event.ieee));
     event.endpoint = endpoint;
-    event.event = value == 0 ? LocalEvent::MotionDetected
-                             : LocalEvent::MotionCleared;
+    event.event = value == 0 ? LocalEvent::BinaryActive
+                             : LocalEvent::BinaryInactive;
     queueZigbeeEvent(event);
   }
 }
@@ -884,11 +1055,15 @@ void queueBattery(uint8_t level, uint8_t endpoint, const uint8_t ieee[8]) {
     discovered.batteryLevel = level;
     discovered.hasBattery = true;
   }
+  bool matched = false;
   for (uint8_t i = 0; i < recordCount; ++i) {
     if (records[i].endpoint != endpoint || memcmp(records[i].ieee, ieee, 8) != 0)
       continue;
+    matched = true;
     latest[i].batteryLevel = level;
     latest[i].hasBattery = true;
+  }
+  if (matched) {
     for (uint8_t slot = 0; slot < kMaxSensors; ++slot) {
       if (!pending[slot].occupied) continue;
       if (pending[slot].endpoint == endpoint &&
@@ -909,7 +1084,6 @@ void queueBattery(uint8_t level, uint8_t endpoint, const uint8_t ieee[8]) {
       pending[slot].occupied = true;
       break;
     }
-    break;
   }
   portEXIT_CRITICAL(&readingsLock);
 }
@@ -930,7 +1104,8 @@ void receiveKpopZcl(const uint8_t ieee[8], uint8_t sourceEndpoint,
       if (slot == discovered.zclValueCount) ++discovered.zclValueCount;
     }
   }
-  const int index = findRecord(ieee, sourceEndpoint);
+  const int index = findRecord(ieee, sourceEndpoint,
+                               ZigbeeBridge::MeasurementType::Kpop);
   if (index >= 0 && records[index].profileId < profileCount) {
     const auto &profile = profiles[records[index].profileId];
     if (profile.kpopCluster && profile.kpopCluster == cluster &&
@@ -938,9 +1113,16 @@ void receiveKpopZcl(const uint8_t ieee[8], uint8_t sourceEndpoint,
       source = profile.kpop;
   }
   portEXIT_CRITICAL(&readingsLock);
-  if (source.divisor)
-    queueMeasurement(static_cast<double>(raw) / source.divisor, false,
-                     sourceEndpoint, ieee);
+  if (source.divisor) {
+    if (cluster == 0x0400 && attribute == 0) {
+      if (datatype == 0x21 && raw >= 0 && raw < 0xFFFF)
+        queueMeasurement(raw == 0 ? 0 : std::pow(10.0, (raw - 1) / 10000.0),
+                         false, sourceEndpoint, ieee, 0, cluster, attribute);
+    } else {
+      queueMeasurement(static_cast<double>(raw) / source.divisor, false,
+                       sourceEndpoint, ieee, 0, cluster, attribute);
+    }
+  }
 }
 
 void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
@@ -958,7 +1140,8 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   offset += 2;
   if (command == 0x01 && data[offset++] != 0) return;
   const uint8_t datatype = data[offset++];
-  const uint8_t valueLength = (datatype == 0x20 || datatype == 0x28) ? 1 :
+  const uint8_t valueLength = (datatype == 0x18 || datatype == 0x20 ||
+                               datatype == 0x28) ? 1 :
                               (datatype == 0x21 || datatype == 0x29) ? 2 :
                               (datatype == 0x23 || datatype == 0x2B) ? 4 : 0;
   if (!valueLength) return;
@@ -977,6 +1160,12 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   if (signedValue || bits <= 0x7FFFFFFFUL)
     receiveKpopZcl(ieee, frame.src_endpoint, frame.cluster_id, attribute,
                    datatype, static_cast<int32_t>(bits));
+  if (frame.cluster_id == 0x0406 && attribute == 0 &&
+      (datatype == 0x18 || datatype == 0x20) && valueLength == 1) {
+    queueMeasurement(bits & 1 ? 0 : 1, true, frame.src_endpoint, ieee,
+                     0, frame.cluster_id, attribute);
+    return;
+  }
   if (valueLength > 2 ||
       !ZigbeeCapabilities::normalize(frame.cluster_id, attribute, datatype,
                                      static_cast<uint16_t>(bits), &measurement))
@@ -1056,7 +1245,7 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
       ZigbeeBridge::Source temperature = {};
       ZigbeeBridge::Source humidity = {};
       uint8_t batteryDp = 0;
-      uint8_t motionDp = 0;
+      uint8_t binaryDp = 0;
       ZigbeeBridge::Source kpop = {};
       portENTER_CRITICAL(&readingsLock);
       if (!discoveryPresent) {
@@ -1087,14 +1276,14 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
         temperature = profile.temperature;
         humidity = profile.humidity;
         batteryDp = profile.batteryDp;
-        motionDp = profile.motionDp;
+        binaryDp = profile.binaryDp;
         kpop = profile.kpop;
       } else if (const auto *selected = ZigbeeDefinitions::byProfileId(profileId)) {
         temperature = selected->temperature;
         humidity = selected->humidity;
         batteryDp = selected->batteryDp;
-        motionDp = selected->motionDp;
-        kpop = selected->illuminance;
+        binaryDp = selected->binaryDp;
+        kpop = selected->kpop;
       }
       portEXIT_CRITICAL(&readingsLock);
       if (profileId != kStandardProfile) {
@@ -1103,17 +1292,18 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
         source.u.short_addr = frame.src_short_addr;
         if (dp == temperature.dp && temperature.divisor)
           queueReading(static_cast<float>(value) / temperature.divisor, true,
-                       frame.src_endpoint, source);
+                       frame.src_endpoint, source, dp);
         if (dp == humidity.dp && humidity.divisor)
           queueReading(static_cast<float>(value) / humidity.divisor, false,
-                       frame.src_endpoint, source);
+                       frame.src_endpoint, source, dp);
         if (dp == batteryDp && type == 0x02 && value >= 0 && value <= 100)
           queueBattery(static_cast<uint8_t>(value), frame.src_endpoint, ieee);
-        if (motionDp && dp == motionDp && type == 0x04 && value >= 0 && value <= 1)
-          queueMeasurement(value, true, frame.src_endpoint, ieee);
+        if (binaryDp && binaryDp != 0xFF && dp == binaryDp &&
+            type == 0x04 && value >= 0 && value <= 1)
+          queueMeasurement(value, true, frame.src_endpoint, ieee, dp);
         if (kpop.dp && dp == kpop.dp && type == 0x02 && kpop.divisor)
           queueMeasurement(static_cast<double>(value) / kpop.divisor,
-                           false, frame.src_endpoint, ieee);
+                           false, frame.src_endpoint, ieee, dp);
       }
   }
   return true;
@@ -1232,8 +1422,7 @@ void begin() {
   for (uint8_t i = 0; i < recordCount; ++i) {
     const SensorRecord &record = records[i];
     const uint8_t channel = record.channel;
-    if (channelUsed(channel) ||
-        (record.secondaryChannel && channelUsed(record.secondaryChannel))) {
+    if (channelUsed(channel)) {
       SUPLA_LOG_WARNING("Zigbee channel %u already in use", channel);
       continue;
     }
@@ -1246,11 +1435,24 @@ void begin() {
       auto &sensor = hygrometers[i];
       sensor = new Supla::Sensor::VirtualHygroMeter;
       suplaChannel = sensor->getChannel();
-    } else if (record.measurementType == MeasurementType::Motion) {
-      auto &motion = motionSensors[i];
-      motion = new Supla::Sensor::VirtualBinary;
-      suplaChannel = motion->getChannel();
-      suplaChannel->setDefaultFunction(SUPLA_CHANNELFNC_MOTION_SENSOR);
+    } else if (record.measurementType == MeasurementType::VirtualBinary) {
+      auto &binarySensor = binarySensors[i];
+      binarySensor = new Supla::Sensor::VirtualBinary;
+      suplaChannel = binarySensor->getChannel();
+      suplaChannel->setDefaultFunction(record.profileId < profileCount
+          ? profiles[record.profileId].binaryFunction
+          : SUPLA_CHANNELFNC_BINARY_SENSOR);
+    } else if (record.measurementType == MeasurementType::Kpop) {
+      auto &measurement = kpopSensors[i];
+      measurement = new Supla::Sensor::GeneralPurposeMeasurement;
+      const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
+      const uint8_t unit = record.profileId < profileCount
+          ? profiles[record.profileId].kpopUnit
+          : definition ? definition->kpopUnit : 0;
+      if (unit == 1) measurement->setDefaultUnitAfterValue("lx");
+      else if (unit == 2) measurement->setDefaultUnitAfterValue("\xC2\xB0" "C");
+      else if (unit == 3) measurement->setDefaultUnitAfterValue("%");
+      suplaChannel = measurement->getChannel();
     } else if (record.measurementType == MeasurementType::ActionTrigger) {
       auto &trigger = buttonTriggers[i];
       trigger = new Supla::Control::ActionTrigger;
@@ -1263,13 +1465,6 @@ void begin() {
       sensor = new Supla::Sensor::VirtualThermHygroMeter;
       suplaChannel = sensor->getChannel();
     }
-    if (record.secondaryChannel) {
-      auto &measurement = kpopSensors[i];
-      measurement = new Supla::Sensor::GeneralPurposeMeasurement;
-      if (record.measurementType == MeasurementType::Motion)
-        measurement->setDefaultUnitAfterValue("lx");
-      measurement->getChannel()->setChannelNumber(record.secondaryChannel);
-    }
     suplaChannel->setChannelNumber(channel);
     const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
     const uint8_t batteryDp = record.profileId < profileCount
@@ -1277,28 +1472,26 @@ void begin() {
                                   : (definition ? definition->batteryDp : 0);
     if (batteryDp) {
       suplaChannel->setBatteryPowered(true);
-      if (record.secondaryChannel)
-        kpopSensors[i]->getChannel()->setBatteryPowered(true);
     }
     if (record.measurementType == MeasurementType::ActionTrigger ||
-        record.measurementType == MeasurementType::Motion) {
-      const bool motionSource =
-          record.measurementType == MeasurementType::Motion;
+        record.measurementType == MeasurementType::VirtualBinary) {
+      const bool binarySource =
+          record.measurementType == MeasurementType::VirtualBinary;
       const LocalEvent buttonEvents[] = {LocalEvent::SinglePress,
                                          LocalEvent::DoublePress,
                                          LocalEvent::Hold};
-      const LocalEvent motionEvents[] = {LocalEvent::MotionDetected,
-                                         LocalEvent::MotionCleared};
+      const LocalEvent binaryEvents[] = {LocalEvent::BinaryActive,
+                                         LocalEvent::BinaryInactive};
       const uint16_t actions[] = {0, Supla::TURN_ON, Supla::TURN_OFF,
                                   Supla::TOGGLE};
-      for (uint8_t event = 0; event < (motionSource ? 2 : 3); ++event) {
+      for (uint8_t event = 0; event < (binarySource ? 2 : 3); ++event) {
         const auto &binding = record.localBindings[event];
         if (binding.command == LocalCommand::None) continue;
         auto *target = cm.getLocalActionTarget(binding.targetChannel);
         if (target)
           localActions[i].addAction(actions[static_cast<uint8_t>(binding.command)],
                                     target,
-                                    suplaEvent(motionSource ? motionEvents[event]
+                                    suplaEvent(binarySource ? binaryEvents[event]
                                                             : buttonEvents[event]),
                                     true);
       }
@@ -1483,11 +1676,15 @@ void loop() {
   if (droppedEvents)
     SUPLA_LOG_WARNING("Zigbee local events dropped: %u", droppedEvents);
   if (hasZigbeeEvent) {
-    const int sourceRecord = findRecord(zigbeeEvent.ieee, zigbeeEvent.endpoint);
+    const bool binaryEvent = zigbeeEvent.event == LocalEvent::BinaryActive ||
+                             zigbeeEvent.event == LocalEvent::BinaryInactive;
+    const int sourceRecord = findRecord(
+        zigbeeEvent.ieee, zigbeeEvent.endpoint,
+        binaryEvent ? MeasurementType::VirtualBinary : MeasurementType::ActionTrigger);
     if (sourceRecord >= 0 &&
-        records[sourceRecord].measurementType == MeasurementType::Motion &&
-        (zigbeeEvent.event == LocalEvent::MotionDetected ||
-         zigbeeEvent.event == LocalEvent::MotionCleared))
+        records[sourceRecord].measurementType == MeasurementType::VirtualBinary &&
+        (zigbeeEvent.event == LocalEvent::BinaryActive ||
+         zigbeeEvent.event == LocalEvent::BinaryInactive))
       dispatchLocalEvent(sourceRecord, zigbeeEvent.event);
     else if (sourceRecord >= 0 && records[sourceRecord].measurementType ==
                                       MeasurementType::ActionTrigger &&
@@ -1517,42 +1714,42 @@ void loop() {
   portEXIT_CRITICAL(&readingsLock);
   if (!reading.occupied) return;
 
-  int index = findRecord(reading.ieee, reading.endpoint);
-  if (index < 0) return;
-  const auto &record = records[index];
-  Supla::Channel *channel = nullptr;
-  if (record.measurementType == MeasurementType::Temperature) {
-    auto sensor = thermometers[index];
-    if (sensor) channel = sensor->getChannel();
-    if (sensor && reading.hasTemperature) sensor->setValue(reading.temperature);
-  } else if (record.measurementType == MeasurementType::Humidity) {
-    auto sensor = hygrometers[index];
-    if (sensor) channel = sensor->getChannel();
-    if (sensor && reading.hasHumidity) sensor->setValue(reading.humidity);
-  } else if (record.measurementType == MeasurementType::Motion) {
-    auto motion = motionSensors[index];
-    if (motion) channel = motion->getChannel();
-    if (motion && reading.hasMotion) {
-      if (reading.motion) motion->set();
-      else motion->clear();
+  for (uint8_t index = 0; index < recordCount; ++index) {
+    const auto &record = records[index];
+    if (record.endpoint != reading.endpoint ||
+        memcmp(record.ieee, reading.ieee, sizeof(record.ieee)) != 0)
+      continue;
+    Supla::Channel *channel = nullptr;
+    if (record.measurementType == MeasurementType::VirtualBinary) {
+      auto binarySensor = binarySensors[index];
+      if (binarySensor) channel = binarySensor->getChannel();
+      if (binarySensor && reading.hasBinary) {
+        if (reading.binary) binarySensor->set(); else binarySensor->clear();
+      }
+    } else if (record.measurementType == MeasurementType::Kpop) {
+      auto measurement = kpopSensors[index];
+      if (measurement) channel = measurement->getChannel();
+      if (measurement && reading.hasKpop) measurement->setValue(reading.kpop);
+    } else if (record.measurementType == MeasurementType::Temperature) {
+      auto sensor = thermometers[index];
+      if (sensor) channel = sensor->getChannel();
+      if (sensor && reading.hasTemperature) sensor->setValue(reading.temperature);
+    } else if (record.measurementType == MeasurementType::Humidity) {
+      auto sensor = hygrometers[index];
+      if (sensor) channel = sensor->getChannel();
+      if (sensor && reading.hasHumidity) sensor->setValue(reading.humidity);
+    } else if (record.measurementType == MeasurementType::TemperatureHumidity) {
+      auto sensor = sensors[index];
+      if (sensor) channel = sensor->getChannel();
+      if (sensor) {
+        if (reading.hasTemperature) sensor->setTemp(reading.temperature);
+        if (reading.hasHumidity) sensor->setHumi(reading.humidity);
+      }
     }
-  } else if (record.measurementType == MeasurementType::TemperatureHumidity) {
-    auto sensor = sensors[index];
-    if (sensor) channel = sensor->getChannel();
-    if (sensor) {
-      if (reading.hasTemperature) sensor->setTemp(reading.temperature);
-      if (reading.hasHumidity) sensor->setHumi(reading.humidity);
+    if (channel && reading.hasBattery) {
+      channel->setBatteryPowered(true);
+      channel->setBatteryLevel(reading.batteryLevel);
     }
-  }
-  auto *measurement = kpopSensors[index];
-  if (measurement && reading.hasKpop) measurement->setValue(reading.kpop);
-  if (measurement && reading.hasBattery) {
-    measurement->getChannel()->setBatteryPowered(true);
-    measurement->getChannel()->setBatteryLevel(reading.batteryLevel);
-  }
-  if (channel && reading.hasBattery) {
-    channel->setBatteryPowered(true);
-    channel->setBatteryLevel(reading.batteryLevel);
   }
 }
 
@@ -1586,14 +1783,13 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
   memcpy(info->ieee, records[index].ieee, sizeof(info->ieee));
   info->endpoint = records[index].endpoint;
   info->channel = records[index].channel;
-  info->secondaryChannel = records[index].secondaryChannel;
   info->measurementType = records[index].measurementType;
   info->temperature = latest[index].temperature;
   info->humidity = latest[index].humidity;
   info->hasTemperature = latest[index].hasTemperature;
   info->hasHumidity = latest[index].hasHumidity;
-  info->motion = latest[index].motion;
-  info->hasMotion = latest[index].hasMotion;
+  info->binary = latest[index].binary;
+  info->hasBinary = latest[index].hasBinary;
   info->kpop = latest[index].kpop;
   info->hasKpop = latest[index].hasKpop;
   info->batteryLevel = latest[index].batteryLevel;
@@ -1602,11 +1798,12 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
   info->temperatureSource = {};
   info->humiditySource = {};
   info->batteryDp = 0;
-  info->motionDp = 0;
+  info->binaryDp = 0;
   info->kpopSource = {};
   info->kpopCluster = 0;
   info->kpopAttribute = 0;
-  info->kpopIsIlluminance = records[index].measurementType == MeasurementType::Motion;
+  info->kpopUnit = 0;
+  info->binaryFunction = SUPLA_CHANNELFNC_BINARY_SENSOR;
   info->requiredSignature = 0;
   memcpy(info->localBindings, records[index].localBindings,
          sizeof(info->localBindings));
@@ -1621,20 +1818,21 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
     info->temperatureSource = profiles[profileId].temperature;
     info->humiditySource = profiles[profileId].humidity;
     info->batteryDp = profiles[profileId].batteryDp;
-    info->motionDp = profiles[profileId].motionDp;
+    info->binaryDp = profiles[profileId].binaryDp;
+    info->binaryFunction = profiles[profileId].binaryFunction;
     info->kpopSource = profiles[profileId].kpop;
     info->kpopCluster = profiles[profileId].kpopCluster;
     info->kpopAttribute = profiles[profileId].kpopAttribute;
+    info->kpopUnit = profiles[profileId].kpopUnit;
   } else {
     info->mappingOrigin = MappingOrigin::BuiltinDefinition;
     if (const auto *definition = ZigbeeDefinitions::byProfileId(profileId)) {
       info->temperatureSource = definition->temperature;
       info->humiditySource = definition->humidity;
       info->batteryDp = definition->batteryDp;
-      info->motionDp = definition->motionDp;
-      info->kpopSource = definition->illuminance;
-      info->kpopIsIlluminance = records[index].measurementType == MeasurementType::Motion &&
-                                definition->illuminance.dp != 0;
+      info->binaryDp = definition->binaryDp;
+      info->kpopSource = definition->kpop;
+      info->kpopUnit = definition->kpopUnit;
       info->requiredSignature = definition->signature;
     }
   }
@@ -1764,13 +1962,15 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
     kpop = profiles[profileId].kpop;
     hasKpop = kpop.dp || profiles[profileId].kpopCluster;
   } else if (definition) {
-    kpop = definition->illuminance;
+    kpop = definition->kpop;
     hasKpop = kpop.dp;
   }
-  const uint8_t secondaryChannel = freeSecondaryChannel(
-      secondaryChannelType(hasKpop), channel);
-  if (secondaryChannel == 0xFF)
+  const bool separateKpop = type != MeasurementType::Kpop && hasKpop;
+  if (recordCount + 1 + separateKpop > kMaxSensors)
     return false;
+  const uint8_t kpopChannel = separateKpop
+      ? freeChannel(MeasurementType::Kpop, channel) : 0xFF;
+  if (separateKpop && kpopChannel == 0xFF) return false;
   portENTER_CRITICAL(&readingsLock);
   SensorRecord &record = records[recordCount];
   record = {};
@@ -1778,18 +1978,29 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
   memcpy(record.ieee, ieee, sizeof(record.ieee));
   record.endpoint = endpoint;
   record.channel = channel;
-  record.secondaryChannel = secondaryChannel;
   record.profileId = profileId;
   record.measurementType = type;
   ++recordCount;
+  if (separateKpop) {
+    SensorRecord &kpopRecord = records[recordCount];
+    kpopRecord = {};
+    latest[recordCount] = {};
+    memcpy(kpopRecord.ieee, ieee, sizeof(kpopRecord.ieee));
+    kpopRecord.endpoint = endpoint;
+    kpopRecord.channel = kpopChannel;
+    kpopRecord.profileId = profileId;
+    kpopRecord.measurementType = MeasurementType::Kpop;
+    ++recordCount;
+  }
   portEXIT_CRITICAL(&readingsLock);
   if (!saveConfig()) {
     portENTER_CRITICAL(&readingsLock);
-    --recordCount;
+    recordCount -= 1 + separateKpop;
     portEXIT_CRITICAL(&readingsLock);
     return false;
   }
   restartScheduled = true;
+  commitConfigBeforeRestart();
   SuplaDevice.scheduleSoftRestart(2000);
   return true;
 }
@@ -1797,15 +2008,18 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
 bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
                       const LocalBinding bindings[3]) {
   if (!ieee || !bindings) return false;
-  const int index = findRecord(ieee, endpoint);
+  const int index = button == 0
+      ? findRecord(ieee, endpoint, MeasurementType::VirtualBinary)
+      : button == 1
+          ? findRecord(ieee, endpoint, MeasurementType::ActionTrigger) : -1;
   if (index < 0) return false;
   const bool buttonSource =
       records[index].measurementType == MeasurementType::ActionTrigger;
-  const bool motionSource =
-      records[index].measurementType == MeasurementType::Motion;
-  if ((!buttonSource || button != 1) && (!motionSource || button != 0))
+  const bool binarySource =
+      records[index].measurementType == MeasurementType::VirtualBinary;
+  if ((!buttonSource || button != 1) && (!binarySource || button != 0))
     return false;
-  if (motionSource && bindings[2].command != LocalCommand::None) return false;
+  if (binarySource && bindings[2].command != LocalCommand::None) return false;
   for (uint8_t i = 0; i < 3; ++i) {
     if (bindings[i].command > LocalCommand::Toggle) return false;
     if (bindings[i].command != LocalCommand::None &&
@@ -1821,14 +2035,16 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
     return false;
   }
   restartScheduled = true;
+  commitConfigBeforeRestart();
   SuplaDevice.scheduleSoftRestart(2000);
   return true;
 }
 
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
-                         uint8_t motionDp, Source kpop,
-                         uint16_t kpopCluster, uint16_t kpopAttribute) {
+                         uint8_t binaryDp, Source kpop,
+                         uint16_t kpopCluster, uint16_t kpopAttribute,
+                         uint8_t kpopUnit, uint16_t binaryFunction) {
   if (!isReady() || recordCount >= kMaxSensors ||
       type < MeasurementType::Temperature || type > MeasurementType::Kpop)
     return false;
@@ -1848,29 +2064,39 @@ bool configureDiscovered(MeasurementType type, Source temperature,
       type != MeasurementType::TemperatureHumidity) humidity = {};
   if (!temperature.dp) temperature = {};
   if (!humidity.dp) humidity = {};
-  if (type != MeasurementType::Motion) motionDp = 0;
-  if (type != MeasurementType::Motion && type != MeasurementType::Kpop) kpop = {};
   if (!kpop.dp && !kpopCluster) kpop = {};
+  if (kpopUnit > 3) return false;
+  if (kpopCluster == 0x0400 && kpopUnit != 1) return false;
+  if (type != MeasurementType::VirtualBinary && binaryDp) return false;
+  if (type == MeasurementType::VirtualBinary) {
+    Supla::BinarySensorChannel binaryChannel;
+    if (!binaryChannel.isFunctionValid(binaryFunction)) return false;
+  }
   if ((kpop.dp && kpopCluster) || (!kpopCluster && kpopAttribute)) return false;
   if (temperature.dp && humidity.dp && temperature.dp == humidity.dp) return false;
   if (batteryDp && (batteryDp == temperature.dp || batteryDp == humidity.dp ||
-                    batteryDp == motionDp || batteryDp == kpop.dp))
+                    batteryDp == binaryDp || batteryDp == kpop.dp))
     return false;
-  if (type == MeasurementType::Motion) {
-    if (!motionDp) return false;
-    bool validMotion = false;
-    for (uint8_t i = 0; i < device.valueCount; ++i) {
-      const auto &value = device.values[i];
-      if (value.dp == motionDp && value.datatype == 0x04 &&
-          value.value >= 0 && value.value <= 1)
-        validMotion = true;
-    }
-    if (!validMotion) return false;
+  if (type == MeasurementType::VirtualBinary) {
+    bool validBinary = false;
+    if (binaryDp && binaryDp != 0xFF)
+      for (uint8_t i = 0; i < device.valueCount; ++i) {
+        const auto &value = device.values[i];
+        if (value.dp == binaryDp && value.datatype == 0x04 &&
+            value.value >= 0 && value.value <= 1)
+          validBinary = true;
+      }
+    else if (binaryDp == 0xFF)
+      for (uint8_t i = 0; i < device.zclValueCount; ++i)
+        if (device.zclValues[i].cluster == 0x0406 &&
+            device.zclValues[i].attribute == 0)
+          validBinary = true;
+    if (!validBinary) return false;
   }
   if (type == MeasurementType::Kpop && !kpop.dp && !kpopCluster) return false;
   if (kpop.dp) {
     if (kpop.dp == temperature.dp || kpop.dp == humidity.dp ||
-        kpop.dp == motionDp ||
+        kpop.dp == binaryDp ||
         (kpop.divisor != 1 && kpop.divisor != 10 &&
          kpop.divisor != 100)) return false;
     bool validKpop = false;
@@ -1881,9 +2107,7 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   }
   if (kpopCluster) {
     if (kpopCluster == 0x0001 || kpopCluster == 0x0006 ||
-        kpopCluster == 0x0400 ||
-        kpopCluster == 0x0402 ||
-        kpopCluster == 0x0403 || kpopCluster == 0x0405 ||
+        (kpopCluster == 0x0400 && kpopAttribute != 0) ||
         kpopCluster == 0x0406 || kpopCluster == 0x0500 ||
         kpopCluster == 0x0702 || kpopCluster == 0x0B04 ||
         (kpop.divisor != 1 && kpop.divisor != 10 &&
@@ -1935,12 +2159,13 @@ bool configureDiscovered(MeasurementType type, Source temperature,
     return false;
   const uint8_t channel = freeChannel(type);
   if (channel == 0xFF) return false;
-  const uint8_t secondaryChannel = type == MeasurementType::Motion
-                                       ? freeSecondaryChannel(
-                                             secondaryChannelType(kpop.dp || kpopCluster), channel)
-                                       : 0;
-  if (secondaryChannel == 0xFF)
+  const bool separateKpop = type != MeasurementType::Kpop &&
+                            (kpop.dp || kpopCluster);
+  if (recordCount + 1 + separateKpop > kMaxSensors)
     return false;
+  const uint8_t kpopChannel = separateKpop
+      ? freeChannel(MeasurementType::Kpop, channel) : 0xFF;
+  if (separateKpop && kpopChannel == 0xFF) return false;
   const uint8_t profileId = existingProfile >= 0 ? existingProfile : profileCount;
   const Profile oldProfile = profiles[profileId];
   portENTER_CRITICAL(&readingsLock);
@@ -1952,33 +2177,78 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   profile.temperature = temperature;
   profile.humidity = humidity;
   profile.batteryDp = batteryDp;
-  profile.motionDp = motionDp;
+  profile.binaryDp = binaryDp;
+  profile.binaryFunction = binaryFunction;
   profile.kpop = kpop;
   profile.kpopCluster = kpopCluster;
   profile.kpopAttribute = kpopAttribute;
+  profile.kpopUnit = (kpop.dp || kpopCluster) ? kpopUnit : 0;
   SensorRecord &record = records[recordCount];
   record = {};
   latest[recordCount] = {};
   memcpy(record.ieee, device.ieee, sizeof(record.ieee));
   record.endpoint = device.endpoint;
   record.channel = channel;
-  record.secondaryChannel = secondaryChannel;
   record.profileId = profileId;
   record.measurementType = type;
   if (existingProfile < 0) ++profileCount;
   ++recordCount;
+  if (separateKpop) {
+    SensorRecord &kpopRecord = records[recordCount];
+    kpopRecord = {};
+    latest[recordCount] = {};
+    memcpy(kpopRecord.ieee, device.ieee, sizeof(kpopRecord.ieee));
+    kpopRecord.endpoint = device.endpoint;
+    kpopRecord.channel = kpopChannel;
+    kpopRecord.profileId = profileId;
+    kpopRecord.measurementType = MeasurementType::Kpop;
+    ++recordCount;
+  }
   portEXIT_CRITICAL(&readingsLock);
   if (!saveConfig()) {
     portENTER_CRITICAL(&readingsLock);
     if (existingProfile < 0) --profileCount;
     profiles[profileId] = oldProfile;
-    --recordCount;
+    recordCount -= 1 + separateKpop;
     portEXIT_CRITICAL(&readingsLock);
     return false;
   }
   portENTER_CRITICAL(&readingsLock);
   discovered.recognized = true;
   portEXIT_CRITICAL(&readingsLock);
+  restartPending = true;
+  return true;
+}
+
+bool setBinaryFunction(const uint8_t ieee[8], uint8_t endpoint,
+                       uint16_t function) {
+  const int index = findRecord(ieee, endpoint, MeasurementType::VirtualBinary);
+  if (index < 0 || records[index].profileId >= profileCount) return false;
+  Supla::BinarySensorChannel binaryChannel;
+  if (!binaryChannel.isFunctionValid(function)) return false;
+  Profile &profile = profiles[records[index].profileId];
+  const uint16_t previous = profile.binaryFunction;
+  profile.binaryFunction = function;
+  if (!saveConfig()) {
+    profile.binaryFunction = previous;
+    return false;
+  }
+  restartPending = true;
+  return true;
+}
+
+bool setKpopUnit(const uint8_t ieee[8], uint8_t endpoint, uint8_t unit) {
+  const int index = findRecord(ieee, endpoint, MeasurementType::Kpop);
+  if (index < 0 || records[index].profileId >= profileCount || unit > 3)
+    return false;
+  Profile &profile = profiles[records[index].profileId];
+  if (profile.kpopCluster == 0x0400 && unit != 1) return false;
+  const uint8_t previous = profile.kpopUnit;
+  profile.kpopUnit = unit;
+  if (!saveConfig()) {
+    profile.kpopUnit = previous;
+    return false;
+  }
   restartPending = true;
   return true;
 }
@@ -1992,6 +2262,7 @@ bool restartRequired() { return restartPending; }
 bool restartGateway() {
   if (!restartPending || restartScheduled) return false;
   restartScheduled = true;
+  commitConfigBeforeRestart();
   SuplaDevice.scheduleSoftRestart(2000);
   return true;
 }
@@ -2065,9 +2336,9 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
       } else if (record.measurementType == MeasurementType::Humidity) {
         auto sensor = hygrometers[i];
         if (sensor) sensor->setValue(HUMIDITY_NOT_AVAILABLE);
-      } else if (record.measurementType == MeasurementType::Motion) {
-        auto motion = motionSensors[i];
-        if (motion) motion->clear();
+      } else if (record.measurementType == MeasurementType::VirtualBinary) {
+        auto binarySensor = binarySensors[i];
+        if (binarySensor) binarySensor->clear();
       } else {
         auto sensor = sensors[i];
         if (sensor) {
@@ -2084,6 +2355,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     leavePending = true;
   }
   restartScheduled = true;
+  commitConfigBeforeRestart();
   SuplaDevice.scheduleSoftRestart(3000);
   SUPLA_LOG_INFO("Zigbee device removed from %u SUPLA channel(s)",
                  static_cast<unsigned>(previousCount - recordCount));

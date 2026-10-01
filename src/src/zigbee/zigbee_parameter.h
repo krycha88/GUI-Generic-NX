@@ -8,6 +8,13 @@
 namespace Supla {
 namespace Html {
 
+struct ZigbeeSourceSelection {
+  enum class Kind : uint8_t { None, TuyaDp, Zcl, Invalid } kind = Kind::None;
+  uint8_t dp = 0;
+  uint16_t cluster = 0;
+  uint16_t attribute = 0;
+};
+
 class ZigbeeParameter : public Supla::CustomHtmlElement {
  public:
   ZigbeeParameter();
@@ -24,10 +31,13 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   ZigbeeBridge::Source temperature = {};
   ZigbeeBridge::Source humidity = {};
   ZigbeeBridge::Source kpop = {};
+  ZigbeeSourceSelection sources[4] = {};
   uint16_t kpopCluster = 0;
   uint16_t kpopAttribute = 0;
+  uint8_t kpopUnit = 0;
+  uint16_t binaryFunction = 0;
   uint8_t batteryDp = 0;
-  uint8_t motionDp = 0;
+  uint8_t binaryDp = 0;
   ZigbeeBridge::ButtonSignature buttonSignatures[3] = {};
   uint8_t learningEvent = 0xFF;
   uint32_t learningAfter = 0;
@@ -38,6 +48,12 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   uint8_t localButton = 0;
   bool localSaveRequested = false;
   uint8_t localFieldsSeen = 0;
+  uint8_t functionIeee[8] = {};
+  uint8_t functionEndpoint = 0;
+  bool functionSaveRequested = false;
+  uint8_t unitIeee[8] = {};
+  uint8_t unitEndpoint = 0;
+  bool unitSaveRequested = false;
 };
 
 }  // namespace Html
