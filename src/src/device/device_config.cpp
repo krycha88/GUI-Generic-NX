@@ -55,6 +55,13 @@ constexpr bool pzemHardwareUart = true;
 constexpr bool pzemHardwareUart = false;
 #endif
 #endif
+#ifdef SUPLA_CSE7761
+#if defined(ARDUINO_ARCH_ESP8266)
+constexpr bool cse7761HardwareUart = false;
+#else
+constexpr bool cse7761HardwareUart = true;
+#endif
+#endif
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
 
@@ -125,8 +132,8 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_CSE7761
-    {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, true},
-    {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, true},
+    {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
+    {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH

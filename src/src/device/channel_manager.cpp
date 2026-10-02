@@ -580,8 +580,13 @@ void ChannelManager::initCse7761() {
     SUPLA_LOG_ERROR("CSE7761: unavailable SUPLA channel range");
     return;
   }
+#if defined(ARDUINO_ARCH_ESP8266)
+  auto *uart = DeviceUtils::createSoftwareSerial(rx->gpio, tx->gpio, 38400,
+                                                SWSERIAL_8E1);
+#else
   auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_CSE7761_RX, rx->gpio,
                                                  tx->gpio, 38400, SERIAL_8E1);
+#endif
   if (!uart) return;
   auto *inputA = new Supla::Sensor::CSE7761Meter;
   auto *inputB = new Supla::Sensor::CSE7761Meter;

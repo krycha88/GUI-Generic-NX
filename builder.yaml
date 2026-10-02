@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.02.3"
+version: "26.10.02.4"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -515,14 +515,14 @@ ENERGY_METER:
       alertOn: '<p><strong>Mode triphasé :</strong></p><ol><li>Connecter chaque module séparément et lui attribuer les adresses <code>0x01</code>, <code>0x02</code> et <code>0x03</code>.</li><li>Utiliser l’exemple <code>PZEMChangeAddress</code> de la bibliothèque <code>PZEM-004T-v30</code>.</li><li>Après avoir connecté les modules, sélectionner <code>PZEM TX/RX 3F</code> dans l’interface.</li></ol><p>L’interface ne peut pas modifier les adresses des modules.</p>'
   SUPLA_CSE7761:
     name: Licznik energii CSE7761
-    desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. Wymaga wyłącznego UART.'
+    desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. ESP8266 używa programowego UART, ESP32 sprzętowego UART1.'
     defOn: false
     depRel: [SUPLA_PZEM, SUPLA_CSE7766]
-    alertOn: 'ESP8266/ESP8285: UART0 nie może współdzielić aktywnego logowania ani Improv; RX3/TX1 lub RX13/TX15. ESP32 używa oddzielnego UART1. GUI używa skali 1 i znaku mocy układu.'
+    alertOn: 'ESP8266/ESP8285: wybierz wolne GPIO, np. RX GPIO12 i TX GPIO14. RX nie obsługuje GPIO16. GPIO1/3 są zarezerwowane, gdy działa Improv. GUI używa skali 1 i znaku mocy układu.'
     en:
       name: CSE7761 energy meter
-      desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. Requires an exclusive UART.'
-      alertOn: 'ESP8266/ESP8285: UART0 cannot share active logging or Improv; RX3/TX1 or RX13/TX15. ESP32 uses separate UART1. GUI uses scale 1 and chip power polarity.'
+      desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. ESP8266 uses software UART; ESP32 uses hardware UART1.'
+      alertOn: 'ESP8266/ESP8285: select free GPIOs, e.g. RX GPIO12 and TX GPIO14. GPIO16 cannot be used for RX. GPIO1/3 are reserved when Improv is enabled. GUI uses scale 1 and chip power polarity.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.

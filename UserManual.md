@@ -229,19 +229,20 @@ channel. Both meters share the voltage reading and have independent current,
 signed active power, forward energy and reverse energy. No relay is required.
 Tasmota GPIO codes 7296 (TX) and 7328 (RX) import/export symmetrically.
 
-The GPIO integration supports one IC on the existing hardware UART at
-38400 baud, 8E1. Hardware UART ownership is checked by the shared device
-resource helper using GPIO function metadata. ESP8266 PZEM software UARTs do
-not occupy this hardware UART. ESP32 uses UART1 for meters, independently of
-the UART used by project logging and Improv.
-On ESP8266/ESP8285 use RX3/TX1 or RX13/TX15. Its only receive-capable hardware
-UART is UART0 (`Serial`), also used by project logging and Improv. Active
-logging conflicts with a full-duplex meter; use `SUPLA_DISABLE_LOGS` or disable
-the logging level before acquiring the UART. Improv always consumes `Serial`
-in its loop, so it cannot share UART0 with a meter.
-UART0 must not also carry another protocol. To retain logging, hardware
-definitions can supply a separate software UART stream. ESP32 pins are
-selected by configuration.
+The GPIO integration supports one IC at 38400 baud, 8E1. ESP8266/ESP8285 uses
+the core's EspSoftwareSerial on the configured free GPIOs, for example RX12
+and TX14. RX cannot use GPIO16; the library validates the selected pins and
+rejects flash-interface pins. GPIO1/3 cannot be used when Improv is enabled;
+GPIO1 cannot be used with active serial logging. Using other free pins leaves
+UART0 available for both logging and Improv without `SUPLA_DISABLE_LOGS`.
+Software receive buffers are limited to 16 bytes and 96 ISR entries;
+communication reliability at 38400 baud must be checked on the target device
+under Wi-Fi load. The driver retains its existing timed retries and checksum
+checks. No additional package or persistent configuration is introduced.
+
+ESP32 continues to use hardware UART1 on the configured pins, independently
+of the console UART used by logging and Improv. Hardware UART ownership is
+checked by the shared device resource helper using GPIO function metadata.
 The flag is disabled by default and hides all CSE7761 functionality when off.
 
 Future GPIO serial functions declare a `uartOwner` and `hardwareUart` in

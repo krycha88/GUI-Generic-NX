@@ -101,6 +101,36 @@ uint8_t getCountChannels() {
   return count;
 }
 
+#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_CSE7761)
+Stream *createSoftwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud,
+                             EspSoftwareSerial::Config cfg) {
+  if (rxPin < 0 || txPin < 0 || rxPin == txPin) {
+    SUPLA_LOG_ERROR("Software UART: require distinct RX/TX pins");
+    return nullptr;
+  }
+#ifdef SUPLA_IMPROV_SERIAL
+  if (rxPin == 1 || rxPin == 3 || txPin == 1 || txPin == 3) {
+    SUPLA_LOG_ERROR("Software UART: pins reserved by Improv Serial");
+    return nullptr;
+  }
+#endif
+#ifndef SUPLA_DISABLE_LOGS
+  if ((rxPin == 1 || txPin == 1) && supla_log_get_level() >= LOG_EMERG) {
+    SUPLA_LOG_ERROR("Software UART: pin reserved by active serial logging");
+    return nullptr;
+  }
+#endif
+  auto *serial = new SoftwareSerial;
+  serial->begin(baud, cfg, rxPin, txPin, false, 16, 96);
+  if (!*serial) {
+    SUPLA_LOG_ERROR("Software UART: unsupported RX/TX pins");
+    delete serial;
+    return nullptr;
+  }
+  return serial;
+}
+#endif
+
 HardwareSerial *requestHardwareSerial(ChannelType owner, int8_t rxPin,
                                      int8_t txPin, unsigned long baud,
                                      uint32_t cfg) {
