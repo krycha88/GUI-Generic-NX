@@ -191,6 +191,13 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewCSE7766Rx:
       return getFunctionByType(CHANNEL_CSE7766_RX);
 
+#ifdef SUPLA_CSE7761
+    case NewCSE7761Tx:
+      return getFunctionByType(CHANNEL_CSE7761_TX);
+    case NewCSE7761Rx:
+      return getFunctionByType(CHANNEL_CSE7761_RX);
+#endif
+
     case NewPZEM0XXTx:
       return getFunctionByType(CHANNEL_PZEM_TX);
     case NewPZEM004Rx:
@@ -241,6 +248,13 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewHLWBLSELi;
     case CHANNEL_CSE7766_RX:
       return NewCSE7766Rx;
+
+#ifdef SUPLA_CSE7761
+    case CHANNEL_CSE7761_TX:
+      return NewCSE7761Tx;
+    case CHANNEL_CSE7761_RX:
+      return NewCSE7761Rx;
+#endif
     case CHANNEL_PZEM_TX:
     case CHANNEL_PZEM_TX_3PHASE:
       return NewPZEM0XXTx;
@@ -511,8 +525,8 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base);
         }
         else {
-          ch.suplaChannelNumber = channelBase(func.type) == CHANNEL_DS18X20 ?
-              findFreeSensorChannel(BASE_TEMP, getReservedChannelSpan(func.type)) :
+          ch.suplaChannelNumber = getReservedChannelSpan(func.type) > 1 ?
+              findFreeSensorChannel(func.base, getReservedChannelSpan(func.type)) :
               findLowestFreeSuplaChannel(func.base);
         }
 

@@ -501,9 +501,11 @@ void ChannelManager::processHlw8012(const ChannelConfig &c) {
 
 #ifdef SUPLA_CSE7766
 void ChannelManager::processCse7766(const ChannelConfig &c) {
-  HardwareSerial &uart = DeviceUtils::getHardwareSerial(c.gpio, -1, CSE7766_BAUDRATE);
+  auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_CSE7766_RX, c.gpio,
+                                                 -1, CSE7766_BAUDRATE, SERIAL_8N1);
+  if (!uart) return;
 
-  auto *sensor = new Supla::Sensor::CSE_7766(uart);
+  auto *sensor = new Supla::Sensor::CSE_7766(*uart);
 
   sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
@@ -542,10 +544,52 @@ void ChannelManager::initializeAll() {
   initHlw8012();
 #endif
 
+#ifdef SUPLA_CSE7761
+  initCse7761();
+#endif
+
 #ifdef SUPLA_I2C
   initI2C();
 #endif
 }
+
+#ifdef SUPLA_CSE7761
+void ChannelManager::initCse7761() {
+  const ChannelConfig *rx = nullptr;
+  const ChannelConfig *tx = nullptr;
+  bool conflict = false;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &c = config.channels[i];
+    if (c.gpio < 0) continue;
+    const auto type = channelBase(c.type);
+    if (type == CHANNEL_CSE7761_RX) {
+      if (rx) conflict = true;
+      rx = &c;
+    } else if (type == CHANNEL_CSE7761_TX) {
+      if (tx) conflict = true;
+      tx = &c;
+    }
+  }
+  if (!rx && !tx) return;
+  if (!rx || !tx || conflict) {
+    SUPLA_LOG_ERROR("CSE7761: require exactly one RX/TX pair");
+    return;
+  }
+  const uint8_t first = rx->suplaChannelNumber;
+  if (!isSuplaChannelRangeAvailable(first, 2, rx)) {
+    SUPLA_LOG_ERROR("CSE7761: unavailable SUPLA channel range");
+    return;
+  }
+  auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_CSE7761_RX, rx->gpio,
+                                                 tx->gpio, 38400, SERIAL_8E1);
+  if (!uart) return;
+  auto *inputA = new Supla::Sensor::CSE7761Meter;
+  auto *inputB = new Supla::Sensor::CSE7761Meter;
+  inputA->getChannel()->setChannelNumber(first);
+  inputB->getChannel()->setChannelNumber(first + 1);
+  new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+}
+#endif
 
 #ifdef SUPLA_RELAY
 void ChannelManager::initRelays() {
@@ -805,12 +849,14 @@ void ChannelManager::initPzem() {
     return;
 
 #if defined(ESP32)
-  auto &serial = DeviceUtils::getHardwareSerial(pzem.rx, pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
+  auto *serial = DeviceUtils::requestHardwareSerial(CHANNEL_PZEM_RX, pzem.rx,
+                                                   pzem.tx, PZEM_BAUD_RATE, SERIAL_8N1);
+  if (!serial) return;
   Supla::Sensor::ElectricityMeter *sensor = nullptr;
   if (pzem.rxThreePhase)
-    sensor = new Supla::Sensor::ThreePhasePZEMv3_ADDR(&serial, pzem.rx, pzem.tx);
+    sensor = new Supla::Sensor::ThreePhasePZEMv3_ADDR(serial, pzem.rx, pzem.tx);
   else
-    sensor = new Supla::Sensor::PZEMv3(&serial, pzem.rx, pzem.tx);
+    sensor = new Supla::Sensor::PZEMv3(serial, pzem.rx, pzem.tx);
 #else
   Supla::Sensor::ElectricityMeter *sensor = nullptr;
   if (pzem.rxThreePhase)

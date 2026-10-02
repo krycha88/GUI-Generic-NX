@@ -221,3 +221,70 @@ three meters on one RX/TX pair. Set the three meter addresses to 0x01,
 0x02 and 0x03 before connecting them to the shared serial bus. Tasmota
 templates use the same PZEM pin codes for both modes; importing a template
 selects 1F by default. Select 3F manually in GPIO Functions if needed.
+
+`SUPLA_CSE7761` enables the CSE7761 two-input power monitor. Select one
+CSE7761 RX and one CSE7761 TX in GPIO Functions, using the MCU pin directions.
+RX reserves two consecutive SUPLA channels for inputs A and B; TX reserves no
+channel. Both meters share the voltage reading and have independent current,
+signed active power, forward energy and reverse energy. No relay is required.
+Tasmota GPIO codes 7296 (TX) and 7328 (RX) import/export symmetrically.
+
+The GPIO integration supports one IC on the existing hardware UART at
+38400 baud, 8E1. Hardware UART ownership is checked by the shared device
+resource helper using GPIO function metadata. ESP8266 PZEM software UARTs do
+not occupy this hardware UART. ESP32 uses UART1 for meters, independently of
+the UART used by project logging and Improv.
+On ESP8266/ESP8285 use RX3/TX1 or RX13/TX15. Its only receive-capable hardware
+UART is UART0 (`Serial`), also used by project logging and Improv. Active
+logging conflicts with a full-duplex meter; use `SUPLA_DISABLE_LOGS` or disable
+the logging level before acquiring the UART. Improv always consumes `Serial`
+in its loop, so it cannot share UART0 with a meter.
+UART0 must not also carry another protocol. To retain logging, hardware
+definitions can supply a separate software UART stream. ESP32 pins are
+selected by configuration.
+The flag is disabled by default and hides all CSE7761 functionality when off.
+
+Future GPIO serial functions declare a `uartOwner` and `hardwareUart` in
+their `GpioFunction` metadata and acquire the resource through
+`DeviceUtils::requestHardwareSerial()`. The helper rejects conflicting
+configured consumers and repeated acquisition with different pins or serial
+parameters. `getHardwareSerial()` remains the low-level platform setup helper;
+direct callers must not bypass the checked acquisition path for shared UARTs.
+The existing channel-range allocator reserves both meter numbers; initialization
+also checks the range against GPIO, I2C, expanders, Zigbee and live SUPLA channels
+through the shared configuration helper.
+
+Initialization reads all eight factory coefficients and validates their
+checksum and the five U/I/P coefficients before use. Invalid calibration falls
+back to U=42563, IA=IB=52241 and PA=PB=44513 with a SUPLA warning.
+Communication failures retry initialization; they do not count as invalid
+factory calibration. Manual calibration is not required for startup.
+
+Hardware definitions can use the same driver with any suitably configured
+`Stream`, including a software UART supplied by the hardware definition:
+
+```cpp
+auto *a = new Supla::Sensor::CSE7761Meter;
+auto *b = new Supla::Sensor::CSE7761Meter;
+a->getChannel()->setChannelNumber(channelA);
+b->getChannel()->setChannelNumber(channelB);
+auto *monitor = new Supla::Sensor::CSE_7761(configuredUart, a, b);
+```
+
+The caller configures and owns the UART (38400, 8E1) and keeps it and the
+meters alive. Pass `nullptr` for an unused input; separate ICs need separate
+streams. `setVoltageScaling(scale)` and
+`setInputScaling(input, currentScale, powerScale)` supply optional board
+divider/shunt/CT scaling or measurement corrections; negative power scaling
+changes that input's polarity. These settings are not persisted by the driver.
+Factory conversion coefficients do not identify the external analog circuit;
+hardware definitions must supply its scaling when it differs from the default
+reference circuit. The GPIO UI uses scale 1 and the raw chip power polarity.
+
+Energy is integrated from fresh active-power samples, independently of outputs.
+Sampling is approximately once per second; gaps over two seconds and failed
+cycles are not integrated. Counters use existing SUPLA state storage (16 bytes
+per configured meter), with remote reset using the existing authorization path.
+No new configuration keys or files are created. Sub-unit energy fractions are
+kept in RAM and can be lost on restart; energy during outages is not recovered.
+Reactive power, power factor and frequency are not currently exposed.

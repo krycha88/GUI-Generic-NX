@@ -119,6 +119,10 @@ class ChannelManager {
   void processCse7766(const ChannelConfig &c);
 #endif
 
+#ifdef SUPLA_CSE7761
+  void initCse7761();
+#endif
+
   // ==========================
   //      INIT FUNCTIONS
   // ==========================

@@ -1,8 +1,7 @@
 #include "device_utils.h"
 #include <supla/channel.h>
-#ifdef SUPLA_ZIGBEE
+#include "device_config.h"
 #include <supla/log_wrapper.h>
-#endif
 
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
@@ -100,6 +99,59 @@ uint8_t getCountChannels() {
       count++;
   }
   return count;
+}
+
+HardwareSerial *requestHardwareSerial(ChannelType owner, int8_t rxPin,
+                                     int8_t txPin, unsigned long baud,
+                                     uint32_t cfg) {
+  static ChannelType claimedOwner = CHANNEL_NONE;
+  static int8_t claimedRx = -1;
+  static int8_t claimedTx = -1;
+  static unsigned long claimedBaud = 0;
+  static uint32_t claimedFormat = 0;
+  static HardwareSerial *claimedSerial = nullptr;
+  if (owner == CHANNEL_NONE || rxPin < 0 || rxPin == txPin) return nullptr;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channel.gpio < 0) continue;
+    const auto function = getFunctionByType(channel.type);
+    if (!function.hardwareUart) continue;
+    if (function.uartOwner != owner ||
+        (channel.gpio != rxPin && channel.gpio != txPin)) {
+      SUPLA_LOG_ERROR("UART: conflicting configured hardware serial functions");
+      return nullptr;
+    }
+  }
+#if defined(ARDUINO_ARCH_ESP8266)
+  if (!((rxPin == 3 && (txPin == -1 || txPin == 1)) ||
+        (rxPin == 13 && (txPin == -1 || txPin == 15)))) {
+    SUPLA_LOG_ERROR("UART0: unsupported RX/TX pair");
+    return nullptr;
+  }
+#ifdef SUPLA_IMPROV_SERIAL
+  SUPLA_LOG_ERROR("UART0: reserved by Improv Serial");
+  return nullptr;
+#endif
+#ifndef SUPLA_DISABLE_LOGS
+  if (txPin >= 0 && supla_log_get_level() >= LOG_EMERG) {
+    SUPLA_LOG_ERROR("UART0: reserved by active serial logging");
+    return nullptr;
+  }
+#endif
+#endif
+  if (claimedSerial) {
+    if (claimedOwner == owner && claimedRx == rxPin && claimedTx == txPin &&
+        claimedBaud == baud && claimedFormat == cfg) return claimedSerial;
+    SUPLA_LOG_ERROR("UART: hardware serial already owned by another consumer");
+    return nullptr;
+  }
+  claimedSerial = &getHardwareSerial(rxPin, txPin, baud, cfg);
+  claimedOwner = owner;
+  claimedRx = rxPin;
+  claimedTx = txPin;
+  claimedBaud = baud;
+  claimedFormat = cfg;
+  return claimedSerial;
 }
 
 HardwareSerial &getHardwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud, uint32_t cfg) {

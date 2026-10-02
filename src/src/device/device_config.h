@@ -22,7 +22,10 @@ extern const uint8_t gpioFunctionsCount;
 // ===================== DEKLARACJE FUNKCJI =====================
 uint8_t findLowestFreeSuplaChannel(SuplaBase base);
 uint8_t getReservedChannelSpan(ChannelType type);
-bool isLocalSuplaChannelConfigured(uint8_t channelNumber);
+bool isLocalSuplaChannelConfigured(uint8_t channelNumber,
+                                  const ChannelConfig *excluded = nullptr);
+bool isSuplaChannelRangeAvailable(uint8_t first, uint8_t width,
+                                  const ChannelConfig *excluded = nullptr);
 uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width = 1,
                               uint8_t excluded = 0xFF,
                               uint8_t secondExcluded = 0xFF);

@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.02"
+version: "26.10.02.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -516,9 +516,12 @@ ENERGY_METER:
   SUPLA_CSE7761:
     name: Licznik energii CSE7761
     desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. Wymaga wyłącznego UART.'
+    defOn: false
+    alertOn: 'ESP8266/ESP8285: UART0 nie może współdzielić aktywnego logowania ani Improv; RX3/TX1 lub RX13/TX15. ESP32 używa oddzielnego UART1. GUI używa skali 1 i znaku mocy układu.'
     en:
       name: CSE7761 energy meter
       desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. Requires an exclusive UART.'
+      alertOn: 'ESP8266/ESP8285: UART0 cannot share active logging or Improv; RX3/TX1 or RX13/TX15. ESP32 uses separate UART1. GUI uses scale 1 and chip power polarity.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.

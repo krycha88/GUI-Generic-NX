@@ -51,9 +51,11 @@ enum ChannelType : uint8_t
   CHANNEL_STATUS_LED,
   CHANNEL_PZEM_TX_3PHASE,
   CHANNEL_PZEM_RX_3PHASE,
+  CHANNEL_CSE7761_TX,
+  CHANNEL_CSE7761_RX,
 };
 
-static_assert(CHANNEL_PZEM_RX_3PHASE <= 0x3F, "Channel type bits overlap channel flags");
+static_assert(CHANNEL_CSE7761_RX <= 0x3F, "Channel type bits overlap channel flags");
 
 constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;
@@ -140,11 +142,19 @@ struct __attribute__((packed)) I2CSensorConfig {
 };
 
 struct GpioFunction {
+  constexpr GpioFunction(const char *name = nullptr, ChannelType type = CHANNEL_NONE,
+               SuplaBase base = BASE_NONE, bool hasNumber = false,
+               bool grouped = false, ChannelType uartOwner = CHANNEL_NONE,
+               bool hardwareUart = false)
+      : name(name), type(type), base(base), hasNumber(hasNumber),
+        grouped(grouped), uartOwner(uartOwner), hardwareUart(hardwareUart) {}
   const char *name;
   ChannelType type;
   SuplaBase base;
   bool hasNumber;
   bool grouped;
+  ChannelType uartOwner;
+  bool hardwareUart;
 };
 
 #ifdef ESP8266

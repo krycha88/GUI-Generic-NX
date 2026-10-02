@@ -376,9 +376,15 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, newFunc.base);
       }
       else {
-        if (!oldFunc.name || oldFunc.base != newFunc.base) {
-          ch.suplaChannelNumber = channelBase(newFunc.type) == CHANNEL_DS18X20 ?
-              findFreeSensorChannel(BASE_TEMP, getReservedChannelSpan(newFunc.type)) :
+        if (!oldFunc.name || oldFunc.base != newFunc.base
+#ifdef SUPLA_CSE7761
+            || ((channelBase(oldType) == CHANNEL_CSE7761_RX ||
+                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX) &&
+                getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
+#endif
+        ) {
+          ch.suplaChannelNumber = getReservedChannelSpan(newFunc.type) > 1 ?
+              findFreeSensorChannel(newFunc.base, getReservedChannelSpan(newFunc.type)) :
               findLowestFreeSuplaChannel(newFunc.base);
         }
       }
@@ -417,8 +423,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base);
   }
   else {
-    newCh.suplaChannelNumber = channelBase(newFunc.type) == CHANNEL_DS18X20 ?
-        findFreeSensorChannel(BASE_TEMP, getReservedChannelSpan(newFunc.type)) :
+    newCh.suplaChannelNumber = getReservedChannelSpan(newFunc.type) > 1 ?
+        findFreeSensorChannel(newFunc.base, getReservedChannelSpan(newFunc.type)) :
         findLowestFreeSuplaChannel(newFunc.base);
   }
 

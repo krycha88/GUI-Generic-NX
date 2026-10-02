@@ -160,6 +160,8 @@ enum FunctionNew
   NewPZEM004Rx = 1504,
   NewCSE7766Tx = 3072,
   NewCSE7766Rx = 3104,
+  NewCSE7761Tx = 7296,
+  NewCSE7761Rx = 7328,
   NewADE7953_IRQ = 3456,
   NewButtonResistorLadder = 4704,
   NewTemperatureAnalog = 4736,

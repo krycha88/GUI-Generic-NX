@@ -43,7 +43,18 @@ static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
+#ifdef SUPLA_CSE7761
+static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
+static const char gpioFunctionsCse7761Rx[] PROGMEM = "CSE7761 RX (A/B meters)";
+#endif
 static const char gpioFunctionsText32[] PROGMEM = "Binary sensor";
+#ifdef SUPLA_PZEM
+#if defined(ESP32)
+constexpr bool pzemHardwareUart = true;
+#else
+constexpr bool pzemHardwareUart = false;
+#endif
+#endif
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
 
@@ -79,10 +90,10 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_PZEM
-    {gpioFunctionsText12, CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, false, true},
-    {gpioFunctionsText13, CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, false, true},
-    {gpioFunctionsText40, CHANNEL_PZEM_TX_3PHASE, BASE_ELECTRICITY_METER, false, true},
-    {gpioFunctionsText41, CHANNEL_PZEM_RX_3PHASE, BASE_ELECTRICITY_METER, false, true},
+    {gpioFunctionsText12, CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
+    {gpioFunctionsText13, CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
+    {gpioFunctionsText40, CHANNEL_PZEM_TX_3PHASE, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
+    {gpioFunctionsText41, CHANNEL_PZEM_RX_3PHASE, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
 #endif
 
 #ifdef SUPLA_I2C
@@ -110,7 +121,12 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_CSE7766
-    {gpioFunctionsText31, CHANNEL_CSE7766_RX, BASE_ELECTRICITY_METER, false, false},
+    {gpioFunctionsText31, CHANNEL_CSE7766_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7766_RX, true},
+#endif
+
+#ifdef SUPLA_CSE7761
+    {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, true},
+    {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, true},
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH
@@ -132,6 +148,9 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 }
 
 uint8_t getReservedChannelSpan(ChannelType type) {
+#ifdef SUPLA_CSE7761
+  if (channelBase(type) == CHANNEL_CSE7761_RX) return 2;
+#endif
 #ifdef SUPLA_DS18B20
   return channelBase(type) == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
 #else
@@ -140,9 +159,10 @@ uint8_t getReservedChannelSpan(ChannelType type) {
 #endif
 }
 
-bool isLocalSuplaChannelConfigured(uint8_t channelNumber) {
+bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
+    if (&channel == excluded) continue;
     const uint8_t start = channel.suplaChannelNumber;
     const uint16_t end = static_cast<uint16_t>(start) +
                          getReservedChannelSpan(channel.type);
@@ -162,6 +182,21 @@ bool isLocalSuplaChannelConfigured(uint8_t channelNumber) {
   if (Supla::IoExpander::isChannelUsed(channelNumber)) return true;
 #endif
   return false;
+}
+
+bool isSuplaChannelRangeAvailable(uint8_t first, uint8_t width,
+                                  const ChannelConfig *excluded) {
+  if (!width || static_cast<uint16_t>(first) + width > SUPLA_CHANNELMAXCOUNT)
+    return false;
+  for (uint8_t offset = 0; offset < width; ++offset) {
+    const uint8_t number = first + offset;
+    if (isLocalSuplaChannelConfigured(number, excluded) ||
+        Supla::Channel::GetByChannelNumber(number)) return false;
+#ifdef SUPLA_ZIGBEE
+    if (ZigbeeBridge::isChannelAssigned(number)) return false;
+#endif
+  }
+  return true;
 }
 
 namespace {
@@ -204,7 +239,7 @@ uint8_t freeInRange(uint16_t begin, uint16_t end, uint8_t width,
 
 uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
                               uint8_t excluded, uint8_t secondExcluded) {
-  if (!width || !rangeEnd(base) || base < BASE_TEMP || base >= BASE_RGBW)
+  if (!width || !rangeEnd(base) || base < BASE_ELECTRICITY_METER || base >= BASE_RGBW)
     return 0xFF;
   const uint8_t primary = freeInRange(base, rangeEnd(base), width,
                                       excluded, secondExcluded);
