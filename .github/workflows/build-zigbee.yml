@@ -27,6 +27,9 @@ jobs:
       - name: Install PlatformIO
         run: pip install "platformio>=6.2.0"
 
+      - name: Install esptool
+        run: pip install esptool
+
       - name: Read firmware version
         id: version
         run: |
