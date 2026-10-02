@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.02.4"
+version: "26.10.02.5"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -543,6 +543,7 @@ OTHER:
   SUPLA_ZIGBEE:
     name: Zigbee
     desc: Włącza obsługę Zigbee dla płytki ESP32C6_ZIGBEE_8MB_OTA.
+    depOff: [SUPLA_ZIGBEE_MODE_ZCZR]
     soc:
       only: [esp32c6]
     defOn: false
@@ -558,6 +559,15 @@ OTHER:
     fr:
       name: Zigbee
       desc: Active la prise en charge de Zigbee pour la carte ESP32C6_ZIGBEE_8MB_OTA.
+  SUPLA_ZIGBEE_MODE_ZCZR:
+    name: Zigbee ZCZR (techniczna)
+    desc: Techniczny tryb koordynatora Zigbee ZCZR wymagany przez SUPLA_ZIGBEE.
+    soc:
+      only: [esp32c6]
+    defOn: true
+    en:
+      name: Zigbee ZCZR (technical)
+      desc: Technical Zigbee ZCZR coordinator mode required by SUPLA_ZIGBEE.
   SUPLA_RGBW:
     name: Taśmy LED PWM (Dimmer/RGB/CCT)
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'
