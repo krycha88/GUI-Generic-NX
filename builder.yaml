@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.09.30"
+version: "26.10.02"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -493,25 +493,32 @@ ENERGY_METER:
   SUPLA_PZEM:
     name: Pomiar energii PZEM
     desc: 'Obsługuje PZEM-004T v3 jako licznik 1F lub trzy moduły jako jeden licznik 3F na wspólnej parze RX/TX. Tryb wybiera się osobno dla obu pinów w GPIO Functions. Import szablonu Tasmoty domyślnie wybiera 1F.'
-    alertOn: 'Dla 3F nadaj trzem modułom adresy 0x01, 0x02 i 0x03, podłączając każdy osobno. Użyj przykładu PZEMChangeAddress z biblioteki PZEM-004T-v30; po połączeniu modułów wybierz w GUI PZEM TX/RX 3F. GUI nie zmienia adresów.'
+    alertOn: '<p><strong>Tryb 3F:</strong></p><ol><li>Podłącz każdy moduł osobno i nadaj im adresy <code>0x01</code>, <code>0x02</code> i <code>0x03</code>.</li><li>Użyj przykładu <code>PZEMChangeAddress</code> z biblioteki <code>PZEM-004T-v30</code>.</li><li>Po połączeniu modułów wybierz w GUI <code>PZEM TX/RX 3F</code>.</li></ol><p>GUI nie zmienia adresów modułów.</p>'
     defOn: false
+    depRel: [SUPLA_IMPROV_SERIAL]
     replaces: [SUPLA_PZEM_V_3]
     en:
       name: PZEM energy meter
       desc: 'Supports one PZEM-004T v3 meter in single-phase mode or three modules on one RX/TX pair as a three-phase meter. Select the mode for both pins in GPIO Functions. Tasmota template import defaults to single-phase mode.'
-      alertOn: 'For 3F, assign the three modules addresses 0x01, 0x02 and 0x03, connecting each separately. Use the PZEMChangeAddress example from PZEM-004T-v30; then connect the modules and select PZEM TX/RX 3F in the GUI. The GUI cannot set addresses.'
+      alertOn: '<p><strong>3-phase mode:</strong></p><ol><li>Connect each module separately and assign the addresses <code>0x01</code>, <code>0x02</code> and <code>0x03</code>.</li><li>Use the <code>PZEMChangeAddress</code> example from the <code>PZEM-004T-v30</code> library.</li><li>After connecting the modules, select <code>PZEM TX/RX 3F</code> in the GUI.</li></ol><p>The GUI cannot change module addresses.</p>'
     es:
       name: Medidor de energía PZEM
       desc: 'Admite un PZEM-004T v3 en modo monofásico o tres módulos en un par RX/TX como medidor trifásico. Seleccione el modo para ambos pines en GPIO Functions. La importación de plantillas Tasmota selecciona el modo monofásico.'
-      alertOn: 'Para 3F, asigne a los tres módulos las direcciones 0x01, 0x02 y 0x03, conectando cada uno por separado. Use el ejemplo PZEMChangeAddress de PZEM-004T-v30; después conecte los módulos y seleccione PZEM TX/RX 3F en la interfaz. La interfaz no cambia direcciones.'
+      alertOn: '<p><strong>Modo trifásico:</strong></p><ol><li>Conecte cada módulo por separado y asígnele las direcciones <code>0x01</code>, <code>0x02</code> y <code>0x03</code>.</li><li>Utilice el ejemplo <code>PZEMChangeAddress</code> de la biblioteca <code>PZEM-004T-v30</code>.</li><li>Después de conectar los módulos, seleccione <code>PZEM TX/RX 3F</code> en la interfaz.</li></ol><p>La interfaz no puede cambiar las direcciones de los módulos.</p>'
     de:
       name: PZEM Energiemesser
       desc: 'Unterstützt einen PZEM-004T v3 als Einphasenzähler oder drei Module an einem RX/TX-Paar als Dreiphasenzähler. Den Modus für beide Pins unter GPIO Functions wählen. Beim Import einer Tasmota-Vorlage wird Einphasenmodus gewählt.'
-      alertOn: 'Für 3F den drei Modulen einzeln die Adressen 0x01, 0x02 und 0x03 zuweisen. Dazu das Beispiel PZEMChangeAddress aus PZEM-004T-v30 verwenden; danach die Module verbinden und in der Oberfläche PZEM TX/RX 3F wählen. Die Oberfläche setzt keine Adressen.'
+      alertOn: '<p><strong>Dreiphasenmodus:</strong></p><ol><li>Die Module einzeln anschließen und ihnen die Adressen <code>0x01</code>, <code>0x02</code> und <code>0x03</code> zuweisen.</li><li>Das Beispiel <code>PZEMChangeAddress</code> aus der Bibliothek <code>PZEM-004T-v30</code> verwenden.</li><li>Nach dem Verbinden der Module in der Oberfläche <code>PZEM TX/RX 3F</code> auswählen.</li></ol><p>Die Oberfläche kann die Moduladressen nicht ändern.</p>'
     fr:
       name: Compteur d'énergie PZEM
       desc: 'Prend en charge un PZEM-004T v3 en monophasé ou trois modules sur une paire RX/TX en triphasé. Sélectionner le mode pour les deux broches dans GPIO Functions. L’importation d’un modèle Tasmota sélectionne le monophasé.'
-      alertOn: 'Pour le 3F, attribuer séparément aux trois modules les adresses 0x01, 0x02 et 0x03. Utiliser l’exemple PZEMChangeAddress de PZEM-004T-v30 ; puis relier les modules et choisir PZEM TX/RX 3F dans l’interface. L’interface ne change pas les adresses.'
+      alertOn: '<p><strong>Mode triphasé :</strong></p><ol><li>Connecter chaque module séparément et lui attribuer les adresses <code>0x01</code>, <code>0x02</code> et <code>0x03</code>.</li><li>Utiliser l’exemple <code>PZEMChangeAddress</code> de la bibliothèque <code>PZEM-004T-v30</code>.</li><li>Après avoir connecté les modules, sélectionner <code>PZEM TX/RX 3F</code> dans l’interface.</li></ol><p>L’interface ne peut pas modifier les adresses des modules.</p>'
+  SUPLA_CSE7761:
+    name: Licznik energii CSE7761
+    desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. Wymaga wyłącznego UART.'
+    en:
+      name: CSE7761 energy meter
+      desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. Requires an exclusive UART.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.
@@ -529,6 +536,24 @@ ENERGY_METER:
       name: Compteur d´énergie CSE7766
       desc: Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie CSE7766.
 OTHER:
+  SUPLA_ZIGBEE:
+    name: Zigbee
+    desc: Włącza obsługę Zigbee dla płytki ESP32C6_ZIGBEE_8MB_OTA.
+    soc:
+      only: [esp32c6]
+    defOn: false
+    en:
+      name: Zigbee
+      desc: Enables Zigbee support for the ESP32C6_ZIGBEE_8MB_OTA board.
+    es:
+      name: Zigbee
+      desc: Activa la compatibilidad con Zigbee para la placa ESP32C6_ZIGBEE_8MB_OTA.
+    de:
+      name: Zigbee
+      desc: Aktiviert die Zigbee-Unterstützung für das Board ESP32C6_ZIGBEE_8MB_OTA.
+    fr:
+      name: Zigbee
+      desc: Active la prise en charge de Zigbee pour la carte ESP32C6_ZIGBEE_8MB_OTA.
   SUPLA_RGBW:
     name: Taśmy LED PWM (Dimmer/RGB/CCT)
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'
