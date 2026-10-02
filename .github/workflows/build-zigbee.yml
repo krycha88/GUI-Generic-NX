@@ -3,6 +3,9 @@ name: Build ESP32-C6 Zigbee firmware
 on:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -72,3 +75,36 @@ jobs:
         with:
           name: ${{ matrix.artifact }}-${{ steps.version.outputs.value }}
           path: release/${{ matrix.artifact }}-${{ steps.version.outputs.value }}.bin
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download firmware artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: ESP32C6-ZIGBEE-*
+          path: firmware
+          merge-multiple: true
+
+      - name: Checkout firmware repository
+        uses: actions/checkout@v4
+        with:
+          repository: krycha88/SuplaDeviceGUI-Firmware
+          token: ${{ secrets.FIRMWARE_REPO_TOKEN }}
+          path: firmware-repository
+
+      - name: Publish Zigbee firmware
+        run: |
+          mkdir -p firmware-repository/ESP32C6-ZIGBEE
+          cp firmware/*.bin firmware-repository/ESP32C6-ZIGBEE/
+          cd firmware-repository
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ESP32C6-ZIGBEE
+          if git diff --cached --quiet; then
+            echo "No firmware changes to publish"
+          else
+            git commit -m "Publish Zigbee firmware"
+            git push
+          fi
