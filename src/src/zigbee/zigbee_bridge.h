@@ -123,6 +123,21 @@ struct ButtonConfiguration {
   ButtonSignature signatures[3];
 };
 bool getLastCommand(LastCommand *command);
+#ifdef SUPLA_ZIGBEE_GENERIC
+enum class GenericAction : uint8_t { Press, DoublePress, LongPress, Release, Unknown };
+struct ObservedEvent {
+  LastCommand fingerprint;
+  uint16_t count;
+  GenericAction action;
+};
+constexpr uint8_t kObservedEvents = 4;
+bool beginButtonLearning(const uint8_t ieee[8], uint8_t action, uint8_t endpoint);
+void endButtonLearning();
+bool confirmButtonCandidate(uint32_t serial);
+bool getObservedEvent(const uint8_t ieee[8], uint8_t index, ObservedEvent *event);
+bool getLearningCommand(const uint8_t ieee[8], LastCommand *command,
+                        uint32_t after = 0, bool next = false);
+#endif
 bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
                          uint8_t channel,
                          ButtonSignature signatures[3]);

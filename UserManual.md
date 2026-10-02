@@ -47,7 +47,24 @@ channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cl
 are added as SUPLA ActionTrigger channels after interview and restart.
 Single, double and hold presses map to the corresponding SUPLA actions;
 enable the desired actions in SUPLA to receive them.
-`SUPLA_ZIGBEE_GENERIC` additionally enables unknown-device cluster detection.
+With `SUPLA_ZIGBEE_GENERIC`, unknown devices also show **Observed command patterns**.
+Up to four complete fingerprints are retained across devices, with endpoint,
+cluster, command, payload and a saturating occurrence count. On/Off and Level
+Control command names are hints, not proof of Single/Double/Hold semantics.
+In **Configure > Button > Learn buttons**, perform the requested action and
+review its signature before **Save**. Buttons may differ by endpoint, command
+or payload. The first retained event after learning starts is used; a following
+Stop/release is not automatically classified as Hold or assigned to another button.
+Tuya BOOL/ENUM events use decoded DP/type/value fingerprints, independent of
+transaction counters; their meaning stays unknown until learned. Numeric Tuya
+sensor values remain on the existing sensor path. Multistate Input PresentValue
+is similarly observed without guessing its meaning. A release may be displayed
+as a protocol hint, but the existing saved ActionTrigger format supports only
+Single, Double and Hold; there is no separate saved Release action or automatic
+manufacturer/model-wide reuse of learned button signatures in this increment.
+`SUPLA_ZIGBEE` also enables unknown-device cluster detection by default.
+The internal `SUPLA_ZIGBEE_GENERIC` flag is set automatically in code and does
+not need a separate entry in `platformio.ini`.
 Known model and saved profile mappings retain priority. Declared clusters are
 candidates; standard temperature/humidity channels require valid standard data.
 For unknown devices, Configure suggests Tuya sources only when declared

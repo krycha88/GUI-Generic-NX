@@ -24,6 +24,10 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   void onProcessingEnd() override;
 
  private:
+#ifdef SUPLA_ZIGBEE_GENERIC
+  void startGenericLearning();
+  bool genericLearning = false;
+#endif
   uint8_t wizardStep = 0;
   uint8_t wizardIeee[8] = {};
   ZigbeeBridge::DiscoveredDevice wizardDevice = {};

@@ -1129,6 +1129,12 @@ void receiveKpopZcl(const uint8_t ieee[8], uint8_t sourceEndpoint,
   }
 }
 
+#ifdef SUPLA_ZIGBEE_GENERIC
+void observeGenericCommand(const ZigbeeBridge::LastCommand &command);
+bool dispatchLearnedCommand(const ZigbeeBridge::LastCommand &command);
+bool genericButtonDevice(const uint8_t ieee[8]);
+#endif
+
 void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
                               uint16_t attribute, uint8_t datatype,
                               const uint8_t *value, uint8_t valueLength,
@@ -1142,6 +1148,27 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
       (bits & (1UL << (valueLength * 8 - 1))))
     bits |= 0xFFFFFFFFUL << (valueLength * 8);
   ZigbeeCapabilities::Measurement measurement = {};
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (frame.cluster_id == 0x0012 && attribute == 0x0055 &&
+      (datatype == 0x21 || datatype == 0x23) &&
+      bits != (datatype == 0x21 ? 0xFFFFUL : 0xFFFFFFFFUL)) {
+    ZigbeeBridge::LastCommand event = {};
+    memcpy(event.ieee, ieee, 8);
+    event.nwk = frame.src_short_addr;
+    event.endpoint = frame.src_endpoint;
+    event.cluster = frame.cluster_id;
+    event.command = 0xFE;
+    event.payloadLength = event.capturedLength = 7;
+    event.payload[0] = attribute;
+    event.payload[1] = attribute >> 8;
+    event.payload[2] = datatype;
+    for (uint8_t i = 0; i < 4; ++i) event.payload[3 + i] = bits >> (8 * i);
+    if (genericButtonDevice(ieee)) {
+      observeGenericCommand(event);
+      dispatchLearnedCommand(event);
+    }
+  }
+#endif
   if (signedValue || bits <= 0x7FFFFFFFUL)
     receiveKpopZcl(ieee, frame.src_endpoint, frame.cluster_id, attribute,
                    datatype, static_cast<int32_t>(bits));
@@ -1292,6 +1319,122 @@ void receiveHumidity(float value, uint8_t sourceEndpoint, esp_zb_zcl_addr_t sour
   queueReading(value, false, sourceEndpoint, source);
 }
 
+bool dispatchLearnedCommand(const ZigbeeBridge::LastCommand &command) {
+      bool matched = false;
+      for (uint8_t recordIndex = 0; recordIndex < recordCount; ++recordIndex) {
+        if (records[recordIndex].endpoint != command.endpoint ||
+            records[recordIndex].measurementType !=
+                ZigbeeBridge::MeasurementType::ActionTrigger ||
+            records[recordIndex].profileId != kStandardProfile ||
+            memcmp(records[recordIndex].ieee, command.ieee,
+                   sizeof(command.ieee)) != 0)
+          continue;
+        for (uint8_t action = 0; action < 3; ++action) {
+          const auto &signature = buttonSignatures[recordIndex][action];
+          if (!signature.enabled || signature.cluster != command.cluster ||
+              signature.endpoint != command.endpoint ||
+              signature.command != command.command ||
+              signature.length != command.payloadLength ||
+              memcmp(signature.payload, command.payload, signature.length) != 0)
+            continue;
+          ZigbeeEvent event = {};
+          memcpy(event.ieee, command.ieee, sizeof(event.ieee));
+          event.endpoint = command.endpoint;
+          event.button = {true, 1};
+          event.recordIndex = recordIndex;
+          event.event = static_cast<LocalEvent>(action);
+          queueZigbeeEvent(event);
+          matched = true;
+          break;
+        }
+      }
+  return matched;
+}
+
+#ifdef SUPLA_ZIGBEE_GENERIC
+ZigbeeBridge::ObservedEvent observedEvents[ZigbeeBridge::kObservedEvents] = {};
+uint32_t observationSerial = 0;
+struct ButtonLearningSession {
+  uint8_t ieee[8];
+  uint8_t action;
+  uint8_t endpoint;
+  bool active;
+  bool confirmed;
+  uint32_t started;
+  uint32_t selected;
+} buttonLearning = {};
+
+bool genericButtonDevice(const uint8_t ieee[8]) {
+  ZigbeeInterview::Info interview = {};
+  return ZigbeeInterview::get(ieee, &interview) &&
+         !ZigbeeDefinitions::suggestedMapping(interview.manufacturer, interview.model) &&
+         findStoredProfile(interview.manufacturer, interview.model) < 0;
+}
+
+void observeGenericCommand(const ZigbeeBridge::LastCommand &command) {
+  if (!command.endpoint || command.capturedLength > sizeof(command.payload) ||
+      command.payloadLength != command.capturedLength ||
+      !genericButtonDevice(command.ieee)) return;
+  portENTER_CRITICAL(&readingsLock);
+  if (!buttonLearning.active || buttonLearning.confirmed ||
+      static_cast<uint32_t>(millis() - buttonLearning.started) >= 30000 ||
+      memcmp(buttonLearning.ieee, command.ieee, 8) != 0 ||
+      (buttonLearning.endpoint && buttonLearning.endpoint != command.endpoint)) {
+    portEXIT_CRITICAL(&readingsLock);
+    return;
+  }
+  uint8_t slot = 0;
+  bool found = false;
+  for (uint8_t i = 0; i < ZigbeeBridge::kObservedEvents; ++i) {
+    const auto &other = observedEvents[i].fingerprint;
+    if (observedEvents[i].count && other.endpoint == command.endpoint &&
+        other.cluster == command.cluster && other.command == command.command &&
+        other.payloadLength == command.payloadLength &&
+        memcmp(other.ieee, command.ieee, 8) == 0 &&
+        memcmp(other.payload, command.payload, command.capturedLength) == 0) {
+      slot = i;
+      found = true;
+      break;
+    }
+    if (other.serial != buttonLearning.selected &&
+        (observedEvents[slot].fingerprint.serial == buttonLearning.selected ||
+         other.serial < observedEvents[slot].fingerprint.serial)) slot = i;
+  }
+  auto &event = observedEvents[slot];
+  const uint32_t evicted = !found && event.count ? event.fingerprint.serial : 0;
+  if (!found) event = {};
+  const uint32_t identity = found ? event.fingerprint.serial : ++observationSerial;
+  event.fingerprint = command;
+  event.fingerprint.serial = identity;
+  if (event.count < 0xFFFF) ++event.count;
+  event.action = ZigbeeBridge::GenericAction::Unknown;
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    if (records[i].measurementType != ZigbeeBridge::MeasurementType::ActionTrigger ||
+        records[i].profileId != kStandardProfile || records[i].endpoint != command.endpoint ||
+        memcmp(records[i].ieee, command.ieee, 8) != 0) continue;
+    for (uint8_t action = 0; action < 3; ++action) {
+      const auto &signature = buttonSignatures[i][action];
+      if (signature.enabled && signature.cluster == command.cluster &&
+          signature.command == command.command && signature.length == command.payloadLength &&
+          memcmp(signature.payload, command.payload, signature.length) == 0)
+        event.action = static_cast<ZigbeeBridge::GenericAction>(action);
+    }
+  }
+  const uint16_t occurrences = event.count;
+  uint8_t candidates = 0;
+  for (const auto &candidate : observedEvents) candidates += candidate.count != 0;
+  if (candidates == 1) buttonLearning.selected = identity;
+  portEXIT_CRITICAL(&readingsLock);
+  if (evicted) SUPLA_LOG_DEBUG("Learning candidate evicted: Fingerprint=%lu", static_cast<unsigned long>(evicted));
+  char payload[49] = {};
+  for (uint8_t i = 0; i < command.capturedLength; ++i)
+    snprintf(payload + i * 2, 3, "%02X", command.payload[i]);
+  SUPLA_LOG_DEBUG("Candidate observed: EP=%u Cluster=0x%04X Command=0x%02X Payload=%s Fingerprint=%lu OccurrencesSinceLearn=%u",
+                  command.endpoint, command.cluster, command.command, payload,
+                  static_cast<unsigned long>(identity), occurrences);
+}
+#endif
+
 bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
   if (frame.status != 0 || frame.cluster_id != ZigbeeTuya::kCluster ||
       frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID || frame.dst_endpoint != 1 ||
@@ -1322,6 +1465,23 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
       const uint8_t dp = report.dp;
       const uint8_t type = report.datatype;
       const int32_t value = report.value;
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if ((type == 0x01 || type == 0x04) && genericButtonDevice(ieee)) {
+        ZigbeeBridge::LastCommand event = {};
+        memcpy(event.ieee, ieee, 8);
+        event.nwk = frame.src_short_addr;
+        event.endpoint = frame.src_endpoint;
+        event.cluster = ZigbeeTuya::kCluster;
+        event.command = 0xFF;
+        event.payloadLength = event.capturedLength = 6;
+        event.payload[0] = dp;
+        event.payload[1] = type;
+        for (uint8_t i = 0; i < 4; ++i)
+          event.payload[2 + i] = static_cast<uint32_t>(value) >> (8 * i);
+        observeGenericCommand(event);
+        dispatchLearnedCommand(event);
+      }
+#endif
       uint8_t profileId = kStandardProfile;
       ZigbeeBridge::Source temperature = {};
       ZigbeeBridge::Source humidity = {};
@@ -1413,34 +1573,10 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       lastCommandPresent = true;
       portEXIT_CRITICAL(&readingsLock);
       const int stored = findRecord(command.ieee, frame.src_endpoint);
-      bool matched = false;
-      for (uint8_t recordIndex = 0; recordIndex < recordCount; ++recordIndex) {
-        if (records[recordIndex].endpoint != frame.src_endpoint ||
-            records[recordIndex].measurementType !=
-                ZigbeeBridge::MeasurementType::ActionTrigger ||
-            records[recordIndex].profileId != kStandardProfile ||
-            memcmp(records[recordIndex].ieee, command.ieee,
-                   sizeof(command.ieee)) != 0)
-          continue;
-        for (uint8_t action = 0; action < 3; ++action) {
-          const auto &signature = buttonSignatures[recordIndex][action];
-          if (!signature.enabled || signature.cluster != command.cluster ||
-              signature.endpoint != command.endpoint ||
-              signature.command != command.command ||
-              signature.length != command.payloadLength ||
-              memcmp(signature.payload, command.payload, signature.length) != 0)
-            continue;
-          ZigbeeEvent event = {};
-          memcpy(event.ieee, command.ieee, sizeof(event.ieee));
-          event.endpoint = command.endpoint;
-          event.button = {true, 1};
-          event.recordIndex = recordIndex;
-          event.event = static_cast<LocalEvent>(action);
-          queueZigbeeEvent(event);
-          matched = true;
-          break;
-        }
-      }
+      const bool matched = dispatchLearnedCommand(command);
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (command.cluster != ZigbeeTuya::kCluster) observeGenericCommand(command);
+#endif
       if (!matched)
 #ifdef SUPLA_ZIGBEE_GENERIC
         SUPLA_LOG_DEBUG("Unmapped Zigbee command %02X%02X%02X%02X%02X%02X%02X%02X ep=%u cluster=0x%04X cmd=0x%02X len=%u first=0x%02X",
@@ -2004,6 +2140,92 @@ bool getLastCommand(LastCommand *command) {
   portEXIT_CRITICAL(&readingsLock);
   return present;
 }
+
+#ifdef SUPLA_ZIGBEE_GENERIC
+bool beginButtonLearning(const uint8_t ieee[8], uint8_t action, uint8_t endpoint) {
+  if (!ieee || action >= 3 || !genericButtonDevice(ieee)) return false;
+  portENTER_CRITICAL(&readingsLock);
+  buttonLearning = {};
+  memcpy(buttonLearning.ieee, ieee, 8);
+  buttonLearning.action = action;
+  buttonLearning.endpoint = endpoint;
+  buttonLearning.started = millis();
+  memset(observedEvents, 0, sizeof(observedEvents));
+  buttonLearning.active = true;
+  portEXIT_CRITICAL(&readingsLock);
+  const char *actions[] = {"Single", "Double", "Hold"};
+  SUPLA_LOG_DEBUG("Learning started: IEEE=%02X%02X%02X%02X%02X%02X%02X%02X Action=%s",
+                  ieee[7], ieee[6], ieee[5], ieee[4], ieee[3], ieee[2], ieee[1], ieee[0], actions[action]);
+  return true;
+}
+
+void endButtonLearning() {
+  portENTER_CRITICAL(&readingsLock);
+  buttonLearning.active = false;
+  portEXIT_CRITICAL(&readingsLock);
+}
+
+bool confirmButtonCandidate(uint32_t serial) {
+  bool found = false;
+  portENTER_CRITICAL(&readingsLock);
+  if (buttonLearning.active && !buttonLearning.confirmed &&
+      static_cast<uint32_t>(millis() - buttonLearning.started) < 30000) {
+    for (const auto &event : observedEvents)
+      if (event.count && event.fingerprint.serial == serial) found = true;
+    if (found) {
+      buttonLearning.selected = serial;
+      buttonLearning.confirmed = true;
+    }
+  }
+  const uint8_t action = buttonLearning.action;
+  portEXIT_CRITICAL(&readingsLock);
+  const char *actions[] = {"Single", "Double", "Hold"};
+  if (found) SUPLA_LOG_DEBUG("Learning selection: Action=%s Fingerprint=%lu", actions[action], static_cast<unsigned long>(serial));
+  return found;
+}
+
+bool getObservedEvent(const uint8_t ieee[8], uint8_t index, ObservedEvent *event) {
+  if (!ieee || !event || index >= kObservedEvents) return false;
+  portENTER_CRITICAL(&readingsLock);
+  const bool found = observedEvents[index].count &&
+                     memcmp(observedEvents[index].fingerprint.ieee, ieee, 8) == 0;
+  if (found) *event = observedEvents[index];
+  portEXIT_CRITICAL(&readingsLock);
+  return found;
+}
+
+bool getLearningCommand(const uint8_t ieee[8], LastCommand *command,
+                        uint32_t after, bool next) {
+  if (!ieee || !command) return false;
+  if (!genericButtonDevice(ieee)) return getLastCommand(command);
+  bool found = false;
+  portENTER_CRITICAL(&readingsLock);
+  if (next) {
+    if (buttonLearning.active && buttonLearning.confirmed &&
+        memcmp(buttonLearning.ieee, ieee, 8) == 0) {
+      for (const auto &event : observedEvents)
+        if (event.count && event.fingerprint.serial == buttonLearning.selected) {
+          *command = event.fingerprint;
+          found = true;
+        }
+      buttonLearning.confirmed = false;
+    }
+    portEXIT_CRITICAL(&readingsLock);
+    return found;
+  }
+  for (uint8_t i = 0; i < kObservedEvents; ++i)
+    if (observedEvents[i].count &&
+        memcmp(observedEvents[i].fingerprint.ieee, ieee, 8) == 0 &&
+        (!next || observedEvents[i].fingerprint.serial > after) &&
+        (!found || (next ? observedEvents[i].fingerprint.serial < command->serial
+                        : observedEvents[i].fingerprint.serial > command->serial))) {
+      *command = observedEvents[i].fingerprint;
+      found = true;
+    }
+  portEXIT_CRITICAL(&readingsLock);
+  return found;
+}
+#endif
 
 bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
                          uint8_t channel,

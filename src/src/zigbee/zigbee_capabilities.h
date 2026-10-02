@@ -2,6 +2,10 @@
 
 #ifdef SUPLA_ZIGBEE
 
+#ifndef SUPLA_ZIGBEE_GENERIC
+#define SUPLA_ZIGBEE_GENERIC
+#endif
+
 #include <stdint.h>
 
 namespace ZigbeeCapabilities {

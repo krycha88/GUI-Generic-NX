@@ -3,6 +3,7 @@
 #ifdef SUPLA_ZIGBEE
 
 #include <stdint.h>
+#include "zigbee_capabilities.h"
 
 namespace ZigbeeInterview {
 enum class State : uint8_t { Joined, Interviewing, Ready, Partial, Failed, Left };
