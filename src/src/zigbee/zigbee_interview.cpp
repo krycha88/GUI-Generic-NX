@@ -87,6 +87,11 @@ void finish() {
   memcpy(slots[active].manufacturer, work.info.manufacturer,
          sizeof(slots[active].manufacturer));
   memcpy(slots[active].model, work.info.model, sizeof(slots[active].model));
+#ifdef SUPLA_ZIGBEE_GENERIC
+  work.info.capabilityCount = slots[active].capabilityCount;
+  memcpy(work.info.capabilities, slots[active].capabilities,
+         sizeof(work.info.capabilities));
+#endif
   lastDetail = work.info;
   hasLastDetail = true;
   ++completedGeneration;
@@ -168,6 +173,18 @@ void simpleReply(esp_zb_zdp_status_t status,
       const uint8_t candidates = ZigbeeCapabilities::candidates(
           descriptor->app_cluster_list, descriptor->app_input_cluster_count);
       if (candidates) updateCapabilities(slots[active], ep.id, candidates, 0);
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (ep.profileId == ESP_ZB_AF_HA_PROFILE_ID) {
+        const uint8_t generic = ZigbeeCapabilities::genericCandidates(
+            descriptor->app_cluster_list, descriptor->app_input_cluster_count);
+        if (generic) {
+          updateCapabilities(slots[active], ep.id, 0, 0);
+          for (uint8_t i = 0; i < slots[active].capabilityCount; ++i)
+            if (slots[active].capabilities[i].endpoint == ep.id)
+              slots[active].capabilities[i].genericCandidates |= generic;
+        }
+      }
+#endif
       for (uint8_t i = 0; i < descriptor->app_input_cluster_count; ++i)
         if (descriptor->app_cluster_list[i] == ZigbeeTuya::kCluster) {
           slots[active].signature |= ZigbeeInterview::kTuyaSignature;

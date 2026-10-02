@@ -47,6 +47,36 @@ channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cl
 are added as SUPLA ActionTrigger channels after interview and restart.
 Single, double and hold presses map to the corresponding SUPLA actions;
 enable the desired actions in SUPLA to receive them.
+`SUPLA_ZIGBEE_GENERIC` additionally enables unknown-device cluster detection.
+Known model and saved profile mappings retain priority. Declared clusters are
+candidates; standard temperature/humidity channels require valid standard data.
+For unknown devices, Configure suggests Tuya sources only when declared
+capabilities and unambiguous numeric candidates agree. Temperature suggestions
+use /10 for raw 101..850 or -400..-1, humidity uses /1 for raw 1..99, and battery
+100% is suggested only with distinct temperature and humidity candidates.
+Zero, enum and ambiguous values are not inferred. Suggestions remain unverified
+until checked against actual device readings; Save confirms the mapping through
+the existing profile mechanism. Diagnostics distinguish STANDARD_ZCL, TUYA_DP,
+SAVED_PROFILE, KNOWN_MODEL and UNKNOWN; mapped sources still await valid values.
+For unknown Tuya devices without declared capabilities, a separate
+`TUYA_DP_VALUE_PATTERN` section offers lower-confidence suggestions. One unique
+VALUE in raw 150..350 (/10) or 1500..3500 (/100) suggests temperature; accompanying
+VALUEs in 1..100 are shown as ambiguous humidity-or-battery candidates. DP numbers
+do not determine the suggested role. In Configure, suggestions do not preselect
+sources. Click **Use as temperature**, **Use as humidity** or **Use as battery**
+to choose a proposed role and scale, or use the existing dropdowns. Humidity and
+battery interpretations remain ambiguous. All fields remain editable; only
+**Save** stores the mapping. Leaving
+without Save makes no configuration change. A lone percentage, zero, ENUM or BOOLEAN
+does not produce a measurement suggestion. No history or automatic channel is added.
+Battery percentage is used
+only when a valid standard battery attribute arrives. Other declared capabilities
+(switch, dimmer, pressure, occupancy, IAS Zone, metering and electrical measurement)
+are shown as candidates in device details and discovery logs, without automatic
+channel creation or guessed attributes, units, scaling or Tuya DP mappings.
+Wake sleepy sensors and retry incomplete interviews. Descriptor details are
+limited to three endpoints and eight clusters per direction; capability detection
+uses the full input cluster list for each interviewed endpoint.
 For a saved Zigbee button or motion sensor, expand **Local control** under its
 SUPLA channel. Assign a local relay or RGBW channel and choose Turn on, Turn off
 or Toggle for each press or motion transition. Motion still updates its SUPLA

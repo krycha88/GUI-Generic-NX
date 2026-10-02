@@ -13,6 +13,11 @@ struct Measurement {
 };
 
 uint8_t candidates(const uint16_t *inputClusters, uint8_t count);
+#ifdef SUPLA_ZIGBEE_GENERIC
+uint8_t genericCandidates(const uint16_t *inputClusters, uint8_t count);
+const char *genericName(uint8_t capability);
+const char *clusterName(uint16_t cluster);
+#endif
 bool normalize(uint16_t cluster, uint16_t attribute, uint8_t datatype,
                uint16_t raw, Measurement *measurement);
 }

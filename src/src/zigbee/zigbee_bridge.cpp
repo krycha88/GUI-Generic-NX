@@ -193,6 +193,7 @@ bool stackAttempted = false;
 bool restartScheduled = false;
 bool restartPending = false;
 bool pairingAllowed = false;
+bool pairingClosePending = false;
 uint32_t pairingUntil = 0;
 bool leavePending = false;
 uint8_t leavingIeee[8] = {};
@@ -1128,38 +1129,19 @@ void receiveKpopZcl(const uint8_t ieee[8], uint8_t sourceEndpoint,
   }
 }
 
-void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
-  if (frame.status != 0 || frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID ||
-      !frame.src_endpoint || !frame.asdu || frame.asdu_length < 7)
-    return;
-  const uint8_t *data = frame.asdu;
-  if ((data[0] & 0x07) != 0) return;
-  const uint8_t command = data[2];
-  if (command != 0x0A && command != 0x01) return;
-  uint16_t offset = 3;
-  if (frame.asdu_length < offset + (command == 0x01 ? 5 : 4)) return;
-  const uint16_t attribute = data[offset] |
-                             (static_cast<uint16_t>(data[offset + 1]) << 8);
-  offset += 2;
-  if (command == 0x01 && data[offset++] != 0) return;
-  const uint8_t datatype = data[offset++];
-  const uint8_t valueLength = (datatype == 0x18 || datatype == 0x20 ||
-                               datatype == 0x28) ? 1 :
-                              (datatype == 0x21 || datatype == 0x29) ? 2 :
-                              (datatype == 0x23 || datatype == 0x2B) ? 4 : 0;
-  if (!valueLength) return;
-  if (frame.asdu_length < offset + valueLength) return;
+void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
+                              uint16_t attribute, uint8_t datatype,
+                              const uint8_t *value, uint8_t valueLength,
+                              const uint8_t ieee[8]) {
   uint32_t bits = 0;
   for (uint8_t i = 0; i < valueLength; ++i)
-    bits |= static_cast<uint32_t>(data[offset + i]) << (i * 8);
+    bits |= static_cast<uint32_t>(value[i]) << (i * 8);
   const bool signedValue = datatype == 0x28 || datatype == 0x29 ||
                            datatype == 0x2B;
   if (signedValue && valueLength < 4 &&
       (bits & (1UL << (valueLength * 8 - 1))))
     bits |= 0xFFFFFFFFUL << (valueLength * 8);
   ZigbeeCapabilities::Measurement measurement = {};
-  uint8_t ieee[8] = {};
-  if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) != ESP_OK) return;
   if (signedValue || bits <= 0x7FFFFFFFUL)
     receiveKpopZcl(ieee, frame.src_endpoint, frame.cluster_id, attribute,
                    datatype, static_cast<int32_t>(bits));
@@ -1186,6 +1168,102 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   queueReading(measurement.value,
                measurement.capability == ZigbeeCapabilities::Temperature,
                frame.src_endpoint, source);
+}
+
+#ifdef SUPLA_ZIGBEE_GENERIC
+void receiveGenericAttributes(const esp_zb_apsde_data_ind_t &frame,
+                              const uint8_t ieee[8]) {
+  const uint8_t *data = frame.asdu;
+  if ((data[0] & 0x0C) != 0) return;
+  const uint8_t command = data[2];
+  uint16_t offset = 3;
+  for (; offset < frame.asdu_length;) {
+    if (frame.asdu_length - offset < 2) return;
+    const uint16_t attribute = data[offset] |
+                              (static_cast<uint16_t>(data[offset + 1]) << 8);
+    offset += 2;
+    if (command == 0x01) {
+      if (frame.asdu_length - offset < 1) return;
+      if (data[offset++] != 0) continue;
+    }
+    if (frame.asdu_length - offset < 1) return;
+    const uint8_t datatype = data[offset++];
+    const uint16_t remaining = frame.asdu_length - offset;
+    uint16_t prefix = 0;
+    switch (datatype) {
+      case ESP_ZB_ZCL_ATTR_TYPE_OCTET_STRING:
+      case ESP_ZB_ZCL_ATTR_TYPE_CHAR_STRING:
+        if (remaining < 1 || data[offset] == 0xFF) return;
+        prefix = data[offset];
+        break;
+      case ESP_ZB_ZCL_ATTR_TYPE_LONG_OCTET_STRING:
+      case ESP_ZB_ZCL_ATTR_TYPE_LONG_CHAR_STRING:
+        if (remaining < 2) return;
+        prefix = data[offset] | (static_cast<uint16_t>(data[offset + 1]) << 8);
+        if (prefix == 0xFFFF) return;
+        break;
+      case ESP_ZB_ZCL_ATTR_TYPE_ARRAY:
+      case ESP_ZB_ZCL_ATTR_TYPE_16BIT_ARRAY:
+      case ESP_ZB_ZCL_ATTR_TYPE_32BIT_ARRAY:
+      case ESP_ZB_ZCL_ATTR_TYPE_STRUCTURE:
+      case ESP_ZB_ZCL_ATTR_TYPE_SET:
+      case ESP_ZB_ZCL_ATTR_TYPE_BAG:
+        return;
+    }
+    const uint16_t size = esp_zb_zcl_get_attribute_size(
+        datatype, reinterpret_cast<uint8_t *>(&prefix));
+    if (size == 0xFFFF || size > remaining) return;
+    if (datatype == 0x18 || datatype == 0x20 || datatype == 0x28 ||
+        datatype == 0x21 || datatype == 0x29 ||
+        datatype == 0x23 || datatype == 0x2B) {
+      if (!size || size > sizeof(uint32_t)) return;
+      receiveStandardAttribute(frame, attribute, datatype, data + offset,
+                               static_cast<uint8_t>(size), ieee);
+    }
+    offset += size;
+  }
+}
+#endif
+
+void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
+  if (frame.status != 0 || frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID ||
+      !frame.src_endpoint || !frame.asdu || frame.asdu_length < 3)
+    return;
+  const uint8_t *data = frame.asdu;
+  if ((data[0] & 0x07) != 0) return;
+  const uint8_t command = data[2];
+  if (command != 0x0A && command != 0x01) return;
+  uint8_t ieee[8] = {};
+  if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) != ESP_OK) return;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (frame.cluster_id != ZigbeeTuya::kCluster) {
+    const int stored = findRecord(ieee, frame.src_endpoint);
+    ZigbeeInterview::Info interview = {};
+    if (ZigbeeInterview::get(ieee, &interview) &&
+        (stored < 0 || records[stored].profileId == kStandardProfile) &&
+        !ZigbeeDefinitions::find(interview) &&
+        !ZigbeeDefinitions::suggestedMapping(interview.manufacturer, interview.model) &&
+        findStoredProfile(interview.manufacturer, interview.model) < 0) {
+      receiveGenericAttributes(frame, ieee);
+      return;
+    }
+  }
+#endif
+  if (frame.asdu_length < 7) return;
+  uint16_t offset = 3;
+  if (frame.asdu_length < offset + (command == 0x01 ? 5 : 4)) return;
+  const uint16_t attribute = data[offset] |
+                             (static_cast<uint16_t>(data[offset + 1]) << 8);
+  offset += 2;
+  if (command == 0x01 && data[offset++] != 0) return;
+  const uint8_t datatype = data[offset++];
+  const uint8_t valueLength = (datatype == 0x18 || datatype == 0x20 ||
+                               datatype == 0x28) ? 1 :
+                              (datatype == 0x21 || datatype == 0x29) ? 2 :
+                              (datatype == 0x23 || datatype == 0x2B) ? 4 : 0;
+  if (!valueLength || frame.asdu_length < offset + valueLength) return;
+  receiveStandardAttribute(frame, attribute, datatype, data + offset,
+                           valueLength, ieee);
 }
 
 void receiveTemperature(float value, uint8_t sourceEndpoint, esp_zb_zcl_addr_t source) {
@@ -1364,7 +1442,11 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
         }
       }
       if (!matched)
+#ifdef SUPLA_ZIGBEE_GENERIC
+        SUPLA_LOG_DEBUG("Unmapped Zigbee command %02X%02X%02X%02X%02X%02X%02X%02X ep=%u cluster=0x%04X cmd=0x%02X len=%u first=0x%02X",
+#else
         SUPLA_LOG_DEBUG("Unmapped Zigbee button %02X%02X%02X%02X%02X%02X%02X%02X ep=%u cluster=0x%04X cmd=0x%02X len=%u first=0x%02X",
+#endif
                         command.ieee[7], command.ieee[6], command.ieee[5], command.ieee[4],
                         command.ieee[3], command.ieee[2], command.ieee[1], command.ieee[0],
                         command.endpoint, command.cluster, command.command,
@@ -1558,7 +1640,13 @@ void loop() {
 
   if (pairingAllowed && static_cast<int32_t>(millis() - pairingUntil) >= 0) {
     pairingAllowed = false;
-    if (stackStarted && !stackStopped) Zigbee.closeNetwork();
+    pairingClosePending = true;
+  }
+  if (pairingClosePending && stackStarted && !stackStopped &&
+      esp_zb_lock_acquire(0)) {
+    Zigbee.closeNetwork();
+    esp_zb_lock_release();
+    pairingClosePending = false;
   }
   ZigbeeInterview::loop(stackStarted && !stackStopped && !restartScheduled);
   ZigbeeInterview::Info interview = {};
@@ -1577,6 +1665,45 @@ void loop() {
   }
   if (interviewCompleted && interview.endpointCount) {
     const auto *definition = ZigbeeDefinitions::find(interview);
+#ifdef SUPLA_ZIGBEE_GENERIC
+    if (!definition &&
+        findStoredProfile(interview.manufacturer, interview.model) < 0) {
+      SUPLA_LOG_INFO("Zigbee device discovered: NWK=0x%04X Manufacturer=%s Model=%s",
+                     static_cast<unsigned>(interview.nwk),
+                     interview.manufacturer[0] ? interview.manufacturer : "unknown",
+                     interview.model[0] ? interview.model : "unknown");
+      SUPLA_LOG_INFO("Recognition: GENERIC_CLUSTER_DETECTION (declared candidates)");
+      if (interview.hasPowerSource)
+        SUPLA_LOG_INFO("Basic power source: 0x%02X", interview.powerSource);
+      if (interview.truncated)
+        SUPLA_LOG_WARNING("Zigbee descriptor details limited to %u endpoints / %u clusters per direction",
+                          ZigbeeInterview::kMaxEndpoints, ZigbeeInterview::kMaxClusters);
+      for (uint8_t i = 0; i < interview.endpointCount; ++i) {
+        const auto &ep = interview.endpoints[i];
+        SUPLA_LOG_INFO("Endpoint %u Profile=0x%04X Device ID=0x%04X described=%u",
+                       ep.id, ep.profileId, ep.deviceId, ep.described);
+        for (uint8_t j = 0; j < ep.inputCount; ++j)
+          SUPLA_LOG_INFO("Input cluster: 0x%04X %s", ep.input[j],
+                         ZigbeeCapabilities::clusterName(ep.input[j]));
+        for (uint8_t j = 0; j < ep.outputCount; ++j)
+          SUPLA_LOG_INFO("Output cluster: 0x%04X %s", ep.output[j],
+                         ZigbeeCapabilities::clusterName(ep.output[j]));
+      }
+      for (uint8_t i = 0; i < interview.capabilityCount; ++i) {
+        const auto &capability = interview.capabilities[i];
+        if (capability.candidates & ZigbeeCapabilities::Temperature)
+          SUPLA_LOG_INFO("Endpoint %u candidate: Temperature", capability.endpoint);
+        if (capability.candidates & ZigbeeCapabilities::Humidity)
+          SUPLA_LOG_INFO("Endpoint %u candidate: Humidity", capability.endpoint);
+        if (capability.candidates & ZigbeeCapabilities::Battery)
+          SUPLA_LOG_INFO("Endpoint %u candidate: Battery", capability.endpoint);
+        for (uint8_t bit = 1; bit <= 64; bit <<= 1)
+          if (capability.genericCandidates & bit)
+            SUPLA_LOG_INFO("Endpoint %u candidate: %s", capability.endpoint,
+                           ZigbeeCapabilities::genericName(bit));
+      }
+    }
+#endif
     uint8_t sourceEndpoint = 0;
     if (definition && definition->buttonProtocol !=
                           ZigbeeDefinitions::ButtonProtocol::None)
@@ -2364,8 +2491,10 @@ bool restartGateway() {
 }
 
 bool openPairing() {
-  if (!isReady()) return false;
+  if (!isReady() || !esp_zb_lock_acquire(0)) return false;
   Zigbee.openNetwork(180);
+  esp_zb_lock_release();
+  pairingClosePending = false;
   pairingUntil = millis() + 180000;
   pairingAllowed = true;
   SUPLA_LOG_INFO("Zigbee pairing open for 180 seconds");
@@ -2446,7 +2575,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     }
   if (canLeave) {
     pairingAllowed = false;
-    Zigbee.closeNetwork();
+    pairingClosePending = true;
     memcpy(leavingIeee, ieee, sizeof(leavingIeee));
     leavePending = true;
   }

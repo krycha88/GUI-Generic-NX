@@ -36,6 +36,9 @@ struct CapabilityInfo {
   uint8_t endpoint;
   uint8_t candidates;
   uint8_t confirmed;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  uint8_t genericCandidates;
+#endif
 };
 
 struct Info {

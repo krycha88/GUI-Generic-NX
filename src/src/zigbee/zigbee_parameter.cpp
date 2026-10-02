@@ -162,8 +162,9 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
   const char *divisors[] = {"tempDiv", "humiDiv", "kpopDiv"};
   char line[320] = {};
   snprintf(line, sizeof(line),
-           "<p>%s</p><label>Source"
-           "<select name='source%u' id='source%u' onchange='zbSourcePreview(%u)'>"
+           "<fieldset style='margin:12px 0;padding:12px'><legend><strong>%s</strong></legend>"
+           "<label style='display:block'>Source"
+           "<select style='display:block;width:100%%;margin:6px 0' name='source%u' id='source%u' onchange='zbSourcePreview(%u)'>"
            "<option value='N'>%s</option>", labels[slot], slot, slot, slot,
            slot == KpopSource ? "None" : "Select source");
   sender->send(line);
@@ -218,9 +219,10 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
   }
   if (slot != BinarySource) {
     snprintf(line, sizeof(line),
-             "<label id='format%u'>Format<select name='%s' id='div%u' onchange='zbSourcePreview(%u)'>"
-             "<option value='1'%s>1</option><option value='10'%s>0.1</option>"
-             "<option value='100'%s>0.01</option></select></label>",
+             "<label style='display:block' id='format%u'>Divisor"
+             "<select style='display:block;margin:6px 0' name='%s' id='div%u' onchange='zbSourcePreview(%u)'>"
+             "<option value='1'%s>/1</option><option value='10'%s>/10</option>"
+             "<option value='100'%s>/100</option></select></label>",
              slot, divisors[slot], slot, slot,
              suggestedDivisor == 1 ? " selected" : "",
              suggestedDivisor == 10 ? " selected" : "",
@@ -228,7 +230,7 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
     sender->send(line);
   }
   snprintf(line, sizeof(line),
-           "<p>Preview: <span id='preview%u'>Select a source</span></p>%s",
+           "<p>Preview: <strong id='preview%u'>Select a source</strong></p>%s</fieldset>",
            slot, slot == KpopSource ? "</div>" : "");
   sender->send(line);
 }
@@ -245,6 +247,150 @@ uint8_t soleCandidate(const ZigbeeBridge::DiscoveredDevice &device,
   }
   return candidate;
 }
+
+#ifdef SUPLA_ZIGBEE_GENERIC
+uint8_t sendTuyaValuePatterns(Supla::WebSender *sender,
+                           const ZigbeeBridge::DiscoveredDevice &device,
+                           uint8_t *suggestedDivisor) {
+  if (device.recognized || !device.valueCount ||
+      ZigbeeDefinitions::suggestedMapping(device.manufacturer, device.model)) return 0;
+  ZigbeeInterview::Info interview = {};
+  if (!ZigbeeInterview::get(device.ieee, &interview) ||
+      !(interview.signature & ZigbeeInterview::kTuyaSignature)) return 0;
+  for (uint8_t i = 0; i < interview.capabilityCount; ++i)
+    if (interview.capabilities[i].endpoint == device.endpoint &&
+        (interview.capabilities[i].candidates || interview.capabilities[i].confirmed ||
+         interview.capabilities[i].genericCandidates))
+      return 0;
+  uint8_t temperatureCount = 0;
+  uint8_t percentCount = 0;
+  for (uint8_t i = 0; i < device.valueCount; ++i) {
+    const auto &value = device.values[i];
+    if (!value.dp || value.datatype != 0x02) continue;
+    if ((value.value >= 150 && value.value <= 350) ||
+        (value.value >= 1500 && value.value <= 3500)) ++temperatureCount;
+    if (value.value > 0 && value.value <= 100) ++percentCount;
+  }
+  if (temperatureCount != 1) return 0;
+  Supla::sendFlash(sender, PSTR("<details><summary>Suggested sources</summary>"
+                                "<p>Unverified suggestions. Choose ambiguous roles in the source dropdowns.</p>"));
+  uint8_t suggestedDp = 0;
+  char line[180] = {};
+  for (uint8_t i = 0; i < device.valueCount; ++i) {
+    const auto &value = device.values[i];
+    if (!value.dp || value.datatype != 0x02 || value.value <= 0) continue;
+    const bool temperature = (value.value >= 150 && value.value <= 350) ||
+                             (value.value >= 1500 && value.value <= 3500);
+    const bool percentage = value.value <= 100 && percentCount > 0;
+    if (!temperature && !percentage) continue;
+    const uint8_t divisor = temperature ? (value.value > 350 ? 100 : 10) : 1;
+    snprintf(line, sizeof(line),
+             "<p><strong>DP %u</strong>: %s &mdash; %.*f %s%s</p>",
+             value.dp, temperature ? "Suggested temperature" : "Possible humidity / battery",
+             temperature ? 1 : 0, static_cast<double>(value.value) / divisor,
+             temperature ? "&deg;C" : "%", temperature ? " (Suggested)" : "");
+    sender->send(line);
+    if (temperature) {
+      suggestedDp = value.dp;
+      *suggestedDivisor = divisor;
+    }
+  }
+  Supla::sendFlash(sender, PSTR("</details>"));
+  return suggestedDp;
+}
+
+struct GenericSuggestions {
+  uint8_t declared;
+  uint8_t confirmed;
+  uint8_t temperature;
+  uint8_t humidity;
+  uint8_t battery;
+};
+
+GenericSuggestions genericSuggestions(const ZigbeeBridge::DiscoveredDevice &device) {
+  GenericSuggestions result = {};
+  if (device.recognized || ZigbeeDefinitions::suggestedMapping(
+          device.manufacturer, device.model)) return result;
+  ZigbeeInterview::Info interview = {};
+  if (!ZigbeeInterview::get(device.ieee, &interview)) return result;
+  bool homeAutomation = false;
+  for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i)
+    if (interview.endpoints[i].id == device.endpoint &&
+        interview.endpoints[i].described && interview.endpoints[i].profileId == 0x0104)
+      homeAutomation = true;
+  if (!homeAutomation) return result;
+  for (uint8_t i = 0; i < interview.capabilityCount; ++i)
+    if (interview.capabilities[i].endpoint == device.endpoint) {
+      result.declared = interview.capabilities[i].candidates;
+      result.confirmed = interview.capabilities[i].confirmed;
+    }
+  if (result.declared & ZigbeeCapabilities::Temperature) {
+    uint8_t count = 0;
+    for (uint8_t i = 0; i < device.valueCount; ++i) {
+      const auto &value = device.values[i];
+      if (value.dp && value.datatype == 0x02 &&
+          ((value.value > 100 && value.value <= 850) ||
+           (value.value >= -400 && value.value < 0))) {
+        result.temperature = value.dp;
+        ++count;
+      }
+    }
+    if (count != 1) result.temperature = 0;
+  }
+  if (result.declared & ZigbeeCapabilities::Humidity)
+    result.humidity = soleCandidate(device, 0x02, 1, 99);
+  if ((result.declared & ZigbeeCapabilities::Battery) &&
+      result.temperature && result.humidity)
+    result.battery = soleCandidate(device, 0x02, 100, 100);
+  return result;
+}
+
+void sendGenericSuggestions(Supla::WebSender *sender,
+                            const ZigbeeBridge::DiscoveredDevice &device,
+                            const GenericSuggestions &suggestions) {
+  if (!suggestions.declared) return;
+  Supla::sendFlash(sender, PSTR("<h4>Measurements and sources</h4>"
+                                "<p><strong>Suggested</strong> values require confirmation "
+                                "against the device display in Configure.</p>"));
+  const uint8_t capabilities[] = {ZigbeeCapabilities::Temperature,
+                                  ZigbeeCapabilities::Humidity,
+                                  ZigbeeCapabilities::Battery};
+  const uint8_t dps[] = {suggestions.temperature, suggestions.humidity,
+                         suggestions.battery};
+  const char *names[] = {"Temperature", "Humidity", "Battery"};
+  const uint16_t clusters[] = {0x0402, 0x0405, 0x0001};
+  char line[280] = {};
+  for (uint8_t i = 0; i < 3; ++i) {
+    if (!(suggestions.declared & capabilities[i])) continue;
+    const bool verified = suggestions.confirmed & capabilities[i];
+    snprintf(line, sizeof(line),
+             "<div style='border:1px solid;padding:12px;margin:12px 0'>"
+             "<h4 style='margin:0 0 8px'>%s</h4><p><strong>%s</strong><br>%s</p>",
+             names[i], verified ? "Confirmed source" : "Awaiting standard data",
+             verified ? "Standard Zigbee value received."
+                      : "Declared by the device; no valid standard value received.");
+    sender->send(line);
+    for (uint8_t valueIndex = 0; dps[i] && valueIndex < device.valueCount; ++valueIndex) {
+      const auto &value = device.values[valueIndex];
+      if (value.dp != dps[i]) continue;
+      const uint8_t divisor = i == 0 ? 10 : 1;
+      snprintf(line, sizeof(line),
+               "<p><strong>Suggested: %.*f %s</strong><br>Tuya DP %u &mdash; not confirmed</p>"
+               "<details><summary>Tuya source details</summary>"
+               "<p>Raw: %ld; divisor: %u; source: TUYA_DP</p></details>",
+               i == 0 ? 1 : 0, static_cast<double>(value.value) / divisor,
+               i == 0 ? "&deg;C" : "%", value.dp,
+               static_cast<long>(value.value), divisor);
+      sender->send(line);
+    }
+    snprintf(line, sizeof(line),
+             "<details><summary>Zigbee source details</summary>"
+             "<p>Endpoint %u; declared cluster: 0x%04X; source: %s</p></details></div>",
+             device.endpoint, clusters[i], verified ? "STANDARD_ZCL" : "UNKNOWN");
+    sender->send(line);
+  }
+}
+#endif
 
 
 void sendBinaryFunction(Supla::WebSender *sender, uint16_t selected) {
@@ -354,6 +500,28 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                    ? " (VirtualBinary)" : "",
                saved.endpoint, origin);
       sender->send(row);
+#ifdef SUPLA_ZIGBEE_GENERIC
+      const char *mappingSource = saved.mappingOrigin == ZigbeeBridge::MappingOrigin::StandardZcl
+                                      ? "STANDARD_ZCL"
+                                  : saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile
+                                      ? "SAVED_PROFILE" : "KNOWN_MODEL";
+      const bool hasTemperature = saved.measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+                                  saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity;
+      const bool hasHumidity = saved.measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+                               saved.measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity;
+      const char *names[] = {"Temperature", "Humidity", "Battery"};
+      const bool present[] = {hasTemperature, hasHumidity, saved.batteryDp || saved.hasBattery};
+      const bool verified[] = {saved.hasTemperature, saved.hasHumidity, saved.hasBattery};
+      const uint8_t dps[] = {saved.temperatureSource.dp, saved.humiditySource.dp, saved.batteryDp};
+      for (uint8_t capability = 0; capability < 3; ++capability) {
+        if (!present[capability]) continue;
+        snprintf(row, sizeof(row),
+                 "<p>%s source: %s; transport: %s; status: %s</p>",
+                 names[capability], mappingSource, dps[capability] ? "TUYA_DP" : "STANDARD_ZCL",
+                 verified[capability] ? "verified by valid value" : "mapped; awaiting valid value");
+        sender->send(row);
+      }
+#endif
       if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
           saved.mappingOrigin == ZigbeeBridge::MappingOrigin::UserProfile) {
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"));
@@ -484,6 +652,17 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
            capabilityIndex < interview.capabilityCount; ++capabilityIndex) {
         const auto &capability = interview.capabilities[capabilityIndex];
         if (added && capability.endpoint != endpointFilter) continue;
+#ifdef SUPLA_ZIGBEE_GENERIC
+        if (!ZigbeeDefinitions::find(interview))
+          for (uint8_t bit = 1; bit <= 64; bit <<= 1)
+            if (capability.genericCandidates & bit) {
+              snprintf(detail, sizeof(detail),
+                       "<p>Endpoint %u: %s; cluster declared, channel mapping required</p>",
+                       capability.endpoint, ZigbeeCapabilities::genericName(bit));
+              sender->send(detail);
+            }
+#endif
+        const uint8_t available = capability.confirmed;
         if (capability.candidates & ZigbeeCapabilities::Temperature) {
           snprintf(detail, sizeof(detail),
                    "<p>Endpoint %u temperature: %s</p>", capability.endpoint,
@@ -506,7 +685,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                        : "cluster declared; awaiting ZCL value");
           sender->send(detail);
         }
-        if (capability.confirmed && device.state != ZigbeeBridge::NetworkState::Saved) {
+        if (available && device.state != ZigbeeBridge::NetworkState::Saved) {
           bool endpointAdded = false;
           for (uint8_t savedIndex = 0; savedIndex < ZigbeeBridge::deviceCount(); ++savedIndex) {
             ZigbeeBridge::DeviceInfo saved = {};
@@ -517,7 +696,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           }
           if (!endpointAdded) {
             char action[180] = {};
-            const uint8_t confirmed = capability.confirmed;
+            const uint8_t confirmed = available;
             const char *prefixes[] = {"addt:", "addh:", "add:"};
             const char *labels[] = {"temperature", "humidity", "temperature + humidity"};
             const uint8_t required[] = {ZigbeeCapabilities::Temperature,
@@ -526,11 +705,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
             for (uint8_t choice = 0; choice < 3; ++choice) {
               if ((confirmed & required[choice]) != required[choice]) continue;
               snprintf(action, sizeof(action),
-                       "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Add %s (endpoint %u)</button></form>",
+                       "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Add %s</button></form>",
                        prefixes[choice], device.ieee[7], device.ieee[6],
                        device.ieee[5], device.ieee[4], device.ieee[3],
                        device.ieee[2], device.ieee[1], device.ieee[0],
-                       capability.endpoint, labels[choice], capability.endpoint);
+                       capability.endpoint, labels[choice]);
               sender->send(action);
             }
           }
@@ -703,7 +882,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              discovered.model[0] ? discovered.model : "waiting for response");
     sender->send(row);
     if (!discovered.recognized) {
-      Supla::sendFlash(sender, PSTR("<h4>Received values</h4>"));
+#ifdef SUPLA_ZIGBEE_GENERIC
+      const GenericSuggestions suggestions = genericSuggestions(discovered);
+      sendGenericSuggestions(sender, discovered, suggestions);
+#endif
+      Supla::sendFlash(sender, PSTR("<details><summary>Received values (raw Tuya DPs)</summary>"));
       if (!discovered.valueCount)
         Supla::sendFlash(sender, PSTR("<p>Waiting for Zigbee values. Wake the sensor and refresh this page.</p>"));
       for (uint8_t i = 0; i < discovered.valueCount; ++i) {
@@ -713,8 +896,28 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                  static_cast<long>(discovered.values[i].value));
         sender->send(value);
       }
+      Supla::sendFlash(sender, PSTR("</details>"));
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
         wizardStep = 0;
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (!wizardStep && !discovered.addedToSupla && suggestions.confirmed) {
+        const char *prefixes[] = {"addt:", "addh:", "add:"};
+        const char *labels[] = {"temperature", "humidity", "temperature + humidity"};
+        const uint8_t required[] = {ZigbeeCapabilities::Temperature,
+                                    ZigbeeCapabilities::Humidity,
+                                    ZigbeeCapabilities::Temperature | ZigbeeCapabilities::Humidity};
+        for (uint8_t choice = 0; choice < 3; ++choice) {
+          if ((suggestions.confirmed & required[choice]) != required[choice]) continue;
+          snprintf(row, sizeof(row),
+                   "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Add %s</button></form>",
+                   prefixes[choice], discovered.ieee[7], discovered.ieee[6],
+                   discovered.ieee[5], discovered.ieee[4], discovered.ieee[3],
+                   discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
+                   discovered.endpoint, labels[choice]);
+          sender->send(row);
+        }
+      }
+#endif
       if (!discovered.manufacturer[0] || !discovered.model[0]) {
         Supla::sendFlash(sender, PSTR("<p>Waiting for manufacturer and model. Wake the sensor, retry interview and refresh this page.</p>"));
       } else if (!wizardStep) {
@@ -804,7 +1007,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
             discovered, 0x02,
             measurementType == ZigbeeBridge::MeasurementType::Temperature
                 ? -10000 : 0, 1000000);
+#ifdef SUPLA_ZIGBEE_GENERIC
+        const uint8_t suggestedBattery = suggestions.battery;
+#else
         const uint8_t suggestedBattery = soleCandidate(discovered, 0x02, 0, 100);
+#endif
         const uint8_t suggestedMeasurement =
             measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity
                 ? 0 : onlyNumeric;
@@ -812,6 +1019,25 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
             discovered.manufacturer, discovered.model);
         if (knownMapping && knownMapping->measurementType != measurementType)
           knownMapping = nullptr;
+#ifdef SUPLA_ZIGBEE_GENERIC
+        uint8_t patternDivisor = 10;
+        const uint8_t patternTemperature = sendTuyaValuePatterns(sender, discovered, &patternDivisor);
+        const uint8_t suggestedTemperature = suggestions.confirmed & ZigbeeCapabilities::Temperature
+                                                 ? 0 : suggestions.temperature
+                                                           ? suggestions.temperature : patternTemperature;
+        const uint8_t temperatureDivisor = suggestions.temperature ? 10 : patternDivisor;
+        if (!knownMapping && patternTemperature && suggestedTemperature == patternTemperature &&
+            (measurementType == ZigbeeBridge::MeasurementType::Temperature ||
+             measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity))
+          Supla::sendFlash(sender, PSTR("<p><strong>Temperature: Suggested</strong> &mdash; check the preview. "
+                                        "Only Save stores the mapping.</p>"));
+        const uint8_t suggestedHumidity = suggestions.confirmed & ZigbeeCapabilities::Humidity
+                                              ? 0 : suggestions.humidity;
+#else
+        const uint8_t temperatureDivisor = 10;
+        const uint8_t suggestedTemperature = suggestedMeasurement;
+        const uint8_t suggestedHumidity = suggestedMeasurement;
+#endif
         if (measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
           sendSource(sender, BinarySource, discovered,
                            knownMapping ? knownMapping->binaryDp
@@ -823,22 +1049,25 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                    measurementType != ZigbeeBridge::MeasurementType::Kpop)
           sendSource(sender, TemperatureSource, discovered,
                      knownMapping ? knownMapping->temperature.dp
-                                  : suggestedMeasurement,
-                     knownMapping ? knownMapping->temperature.divisor : 10);
+                                  : suggestedTemperature,
+                     knownMapping ? knownMapping->temperature.divisor : temperatureDivisor);
         if (measurementType == ZigbeeBridge::MeasurementType::Humidity ||
             measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity)
           sendSource(sender, HumiditySource, discovered,
                      knownMapping ? knownMapping->humidity.dp
-                                  : suggestedMeasurement,
+                                  : suggestedHumidity,
                      knownMapping ? knownMapping->humidity.divisor : 1);
         if (measurementType != ZigbeeBridge::MeasurementType::Kpop)
-          Supla::sendFlash(sender, PSTR("<p><strong>Additional channel</strong></p>"));
+          Supla::sendFlash(sender, PSTR("<details><summary>Additional channel (optional)</summary>"));
         sendSource(sender, KpopSource, discovered,
                    knownMapping ? knownMapping->kpop.dp : 0,
                    knownMapping ? knownMapping->kpop.divisor : 1,
                    knownMapping && knownMapping->kpop.dp ? 1 : 0);
-        Supla::sendFlash(sender, PSTR("<p>Device information</p><p><strong>Battery</strong></p>"
-                                      "<label>Source<select name='batteryDp' id='batteryDp' onchange='zbBatteryPreview()'>"
+        if (measurementType != ZigbeeBridge::MeasurementType::Kpop)
+          Supla::sendFlash(sender, PSTR("</details>"));
+        Supla::sendFlash(sender, PSTR("<fieldset style='margin:12px 0;padding:12px'><legend><strong>Battery</strong></legend>"
+                                      "<label style='display:block'>Source"
+                                      "<select style='display:block;width:100%;margin:6px 0' name='batteryDp' id='batteryDp' onchange='zbBatteryPreview()'>"
                                       "<option value='0'>None</option>"));
         for (uint8_t i = 0; i < discovered.valueCount; ++i) {
           const auto &value = discovered.values[i];
@@ -857,7 +1086,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           sender->send(option);
         }
         Supla::sendFlash(sender, PSTR("</select></label><p>Preview: "
-                                      "<span id='batteryPreview'>Select a source</span></p>"));
+                                      "<strong id='batteryPreview'>Select a source</strong></p></fieldset>"));
         Supla::sendFlash(sender, PSTR("<button type='submit'>Save profile and add to SUPLA</button></form>"
                                       "<script>function zbSourcePreview(i){"
                                       "var s=document.getElementById('source'+i),p=document.getElementById('preview'+i);"
