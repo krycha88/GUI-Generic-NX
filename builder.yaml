@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.02.2"
+version: "26.10.02.3"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -495,7 +495,7 @@ ENERGY_METER:
     desc: 'Obsługuje PZEM-004T v3 jako licznik 1F lub trzy moduły jako jeden licznik 3F na wspólnej parze RX/TX. Tryb wybiera się osobno dla obu pinów w GPIO Functions. Import szablonu Tasmoty domyślnie wybiera 1F.'
     alertOn: '<p><strong>Tryb 3F:</strong></p><ol><li>Podłącz każdy moduł osobno i nadaj im adresy <code>0x01</code>, <code>0x02</code> i <code>0x03</code>.</li><li>Użyj przykładu <code>PZEMChangeAddress</code> z biblioteki <code>PZEM-004T-v30</code>.</li><li>Po połączeniu modułów wybierz w GUI <code>PZEM TX/RX 3F</code>.</li></ol><p>GUI nie zmienia adresów modułów.</p>'
     defOn: false
-    depRel: [SUPLA_IMPROV_SERIAL]
+    depRel: [SUPLA_IMPROV_SERIAL, SUPLA_CSE7761, SUPLA_CSE7766]
     replaces: [SUPLA_PZEM_V_3]
     en:
       name: PZEM energy meter
@@ -517,6 +517,7 @@ ENERGY_METER:
     name: Licznik energii CSE7761
     desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. Wymaga wyłącznego UART.'
     defOn: false
+    depRel: [SUPLA_PZEM, SUPLA_CSE7766]
     alertOn: 'ESP8266/ESP8285: UART0 nie może współdzielić aktywnego logowania ani Improv; RX3/TX1 lub RX13/TX15. ESP32 używa oddzielnego UART1. GUI używa skali 1 i znaku mocy układu.'
     en:
       name: CSE7761 energy meter
@@ -526,6 +527,7 @@ ENERGY_METER:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.
     defOn: false
+    depRel: [SUPLA_PZEM, SUPLA_CSE7761]
     en:
       name: Energy meter CSE7766
       desc: Device settings->Other. It enables the operation of the energy meter CSE7766.
