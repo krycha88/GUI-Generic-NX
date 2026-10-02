@@ -47,12 +47,24 @@ jobs:
         run: |
           stat -c '%n: %s bytes' ".pio/build/${{ matrix.environment }}/firmware.bin"
 
-      - name: Copy firmware binary
+      - name: Create merged firmware binary
         run: |
           mkdir -p release
-          cp ".pio/build/${{ matrix.environment }}/firmware.bin" "release/${{ matrix.artifact }}-${{ steps.version.outputs.value }}.bin"
+          if [ "${{ matrix.environment }}" = "SuplaDevice_ESP32C6_ZIGBEE_8MB_OTA" ]; then
+            flash_size=8MB
+          else
+            flash_size=4MB
+          fi
+          python -m esptool --chip esp32c6 merge_bin \
+            -o "release/${{ matrix.artifact }}-${{ steps.version.outputs.value }}.bin" \
+            --flash_mode dio \
+            --flash_freq 80m \
+            --flash_size "$flash_size" \
+            0x0000 ".pio/build/${{ matrix.environment }}/bootloader.bin" \
+            0x8000 ".pio/build/${{ matrix.environment }}/partitions.bin" \
+            0x10000 ".pio/build/${{ matrix.environment }}/firmware.bin"
 
-      - name: Upload firmware artifact
+      - name: Upload merged firmware
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}-${{ steps.version.outputs.value }}
