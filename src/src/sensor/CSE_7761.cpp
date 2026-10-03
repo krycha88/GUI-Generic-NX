@@ -161,10 +161,11 @@ void CSE_7761::acceptRead(uint32_t value) {
     SUPLA_LOG_DEBUG("CSE7761: calibration checksum stored=%04x calculated=%04x valid=%u",
                     static_cast<unsigned>(value), static_cast<unsigned>(calculated),
                     static_cast<unsigned>(factory));
-    if (!factory)
+    if (!factory) {
       SUPLA_LOG_WARNING("CSE7761: invalid factory calibration; using default U/I/P coefficients");
-    else
+    } else {
       SUPLA_LOG_INFO("CSE7761: using factory calibration");
+    }
   } else if (step == 12 && !(value & 0x10)) {
     communicationFailure();
     return;
