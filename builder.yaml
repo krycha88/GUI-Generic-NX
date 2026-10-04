@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.04.2"
+version: "26.10.04.3"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -553,23 +553,23 @@ ENERGY_METER:
 OTHER:
   SUPLA_ZIGBEE:
     name: Zigbee
-    desc: Włącza obsługę Zigbee dla płytki ESP32C6_ZIGBEE_8MB_OTA.
+    desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).
     soc:
       only: [esp32c6]
     partitions: [zigbee_zczr_4mb, zigbee_zczr_8mb_ota]
     defOn: false
     en:
       name: Zigbee
-      desc: Enables Zigbee support for the ESP32C6_ZIGBEE_8MB_OTA board.
+      desc: Zigbee coordinator on ESP32-C6 (built-in 802.15.4 radio). Requires the Zigbee 4MB (no OTA) or Zigbee 8MB (with OTA) flash layout.
     es:
       name: Zigbee
-      desc: Activa la compatibilidad con Zigbee para la placa ESP32C6_ZIGBEE_8MB_OTA.
+      desc: Coordinador Zigbee en ESP32-C6 (radio 802.15.4 integrada). Requiere la memoria Zigbee 4MB (sin OTA) o Zigbee 8MB (con OTA).
     de:
       name: Zigbee
-      desc: Aktiviert die Zigbee-Unterstützung für das Board ESP32C6_ZIGBEE_8MB_OTA.
+      desc: Zigbee-Koordinator auf ESP32-C6 (integriertes 802.15.4-Funkmodul). Erfordert den Speicher Zigbee 4MB (ohne OTA) oder Zigbee 8MB (mit OTA).
     fr:
       name: Zigbee
-      desc: Active la prise en charge de Zigbee pour la carte ESP32C6_ZIGBEE_8MB_OTA.
+      desc: Coordinateur Zigbee sur ESP32-C6 (radio 802.15.4 intégrée). Nécessite la mémoire Zigbee 4MB (sans OTA) ou Zigbee 8MB (avec OTA).
   SUPLA_RGBW:
     name: Taśmy LED PWM (Dimmer/RGB/CCT)
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'
