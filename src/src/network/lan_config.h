@@ -1,5 +1,11 @@
 #pragma once
 
+#ifdef SUPLA_LAN_WT32_ETH01
+#ifndef SUPLA_LAN_LAN8720
+#define SUPLA_LAN_LAN8720
+#endif
+#endif
+
 #ifdef SUPLA_LAN_W5500
 #define SUPLA_LAN_CS 5
 #define SUPLA_LAN_IRQ 4
@@ -10,9 +16,14 @@
 #endif
 
 #ifdef SUPLA_LAN_LAN8720
+#ifdef SUPLA_LAN_WT32_ETH01
+#define SUPLA_LAN_PHY_ADDR 1
+#define SUPLA_LAN_POWER 16
+#else
 #define SUPLA_LAN_PHY_ADDR 0
+#define SUPLA_LAN_POWER -1
+#endif
 #define SUPLA_LAN_MDC 23
 #define SUPLA_LAN_MDIO 18
-#define SUPLA_LAN_POWER -1
 #define SUPLA_LAN_CLK_MODE ETH_CLOCK_GPIO0_IN
 #endif

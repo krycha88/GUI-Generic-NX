@@ -94,7 +94,7 @@ BASIC:
       only: [esp32, esp32c5, esp32c6]
     alertOn: 'Tylko ESP32. Wymagane piny SPI: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
     defOn: false
-    depRel: [SUPLA_LAN_LAN8720]
+    depRel: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01]
     en:
       name: LAN W5500 (SPI, ESP32)
       desc: 'W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Requires wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.'
@@ -118,7 +118,7 @@ BASIC:
       only: [esp32]
     alertOn: 'Wymaga klasycznego ESP32 z RMII oraz podłączenia: MDC=GPIO23, MDIO=GPIO18, CLK 50 MHz na GPIO0 oraz linii RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). Nie obsługuje ESP8266, C3, C5, C6, S2 ani S3.'
     defOn: false
-    depRel: [SUPLA_LAN_W5500]
+    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_WT32_ETH01]
     replaces: [SUPLA_ETH01_LAN8720]
     en:
       name: LAN LAN8720 (RMII, ESP32)
@@ -136,6 +136,30 @@ BASIC:
       name: LAN LAN8720 (RMII, ESP32)
       desc: 'Ethernet LAN8720 sur ESP32 classique avec RMII, en conservant le Wi-Fi. Configuration : adresse PHY=0, MDC=GPIO23, MDIO=GPIO18, horloge externe 50 MHz sur GPIO0 (commande POWER désactivée). L''interface RMII utilise GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Inclut les réglages DHCP et IPv4 statique. Les broches LAN sont en lecture seule dans la GUI.'
       alertOn: 'Nécessite un ESP32 classique avec RMII et le câblage : MDC=GPIO23, MDIO=GPIO18, horloge 50 MHz sur GPIO0 et bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 et S3 ne sont pas pris en charge.'
+  SUPLA_LAN_WT32_ETH01:
+    name: LAN WT32-ETH01 (LAN8720, ESP32)
+    desc: 'Ethernet na płytce WT32-ETH01 z zachowaniem Wi-Fi. Automatycznie włącza obsługę LAN8720 oraz konfigurację DHCP i statycznego IPv4. Połączenia Ethernet są wykonane na płytce. Piny LAN w GUI są tylko do odczytu.'
+    soc:
+      only: [esp32]
+    alertOn: 'Tylko WT32-ETH01 z klasycznym ESP32. GPIO16 jest zajęty przez sterowanie PHY; pozostałe piny Ethernet również nie mogą służyć do innych funkcji.<br><b>Parametry PHY:</b> adres 1, POWER/ENABLE=GPIO16.<br><b>Sterowanie:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (zewnętrzne 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+    defOn: false
+    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_LAN8720]
+    en:
+      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      desc: 'WT32-ETH01 Ethernet, retaining Wi-Fi. Automatically enables LAN8720 support with DHCP and static IPv4 settings. Ethernet connections are built into the board. LAN pins are read-only in the GUI.'
+      alertOn: 'WT32-ETH01 with classic ESP32 only. GPIO16 controls the PHY; all Ethernet pins are unavailable for other functions.<br><b>PHY:</b> address 1, POWER/ENABLE=GPIO16.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (external 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+    es:
+      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      desc: 'Ethernet WT32-ETH01, manteniendo Wi-Fi. Activa LAN8720 con DHCP e IPv4 estática. Conexiones Ethernet integradas en la placa. Pines LAN de solo lectura en la GUI.'
+      alertOn: 'Solo WT32-ETH01 con ESP32 clásico. Los pines Ethernet, incluido GPIO16, no están disponibles para otras funciones.<br><b>PHY:</b> dirección 1, POWER/ENABLE=GPIO16.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externos).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+    de:
+      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      desc: 'WT32-ETH01-Ethernet mit WLAN. Aktiviert LAN8720 mit DHCP und statischem IPv4. Ethernet-Verbindungen sind auf der Platine integriert. LAN-Pins sind in der GUI schreibgeschützt.'
+      alertOn: 'Nur WT32-ETH01 mit klassischem ESP32. Ethernet-Pins einschließlich GPIO16 sind für andere Funktionen nicht verfügbar.<br><b>PHY:</b> Adresse 1, POWER/ENABLE=GPIO16.<br><b>Steuerung:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (extern 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+    fr:
+      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      desc: 'Ethernet WT32-ETH01 avec Wi-Fi. Active LAN8720 avec DHCP et IPv4 statique. Connexions Ethernet intégrées à la carte. Broches LAN en lecture seule dans la GUI.'
+      alertOn: 'WT32-ETH01 avec ESP32 classique uniquement. Les broches Ethernet, dont GPIO16, ne sont pas disponibles pour les autres fonctions.<br><b>PHY :</b> adresse 1, POWER/ENABLE=GPIO16.<br><b>Commande :</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externes).<br><b>RMII :</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
   SUPLA_HTTP_UPDATE:
     name: Aktualizacja przez HTTP
     desc: Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.
