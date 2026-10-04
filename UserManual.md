@@ -1,5 +1,13 @@
 # SuplaDeviceGUI user manual
 
+## WT32-ETH01 Ethernet (ESP32)
+
+Enable `-D SUPLA_LAN_WT32_ETH01` to use the WT32-ETH01 board's LAN8720.
+This flag automatically enables `SUPLA_LAN_LAN8720` with PHY address 1,
+power/enable GPIO16, MDC GPIO23, MDIO GPIO18 and the external clock on GPIO0.
+It requires a classic ESP32 and cannot be combined with `SUPLA_LAN_W5500`.
+Without this flag, `SUPLA_LAN_LAN8720` retains PHY address 0 and no power pin.
+
 ## Zigbee temperature and humidity sensor (ESP32-C6)
 
 The **ZIGBEE** page lists devices announced on the Zigbee network since the
@@ -48,13 +56,25 @@ are added as SUPLA ActionTrigger channels after interview and restart.
 Single, double and hold presses map to the corresponding SUPLA actions;
 enable the desired actions in SUPLA to receive them.
 With `SUPLA_ZIGBEE_GENERIC`, unknown devices also show **Observed command patterns**.
-Up to four complete fingerprints are retained across devices, with endpoint,
-cluster, command, payload and a saturating occurrence count. On/Off and Level
+Up to four candidate fingerprints are retained for the active learning session,
+with endpoint, cluster, command, payload and a saturating occurrence count. On/Off and Level
 Control command names are hints, not proof of Single/Double/Hold semantics.
 In **Configure > Button > Learn buttons**, perform the requested action and
 review its signature before **Save**. Buttons may differ by endpoint, command
-or payload. The first retained event after learning starts is used; a following
-Stop/release is not automatically classified as Hold or assigned to another button.
+or payload. Only traffic received from the selected device after learning starts
+is collected. Select and confirm the desired command; a following Stop/release
+is not automatically classified as Hold or assigned to another button.
+Actual button-like traffic also promotes an endpoint to a **Button / ActionTrigger
+candidate**, independently of gesture learning. **Add ActionTrigger** starts
+an endpoint-specific configuration in RAM. **Learn actions** lets you choose
+Single, Double or Hold; **Confirm** stages the assignment and **Save** creates
+the channel or updates its saved actions. Saving without learned actions creates
+an empty ActionTrigger channel. Leaving without Save does not reserve a channel.
+The UI distinguishes **Confirmed (Staged)**, **Unsaved changes** and **Saved**;
+fingerprints and command details are available under **Advanced**. Observed
+endpoints remain eligible even outside the interview's three-descriptor limit.
+The current-device evidence buffer retains the latest pattern for up to four
+endpoints in RAM; it does not automatically interpret a command as a gesture.
 Tuya BOOL/ENUM events use decoded DP/type/value fingerprints, independent of
 transaction counters; their meaning stays unknown until learned. Numeric Tuya
 sensor values remain on the existing sensor path. Multistate Input PresentValue

@@ -134,6 +134,8 @@ constexpr uint8_t kObservedEvents = 4;
 bool beginButtonLearning(const uint8_t ieee[8], uint8_t action, uint8_t endpoint);
 void endButtonLearning();
 bool confirmButtonCandidate(uint32_t serial);
+bool getButtonEvidence(const uint8_t ieee[8], uint8_t endpoint, LastCommand *command);
+bool getButtonEvidenceAt(const uint8_t ieee[8], uint8_t index, LastCommand *command);
 bool getObservedEvent(const uint8_t ieee[8], uint8_t index, ObservedEvent *event);
 bool getLearningCommand(const uint8_t ieee[8], LastCommand *command,
                         uint32_t after = 0, bool next = false);

@@ -881,7 +881,11 @@ bool acceptsMeasurementSource(const SensorRecord &record,
                                  : definition ? definition->binaryDp : 0;
     return dp ? configuredDp == dp && dp != 0xFF
               : (configuredDp == 0 || configuredDp == 0xFF) &&
-                    cluster == 0x0406 && attribute == 0;
+                    ((cluster == 0x0406 && attribute == 0)
+#ifdef SUPLA_ZIGBEE_GENERIC
+                     || (profile && cluster == 0x0500 && attribute == 0x0002)
+#endif
+                     );
   }
   if (capability == ZigbeeBridge::MeasurementType::Kpop) {
     if (profile)
@@ -1354,6 +1358,7 @@ bool dispatchLearnedCommand(const ZigbeeBridge::LastCommand &command) {
 #ifdef SUPLA_ZIGBEE_GENERIC
 ZigbeeBridge::ObservedEvent observedEvents[ZigbeeBridge::kObservedEvents] = {};
 uint32_t observationSerial = 0;
+ZigbeeBridge::LastCommand buttonEvidence[4] = {};
 struct ButtonLearningSession {
   uint8_t ieee[8];
   uint8_t action;
@@ -1376,6 +1381,28 @@ void observeGenericCommand(const ZigbeeBridge::LastCommand &command) {
       command.payloadLength != command.capturedLength ||
       !genericButtonDevice(command.ieee)) return;
   portENTER_CRITICAL(&readingsLock);
+  const bool buttonLike =
+      (command.cluster == 0x0006 && (command.command <= 2 || command.command >= 0x80)) ||
+      (command.cluster == 0x0008 && command.command <= 9) ||
+      (command.cluster == 0x0005 && command.command == 0x05) ||
+      (command.cluster == 0x0012 && command.command == 0xFE) ||
+      (command.cluster == 0x0500 && command.command == 0 && command.capturedLength >= 6) ||
+      (command.cluster == 0xEF00 && command.command == 0xFF && command.capturedLength == 6 &&
+       (command.payload[1] == 0x01 || command.payload[1] == 0x04));
+  if (buttonLike && ((discoveryPresent && memcmp(discovered.ieee, command.ieee, 8) == 0) ||
+                    (buttonLearning.active && memcmp(buttonLearning.ieee, command.ieee, 8) == 0))) {
+    uint8_t evidenceSlot = 0;
+    for (uint8_t i = 0; i < 4; ++i) {
+      if (buttonEvidence[i].endpoint == command.endpoint &&
+          memcmp(buttonEvidence[i].ieee, command.ieee, 8) == 0) {
+        evidenceSlot = i;
+        break;
+      }
+      if (!buttonEvidence[i].endpoint ||
+          memcmp(buttonEvidence[i].ieee, command.ieee, 8) != 0) evidenceSlot = i;
+    }
+    buttonEvidence[evidenceSlot] = command;
+  }
   if (!buttonLearning.active || buttonLearning.confirmed ||
       static_cast<uint32_t>(millis() - buttonLearning.started) >= 30000 ||
       memcmp(buttonLearning.ieee, command.ieee, 8) != 0 ||
@@ -1566,7 +1593,19 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       command.capturedLength = command.payloadLength > sizeof(command.payload)
                                    ? sizeof(command.payload) : command.payloadLength;
       memcpy(command.payload, frame.asdu + headerSize, command.capturedLength);
-      esp_zb_ieee_address_by_short(frame.src_short_addr, command.ieee);
+      const bool addressResolved =
+          esp_zb_ieee_address_by_short(frame.src_short_addr, command.ieee) == ESP_OK;
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (addressResolved && command.cluster == 0x0500 && command.command == 0x00 &&
+          (frame.asdu[0] & 0x08) && command.capturedLength >= 6) {
+        const uint16_t zoneStatus = command.payload[0] |
+                                   (static_cast<uint16_t>(command.payload[1]) << 8);
+        queueMeasurement((zoneStatus & 0x0003) ? 0 : 1, true,
+                         command.endpoint, command.ieee, 0, 0x0500, 0x0002);
+      }
+#else
+      (void)addressResolved;
+#endif
       portENTER_CRITICAL(&readingsLock);
       command.serial = lastCommand.serial + 1;
       lastCommand = command;
@@ -2142,6 +2181,31 @@ bool getLastCommand(LastCommand *command) {
 }
 
 #ifdef SUPLA_ZIGBEE_GENERIC
+bool getButtonEvidence(const uint8_t ieee[8], uint8_t endpoint, LastCommand *command) {
+  if (!ieee || !command || !genericButtonDevice(ieee)) return false;
+  bool found = false;
+  portENTER_CRITICAL(&readingsLock);
+  for (const auto &evidence : buttonEvidence)
+    if (evidence.endpoint && (!endpoint || evidence.endpoint == endpoint) &&
+        memcmp(evidence.ieee, ieee, 8) == 0) {
+      *command = evidence;
+      found = true;
+      if (endpoint) break;
+    }
+  portEXIT_CRITICAL(&readingsLock);
+  return found;
+}
+
+bool getButtonEvidenceAt(const uint8_t ieee[8], uint8_t index, LastCommand *command) {
+  if (!ieee || !command || index >= 4 || !genericButtonDevice(ieee)) return false;
+  portENTER_CRITICAL(&readingsLock);
+  const bool found = buttonEvidence[index].endpoint &&
+                     memcmp(buttonEvidence[index].ieee, ieee, 8) == 0;
+  if (found) *command = buttonEvidence[index];
+  portEXIT_CRITICAL(&readingsLock);
+  return found;
+}
+
 bool beginButtonLearning(const uint8_t ieee[8], uint8_t action, uint8_t endpoint) {
   if (!ieee || action >= 3 || !genericButtonDevice(ieee)) return false;
   portENTER_CRITICAL(&readingsLock);
@@ -2252,7 +2316,18 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     SUPLA_LOG_WARNING("Zigbee button mapping rejected: invalid input or coordinator state");
     return false;
   }
-  if (findRecord(ieee, endpoint) >= 0) {
+  const int existingButton = findRecord(ieee, endpoint);
+#ifdef SUPLA_ZIGBEE_GENERIC
+  const bool updatingButton = existingButton >= 0 && buttonCount == 1 &&
+      records[existingButton].measurementType == MeasurementType::ActionTrigger &&
+      records[existingButton].profileId == kStandardProfile && genericButtonDevice(ieee);
+  LastCommand evidence = {};
+  const bool emptyButton = buttonCount == 1 &&
+      (updatingButton || getButtonEvidence(ieee, endpoint, &evidence));
+  if (existingButton >= 0 && !updatingButton) {
+#else
+  if (existingButton >= 0) {
+#endif
     SUPLA_LOG_WARNING("Zigbee button mapping rejected: device already configured");
     return false;
   }
@@ -2274,8 +2349,17 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
       configured |= buttons[button].signatures[action].enabled;
     if (configured) selectedButtons[configuredButtonCount++] = button;
   }
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (!configuredButtonCount && emptyButton) {
+    selectedButtons[configuredButtonCount++] = 0;
+  }
+#endif
   if (!configuredButtonCount ||
-      recordCount + configuredButtonCount > kMaxSensors) {
+      recordCount + configuredButtonCount > kMaxSensors
+#ifdef SUPLA_ZIGBEE_GENERIC
+      && !updatingButton
+#endif
+      ) {
     SUPLA_LOG_WARNING("Zigbee button mapping rejected: no configured buttons or free records");
     return false;
   }
@@ -2284,6 +2368,9 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     for (uint8_t action = 0; action < 3; ++action) {
       const auto &signature = buttons[button].signatures[action];
       if (!signature.enabled) continue;
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (updatingButton && signature.endpoint != endpoint) return false;
+#endif
       if (!signature.endpoint || (buttonEndpoint && buttonEndpoint != signature.endpoint)) {
         SUPLA_LOG_WARNING("Zigbee button mapping rejected: inconsistent endpoint");
         return false;
@@ -2310,6 +2397,19 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
       }
     }
   }
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (updatingButton) {
+    ButtonSignature previous[3] = {};
+    memcpy(previous, buttonSignatures[existingButton], sizeof(previous));
+    memcpy(buttonSignatures[existingButton], buttons[0].signatures, sizeof(previous));
+    if (!saveConfig()) {
+      memcpy(buttonSignatures[existingButton], previous, sizeof(previous));
+      return false;
+    }
+    restartPending = true;
+    return true;
+  }
+#endif
   uint8_t channels[kMaxActionTriggerButtons] = {};
   for (uint8_t button = 0; button < configuredButtonCount; ++button) {
     const uint8_t first = freeChannel(MeasurementType::ActionTrigger);
@@ -2337,6 +2437,9 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     record = {};
     latest[index] = {};
     memcpy(record.ieee, ieee, sizeof(record.ieee));
+#ifdef SUPLA_ZIGBEE_GENERIC
+    record.endpoint = endpoint;
+#endif
     const auto &configuration = buttons[selectedButtons[button]];
     for (uint8_t action = 0; action < 3; ++action)
       if (configuration.signatures[action].enabled)
@@ -2728,6 +2831,10 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   const int index = findRecord(ieee, sourceEndpoint);
   if (index < 0) return false;
   const bool canLeave = isReady();
+#ifdef SUPLA_ZIGBEE_GENERIC
+  const bool endpointOnly = records[index].measurementType == MeasurementType::ActionTrigger &&
+                            records[index].profileId == kStandardProfile;
+#endif
   SensorRecord previous[kMaxSensors] = {};
   LatestReading previousLatest[kMaxSensors] = {};
   Profile previousProfiles[kMaxSensors] = {};
@@ -2740,7 +2847,11 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   const uint8_t previousProfileCount = profileCount;
   recordCount = 0;
   for (uint8_t i = 0; i < previousCount; ++i)
-    if (memcmp(previous[i].ieee, ieee, 8) != 0) {
+    if (memcmp(previous[i].ieee, ieee, 8) != 0
+#ifdef SUPLA_ZIGBEE_GENERIC
+        || (endpointOnly && previous[i].endpoint != sourceEndpoint)
+#endif
+        ) {
       records[recordCount] = previous[i];
       latest[recordCount] = previousLatest[i];
       if (recordCount != i)
@@ -2775,7 +2886,11 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     return false;
   }
   for (uint8_t i = 0; i < previousCount; ++i)
-    if (memcmp(previous[i].ieee, ieee, 8) == 0) {
+    if (memcmp(previous[i].ieee, ieee, 8) == 0
+#ifdef SUPLA_ZIGBEE_GENERIC
+        && (!endpointOnly || previous[i].endpoint == sourceEndpoint)
+#endif
+        ) {
       const auto &record = previous[i];
       if (record.measurementType == MeasurementType::Temperature) {
         auto sensor = thermometers[i];
@@ -2795,7 +2910,16 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
       }
       if (auto *measurement = kpopSensors[i]) measurement->setValue(NAN);
     }
-  if (canLeave) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+  bool remaining = false;
+  for (uint8_t i = 0; i < recordCount; ++i)
+    remaining |= memcmp(records[i].ieee, ieee, 8) == 0;
+#endif
+  if (canLeave
+#ifdef SUPLA_ZIGBEE_GENERIC
+      && !remaining
+#endif
+      ) {
     pairingAllowed = false;
     pairingClosePending = true;
     memcpy(leavingIeee, ieee, sizeof(leavingIeee));

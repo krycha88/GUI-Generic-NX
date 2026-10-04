@@ -285,42 +285,46 @@ const char *observedCommandHint(const ZigbeeBridge::LastCommand &command) {
   return "Unknown event";
 }
 
-void sendObservedEvents(Supla::WebSender *sender,
-                        const ZigbeeBridge::DiscoveredDevice &device) {
-  bool opened = false;
-  for (uint8_t i = 0; i < ZigbeeBridge::kObservedEvents; ++i) {
-    ZigbeeBridge::ObservedEvent event = {};
-    if (!ZigbeeBridge::getObservedEvent(device.ieee, i, &event)) continue;
-    if (!opened) {
-      Supla::sendFlash(sender, PSTR("<details><summary>Observed command patterns</summary>"
-                                    "<p>Protocol hints are unconfirmed. To assign a button action, "
-                                    "choose Configure &rarr; Button &rarr; Learn buttons. "
-                                    "Single, Double and Hold are assigned by your learning instructions; "
-                                    "only Save persists them.</p>"));
-      opened = true;
-    }
-    const auto &command = event.fingerprint;
-    char payload[49] = {};
-    for (uint8_t j = 0; j < command.capturedLength; ++j)
-      snprintf(payload + j * 2, sizeof(payload) - j * 2, "%02X", command.payload[j]);
-    char line[320] = {};
-    snprintf(line, sizeof(line),
-             "<p><strong>%s</strong><br>Endpoint %u; cluster 0x%04X; command 0x%02X<br>"
-             "Fingerprint: %s; occurrences: %u<br>Status: %s</p>",
-             observedCommandHint(command), command.endpoint, command.cluster, command.command,
-             command.capturedLength ? payload : "none", event.count,
-             event.action == ZigbeeBridge::GenericAction::Unknown ? "UNKNOWN / unconfirmed" : "user-mapped");
-    sender->send(line);
-    if (command.cluster == 0xEF00 && command.command == 0xFF) {
-      uint32_t value = 0;
-      for (uint8_t j = 0; j < 4; ++j)
-        value |= static_cast<uint32_t>(command.payload[2 + j]) << (8 * j);
-      snprintf(line, sizeof(line), "<p>Tuya DP %u; datatype 0x%02X; value %lu</p>",
-               command.payload[0], command.payload[1], static_cast<unsigned long>(value));
-      sender->send(line);
-    }
+bool sameSignature(const ZigbeeBridge::ButtonSignature &a,
+                   const ZigbeeBridge::ButtonSignature &b) {
+  return a.enabled == b.enabled && (!a.enabled ||
+      (a.endpoint == b.endpoint && a.cluster == b.cluster && a.command == b.command &&
+       a.length == b.length && a.length <= sizeof(a.payload) &&
+       memcmp(a.payload, b.payload, a.length) == 0));
+}
+
+bool savedButtonConfiguration(const uint8_t ieee[8], uint8_t endpoint,
+                              ZigbeeBridge::ButtonConfiguration *configuration) {
+  for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
+    ZigbeeBridge::DeviceInfo saved = {};
+    if (ZigbeeBridge::getDevice(i, &saved) && saved.endpoint == endpoint &&
+        memcmp(saved.ieee, ieee, 8) == 0 &&
+        ZigbeeBridge::getButtonSignatures(ieee, endpoint, saved.channel,
+                                          configuration->signatures)) return true;
   }
-  if (opened) Supla::sendFlash(sender, PSTR("</details>"));
+  return false;
+}
+
+void sendButtonActions(Supla::WebSender *sender,
+                       const ZigbeeBridge::ButtonConfiguration &current,
+                       const ZigbeeBridge::ButtonConfiguration &saved) {
+  const char *actions[] = {"Single", "Double", "Hold"};
+  for (uint8_t action = 0; action < 3; ++action) {
+    const auto &signature = current.signatures[action];
+    const bool staged = !sameSignature(signature, saved.signatures[action]);
+    char row[320] = {};
+    snprintf(row, sizeof(row), "<p><strong>%s</strong>: %s%s</p>", actions[action],
+             signature.enabled ? (staged ? "Confirmed (Staged)" : "Saved") : "Not assigned",
+             !signature.enabled && staged ? " (Staged)" : "");
+    sender->send(row);
+    if (!signature.enabled) continue;
+    char payload[49] = {};
+    for (uint8_t i = 0; i < signature.length && i < sizeof(signature.payload); ++i)
+      snprintf(payload + i * 2, 3, "%02X", signature.payload[i]);
+    snprintf(row, sizeof(row), "<details><summary>Advanced</summary>Fingerprint: <code>%u/%04X/%02X/%u/%s</code></details>",
+             signature.endpoint, signature.cluster, signature.command, signature.length, payload);
+    sender->send(row);
+  }
 }
 
 uint8_t sendTuyaValuePatterns(Supla::WebSender *sender,
@@ -540,6 +544,7 @@ void ZigbeeParameter::startGenericLearning() {
   uint8_t endpoint = 0;
   for (const auto &signature : buttonConfigurations[learningButton].signatures)
     if (signature.enabled) endpoint = signature.endpoint;
+  if (editingButton || addingButton) endpoint = wizardDevice.endpoint;
   genericLearning = ZigbeeBridge::beginButtonLearning(wizardIeee, learningEvent, endpoint);
 }
 #endif
@@ -637,9 +642,23 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                saved.measurementType != ZigbeeBridge::MeasurementType::ActionTrigger)
         Supla::sendFlash(sender, PSTR("<p>Matched by manufacturer and model.</p>"));
       if (saved.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+        if (saved.mappingOrigin != ZigbeeBridge::MappingOrigin::BuiltinDefinition) {
+          snprintf(row, sizeof(row), "<form method='post' action='/zigbee'><button name='zbAction' value='editbutton:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Learn actions</button></form>",
+                   saved.ieee[7], saved.ieee[6], saved.ieee[5], saved.ieee[4],
+                   saved.ieee[3], saved.ieee[2], saved.ieee[1], saved.ieee[0], saved.endpoint);
+          sender->send(row);
+        }
+#endif
         if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::BuiltinDefinition)
           Supla::sendFlash(sender, PSTR("<p>Actions: cluster 0x0006, Tuya command 0xFD; 0 = single, 1 = double, 2 = hold.</p>"));
         else {
+#ifdef SUPLA_ZIGBEE_GENERIC
+          ZigbeeBridge::ButtonConfiguration configuration = {};
+          if (ZigbeeBridge::getButtonSignatures(saved.ieee, saved.endpoint,
+                                               saved.channel, configuration.signatures))
+            sendButtonActions(sender, configuration, configuration);
+#else
           ZigbeeBridge::ButtonSignature signatures[3] = {};
           if (ZigbeeBridge::getButtonSignatures(saved.ieee, saved.endpoint,
                                                  saved.channel, signatures))
@@ -660,6 +679,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                 sender->send(row);
               }
             }
+#endif
         }
       } else if (saved.mappingOrigin == ZigbeeBridge::MappingOrigin::StandardZcl) {
         if (saved.measurementType != ZigbeeBridge::MeasurementType::Humidity)
@@ -742,6 +762,10 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         if (!ZigbeeDefinitions::find(interview))
           for (uint8_t bit = 1; bit <= 64; bit <<= 1)
             if (capability.genericCandidates & bit) {
+              ZigbeeBridge::LastCommand buttonCommand = {};
+              ZigbeeBridge::ButtonConfiguration savedButton = {};
+              if (bit <= 2 && (ZigbeeBridge::getButtonEvidence(device.ieee, capability.endpoint, &buttonCommand) ||
+                              savedButtonConfiguration(device.ieee, capability.endpoint, &savedButton))) continue;
               snprintf(detail, sizeof(detail),
                        "<p>Endpoint %u: %s; cluster declared, channel mapping required</p>",
                        capability.endpoint, ZigbeeCapabilities::genericName(bit));
@@ -864,7 +888,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("</div><div class=\"box\"><h3>Last discovered device</h3>"
                                 "<p>Details and profile setup for one device.</p>"));
   ZigbeeBridge::DiscoveredDevice discovered = {};
-  const bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
+  bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if ((editingButton || addingButton) && wizardStep) {
+    discovered = wizardDevice;
+    hasDiscovered = true;
+  }
+#endif
   if (hasDiscovered) {
     if (wizardStep && memcmp(wizardIeee, discovered.ieee, sizeof(wizardIeee)) != 0)
       discovered = wizardDevice;
@@ -947,6 +977,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                 }
               }
               if (learningDiscovery &&
+#ifdef SUPLA_ZIGBEE_GENERIC
+                  !editingButton && !addingButton &&
+#endif
                   (learningEvent == 0
                        ? nextButton < ZigbeeBridge::kMaxActionTriggerButtons
                        : nextButton < buttonCount)) {
@@ -986,9 +1019,68 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     sender->send(row);
     if (!discovered.recognized) {
 #ifdef SUPLA_ZIGBEE_GENERIC
+      uint8_t buttonEndpoints[4] = {};
+      uint8_t endpointCount = 0;
+      for (uint8_t i = 0; i < 4; ++i) {
+        ZigbeeBridge::LastCommand command = {};
+        if (ZigbeeBridge::getButtonEvidenceAt(discovered.ieee, i, &command))
+          buttonEndpoints[endpointCount++] = command.endpoint;
+      }
+      for (uint8_t i = 0; i < ZigbeeBridge::deviceCount() && endpointCount < 4; ++i) {
+        ZigbeeBridge::DeviceInfo saved = {};
+        ZigbeeBridge::ButtonConfiguration configuration = {};
+        if (!ZigbeeBridge::getDevice(i, &saved) || memcmp(saved.ieee, discovered.ieee, 8) != 0 ||
+            !ZigbeeBridge::getButtonSignatures(saved.ieee, saved.endpoint, saved.channel,
+                                              configuration.signatures)) continue;
+        bool listed = false;
+        for (uint8_t j = 0; j < endpointCount; ++j) listed |= buttonEndpoints[j] == saved.endpoint;
+        if (!listed) buttonEndpoints[endpointCount++] = saved.endpoint;
+      }
+      const bool buttonDevice = endpointCount || editingButton || addingButton;
+      if (buttonDevice && !wizardStep)
+        Supla::sendFlash(sender, PSTR("<h4>Observed button events</h4>"));
+      for (uint8_t i = 0; i < endpointCount && !wizardStep; ++i) {
+        const uint8_t endpoint = buttonEndpoints[i];
+        ZigbeeBridge::ButtonConfiguration saved = {};
+        const bool added = savedButtonConfiguration(discovered.ieee, endpoint, &saved);
+        char candidate[420] = {};
+        snprintf(candidate, sizeof(candidate), "<p><strong>Endpoint %u</strong><br>%s<br>Channel: %s</p>", endpoint,
+                 added ? "ActionTrigger channel" : "Button / ActionTrigger candidate",
+                 added ? "ActionTrigger added &mdash; Saved" : "Not added");
+        sender->send(candidate);
+        sendButtonActions(sender, saved, saved);
+        ZigbeeBridge::LastCommand command = {};
+        if (ZigbeeBridge::getButtonEvidence(discovered.ieee, endpoint, &command)) {
+          const char *assignment = "Unassigned";
+          const char *actionNames[] = {"Single", "Double", "Hold"};
+          for (uint8_t action = 0; action < 3; ++action) {
+            const auto &signature = saved.signatures[action];
+            if (signature.enabled && signature.endpoint == command.endpoint &&
+                signature.cluster == command.cluster && signature.command == command.command &&
+                signature.length == command.capturedLength &&
+                memcmp(signature.payload, command.payload, signature.length) == 0)
+              assignment = actionNames[action];
+          }
+          char payload[49] = {};
+          for (uint8_t j = 0; j < command.capturedLength; ++j)
+            snprintf(payload + j * 2, 3, "%02X", command.payload[j]);
+          snprintf(candidate, sizeof(candidate), "<details><summary>Advanced / Observed pattern</summary><p>%s%s<br>Fingerprint: <code>%u/%04X/%02X/%u/%s</code></p></details>",
+                   strcmp(assignment, "Unassigned") == 0 ? "" : "Assigned to: ", assignment,
+                   endpoint, command.cluster, command.command, command.capturedLength, payload);
+          sender->send(candidate);
+        }
+        snprintf(candidate, sizeof(candidate), "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>%s</button></form>",
+                 added ? "editbutton:" : "addbutton:", discovered.ieee[7], discovered.ieee[6],
+                 discovered.ieee[5], discovered.ieee[4], discovered.ieee[3], discovered.ieee[2],
+                 discovered.ieee[1], discovered.ieee[0], endpoint,
+                 added ? "Learn actions" : "Add ActionTrigger");
+        sender->send(candidate);
+      }
       const GenericSuggestions suggestions = genericSuggestions(discovered);
-      sendGenericSuggestions(sender, discovered, suggestions);
-      sendObservedEvents(sender, discovered);
+      if (!buttonDevice) sendGenericSuggestions(sender, discovered, suggestions);
+#endif
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (!buttonDevice) {
 #endif
       Supla::sendFlash(sender, PSTR("<details><summary>Received values (raw Tuya DPs)</summary>"));
       if (!discovered.valueCount)
@@ -1001,10 +1093,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         sender->send(value);
       }
       Supla::sendFlash(sender, PSTR("</details>"));
+#ifdef SUPLA_ZIGBEE_GENERIC
+      }
+#endif
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
         wizardStep = 0;
 #ifdef SUPLA_ZIGBEE_GENERIC
-      if (!wizardStep && !discovered.addedToSupla && suggestions.confirmed) {
+      if (!buttonDevice && !wizardStep && !discovered.addedToSupla && suggestions.confirmed) {
         const char *prefixes[] = {"addt:", "addh:", "add:"};
         const char *labels[] = {"temperature", "humidity", "temperature + humidity"};
         const uint8_t required[] = {ZigbeeCapabilities::Temperature,
@@ -1023,8 +1118,16 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       }
 #endif
       if (!discovered.manufacturer[0] || !discovered.model[0]) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+        if (buttonDevice)
+          Supla::sendFlash(sender, PSTR("<p>Waiting for manufacturer and model. Retry interview and refresh.</p>"));
+        else
+#endif
         Supla::sendFlash(sender, PSTR("<p>Waiting for manufacturer and model. Wake the sensor, retry interview and refresh this page.</p>"));
       } else if (!wizardStep) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+        if (!buttonDevice)
+#endif
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='configure'>Configure</button></form>"));
       } else if (wizardStep == 1) {
@@ -1037,10 +1140,44 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                       "<button name='zbAction' value='type:5'>Button</button> "
                                       "<button name='zbAction' value='type:6'>KPOP</button></form>"));
       } else {
+#ifdef SUPLA_ZIGBEE_GENERIC
+        if (editingButton || addingButton)
+          Supla::sendFlash(sender, PSTR("<h4>Learn actions</h4>"));
+        else
+#endif
         Supla::sendFlash(sender, PSTR("<h4>Step 2: Sources and formats</h4>"));
         if (measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+          if (editingButton || addingButton)
+            Supla::sendFlash(sender, PSTR("<p>ActionTrigger channel</p>"));
+          else
+#endif
           sender->send(measurementName(measurementType));
+#ifdef SUPLA_ZIGBEE_GENERIC
+          if (editingButton || addingButton) {
+            ZigbeeBridge::ButtonConfiguration saved = {};
+            savedButtonConfiguration(wizardIeee, wizardDevice.endpoint, &saved);
+            bool changed = addingButton;
+            for (uint8_t action = 0; action < 3; ++action)
+              changed |= !sameSignature(buttonConfigurations[0].signatures[action], saved.signatures[action]);
+            char status[160] = {};
+            snprintf(status, sizeof(status), "<p><strong>Endpoint %u &mdash; %s</strong><br>%s</p>",
+                     wizardDevice.endpoint, addingButton ? "Channel pending Save" : "ActionTrigger added",
+                     changed ? "Unsaved changes" : "Saved");
+            sender->send(status);
+            sendButtonActions(sender, buttonConfigurations[0], saved);
+            if (learningButton >= buttonCount || learningEvent >= 3)
+              Supla::sendFlash(sender, PSTR("<p>Choose an action to learn:</p><form method='post' action='/zigbee'>"
+                  "<button name='zbAction' value='learnaction:0:0'>Single</button> "
+                  "<button name='zbAction' value='learnaction:0:1'>Double</button> "
+                  "<button name='zbAction' value='learnaction:0:2'>Hold</button></form>"));
+          }
+#endif
+#ifdef SUPLA_ZIGBEE_GENERIC
+          const char *actions[] = {"Single", "Double", "Hold"};
+#else
           const char *actions[] = {"Single click", "Double click", "Hold"};
+#endif
 #ifdef SUPLA_ZIGBEE_GENERIC
           const char *mappingActions[] = {"Single", "Double", "Hold"};
 #endif
@@ -1049,8 +1186,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_ZIGBEE_GENERIC
             if (genericLearning) {
               char line[640] = {};
-              snprintf(line, sizeof(line), "<p><strong>Waiting for %s press...</strong> Button %u</p><p>Refresh to view received commands. Confirm the command to assign; only Save persists it.</p>",
-                       actions[learningEvent], learningButton + 1);
+              snprintf(line, sizeof(line), "<p><strong>Waiting for %s press...</strong> %s %u</p><p>Perform the gesture, then refresh. Confirm assigns in RAM. Save stores changes.</p>",
+                       actions[learningEvent], editingButton || addingButton ? "Endpoint" : "Button",
+                       editingButton || addingButton ? wizardDevice.endpoint : learningButton + 1);
               sender->send(line);
               uint8_t candidateCount = 0;
               for (uint8_t i = 0; i < ZigbeeBridge::kObservedEvents; ++i) {
@@ -1066,7 +1204,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                 char payload[49] = {};
                 for (uint8_t j = 0; j < command.capturedLength; ++j)
                   snprintf(payload + j * 2, 3, "%02X", command.payload[j]);
-                snprintf(line, sizeof(line), "<form method='post' action='/zigbee'><p>Fingerprint: <code>%u/%04X/%02X/%u/%s</code></p><button name='zbAction' value='confirmcandidate:%lu'>Confirm this command</button></form>",
+                snprintf(line, sizeof(line), "<form method='post' action='/zigbee'><p>Observed event</p><details><summary>Advanced / Observed pattern</summary>%s<br>Fingerprint: <code>%u/%04X/%02X/%u/%s</code></details><button name='zbAction' value='confirmcandidate:%lu'>Confirm</button></form>",
+                         observedCommandHint(command),
                          command.endpoint, command.cluster, command.command,
                          command.capturedLength, payload,
                          static_cast<unsigned long>(command.serial));
@@ -1079,22 +1218,29 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                         signature.cluster != command.cluster || signature.command != command.command ||
                         signature.length != command.capturedLength ||
                         memcmp(signature.payload, command.payload, signature.length) != 0) continue;
-                    snprintf(line, sizeof(line), "<p><strong>Already assigned to: %s</strong> &mdash; Button %u%s</p>",
-                             mappingActions[action], button + 1,
+                    snprintf(line, sizeof(line), "<p><strong>Assigned to: %s</strong> &mdash; %s %u%s</p>",
+                             mappingActions[action], editingButton || addingButton ? "Endpoint" : "Button",
+                             editingButton || addingButton ? signature.endpoint : button + 1,
                              button == learningButton && action == learningEvent ? " (current action)" : " (another mapping)");
                     sender->send(line);
                     assigned = true;
                   }
                 }
                 if (!assigned)
-                  Supla::sendFlash(sender, PSTR("<p>Not assigned</p>"));
+                  Supla::sendFlash(sender, PSTR("<p>Unassigned</p>"));
               }
             }
 #endif
             char heading[120] = {};
-            snprintf(heading, sizeof(heading), "<h4>Learn buttons - %s</h4>",
+            snprintf(heading, sizeof(heading), "<h4>Learn actions &mdash; %s</h4>",
                      actions[learningEvent]);
+#ifdef SUPLA_ZIGBEE_GENERIC
+            if (!editingButton && !addingButton)
+#endif
             sender->send(heading);
+#ifdef SUPLA_ZIGBEE_GENERIC
+            if (!editingButton && !addingButton)
+#endif
             for (uint8_t button = 0; button < buttonCount; ++button) {
               bool configured = false;
               for (uint8_t event = 0; event < 3; ++event)
@@ -1122,16 +1268,27 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
             snprintf(instruction, sizeof(instruction),
                      "<p><strong>Perform %s on Button %u, then refresh this page.</strong></p>",
                      actions[learningEvent], learningButton + 1);
+#ifdef SUPLA_ZIGBEE_GENERIC
+            if (!editingButton && !addingButton)
+#endif
             sender->send(instruction);
             if (learningStatus[0]) {
               char status[220] = {};
               snprintf(status, sizeof(status), "<p>%s</p>", learningStatus);
               sender->send(status);
             }
+#ifdef SUPLA_ZIGBEE_GENERIC
+            Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                                          "<button name='zbAction' value='stoplearning'>Stop learning</button></form>"));
+#else
             Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                           "<button name='zbAction' value='finishbutton'>Finish</button> "
                                           "<button name='zbAction' value='stoplearning'>Stop learning</button></form>"));
+#endif
           } else {
+#ifdef SUPLA_ZIGBEE_GENERIC
+            if (!editingButton && !addingButton) {
+#endif
             Supla::sendFlash(sender, PSTR("<p>Each configured physical button gets its own ActionTrigger channel.</p>"));
             for (uint8_t button = 0; button < buttonCount; ++button) {
               char row[240] = {};
@@ -1162,7 +1319,16 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
             }
             Supla::sendFlash(sender, PSTR("</details><form method='post' action='/zigbee'>"
                                           "<button name='zbAction' value='save'>Save and add to SUPLA</button></form>"));
+#ifdef SUPLA_ZIGBEE_GENERIC
+            }
+#endif
           }
+#ifdef SUPLA_ZIGBEE_GENERIC
+          if (editingButton || addingButton)
+            Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
+                "<button name='zbAction' value='save'>Save</button> "
+                "<button name='zbAction' value='cancel'>Cancel</button></form>"));
+#endif
         } else {
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<input type='hidden' name='zbAction' value='save'>"));
@@ -1582,6 +1748,43 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "batteryDp") == 0) { batteryDp = parseByte(value); return true; }
   if (strcmp(key, "zbAction") != 0) return false;
 #ifdef SUPLA_ZIGBEE_GENERIC
+  uint8_t buttonIeee[8] = {};
+  uint8_t buttonEndpoint = 0;
+  const bool addButton = parseDevice(value, "addbutton:", buttonIeee, &buttonEndpoint);
+  if (addButton || parseDevice(value, "editbutton:", buttonIeee, &buttonEndpoint)) {
+    ZigbeeInterview::Info interview = {};
+    if (!ZigbeeInterview::get(buttonIeee, &interview)) return false;
+    bool found = false;
+    ZigbeeBridge::ButtonConfiguration configuration = {};
+    for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
+      ZigbeeBridge::DeviceInfo saved = {};
+      if (ZigbeeBridge::getDevice(i, &saved) && saved.endpoint == buttonEndpoint &&
+          memcmp(saved.ieee, buttonIeee, 8) == 0 &&
+          ZigbeeBridge::getButtonSignatures(buttonIeee, buttonEndpoint, saved.channel,
+                                            configuration.signatures)) found = true;
+    }
+    ZigbeeBridge::LastCommand evidence = {};
+    if (addButton ? found || !ZigbeeBridge::getButtonEvidence(buttonIeee, buttonEndpoint, &evidence)
+                  : !found) return false;
+    wizardDevice = {};
+    memcpy(wizardDevice.ieee, buttonIeee, 8);
+    memcpy(wizardIeee, buttonIeee, 8);
+    memcpy(wizardDevice.manufacturer, interview.manufacturer, sizeof(wizardDevice.manufacturer));
+    memcpy(wizardDevice.model, interview.model, sizeof(wizardDevice.model));
+    wizardDevice.endpoint = buttonEndpoint;
+    wizardStep = 2;
+    editingButton = !addButton;
+    addingButton = addButton;
+    measurementType = ZigbeeBridge::MeasurementType::ActionTrigger;
+    memset(buttonConfigurations, 0, sizeof(buttonConfigurations));
+    buttonConfigurations[0] = configuration;
+    buttonCount = 1;
+    learningButton = learningEvent = 0xFF;
+    learningDiscovery = genericLearning = false;
+    learningStatus[0] = 0;
+    ZigbeeBridge::endButtonLearning();
+    return true;
+  }
   if (strncmp(value, "confirmcandidate:", 17) == 0 && wizardStep == 2 &&
       genericLearning && learningButton < buttonCount && learningEvent < 3) {
     char *end = nullptr;
@@ -1614,6 +1817,10 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   if (strcmp(value, "configure") == 0) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+    editingButton = false;
+    addingButton = false;
+#endif
     ZigbeeBridge::DiscoveredDevice device = {};
     if (ZigbeeBridge::getDiscoveredDevice(&device) && !device.recognized &&
         device.manufacturer[0] && device.model[0]) {
@@ -1885,6 +2092,10 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   if (strcmp(value, "cancel") == 0) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+    editingButton = false;
+    addingButton = false;
+#endif
     wizardStep = 0;
     learningButton = 0xFF;
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -2028,7 +2239,13 @@ void ZigbeeParameter::onProcessingEnd() {
     if (sources[KpopSource].kind == Kind::None) kpop.divisor = 0;
   }
   ZigbeeBridge::DiscoveredDevice device = {};
-  const bool currentDevice = ZigbeeBridge::getDiscoveredDevice(&device);
+  bool currentDevice = ZigbeeBridge::getDiscoveredDevice(&device);
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (editingButton || addingButton) {
+    device = wizardDevice;
+    currentDevice = true;
+  }
+#endif
   if (currentDevice && memcmp(wizardIeee, device.ieee, sizeof(wizardIeee)) != 0)
     device = wizardDevice;
   if (currentDevice &&
@@ -2049,6 +2266,12 @@ void ZigbeeParameter::onProcessingEnd() {
 #endif
     learningEvent = 0xFF;
     learningDiscovery = false;
+#ifdef SUPLA_ZIGBEE_GENERIC
+    if (editingButton || addingButton) {
+      editingButton = addingButton = false;
+      WebMessage::success("Saved. Restart the gateway to apply the ActionTrigger channel.");
+    } else
+#endif
     WebMessage::success("Zigbee profile saved. Add more devices or restart the gateway.");
   } else {
     WebMessage::error("Invalid mapping or no free SUPLA channel");

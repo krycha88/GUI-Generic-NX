@@ -27,6 +27,8 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
 #ifdef SUPLA_ZIGBEE_GENERIC
   void startGenericLearning();
   bool genericLearning = false;
+  bool editingButton = false;
+  bool addingButton = false;
 #endif
   uint8_t wizardStep = 0;
   uint8_t wizardIeee[8] = {};
