@@ -124,6 +124,7 @@ struct Profile {
   uint8_t kpopUnit;
 };
 constexpr uint8_t kStandardProfile = 0xFF;
+constexpr uint8_t kIasZoneSource = 0xFE;
 struct PendingReading {
   uint8_t ieee[8];
   uint8_t endpoint;
@@ -186,6 +187,10 @@ bool tuyaGatewayStatusPending = false;
 uint16_t tuyaGatewayStatusAddress = 0xFFFF;
 uint8_t tuyaGatewayStatusEndpoint = 0;
 uint8_t tuyaGatewayStatusSequence = 0;
+bool iasEnrollPending = false;
+uint16_t iasEnrollAddress = 0xFFFF;
+uint8_t iasEnrollEndpoint = 0;
+uint8_t iasEnrollSequence = 0;
 uint32_t appliedInterviewGeneration = 0;
 bool stackStarted = false;
 bool stackStopped = false;
@@ -879,13 +884,15 @@ bool acceptsMeasurementSource(const SensorRecord &record,
   if (capability == ZigbeeBridge::MeasurementType::VirtualBinary) {
     const uint8_t configuredDp = profile ? profile->binaryDp
                                  : definition ? definition->binaryDp : 0;
-    return dp ? configuredDp == dp && dp != 0xFF
-              : (configuredDp == 0 || configuredDp == 0xFF) &&
-                    ((cluster == 0x0406 && attribute == 0)
+    return dp ? configuredDp == dp && dp != 0xFF && dp != kIasZoneSource
+              : ((configuredDp == 0 || configuredDp == 0xFF) &&
+                 ((cluster == 0x0406 && attribute == 0)
 #ifdef SUPLA_ZIGBEE_GENERIC
-                     || (profile && cluster == 0x0500 && attribute == 0x0002)
+                  || (profile && cluster == 0x0500 && attribute == 0x0002)
 #endif
-                     );
+                  )) ||
+                    (configuredDp == kIasZoneSource && cluster == 0x0500 &&
+                     attribute == 0x0002);
   }
   if (capability == ZigbeeBridge::MeasurementType::Kpop) {
     if (profile)
@@ -1179,6 +1186,12 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
   if (frame.cluster_id == 0x0406 && attribute == 0 &&
       (datatype == 0x18 || datatype == 0x20) && valueLength == 1) {
     queueMeasurement(bits & 1 ? 0 : 1, true, frame.src_endpoint, ieee,
+                     0, frame.cluster_id, attribute);
+    return;
+  }
+  if (frame.cluster_id == 0x0500 && attribute == 0x0002 && datatype == 0x19 &&
+      valueLength == 2) {
+    queueMeasurement(bits & 0x0003 ? 0 : 1, true, frame.src_endpoint, ieee,
                      0, frame.cluster_id, attribute);
     return;
   }
@@ -1566,7 +1579,8 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
                        frame.src_endpoint, source, dp);
         if (dp == batteryDp && type == 0x02 && value >= 0 && value <= 100)
           queueBattery(static_cast<uint8_t>(value), frame.src_endpoint, ieee);
-        if (binaryDp && binaryDp != 0xFF && dp == binaryDp &&
+        if (binaryDp && binaryDp != 0xFF && binaryDp != kIasZoneSource &&
+            dp == binaryDp &&
             type == 0x04 && value >= 0 && value <= 1)
           queueMeasurement(value, true, frame.src_endpoint, ieee, dp);
         if (kpop.dp && dp == kpop.dp && type == 0x02 && kpop.divisor)
@@ -1575,6 +1589,39 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
       }
   }
   return true;
+}
+
+void receiveIasZoneStatus(const uint8_t ieee[8], uint8_t endpoint,
+                          uint16_t status) {
+  receiveKpopZcl(ieee, endpoint, 0x0500, 0x0002, 0x19, status);
+}
+
+bool sendZclLocked(uint16_t shortAddress, uint8_t endpoint, uint16_t cluster,
+                   uint8_t *frame, uint8_t length) {
+  esp_zb_apsde_data_req_t request = {};
+  request.dst_addr_mode = ESP_ZB_APS_ADDR_MODE_16_ENDP_PRESENT;
+  request.dst_addr.addr_short = shortAddress;
+  request.dst_endpoint = endpoint;
+  request.src_endpoint = 1;
+  request.profile_id = ESP_ZB_AF_HA_PROFILE_ID;
+  request.cluster_id = cluster;
+  request.asdu = frame;
+  request.asdu_length = length;
+  request.tx_options = ESP_ZB_APSDE_TX_OPT_ACK_TX;
+  return esp_zb_aps_data_request(&request) == ESP_OK;
+}
+
+bool sendIasEnrollLocked(uint16_t shortAddress, uint8_t endpoint,
+                         uint8_t sequence) {
+  if (shortAddress == 0xFFFF || !endpoint) return false;
+  uint8_t writeCie[14] = {0x00, static_cast<uint8_t>(sequence ^ 0x80), 0x02,
+                          0x10, 0x00, 0xF0};
+  esp_zb_get_long_address(writeCie + 6);
+  uint8_t enrollResponse[] = {0x01, sequence, 0x00, 0x00, 0x00};
+  return sendZclLocked(shortAddress, endpoint, 0x0500, writeCie,
+                       sizeof(writeCie)) &&
+         sendZclLocked(shortAddress, endpoint, 0x0500, enrollResponse,
+                       sizeof(enrollResponse));
 }
 
 bool apsHandler(esp_zb_apsde_data_ind_t frame) {
@@ -1611,6 +1658,19 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       lastCommand = command;
       lastCommandPresent = true;
       portEXIT_CRITICAL(&readingsLock);
+      if (command.cluster == 0x0500 && (frame.asdu[0] & 0x08)) {
+        if (command.command == 0x00 && command.payloadLength >= 2)
+          receiveIasZoneStatus(command.ieee, command.endpoint,
+                               command.payload[0] | (command.payload[1] << 8));
+        else if (command.command == 0x01) {
+          portENTER_CRITICAL(&readingsLock);
+          iasEnrollAddress = frame.src_short_addr;
+          iasEnrollEndpoint = frame.src_endpoint;
+          iasEnrollSequence = command.sequence;
+          iasEnrollPending = true;
+          portEXIT_CRITICAL(&readingsLock);
+        }
+      }
       const int stored = findRecord(command.ieee, frame.src_endpoint);
       const bool matched = dispatchLearnedCommand(command);
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -1936,6 +1996,25 @@ void loop() {
     portEXIT_CRITICAL(&readingsLock);
     if (!ZigbeeTuya::sendGatewayStatusLocked(address, endpoint, sequence))
       SUPLA_LOG_WARNING("Tuya gateway status response failed");
+    esp_zb_lock_release();
+  }
+  if (stackStarted && !stackStopped && iasEnrollPending &&
+      esp_zb_lock_acquire(0)) {
+    uint16_t address = 0xFFFF;
+    uint8_t endpoint = 0;
+    uint8_t sequence = 0;
+    portENTER_CRITICAL(&readingsLock);
+    if (iasEnrollPending) {
+      address = iasEnrollAddress;
+      endpoint = iasEnrollEndpoint;
+      sequence = iasEnrollSequence;
+      iasEnrollPending = false;
+    }
+    portEXIT_CRITICAL(&readingsLock);
+    if (sendIasEnrollLocked(address, endpoint, sequence))
+      SUPLA_LOG_INFO("Zigbee IAS zone enrolled: NWK=0x%04X", address);
+    else
+      SUPLA_LOG_WARNING("Zigbee IAS zone enroll response failed");
     esp_zb_lock_release();
   }
   if (stackStarted && !stackStopped && tuyaQueryPending &&
@@ -2627,17 +2706,19 @@ bool configureDiscovered(MeasurementType type, Source temperature,
     return false;
   if (type == MeasurementType::VirtualBinary) {
     bool validBinary = false;
-    if (binaryDp && binaryDp != 0xFF)
+    if (binaryDp && binaryDp != 0xFF && binaryDp != kIasZoneSource)
       for (uint8_t i = 0; i < device.valueCount; ++i) {
         const auto &value = device.values[i];
         if (value.dp == binaryDp && value.datatype == 0x04 &&
             value.value >= 0 && value.value <= 1)
           validBinary = true;
       }
-    else if (binaryDp == 0xFF)
+    else if (binaryDp == 0xFF || binaryDp == kIasZoneSource)
       for (uint8_t i = 0; i < device.zclValueCount; ++i)
-        if (device.zclValues[i].cluster == 0x0406 &&
-            device.zclValues[i].attribute == 0)
+        if (binaryDp == 0xFF ? device.zclValues[i].cluster == 0x0406 &&
+                                   device.zclValues[i].attribute == 0
+                             : device.zclValues[i].cluster == 0x0500 &&
+                                   device.zclValues[i].attribute == 0x0002)
           validBinary = true;
     if (!validBinary) return false;
   }
@@ -2940,7 +3021,13 @@ bool forgetNetworkDevice(const uint8_t ieee[8]) {
   ZigbeeInterview::Info previous = {};
   if (!ZigbeeInterview::get(ieee, &previous) ||
       !ZigbeeInterview::forget(ieee)) return false;
-  if (saveConfig()) return true;
+  if (saveConfig()) {
+    if (isReady()) {
+      memcpy(leavingIeee, ieee, sizeof(leavingIeee));
+      leavePending = true;
+    }
+    return true;
+  }
   ZigbeeInterview::restore(ieee, previous.manufacturer, previous.model,
                            previous.endpointCount, previous.signature);
   return false;
