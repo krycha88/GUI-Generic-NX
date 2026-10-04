@@ -191,6 +191,8 @@ bool iasEnrollPending = false;
 uint16_t iasEnrollAddress = 0xFFFF;
 uint8_t iasEnrollEndpoint = 0;
 uint8_t iasEnrollSequence = 0;
+uint16_t iasCieWritten[8] = {};
+uint8_t iasCieWrittenCount = 0;
 uint32_t appliedInterviewGeneration = 0;
 bool stackStarted = false;
 bool stackStopped = false;
@@ -1614,14 +1616,26 @@ bool sendZclLocked(uint16_t shortAddress, uint8_t endpoint, uint16_t cluster,
 bool sendIasEnrollLocked(uint16_t shortAddress, uint8_t endpoint,
                          uint8_t sequence) {
   if (shortAddress == 0xFFFF || !endpoint) return false;
-  uint8_t writeCie[14] = {0x00, static_cast<uint8_t>(sequence ^ 0x80), 0x02,
-                          0x10, 0x00, 0xF0};
-  esp_zb_get_long_address(writeCie + 6);
+  bool cieWritten = false;
+  for (uint8_t i = 0; i < iasCieWrittenCount; ++i)
+    cieWritten |= iasCieWritten[i] == shortAddress;
+  if (!cieWritten) {
+    uint8_t writeCie[14] = {0x00, static_cast<uint8_t>(sequence ^ 0x80), 0x02,
+                            0x10, 0x00, 0xF0};
+    esp_zb_get_long_address(writeCie + 6);
+    if (!sendZclLocked(shortAddress, endpoint, 0x0500, writeCie,
+                       sizeof(writeCie)))
+      return false;
+    iasCieWritten[iasCieWrittenCount % 8] = shortAddress;
+    if (iasCieWrittenCount < 8) ++iasCieWrittenCount;
+  }
   uint8_t enrollResponse[] = {0x01, sequence, 0x00, 0x00, 0x00};
-  return sendZclLocked(shortAddress, endpoint, 0x0500, writeCie,
-                       sizeof(writeCie)) &&
-         sendZclLocked(shortAddress, endpoint, 0x0500, enrollResponse,
-                       sizeof(enrollResponse));
+  uint8_t readState[] = {0x00, static_cast<uint8_t>(sequence ^ 0x40), 0x00,
+                         0x00, 0x00, 0x10, 0x00};
+  return sendZclLocked(shortAddress, endpoint, 0x0500, enrollResponse,
+                       sizeof(enrollResponse)) &&
+         sendZclLocked(shortAddress, endpoint, 0x0500, readState,
+                       sizeof(readState));
 }
 
 bool apsHandler(esp_zb_apsde_data_ind_t frame) {
