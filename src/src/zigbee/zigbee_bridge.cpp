@@ -10,6 +10,7 @@
 
 #include <Zigbee.h>
 #include <esp_coexist.h>
+#include <esp_zigbee_secur.h>
 #include <aps/esp_zigbee_aps.h>
 #include <SuplaDevice.h>
 #include <supla/storage/config.h>
@@ -986,6 +987,21 @@ void queueReading(float value, bool isTemperature, uint8_t sourceEndpoint,
   portEXIT_CRITICAL(&readingsLock);
 }
 
+bool isOpeningSensorFunction(int32_t function) {
+  switch (function) {
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_GATEWAY:
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_GATE:
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_GARAGEDOOR:
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_DOOR:
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_ROLLERSHUTTER:
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_ROOFWINDOW:
+    case SUPLA_CHANNELFNC_OPENINGSENSOR_WINDOW:
+      return true;
+    default:
+      return false;
+  }
+}
+
 void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
                       const uint8_t ieee[8], uint8_t sourceDp = 0,
                       uint16_t sourceCluster = 0,
@@ -994,6 +1010,7 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
       (isBinary && (value < 0 || value > 1))) return;
   bool binaryChanged = false;
   bool accepted = false;
+  bool binaryActive = value == 0;
   portENTER_CRITICAL(&readingsLock);
   for (uint8_t i = 0; i < recordCount; ++i)
     if (records[i].endpoint == endpoint &&
@@ -1005,8 +1022,11 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
                                  sourceDp, sourceCluster, sourceAttribute)) {
       accepted = true;
       if (isBinary) {
-        binaryChanged = !latest[i].hasBinary || latest[i].binary != (value == 0);
-        latest[i].binary = value == 0;
+        binaryActive = (value == 0) !=
+            (sourceCluster == 0x0500 && binarySensors[i] &&
+             isOpeningSensorFunction(binarySensors[i]->getChannel()->getDefaultFunction()));
+        binaryChanged = !latest[i].hasBinary || latest[i].binary != binaryActive;
+        latest[i].binary = binaryActive;
         latest[i].hasBinary = true;
       } else {
         latest[i].kpop = value;
@@ -1047,7 +1067,7 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
       }
   if (slot >= 0) {
     if (isBinary) {
-      pending[slot].binary = value == 0;
+      pending[slot].binary = binaryActive;
       pending[slot].hasBinary = true;
     } else {
       pending[slot].kpop = value;
@@ -1672,7 +1692,10 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       lastCommand = command;
       lastCommandPresent = true;
       portEXIT_CRITICAL(&readingsLock);
-      if (command.cluster == 0x0500 && (frame.asdu[0] & 0x08)) {
+      const bool iasZoneCommand =
+          command.cluster == 0x0500 && (frame.asdu[0] & 0x08) &&
+          command.command <= 0x01;
+      if (iasZoneCommand) {
         if (command.command == 0x00 && command.payloadLength >= 2)
           receiveIasZoneStatus(command.ieee, command.endpoint,
                                command.payload[0] | (command.payload[1] << 8));
@@ -1690,7 +1713,7 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
 #ifdef SUPLA_ZIGBEE_GENERIC
       if (command.cluster != ZigbeeTuya::kCluster) observeGenericCommand(command);
 #endif
-      if (!matched)
+      if (!matched && !iasZoneCommand)
 #ifdef SUPLA_ZIGBEE_GENERIC
         SUPLA_LOG_DEBUG("Unmapped Zigbee command %02X%02X%02X%02X%02X%02X%02X%02X ep=%u cluster=0x%04X cmd=0x%02X len=%u first=0x%02X",
 #else
@@ -1870,6 +1893,7 @@ void loop() {
         SUPLA_LOG_ERROR("Zigbee coordinator failed to start");
       } else {
         esp_zb_aps_data_indication_handler_register(apsHandler);
+        esp_zb_secur_link_key_exchange_required_set(false);
         const uint32_t staticBuffers = sizeof(records) + sizeof(latest) +
             sizeof(sensors) + sizeof(thermometers) + sizeof(hygrometers) +
             sizeof(pending) + sizeof(profiles) + sizeof(networkQueue) +
