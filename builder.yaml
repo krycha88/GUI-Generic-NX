@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.04.1"
+version: "26.10.04.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -66,6 +66,7 @@ Opis struktury:
   dla alertOn i alertOff: 'W komunikatach (polskich i tłumaczeniach) dozwolony HTML: a (href z adresem http lub https), b, strong, i, em, u, code, br, p, ul, ol, li. Pozostałe znaczniki i atrybuty builder usuwa. Dosłowne znaki < i & zapisywać jako &lt; i &amp;. W name i desc tylko zwykły tekst'
   dla BOARDS: 'Układy obsługiwane przez firmware, pokazywane w builderze: klucz = identyfikator układu (esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3 — jak w polu soc), wartość = {} albo {"fqbn": "..."}, gdy płytka arduino-cli ma być inna niż domyślna. Brak sekcji = domyślna lista buildera'
   dla PARTITIONS: 'Tabele partycji firmware na liście pamięci FLASH w builderze (tylko ESP32): klucz = nazwa pliku partitions/<klucz>.csv, name = nazwa na liście (jedna, po angielsku, jak schematy rdzenia), soc = only/exclude jak w opcjach. Plik bez opisu builder pomija. Rozmiar pamięci, OTA i limit aplikacji builder odczytuje z tabeli; bez OTA blokuje SUPLA_HTTP_UPDATE. Tabela identyczna ze schematem rdzenia jest pokazywana jako ten schemat'
+  dla partitions w opcji: 'Lista tabel z sekcji PARTITIONS, z którymi opcja jest dostępna (np. Zigbee tylko z pamięcią Zigbee). Przy innej pamięci builder blokuje opcję w formularzu i odrzuca zamówienie. Brak pola = każda pamięć'
 BOARDS:
   esp8266: {}
   esp8285: {}
@@ -555,6 +556,7 @@ OTHER:
     desc: Włącza obsługę Zigbee dla płytki ESP32C6_ZIGBEE_8MB_OTA.
     soc:
       only: [esp32c6]
+    partitions: [zigbee_zczr_4mb, zigbee_zczr_8mb_ota]
     defOn: false
     en:
       name: Zigbee

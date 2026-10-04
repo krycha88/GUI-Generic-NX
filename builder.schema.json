@@ -121,6 +121,7 @@
 				"depRel": {"description": "Opcje wyłączane po włączeniu danej opcji.", "$ref": "#/$defs/optionList"},
 				"depOpt": {"description": "Opcje włączane po włączeniu danej opcji.", "$ref": "#/$defs/optionList"},
 				"replaces": {"description": "Usunięte opcje, które zastępuje dana opcja; przy ponowieniu zamówienia builder zaznacza następcę.", "$ref": "#/$defs/optionList"},
+				"partitions": {"description": "Tabele partycji firmware (klucze sekcji PARTITIONS), z którymi opcja jest dostępna. Przy innej pamięci FLASH builder ją blokuje. Brak pola = opcja dostępna z każdą pamięcią.", "type": "array", "items": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"}, "minItems": 1, "uniqueItems": true},
 				"soc": {
 					"description": "Ograniczenie do układów. Brak pola = opcja dostępna wszędzie. Przy obu polach wygrywa only.",
 					"type": "object",
