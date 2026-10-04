@@ -151,8 +151,10 @@ bool supportsZclSource(SourceSlot slot, const ZigbeeBridge::RawZcl &value) {
     return value.cluster == 0x0405 && value.attribute == 0 &&
            value.datatype == 0x21;
   if (slot == BinarySource)
-    return value.cluster == 0x0406 && value.attribute == 0 &&
-           (value.datatype == 0x18 || value.datatype == 0x20);
+    return (value.cluster == 0x0406 && value.attribute == 0 &&
+            (value.datatype == 0x18 || value.datatype == 0x20)) ||
+           (value.cluster == 0x0500 && value.attribute == 0x0002 &&
+            value.datatype == 0x19);
   if (value.cluster == 0x0400)
     return value.attribute == 0 && value.datatype == 0x21;
   const bool numeric = value.datatype == 0x18 || value.datatype == 0x20 ||
@@ -185,7 +187,7 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
     const auto &value = device.values[i];
     if (slot == BinarySource
             ? value.datatype != 0x04 || value.value < 0 || value.value > 1 ||
-                  value.dp == 0xFF
+                  value.dp >= 0xFE
             : value.datatype != 0x02)
       continue;
     snprintf(line, sizeof(line),
@@ -215,7 +217,8 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
     if (!supportsZclSource(slot, value)) continue;
     const char *name = slot == TemperatureSource ? "Temperature Measurement"
                        : slot == HumiditySource ? "Relative Humidity"
-                       : slot == BinarySource ? "Occupancy Sensing"
+                       : slot == BinarySource
+                           ? (value.cluster == 0x0500 ? "IAS Zone status" : "Occupancy Sensing")
                        : value.cluster == 0x0400 ? "Illuminance Measurement"
                        : "measurement";
     snprintf(line, sizeof(line),
@@ -709,6 +712,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
             saved.binaryDp == 0xFF)
           Supla::sendFlash(sender, PSTR("<p>VirtualBinary source: standard ZCL Occupancy Sensing</p>"));
+        else if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
+                 saved.binaryDp == 0xFE)
+          Supla::sendFlash(sender, PSTR("<p>VirtualBinary source: IAS Zone status (alarm = active)</p>"));
         else if (saved.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
                  saved.binaryDp) {
           snprintf(row, sizeof(row), "<p>VirtualBinary source: DP %u (0 = active, 1 = inactive)</p>",
@@ -2214,9 +2220,11 @@ void ZigbeeParameter::onProcessingEnd() {
               sources[HumiditySource].attribute == 0);
     valid &= sources[BinarySource].kind != Kind::Zcl ||
              (sources[BinarySource].cluster == 0x0406 &&
-              sources[BinarySource].attribute == 0);
+              sources[BinarySource].attribute == 0) ||
+             (sources[BinarySource].cluster == 0x0500 &&
+              sources[BinarySource].attribute == 0x0002);
     valid &= sources[BinarySource].kind != Kind::TuyaDp ||
-             sources[BinarySource].dp != 0xFF;
+             sources[BinarySource].dp < 0xFE;
     if (!valid) {
       WebMessage::error("Select a valid Zigbee source for each main channel");
       return;
@@ -2229,7 +2237,9 @@ void ZigbeeParameter::onProcessingEnd() {
     if (sources[HumiditySource].kind != Kind::TuyaDp) humidity.divisor = 0;
     binaryDp = sources[BinarySource].kind == Kind::TuyaDp
                    ? sources[BinarySource].dp
-               : sources[BinarySource].kind == Kind::Zcl ? 0xFF : 0;
+               : sources[BinarySource].kind == Kind::Zcl
+                   ? (sources[BinarySource].cluster == 0x0500 ? 0xFE : 0xFF)
+                   : 0;
     kpop.dp = sources[KpopSource].kind == Kind::TuyaDp
                   ? sources[KpopSource].dp : 0;
     kpopCluster = sources[KpopSource].kind == Kind::Zcl
