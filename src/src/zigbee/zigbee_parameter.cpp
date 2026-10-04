@@ -12,6 +12,7 @@
 #include "../device/device_config.h"
 #include <supla/channels/channel.h>
 #include <supla/channels/binary_sensor_channel.h>
+#include <supla/log_wrapper.h>
 
 #include <cstring>
 #include <cstdio>

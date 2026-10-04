@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.02.5"
+version: "26.10.04.1"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -65,6 +65,7 @@ Opis struktury:
   dla SUPLA_OPTION: Identyfikatory opcji rozpoczynające się w GUI Generic od SUPLA_
   dla alertOn i alertOff: 'W komunikatach (polskich i tłumaczeniach) dozwolony HTML: a (href z adresem http lub https), b, strong, i, em, u, code, br, p, ul, ol, li. Pozostałe znaczniki i atrybuty builder usuwa. Dosłowne znaki < i & zapisywać jako &lt; i &amp;. W name i desc tylko zwykły tekst'
   dla BOARDS: 'Układy obsługiwane przez firmware, pokazywane w builderze: klucz = identyfikator układu (esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3 — jak w polu soc), wartość = {} albo {"fqbn": "..."}, gdy płytka arduino-cli ma być inna niż domyślna. Brak sekcji = domyślna lista buildera'
+  dla PARTITIONS: 'Tabele partycji firmware na liście pamięci FLASH w builderze (tylko ESP32): klucz = nazwa pliku partitions/<klucz>.csv, name = nazwa na liście (jedna, po angielsku, jak schematy rdzenia), soc = only/exclude jak w opcjach. Plik bez opisu builder pomija. Rozmiar pamięci, OTA i limit aplikacji builder odczytuje z tabeli; bez OTA blokuje SUPLA_HTTP_UPDATE. Tabela identyczna ze schematem rdzenia jest pokazywana jako ten schemat'
 BOARDS:
   esp8266: {}
   esp8285: {}
@@ -75,6 +76,15 @@ BOARDS:
   esp32c6: {}
   esp32s2: {}
   esp32s3: {}
+PARTITIONS:
+  zigbee_zczr_4mb:
+    name: Zigbee 4MB (3.75MB No OTA/128KB SPIFFS)
+    soc:
+      only: [esp32c6]
+  zigbee_zczr_8mb_ota:
+    name: Zigbee 8MB (3.75MB APP with OTA/128KB SPIFFS)
+    soc:
+      only: [esp32c6]
 BASIC:
   SUPLA_LAN_W5500:
     name: LAN W5500 (SPI, ESP32)
@@ -543,7 +553,6 @@ OTHER:
   SUPLA_ZIGBEE:
     name: Zigbee
     desc: Włącza obsługę Zigbee dla płytki ESP32C6_ZIGBEE_8MB_OTA.
-    depOff: [SUPLA_ZIGBEE_MODE_ZCZR]
     soc:
       only: [esp32c6]
     defOn: false
@@ -559,15 +568,6 @@ OTHER:
     fr:
       name: Zigbee
       desc: Active la prise en charge de Zigbee pour la carte ESP32C6_ZIGBEE_8MB_OTA.
-  SUPLA_ZIGBEE_MODE_ZCZR:
-    name: Zigbee ZCZR (techniczna)
-    desc: Techniczny tryb koordynatora Zigbee ZCZR wymagany przez SUPLA_ZIGBEE.
-    soc:
-      only: [esp32c6]
-    defOn: true
-    en:
-      name: Zigbee ZCZR (technical)
-      desc: Technical Zigbee ZCZR coordinator mode required by SUPLA_ZIGBEE.
   SUPLA_RGBW:
     name: Taśmy LED PWM (Dimmer/RGB/CCT)
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'

@@ -30,6 +30,24 @@
 				"additionalProperties": false
 			}
 		},
+		"PARTITIONS": {
+			"description": "Tabele partycji firmware na liście pamięci FLASH w builderze (tylko ESP32). Klucz: nazwa pliku partitions/<klucz>.csv. Plik bez opisu builder pomija. Rozmiar pamięci, OTA i limit aplikacji builder odczytuje z samej tabeli.",
+			"type": "object",
+			"propertyNames": {"pattern": "^[A-Za-z0-9_-]+$"},
+			"additionalProperties": {
+				"type": "object",
+				"required": ["name"],
+				"properties": {
+					"name": {"description": "Nazwa na liście pamięci FLASH.", "type": "string", "minLength": 1},
+					"soc": {"$ref": "#/$defs/option/properties/soc"},
+					"en": {"$ref": "#/$defs/partitionTranslation"},
+					"es": {"$ref": "#/$defs/partitionTranslation"},
+					"de": {"$ref": "#/$defs/partitionTranslation"},
+					"fr": {"$ref": "#/$defs/partitionTranslation"}
+				},
+				"additionalProperties": false
+			}
+		},
 		"SECTIONS": {
 			"description": "Sekcje formularza buildera i tłumaczenia ich nazw.",
 			"type": "object",
@@ -67,6 +85,13 @@
 			"type": "object",
 			"propertyNames": {"$ref": "#/$defs/optionName"},
 			"additionalProperties": {"$ref": "#/$defs/option"}
+		},
+		"partitionTranslation": {
+			"description": "Nazwa tabeli partycji w danym języku.",
+			"type": "object",
+			"required": ["name"],
+			"properties": {"name": {"type": "string", "minLength": 1}},
+			"additionalProperties": false
 		},
 		"translation": {
 			"description": "Teksty opcji w danym języku. W alertOn i alertOff dozwolony HTML jak w tekstach polskich.",
