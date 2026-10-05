@@ -79,7 +79,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
       const auto g = getGpioInfo(i);
 
       // Szukamy typ kanału w konfiguracji dla tego GPIO
-      ChannelType selectedType = CHANNEL_NONE;
+      ::ChannelType selectedType = CHANNEL_NONE;
       uint8_t selectedButtonType = 0;
 
       for (uint8_t j = 0; j < config.channelCount; j++) {
