@@ -1102,24 +1102,37 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         const uint8_t headerSize = diagnostic.capturedLength &&
                                           (diagnostic.frame[0] & 0x04) ? 5 : 3;
         snprintf(line, sizeof(line),
-                 "<p>Last EF00 frame: %u bytes; decoded DPs: %u<br>%s</p>",
+                 "<p>Source endpoint: %u; destination endpoint: %u<br>EF00 ZCL frame length: %u bytes; decoded DPs: %u<br>%s</p>",
+                 diagnostic.sourceEndpoint, diagnostic.destinationEndpoint,
                  diagnostic.length, diagnostic.decodedCount, diagnostic.result);
         sender->send(line);
+        if (diagnostic.sourceEndpoint != discovered.endpoint) {
+          snprintf(line, sizeof(line),
+                   "<p>Excluded from this device's Received values by source endpoint filter: selected endpoint is %u.</p>",
+                   discovered.endpoint);
+          sender->send(line);
+        }
         if (diagnostic.capturedLength >= headerSize) {
           snprintf(line, sizeof(line), "<p>ZCL command: 0x%02X</p>",
                    diagnostic.frame[headerSize - 1]);
           sender->send(line);
+        } else {
+          Supla::sendFlash(sender, PSTR("<p>ZCL command: unavailable (incomplete header)</p>"));
         }
-        Supla::sendFlash(sender, PSTR("<p>Full ZCL frame HEX (header + payload): <code>"));
-        for (uint16_t i = 0; i < diagnostic.capturedLength; ++i) {
+        const uint16_t payloadOffset = diagnostic.length >= headerSize ? headerSize : 0;
+        snprintf(line, sizeof(line), "<p>%s length: %u bytes; HEX: <code>",
+                 payloadOffset ? "Payload" : "Incomplete ZCL frame",
+                 diagnostic.length - payloadOffset);
+        sender->send(line);
+        for (uint16_t i = payloadOffset; i < diagnostic.capturedLength; ++i) {
           snprintf(line, sizeof(line), "%02X ", diagnostic.frame[i]);
           sender->send(line);
         }
         Supla::sendFlash(sender, PSTR("</code></p>"));
         if (diagnostic.capturedLength != diagnostic.length)
-          Supla::sendFlash(sender, PSTR("<p>Frame truncated to 256 bytes.</p>"));
+          Supla::sendFlash(sender, PSTR("<p>Payload HEX truncated: capture buffer is limited to 256 bytes including ZCL header.</p>"));
       } else {
-        Supla::sendFlash(sender, PSTR("<p>No EF00 frame captured for this device yet.</p>"));
+        Supla::sendFlash(sender, PSTR("<p>No EF00 frame captured for this device yet. This does not prove absence of transmission: capture requires the current discovered IEEE and a resolved source address.</p>"));
       }
       Supla::sendFlash(sender, PSTR("</details></details>"));
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)

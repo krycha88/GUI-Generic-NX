@@ -83,6 +83,8 @@ struct DiscoveredDevice {
     uint16_t length;
     uint16_t capturedLength;
     uint16_t decodedCount;
+    uint8_t sourceEndpoint;
+    uint8_t destinationEndpoint;
     const char *result;
   } tuyaDiagnostic;
   RawZcl zclValues[8];

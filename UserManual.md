@@ -57,11 +57,16 @@ Single, double and hold presses map to the corresponding SUPLA actions;
 enable the desired actions in SUPLA to receive them.
 Under **Last discovered device > Received values (raw Tuya DPs)**,
 expand **Last Tuya frame (EF00)** below the received values to inspect
-the last EF00 frame for that device and endpoint. This section is available
+the last EF00 frame for that device's IEEE, regardless of source endpoint. This section is available
 even for unrecognized devices with no decoded DPs and shows a message if no
-EF00 frame has been captured. The display includes the ZCL command,
-frame HEX (header and payload), decoded DP count and decoder result.
+EF00 frame has been captured; this is not proof that the device has not transmitted.
+The display includes actual source and destination endpoints, the ZCL command,
+frame and payload lengths, payload HEX, decoded DP count and decoder result.
+Endpoint rejection, unsupported commands (including 0x05 and 0x06) and malformed
+reports are distinguished. Data processing filters and supported DP commands are unchanged.
 Capture is limited to 256 bytes; longer frames are explicitly marked as truncated.
+For diagnosis: wake the sensor, refresh **Received values**, then copy the
+endpoints, command, payload HEX and diagnostic result from **Last Tuya frame (EF00)**.
 Decoded DP values above the frame are the latest values collected across reports.
 Diagnostics use RAM only, are cleared when discovery switches to another device
 or after reboot, and require no additional compile-time flag beyond `SUPLA_ZIGBEE`.

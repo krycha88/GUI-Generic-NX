@@ -1662,34 +1662,54 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
   if (frame.cluster_id == ZigbeeTuya::kCluster && frame.asdu) {
     uint8_t ieee[8] = {};
     if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) == ESP_OK) {
-      const char *result = "Rejected: APS status/profile/endpoint";
-      uint16_t decodedCount = 0;
-      if (frame.status == 0 && frame.profile_id == ESP_ZB_AF_HA_PROFILE_ID &&
-          frame.dst_endpoint == 1 && frame.src_endpoint) {
+      decltype(discovered.tuyaDiagnostic) diagnostic = {};
+      diagnostic.length = frame.asdu_length;
+      diagnostic.capturedLength = frame.asdu_length > sizeof(diagnostic.frame)
+                                      ? sizeof(diagnostic.frame) : frame.asdu_length;
+      memcpy(diagnostic.frame, frame.asdu, diagnostic.capturedLength);
+      diagnostic.sourceEndpoint = frame.src_endpoint;
+      diagnostic.destinationEndpoint = frame.dst_endpoint;
+      const uint8_t headerSize = frame.asdu_length && (frame.asdu[0] & 0x04) ? 5 : 3;
+      diagnostic.result = "Malformed format: incomplete or invalid ZCL header";
+      if (frame.status != 0 || frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID) {
+        diagnostic.result = "Rejected by APS status/profile filter";
+      } else if (frame.dst_endpoint != 1 || !frame.src_endpoint) {
+        diagnostic.result = "Rejected by endpoint filter: destination must be 1, source must be nonzero";
+      } else if (frame.asdu_length >= headerSize && (frame.asdu[0] & 0x03) == 0x01) {
+        const uint8_t command = frame.asdu[headerSize - 1];
         uint16_t offset = 0;
         if (ZigbeeTuya::gatewayStatusRequested(frame.asdu, frame.asdu_length)) {
-          result = "Gateway status request (not a DP report)";
+          diagnostic.result = "Gateway status request (not a DP report)";
+        } else if (command != 0x01 && command != 0x02) {
+          diagnostic.result = "Unsupported command: DP parser accepts only 0x01 and 0x02";
         } else if (!ZigbeeTuya::begin(frame.asdu, frame.asdu_length, &offset)) {
-          result = "Rejected: ZCL header, command or report length";
+          diagnostic.result = "Malformed format: incomplete Tuya report";
         } else {
-          ZigbeeTuya::Report report = {};
-          for (uint16_t i = 0; i < frame.asdu_length / 4 &&
-                               ZigbeeTuya::next(frame.asdu, frame.asdu_length, &offset, &report); ++i)
-            ++decodedCount;
-          result = decodedCount ? "Decoded supported DPs; see received values above"
-                                : "No supported DPs decoded (type/length or malformed data)";
+          diagnostic.result = "No supported DP types/lengths in this report";
+          for (uint16_t i = 0; offset < frame.asdu_length && i < frame.asdu_length / 4; ++i) {
+            if (frame.asdu_length - offset < 4) {
+              diagnostic.result = "Malformed format: incomplete DP header";
+              break;
+            }
+            const uint8_t type = frame.asdu[offset + 1];
+            const uint16_t length = (static_cast<uint16_t>(frame.asdu[offset + 2]) << 8) |
+                                    frame.asdu[offset + 3];
+            offset += 4;
+            if (!length || length > frame.asdu_length - offset) {
+              diagnostic.result = "Malformed format: invalid DP length";
+              break;
+            }
+            if (length <= 4 && (type == 0x01 || type == 0x02 || type == 0x04)) {
+              ++diagnostic.decodedCount;
+              diagnostic.result = "Supported DPs decoded successfully";
+            }
+            offset += length;
+          }
         }
       }
       portENTER_CRITICAL(&readingsLock);
-      if (discoveryPresent && discovered.endpoint == frame.src_endpoint &&
-          memcmp(discovered.ieee, ieee, sizeof(ieee)) == 0) {
-        auto &diagnostic = discovered.tuyaDiagnostic;
-        diagnostic.length = frame.asdu_length;
-        diagnostic.capturedLength = frame.asdu_length > sizeof(diagnostic.frame)
-                                        ? sizeof(diagnostic.frame) : frame.asdu_length;
-        memcpy(diagnostic.frame, frame.asdu, diagnostic.capturedLength);
-        diagnostic.decodedCount = decodedCount;
-        diagnostic.result = result;
+      if (discoveryPresent && memcmp(discovered.ieee, ieee, sizeof(ieee)) == 0) {
+        discovered.tuyaDiagnostic = diagnostic;
       }
       portEXIT_CRITICAL(&readingsLock);
     }
