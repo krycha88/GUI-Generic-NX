@@ -953,12 +953,6 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   if (hasDiscovered) {
     if (wizardStep && memcmp(wizardIeee, discovered.ieee, sizeof(wizardIeee)) != 0)
       discovered = wizardDevice;
-    char viewContext[180] = {};
-    snprintf(viewContext, sizeof(viewContext), "<span id='zbViewContext' data-ieee='%02X%02X%02X%02X%02X%02X%02X%02X' data-step='%u' data-learn='%lu/%u/%u'></span>",
-             discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
-             discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
-             wizardStep, static_cast<unsigned long>(learningStarted), learningButton, learningEvent);
-    sender->send(viewContext);
     bool hasTuya = discovered.valueCount || discovered.tuyaDiagnostic.length;
     ZigbeeInterview::Info deviceInterview = {};
     if (ZigbeeInterview::get(discovered.ieee, &deviceInterview)) {
@@ -1073,6 +1067,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         }
       }
     }
+    char viewContext[180] = {};
+    snprintf(viewContext, sizeof(viewContext), "<span id='zbViewContext' data-ieee='%02X%02X%02X%02X%02X%02X%02X%02X' data-step='%u' data-learn='%lu/%u/%u'></span>",
+             discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
+             discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
+             wizardStep, static_cast<unsigned long>(learningStarted), learningButton, learningEvent);
+    sender->send(viewContext);
     char row[320] = {};
     snprintf(row, sizeof(row),
              "<h4>%s</h4>"
@@ -1692,10 +1692,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("</div>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
   Supla::sendFlash(sender, PSTR("<button type='button' onclick='zbCopyDiagnostics(this)'>Copy diagnostics</button>"
-                                "<script>function zbCopyDiagnostics(button){"
-                                "var buttons=[];document.getElementById('zbDiagnostics').querySelectorAll('button').forEach(function(b){"
+                                "<script>function zbCopyDiagnostics(button,root){"
+                                "root=root||document.getElementById('zbDiagnostics');var buttons=[];root.querySelectorAll('button').forEach(function(b){"
                                 "if(b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden')buttons.push(b.textContent.trim());});"
-                                "var copy=document.getElementById('zbDiagnostics').cloneNode(true);"
+                                "var copy=root.cloneNode(true);"
+                                "if(root.id==='zbDiagnostics'){var saved=document.createElement('div');saved.textContent='Saved Zigbee channels';copy.appendChild(saved);document.querySelectorAll('.zigbee-channel').forEach(function(c){copy.appendChild(c.cloneNode(true));});}"
                                 "copy.removeAttribute('id');"
                                 "copy.querySelectorAll('script,style,form,button').forEach(function(e){e.remove();});"
                                 "copy.querySelectorAll('details').forEach(function(e){e.open=true;});"
@@ -1825,7 +1826,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       snprintf(lastValue, sizeof(lastValue), "Press the button to send an action");
     else
       snprintf(lastValue, sizeof(lastValue), "Waiting for report");
-    char row[380] = {};
+    char row[512] = {};
     snprintf(row, sizeof(row),
              "<div class='zigbee-channel'><div class='zigbee-channel-head'>"
              "<strong>Channel %u</strong>"
@@ -1931,6 +1932,24 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         break;
       }
     }
+#ifdef SUPLA_ZIGBEE_GENERIC
+    Supla::sendFlash(sender, PSTR("<details><summary>Saved mapping diagnostics</summary>"));
+    snprintf(row, sizeof(row),
+             "<p>Mapping origin: %u; measurement type: %u; required signature: 0x%02X</p>"
+             "<p>Temperature source: %u; divisor: %u<br>Humidity source: %u; divisor: %u</p>"
+             "<p>Battery source: %u; binary source: %u; binary function: %u</p>",
+             static_cast<unsigned>(device.mappingOrigin), static_cast<unsigned>(device.measurementType),
+             device.requiredSignature, device.temperatureSource.dp, device.temperatureSource.divisor,
+             device.humiditySource.dp, device.humiditySource.divisor,
+             device.batteryDp, device.binaryDp, device.binaryFunction);
+    sender->send(row);
+    snprintf(row, sizeof(row),
+             "<p>Additional measurement source: %u; divisor: %u; cluster: 0x%04X; attribute: 0x%04X; unit: %u</p>",
+             device.kpopSource.dp, device.kpopSource.divisor, device.kpopCluster,
+             device.kpopAttribute, device.kpopUnit);
+    sender->send(row);
+    Supla::sendFlash(sender, PSTR("</details><button type='button' onclick='zbCopyDiagnostics(this,this.closest(\".zigbee-channel\"))'>Copy channel diagnostics</button>"));
+#endif
     sender->send("</div>");
   }
   if (ZigbeeBridge::restartRequired())
