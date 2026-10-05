@@ -1,0 +1,58 @@
+name: Bump BUILD_VERSION
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bump-version-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  bump-version:
+    if: github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Update BUILD_VERSION
+        shell: python
+        run: |
+          import os
+          import re
+          from datetime import datetime
+          from pathlib import Path
+          from zoneinfo import ZoneInfo
+
+          path = Path("platformio.ini")
+          data = path.read_bytes()
+          pattern = rb"(?m)^(\s*-D\s+BUILD_VERSION=\x27\x22)NEW(\d{2}\.\d{2}\.\d{2})(?:\.(\d+))?(\x22\x27)[ \t]*\r?$"
+          matches = list(re.finditer(pattern, data))
+          if len(matches) != 1:
+              raise SystemExit("Expected exactly one BUILD_VERSION in NEWyy.mm.dd[.n] format")
+
+          match = matches[0]
+          today = datetime.now(ZoneInfo("Europe/Warsaw")).strftime("%y.%m.%d").encode()
+          number = int(match[3] or b"0") + 1 if match[2] == today else 1
+          version = b"NEW" + today + b"." + str(number).encode()
+          start = match.end(1)
+          end = match.start(4)
+          path.write_bytes(data[:start] + version + data[end:])
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as output:
+              output.write("BUILD_VERSION=" + version.decode() + "\n")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as output:
+              output.write("BUILD_VERSION: " + version.decode() + "\n")
+
+      - name: Commit and push version
+        env:
+          TARGET_BRANCH: ${{ github.ref_name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- platformio.ini
+          git commit -m "Bump BUILD_VERSION to $BUILD_VERSION"
+          git push origin "HEAD:refs/heads/$TARGET_BRANCH"
