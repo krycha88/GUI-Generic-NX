@@ -1948,7 +1948,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              device.kpopSource.dp, device.kpopSource.divisor, device.kpopCluster,
              device.kpopAttribute, device.kpopUnit);
     sender->send(row);
-    Supla::sendFlash(sender, PSTR("</details><button type='button' onclick='zbCopyDiagnostics(this,this.closest(\".zigbee-channel\"))'>Copy channel diagnostics</button>"));
+    Supla::sendFlash(sender, PSTR("</details>"));
 #endif
     sender->send("</div>");
   }

@@ -1,5 +1,16 @@
 # SuplaDeviceGUI user manual
 
+## Zigbee subdevice
+
+`SUPLA_ZIGBEE` also groups all Zigbee channels under **Zigbee** (subdevice ID 255).
+Local channels, DS18B20
+subdevices and channel numbers retain their existing behavior. No additional
+configuration is stored and no channel scanning is performed.
+If an existing DS18B20 configuration uses ID 255, Zigbee grouping is disabled
+for that boot and Zigbee channels remain on the main device (ID 0).
+When grouped Zigbee channels exist, the name Zigbee is sent approximately
+6 seconds after each SUPLA registration. No separate grouping flag is required.
+
 ## WT32-ETH01 Ethernet (ESP32)
 
 Enable `-D SUPLA_LAN_WT32_ETH01` to use the WT32-ETH01 board's LAN8720.

@@ -27,6 +27,7 @@
 
 #include "../device/device_config.h"
 #include "../device/channel_manager.h"
+#include "../device/zigbee_subdevice.h"
 #include "zigbee_interview.h"
 #include "zigbee_capabilities.h"
 #include "zigbee_definitions.h"
@@ -1861,6 +1862,10 @@ bool isChannelAssigned(uint8_t channel) {
 
 void begin() {
   loadAssignments();
+  const bool groupZigbee = isZigbeeSubdeviceIdAvailable();
+  if (!groupZigbee) {
+    SUPLA_LOG_WARNING("Zigbee subdevice disabled: ID unavailable");
+  }
   for (uint8_t i = 0; i < kMaxSensors; ++i) localActionSlots[i] = i;
   for (uint8_t i = 0; i < recordCount; ++i) {
     const SensorRecord &record = records[i];
@@ -1909,6 +1914,10 @@ void begin() {
       suplaChannel = sensor->getChannel();
     }
     suplaChannel->setChannelNumber(channel);
+    if (groupZigbee) {
+      suplaChannel->setSubDeviceId(ZIGBEE_SUBDEVICE_ID);
+      static ZigbeeSubdevice zigbeeSubdevice;
+    }
     const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
     const uint8_t batteryDp = record.profileId < profileCount
                                   ? profiles[record.profileId].batteryDp
