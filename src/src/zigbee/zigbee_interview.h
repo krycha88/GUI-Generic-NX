@@ -61,6 +61,7 @@ struct Info {
 };
 
 bool onAnnounce(const uint8_t ieee[8], uint16_t nwk, uint8_t flags);
+void onReport(const uint8_t ieee[8], uint16_t nwk);
 bool restore(const uint8_t ieee[8], const char *manufacturer,
              const char *model, uint8_t endpointCount, uint8_t signature = 0);
 void clear();

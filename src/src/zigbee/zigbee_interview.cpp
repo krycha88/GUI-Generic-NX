@@ -311,6 +311,27 @@ bool onAnnounce(const uint8_t ieee[8], uint16_t nwk, uint8_t flags) {
   return true;
 }
 
+void onReport(const uint8_t ieee[8], uint16_t nwk) {
+  if (!ieee || nwk == 0xFFFF) return;
+  portENTER_CRITICAL(&interviewLock);
+  const int index = findSlot(ieee);
+  if (index >= 0 && slots[index].network.state != NetworkState::Left) {
+    const bool restored = slots[index].network.state == NetworkState::Saved;
+    const bool changedAddress = slots[index].network.nwk != nwk;
+    slots[index].network.nwk = nwk;
+    slots[index].network.lastSeen = millis();
+    if (restored || changedAddress) {
+      slots[index].network.state = NetworkState::Rejoined;
+      if (index == active && changedAddress) active = -1;
+      if (index != active) {
+        slots[index].state = State::Joined;
+        slots[index].queued = true;
+      }
+    }
+  }
+  portEXIT_CRITICAL(&interviewLock);
+}
+
 void onLeave(const uint8_t ieee[8]) {
   portENTER_CRITICAL(&interviewLock);
   const int index = findSlot(ieee);

@@ -768,8 +768,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       snprintf(detail, sizeof(detail),
                "<p>Interview: %s; endpoints: %u%s</p>",
                interviewState(interview.state), interview.endpointCount,
-               interview.truncated ? " (limited)" : "");
+               interview.truncated ? " (local descriptor buffer limited)" : "");
       sender->send(detail);
+      if (interview.truncated)
+        Supla::sendFlash(sender, PSTR("<p>Partial may reflect the local descriptor limit; it does not mean pairing failed. Events from additional endpoints remain available.</p>"));
+      else if (interview.state == ZigbeeInterview::State::Partial)
+        Supla::sendFlash(sender, PSTR("<p>Some interview responses could not be obtained.</p>"));
       for (uint8_t capabilityIndex = 0;
            capabilityIndex < interview.capabilityCount; ++capabilityIndex) {
         const auto &capability = interview.capabilities[capabilityIndex];
@@ -924,7 +928,21 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "<p>Details and profile setup for one device.</p>"));
   ZigbeeBridge::DiscoveredDevice discovered = {};
   bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
-  if (hasDiscovered && discovered.addedToSupla && !wizardStep)
+  bool keepButtonDevice = false;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (hasDiscovered && discovered.addedToSupla && !discovered.recognized) {
+    for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
+      ZigbeeBridge::DeviceInfo saved = {};
+      if (ZigbeeBridge::getDevice(i, &saved) &&
+          saved.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+          memcmp(saved.ieee, discovered.ieee, 8) == 0) {
+        keepButtonDevice = true;
+        break;
+      }
+    }
+  }
+#endif
+  if (hasDiscovered && discovered.addedToSupla && !wizardStep && !keepButtonDevice)
     hasDiscovered = false;
 #ifdef SUPLA_ZIGBEE_GENERIC
   if ((editingButton || addingButton) && wizardStep) {
@@ -935,6 +953,21 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   if (hasDiscovered) {
     if (wizardStep && memcmp(wizardIeee, discovered.ieee, sizeof(wizardIeee)) != 0)
       discovered = wizardDevice;
+    char viewContext[180] = {};
+    snprintf(viewContext, sizeof(viewContext), "<span id='zbViewContext' data-ieee='%02X%02X%02X%02X%02X%02X%02X%02X' data-step='%u' data-learn='%lu/%u/%u'></span>",
+             discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
+             discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
+             wizardStep, static_cast<unsigned long>(learningStarted), learningButton, learningEvent);
+    sender->send(viewContext);
+    bool hasTuya = discovered.valueCount || discovered.tuyaDiagnostic.length;
+    ZigbeeInterview::Info deviceInterview = {};
+    if (ZigbeeInterview::get(discovered.ieee, &deviceInterview)) {
+      for (uint8_t i = 0; deviceInterview.hasDetails && i < deviceInterview.endpointCount; ++i) {
+        const auto &ep = deviceInterview.endpoints[i];
+        for (uint8_t j = 0; j < ep.inputCount; ++j) hasTuya |= ep.input[j] == 0xEF00;
+        for (uint8_t j = 0; j < ep.outputCount; ++j) hasTuya |= ep.output[j] == 0xEF00;
+      }
+    }
     if (wizardStep == 2 && measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
         learningButton < buttonCount && learningEvent < 3 &&
         memcmp(wizardIeee, discovered.ieee, 8) == 0) {
@@ -1073,6 +1106,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         for (uint8_t j = 0; j < endpointCount; ++j) listed |= buttonEndpoints[j] == saved.endpoint;
         if (!listed) buttonEndpoints[endpointCount++] = saved.endpoint;
       }
+      for (uint8_t i = 1; i < endpointCount; ++i)
+        for (uint8_t j = i; j > 0 && buttonEndpoints[j] < buttonEndpoints[j - 1]; --j) {
+          const uint8_t endpoint = buttonEndpoints[j];
+          buttonEndpoints[j] = buttonEndpoints[j - 1];
+          buttonEndpoints[j - 1] = endpoint;
+        }
       const bool buttonDevice = endpointCount || editingButton || addingButton;
       if (buttonDevice && !wizardStep)
         Supla::sendFlash(sender, PSTR("<h4>Observed button events</h4>"));
@@ -1085,6 +1124,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                  added ? "ActionTrigger channel" : "Button / ActionTrigger candidate",
                  added ? "ActionTrigger added &mdash; Saved" : "Not added");
         sender->send(candidate);
+        bool described = false;
+        for (uint8_t j = 0; deviceInterview.hasDetails && j < deviceInterview.endpointCount; ++j)
+          described |= deviceInterview.endpoints[j].id == endpoint && deviceInterview.endpoints[j].described;
+        sender->send(described ? "<p>Endpoint described by interview.</p>"
+                               : "<p>Endpoint observed in events; descriptor not available locally.</p>");
         sendButtonActions(sender, saved, saved);
         ZigbeeBridge::LastCommand command = {};
         if (ZigbeeBridge::getButtonEvidence(discovered.ieee, endpoint, &command)) {
@@ -1106,12 +1150,48 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                    endpoint, command.cluster, command.command, command.capturedLength, payload);
           sender->send(candidate);
         }
-        snprintf(candidate, sizeof(candidate), "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>%s</button></form>",
+        snprintf(candidate, sizeof(candidate), "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>%s &mdash; EP%u</button></form>",
                  added ? "editbutton:" : "addbutton:", discovered.ieee[7], discovered.ieee[6],
                  discovered.ieee[5], discovered.ieee[4], discovered.ieee[3], discovered.ieee[2],
                  discovered.ieee[1], discovered.ieee[0], endpoint,
-                 added ? "Learn actions" : "Add ActionTrigger");
+                 added ? "Learn actions" : "Add ActionTrigger", endpoint);
         sender->send(candidate);
+      }
+      if (!wizardStep) {
+        uint8_t manualEndpoints[8] = {};
+        uint8_t manualCount = 0;
+        auto addEndpoint = [&](uint8_t endpoint) {
+          if (!endpoint || manualCount >= sizeof(manualEndpoints)) return;
+          for (uint8_t i = 0; i < manualCount; ++i)
+            if (manualEndpoints[i] == endpoint) return;
+          manualEndpoints[manualCount++] = endpoint;
+        };
+        for (uint8_t i = 0; deviceInterview.hasDetails && i < deviceInterview.endpointCount; ++i)
+          addEndpoint(deviceInterview.endpoints[i].id);
+        for (uint8_t i = 0; i < endpointCount; ++i) addEndpoint(buttonEndpoints[i]);
+        ZigbeeBridge::LastCommand observed = {};
+        if (ZigbeeBridge::getDeviceLastCommand(discovered.ieee, &observed))
+          addEndpoint(observed.endpoint);
+        for (uint8_t i = 1; i < manualCount; ++i)
+          for (uint8_t j = i; j > 0 && manualEndpoints[j] < manualEndpoints[j - 1]; --j) {
+            const uint8_t endpoint = manualEndpoints[j];
+            manualEndpoints[j] = manualEndpoints[j - 1];
+            manualEndpoints[j - 1] = endpoint;
+          }
+        if (manualCount)
+          Supla::sendFlash(sender, PSTR("<details><summary>Endpoint configuration (manual)</summary>"
+                                        "<p>Choose only if this endpoint belongs to a button. This is not automatic device recognition. Nothing is saved until Save.</p>"));
+        for (uint8_t i = 0; i < manualCount; ++i) {
+          ZigbeeBridge::ButtonConfiguration saved = {};
+          if (savedButtonConfiguration(discovered.ieee, manualEndpoints[i], &saved)) continue;
+          char action[260] = {};
+          snprintf(action, sizeof(action), "<form method='post' action='/zigbee'><button name='zbAction' value='configurebutton:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Configure as button &mdash; EP%u</button></form>",
+                   discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
+                   discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
+                   manualEndpoints[i], manualEndpoints[i]);
+          sender->send(action);
+        }
+        if (manualCount) Supla::sendFlash(sender, PSTR("</details>"));
       }
       const GenericSuggestions suggestions = genericSuggestions(discovered);
       sendGenericSuggestions(sender, discovered, suggestions);
@@ -1122,7 +1202,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         uint8_t functions = proposals.temperature ? 1 : 0;
         if (proposals.temperature && proposals.percentCount) functions |= 2;
         char source[200] = {};
-        Supla::sendFlash(sender, PSTR("<details><summary>Available sources</summary>"));
+        if (discovered.valueCount || discovered.zclValueCount)
+          Supla::sendFlash(sender, PSTR("<details><summary>Available sources</summary>"));
         for (uint8_t i = 0; i < discovered.valueCount; ++i) {
           const auto &value = discovered.values[i];
           snprintf(source, sizeof(source), "<p>Tuya DP %u / type 0x%02X / raw %ld &mdash; meaning requires confirmation</p>",
@@ -1140,7 +1221,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         }
         if (discovered.hasTemperature) functions |= 1;
         if (discovered.hasHumidity) functions |= 2;
-        Supla::sendFlash(sender, PSTR("</details>"));
+        if (discovered.valueCount || discovered.zclValueCount)
+          Supla::sendFlash(sender, PSTR("</details>"));
         if (functions && discovered.manufacturer[0] && discovered.model[0]) {
           Supla::sendFlash(sender, PSTR("<h4>Choose channel function</h4><p>Choose a function, review sources in Configure, then Save.</p><form method='post' action='/zigbee'>"));
           if (functions & 1)
@@ -1158,6 +1240,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       if (!wizardStep && discovered.manufacturer[0] && discovered.model[0])
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='configure'>Configure</button></form>"));
+      if (hasTuya) {
       Supla::sendFlash(sender, PSTR("<details><summary>Received values (raw Tuya DPs)</summary>"));
       if (!discovered.valueCount)
         Supla::sendFlash(sender, PSTR("<p>Waiting for Zigbee values. Wake the sensor and refresh this page.</p>"));
@@ -1208,6 +1291,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         Supla::sendFlash(sender, PSTR("<p>No EF00 frame captured for this device yet. This does not prove absence of transmission: capture requires the current discovered IEEE and a resolved source address.</p>"));
       }
       Supla::sendFlash(sender, PSTR("</details></details>"));
+      }
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
         wizardStep = 0;
       if (!discovered.manufacturer[0] || !discovered.model[0]) {
@@ -1272,30 +1356,34 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           if (learning) {
 #ifdef SUPLA_ZIGBEE_GENERIC
             if (genericLearning) {
+              Supla::sendFlash(sender, PSTR("<div id='zbLearningCandidates'>"));
               char line[640] = {};
-              snprintf(line, sizeof(line), "<p><strong>Waiting for %s press...</strong> %s %u</p><p>Perform the gesture, then refresh. Confirm assigns in RAM. Save stores changes.</p>",
-                       actions[learningEvent], editingButton || addingButton ? "Endpoint" : "Button",
-                       editingButton || addingButton ? wizardDevice.endpoint : learningButton + 1);
-              sender->send(line);
               uint8_t candidateCount = 0;
               for (uint8_t i = 0; i < ZigbeeBridge::kObservedEvents; ++i) {
                 ZigbeeBridge::ObservedEvent candidate = {};
                 candidateCount += ZigbeeBridge::getObservedEvent(wizardIeee, i, &candidate);
               }
+              if (!candidateCount) {
+                snprintf(line, sizeof(line), "<p><strong>Waiting for %s press...</strong> %s %u</p><p>Perform the gesture. The received command will appear automatically.</p>",
+                         actions[learningEvent], editingButton || addingButton ? "Endpoint" : "Button",
+                         editingButton || addingButton ? wizardDevice.endpoint : learningButton + 1);
+              } else {
+                snprintf(line, sizeof(line), "<p><strong>&#10003; Command received</strong><br>Selected action: <strong>%s</strong></p><p>%s Confirm assigns in RAM; Save stores changes.</p>",
+                         actions[learningEvent], candidateCount == 1 ? "Confirm the received command below." : "Several different commands received. Choose the one to assign.");
+              }
+              sender->send(line);
               for (uint8_t i = 0; i < ZigbeeBridge::kObservedEvents; ++i) {
                 ZigbeeBridge::ObservedEvent candidate = {};
                 if (!ZigbeeBridge::getObservedEvent(wizardIeee, i, &candidate)) continue;
                 const auto &command = candidate.fingerprint;
-                if (candidateCount == 1 && candidate.count > 1)
-                  Supla::sendFlash(sender, PSTR("<p><strong>Suggested:</strong> one repeated command. Confirm below.</p>"));
                 char payload[49] = {};
                 for (uint8_t j = 0; j < command.capturedLength; ++j)
                   snprintf(payload + j * 2, 3, "%02X", command.payload[j]);
-                snprintf(line, sizeof(line), "<form method='post' action='/zigbee'><p>Observed event</p><details><summary>Advanced / Observed pattern</summary>%s<br>Fingerprint: <code>%u/%04X/%02X/%u/%s</code></details><button name='zbAction' value='confirmcandidate:%lu'>Confirm</button></form>",
-                         observedCommandHint(command),
+                snprintf(line, sizeof(line), "<form method='post' action='/zigbee'><p><strong>Received: %u time(s)</strong><br>Last received: %lu s ago</p><details><summary>Advanced / Observed pattern</summary>Fingerprint: <code>%u/%04X/%02X/%u/%s</code></details><button name='zbAction' value='confirmcandidate:%lu'>Confirm as %s</button></form>",
+                         candidate.count, static_cast<unsigned long>(static_cast<uint32_t>(millis() - candidate.lastReceived) / 1000),
                          command.endpoint, command.cluster, command.command,
                          command.capturedLength, payload,
-                         static_cast<unsigned long>(command.serial));
+                         static_cast<unsigned long>(command.serial), actions[learningEvent]);
                 sender->send(line);
                 bool assigned = false;
                 for (uint8_t button = 0; button < buttonCount; ++button) {
@@ -1314,8 +1402,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                   }
                 }
                 if (!assigned)
-                  Supla::sendFlash(sender, PSTR("<p>Unassigned</p>"));
+                  Supla::sendFlash(sender, PSTR("<p>Awaiting your confirmation.</p>"));
               }
+              Supla::sendFlash(sender, PSTR("</div>"));
             }
 #endif
             char heading[120] = {};
@@ -1536,6 +1625,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         }
       }
       if (wizardStep)
+#ifdef SUPLA_ZIGBEE_GENERIC
+        if (!(wizardStep == 2 &&
+              measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
+              (editingButton || addingButton)))
+#endif
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='cancel'>Cancel</button></form>"));
     } else {
@@ -1587,9 +1681,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       sender->send(value);
     }
     ZigbeeBridge::LastCommand command = {};
-    if (ZigbeeBridge::getLastCommand(&command)) {
-      Supla::sendFlash(sender, PSTR("<h4>Last Zigbee command</h4>"));
-      Supla::sendFlash(sender, PSTR("<p>Latest command from any Zigbee device. Refresh to view new data.</p>"));
+    if (ZigbeeBridge::getDeviceLastCommand(discovered.ieee, &command)) {
+      Supla::sendFlash(sender, PSTR("<h4>Last command from this device</h4>"));
       char row[230] = {};
       snprintf(row, sizeof(row),
                "<p>IEEE: %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X<br>"
@@ -1610,6 +1703,14 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       sender->send(row);
     }
     Supla::sendFlash(sender, PSTR("</details>"));
+    if (ZigbeeBridge::getLastCommand(&command)) {
+      char networkCommand[240] = {};
+      snprintf(networkCommand, sizeof(networkCommand), "<details><summary>Network diagnostic: last command from any device</summary><p>IEEE: %02X%02X%02X%02X%02X%02X%02X%02X; EP %u; cluster 0x%04X; command 0x%02X</p></details>",
+               command.ieee[7], command.ieee[6], command.ieee[5], command.ieee[4],
+               command.ieee[3], command.ieee[2], command.ieee[1], command.ieee[0],
+               command.endpoint, command.cluster, command.command);
+      sender->send(networkCommand);
+    }
     for (uint8_t i = 0; i < ZigbeeBridge::networkDeviceCount(); ++i) {
       ZigbeeBridge::NetworkDevice network = {};
       if (ZigbeeBridge::getNetworkDevice(i, &network) &&
@@ -1636,6 +1737,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "copy.querySelectorAll('details').forEach(function(e){e.open=true;});"
                                 "copy.style.cssText='position:absolute;left:-10000px;top:0;width:600px';"
                                 "document.body.appendChild(copy);var text=copy.innerText;copy.remove();"
+#ifdef BUILD_VERSION
+                                "text='Build: " BUILD_VERSION "\\n\\n'+text;"
+#endif
                                 "text+='\\n\\nDisplayed buttons\\n'+(buttons.length?buttons.join('\\n'):'None');"
                                 "function done(){button.textContent='Copied';}"
                                 "function fallback(){var area=document.createElement('textarea');"
@@ -1648,40 +1752,60 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "navigator.clipboard.writeText(text).then(done,fallback);else fallback();"
                                 "}</script>"));
 #endif
-  if (!wizardStep && ZigbeeBridge::isReady())
-    Supla::sendFlash(sender, PSTR("<p id='zbRefreshStatus'>Automatic refresh: waiting...</p><script>(function(){"
-                                  "var stopped=false,status=document.getElementById('zbPairingStatus');"
-                                  "var deadline=Date.now()+Number(status?status.getAttribute('data-seconds'):0)*1000;"
-                                  "var ticker=setInterval(function(){if(stopped){clearInterval(ticker);return;}"
-                                  "var label=document.getElementById('zbPairingSeconds');"
-                                  "if(label)label.textContent=Math.max(0,Math.ceil((deadline-Date.now())/1000));},1000);"
-                                  "document.addEventListener('submit',function(){stopped=true;});"
-                                  "function poll(){if(stopped)return;"
-                                  "if(document.hidden){setTimeout(poll,3000);return;}"
-                                  "fetch('/zigbee',{cache:'no-store'}).then(function(r){"
-                                  "if(!r.ok)throw new Error('refresh');return r.text();"
-                                  "}).then(function(html){if(stopped)return;"
-                                  "var page=new DOMParser().parseFromString(html,'text/html');"
-                                  "var updated=page.getElementById('zbPairingStatus');"
-                                  "var windowState=page.getElementById('zbPairingWindow'),liveWindow=document.getElementById('zbPairingWindow');"
-                                  "if(windowState&&liveWindow)liveWindow.textContent=windowState.textContent;"
-                                  "var live=document.getElementById('zbPairingStatus');"
-                                  "if(updated&&live){live.innerHTML=updated.innerHTML;"
-                                  "deadline=Date.now()+Number(updated.dataset.seconds)*1000;}"
-                                  "var next=page.getElementById('zbDiagnostics');"
-                                  "var current=document.getElementById('zbDiagnostics');"
-                                  "if(!next||!current)throw new Error('missing diagnostics');"
-                                  "if(next.querySelector('[name=zbAction][value=cancel]')){stopped=true;return;}"
-                                  "var open=[];current.querySelectorAll('details[open]').forEach(function(d){"
-                                  "var summary=d.querySelector('summary');if(summary)open.push(summary.textContent);});"
-                                  "current.innerHTML=next.innerHTML;"
-                                  "current.querySelectorAll('details').forEach(function(d){"
-                                  "var summary=d.querySelector('summary');"
-                                  "if(summary&&open.indexOf(summary.textContent)>=0)d.open=true;});"
-                                  "document.getElementById('zbRefreshStatus').textContent='Updated: '+new Date().toLocaleTimeString();"
-                                  "}).catch(function(){if(!stopped)document.getElementById('zbRefreshStatus').textContent='Automatic refresh failed. Retrying...';})"
-                                  ".then(function(){if(!stopped)setTimeout(poll,3000);});"
-                                  "}setTimeout(poll,3000);})();</script>"));
+  bool autoRefresh = !wizardStep;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  autoRefresh |= genericLearning && learningButton < buttonCount && learningEvent < 3;
+#endif
+  if (autoRefresh && ZigbeeBridge::isReady())
+    Supla::sendFlash(sender, PSTR(
+        "<p id='zbRefreshStatus'>Page data refresh: waiting...</p><script>(function(){\n"
+        "var stopped=false,timer,ticker,controller;\n"
+        "var context=document.getElementById('zbViewContext');\n"
+        "var step=context?context.getAttribute('data-step'):'0';\n"
+        "var learn=context?context.getAttribute('data-learn'):'';\n"
+        "var ieee=context?context.getAttribute('data-ieee'):'';\n"
+        "var deadline=Date.now(),status=document.getElementById('zbPairingStatus');\n"
+        "if(status)deadline+=Number(status.getAttribute('data-seconds'))*1000;\n"
+        "function stop(){stopped=true;clearTimeout(timer);clearInterval(ticker);if(controller)controller.abort();}\n"
+        "window.addEventListener('pagehide',stop);document.addEventListener('submit',stop);\n"
+        "ticker=setInterval(function(){var e=document.getElementById('zbPairingSeconds');if(e)e.textContent=Math.max(0,Math.ceil((deadline-Date.now())/1000));},1000);\n"
+        "function swap(current,next,sameDevice){\n"
+        "if(current.contains(document.activeElement))return false;\n"
+        "function key(d,i){var s=d.querySelector('summary'),c=d.querySelector('code');return (s?s.textContent:'')+'/'+(c?c.textContent:i);}\n"
+        "var open=[];if(sameDevice)current.querySelectorAll('details').forEach(function(d,i){if(d.open)open.push(key(d,i));});\n"
+        "if(current.innerHTML===next.innerHTML)return true;\n"
+        "current.innerHTML=next.innerHTML;\n"
+        "current.querySelectorAll('details').forEach(function(d,i){if(open.indexOf(key(d,i))>=0)d.open=true;});return true;\n"
+        "}\n"
+        "function poll(){\n"
+        "if(stopped)return;\n"
+        "if(document.hidden){timer=setTimeout(poll,3000);return;}\n"
+        "controller=new AbortController();var timeout=setTimeout(function(){controller.abort();},8000);\n"
+        "fetch('/zigbee',{cache:'no-store',signal:controller.signal}).then(function(r){if(!r.ok)throw Error('refresh');return r.text();}).then(function(html){\n"
+        "if(stopped)return;\n"
+        "var page=new DOMParser().parseFromString(html,'text/html');\n"
+        "var incoming=page.getElementById('zbViewContext');\n"
+        "var incomingStep=incoming?incoming.getAttribute('data-step'):'0';\n"
+        "if(incomingStep!==step){stop();return;}\n"
+        "if(step!=='0'){\n"
+        "if(!incoming||incoming.getAttribute('data-ieee')!==ieee||incoming.getAttribute('data-learn')!==learn){stop();return;}\n"
+        "var candidates=page.getElementById('zbLearningCandidates'),liveCandidates=document.getElementById('zbLearningCandidates');\n"
+        "if(candidates&&liveCandidates)swap(liveCandidates,candidates,true);\n"
+        "}else{\n"
+        "var next=page.getElementById('zbDiagnostics'),current=document.getElementById('zbDiagnostics');\n"
+        "if(!next||!current)throw Error('missing diagnostics');\n"
+        "var nextIeee=incoming?incoming.getAttribute('data-ieee'):'';\n"
+        "if(swap(current,next,nextIeee===ieee))ieee=nextIeee;\n"
+        "}\n"
+        "var updated=page.getElementById('zbPairingStatus'),live=document.getElementById('zbPairingStatus');\n"
+        "if(updated&&live){live.innerHTML=updated.innerHTML;deadline=Date.now()+Number(updated.getAttribute('data-seconds'))*1000;}\n"
+        "var windowState=page.getElementById('zbPairingWindow'),liveWindow=document.getElementById('zbPairingWindow');\n"
+        "if(windowState&&liveWindow)liveWindow.textContent=windowState.textContent;\n"
+        "var error=document.getElementById('zbRefreshStatus');error.hidden=false;error.textContent='Page data refreshed: '+new Date().toLocaleTimeString()+' (every 3 s)';\n"
+        "}).catch(function(){if(!stopped){var error=document.getElementById('zbRefreshStatus');error.hidden=false;error.textContent='Automatic refresh failed. Retrying...';}}).then(function(){clearTimeout(timeout);controller=null;if(!stopped)timer=setTimeout(poll,3000);});\n"
+        "}timer=setTimeout(poll,3000);\n"
+        "})();</script>\n"
+    ));
   bool hasUnassigned = false;
   for (uint8_t i = 0; i < ZigbeeBridge::networkDeviceCount(); ++i) {
     ZigbeeBridge::NetworkDevice network = {};
@@ -1846,7 +1970,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     sender->send("</div>");
   }
   if (ZigbeeBridge::restartRequired())
-    Supla::sendFlash(sender, PSTR("<p>New Zigbee channels will become active after restart.</p>"
+    Supla::sendFlash(sender, PSTR("<p>Zigbee channel changes will become active after restart.</p>"
                                   "<form method='post' action='/zigbee'><button name='zbAction' value='restart'>Restart gateway</button></form>"));
   else
     Supla::sendFlash(sender, PSTR("<p>Removed channels remain available for reuse.</p>"));
@@ -1899,7 +2023,8 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
 #ifdef SUPLA_ZIGBEE_GENERIC
   uint8_t buttonIeee[8] = {};
   uint8_t buttonEndpoint = 0;
-  const bool addButton = parseDevice(value, "addbutton:", buttonIeee, &buttonEndpoint);
+  const bool manualButton = parseDevice(value, "configurebutton:", buttonIeee, &buttonEndpoint);
+  const bool addButton = manualButton || parseDevice(value, "addbutton:", buttonIeee, &buttonEndpoint);
   if (addButton || parseDevice(value, "editbutton:", buttonIeee, &buttonEndpoint)) {
     ZigbeeInterview::Info interview = {};
     if (!ZigbeeInterview::get(buttonIeee, &interview)) return false;
@@ -1913,7 +2038,15 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
                                             configuration.signatures)) found = true;
     }
     ZigbeeBridge::LastCommand evidence = {};
-    if (addButton ? found || !ZigbeeBridge::getButtonEvidence(buttonIeee, buttonEndpoint, &evidence)
+    bool endpointKnown = ZigbeeBridge::getButtonEvidence(buttonIeee, buttonEndpoint, &evidence);
+    if (manualButton) {
+      for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i)
+        endpointKnown |= interview.endpoints[i].id == buttonEndpoint;
+      if (ZigbeeBridge::getDeviceLastCommand(buttonIeee, &evidence))
+        endpointKnown |= evidence.endpoint == buttonEndpoint;
+      if (ZigbeeDefinitions::suggestedMapping(interview.manufacturer, interview.model)) return false;
+    }
+    if (addButton ? found || !endpointKnown
                   : !found) return false;
     wizardDevice = {};
     memcpy(wizardDevice.ieee, buttonIeee, 8);
@@ -2306,7 +2439,7 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   if (parseDevice(value, "remove:", ieee, &endpoint) &&
       ZigbeeBridge::removeDevice(ieee, endpoint))
-    WebMessage::success("Zigbee device removed. Restarting.", true, "/zigbee");
+    WebMessage::success("Zigbee channel removed. Configure the device again below.", true, "/zigbee");
   else
     WebMessage::error("Could not remove Zigbee device");
   return true;

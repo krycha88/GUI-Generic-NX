@@ -162,6 +162,7 @@ Supla::Sensor::VirtualBinary *binarySensors[kMaxSensors] = {};
 Supla::Sensor::GeneralPurposeMeasurement *kpopSensors[kMaxSensors] = {};
 Supla::Control::ActionTrigger *buttonTriggers[kMaxSensors] = {};
 Supla::LocalAction localActions[kMaxSensors] = {};
+uint8_t localActionSlots[kMaxSensors] = {};
 ZigbeeEvent eventQueue[kEventQueueSize] = {};
 uint8_t eventQueueHead = 0;
 uint8_t eventQueueCount = 0;
@@ -183,6 +184,8 @@ uint16_t discoveredShortAddress = 0xFFFF;
 bool discoveryPresent = false;
 ZigbeeBridge::LastCommand lastCommand = {};
 bool lastCommandPresent = false;
+ZigbeeBridge::LastCommand deviceLastCommand = {};
+bool deviceLastCommandPresent = false;
 bool tuyaQueryPending = false;
 bool tuyaGatewayStatusPending = false;
 uint16_t tuyaGatewayStatusAddress = 0xFFFF;
@@ -219,7 +222,7 @@ uint16_t suplaEvent(LocalEvent event) {
 }
 
 void dispatchLocalEvent(uint8_t recordIndex, LocalEvent event) {
-  if (recordIndex < recordCount) localActions[recordIndex].runAction(suplaEvent(event));
+  if (recordIndex < recordCount) localActions[localActionSlots[recordIndex]].runAction(suplaEvent(event));
 }
 
 bool hasLocalBindings() {
@@ -1471,6 +1474,7 @@ void observeGenericCommand(const ZigbeeBridge::LastCommand &command,
   event.fingerprint = command;
   event.fingerprint.serial = identity;
   if (event.count < 0xFFFF) ++event.count;
+  event.lastReceived = millis();
   event.action = ZigbeeBridge::GenericAction::Unknown;
   for (uint8_t i = 0; i < recordCount; ++i) {
     if (records[i].measurementType != ZigbeeBridge::MeasurementType::ActionTrigger ||
@@ -1748,6 +1752,15 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       command.serial = lastCommand.serial + 1;
       lastCommand = command;
       lastCommandPresent = true;
+      bool captureDevice = discoveryPresent && memcmp(discovered.ieee, command.ieee, 8) == 0;
+#ifdef SUPLA_ZIGBEE_GENERIC
+      if (buttonLearning.active)
+        captureDevice = memcmp(buttonLearning.ieee, command.ieee, 8) == 0;
+#endif
+      if (addressResolved && captureDevice) {
+        deviceLastCommand = command;
+        deviceLastCommandPresent = true;
+      }
       portEXIT_CRITICAL(&readingsLock);
       const bool iasZoneCommand =
           command.cluster == 0x0500 && (frame.asdu[0] & 0x08) &&
@@ -1805,6 +1818,12 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       }
     }
   }
+  if (frame.status == 0 && frame.profile_id == ESP_ZB_AF_HA_PROFILE_ID &&
+      frame.src_endpoint && frame.asdu) {
+    uint8_t ieee[8] = {};
+    if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) == ESP_OK)
+      ZigbeeInterview::onReport(ieee, frame.src_short_addr);
+  }
   receiveStandardZcl(frame);
   if (frame.status == 0 && frame.asdu)
     ZigbeeInterview::onBasicFrame(frame.src_short_addr, frame.src_endpoint,
@@ -1842,6 +1861,7 @@ bool isChannelAssigned(uint8_t channel) {
 
 void begin() {
   loadAssignments();
+  for (uint8_t i = 0; i < kMaxSensors; ++i) localActionSlots[i] = i;
   for (uint8_t i = 0; i < recordCount; ++i) {
     const SensorRecord &record = records[i];
     const uint8_t channel = record.channel;
@@ -2056,6 +2076,7 @@ void loop() {
     if (!discoveryPresent || discovered.endpoint != sourceEndpoint ||
         memcmp(discovered.ieee, interview.ieee, sizeof(interview.ieee)) != 0) {
       discovered = {};
+      deviceLastCommandPresent = false;
       memcpy(discovered.ieee, interview.ieee, sizeof(interview.ieee));
       discovered.endpoint = sourceEndpoint;
     }
@@ -2255,7 +2276,7 @@ Supla::LocalAction *actionSource(uint8_t channel) {
         records[i].measurementType == MeasurementType::ActionTrigger &&
         channel >= BASE_BUTTON && channel < BASE_ROLLER_SHUTTER &&
         buttonTriggers[i])
-      return &localActions[i];
+      return &localActions[localActionSlots[i]];
   return nullptr;
 }
 
@@ -2336,13 +2357,45 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
 
 bool getDiscoveredDevice(DiscoveredDevice *info) {
   if (!info) return false;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (!discoveryPresent) {
+    for (uint8_t i = recordCount; i > 0; --i) {
+      const auto &record = records[i - 1];
+      if (record.measurementType != MeasurementType::ActionTrigger ||
+          record.profileId != kStandardProfile) continue;
+      ZigbeeInterview::Info interview = {};
+      if (!ZigbeeInterview::get(record.ieee, &interview)) continue;
+      portENTER_CRITICAL(&readingsLock);
+      if (!discoveryPresent) {
+        discovered = {};
+        memcpy(discovered.ieee, record.ieee, 8);
+        discovered.endpoint = record.endpoint;
+        memcpy(discovered.manufacturer, interview.manufacturer, sizeof(discovered.manufacturer));
+        memcpy(discovered.model, interview.model, sizeof(discovered.model));
+        discoveredShortAddress = interview.nwk;
+        discovered.recognized = findStoredProfile(interview.manufacturer, interview.model) >= 0 ||
+                                ZigbeeDefinitions::find(interview) != nullptr;
+        discoveryPresent = true;
+      }
+      portEXIT_CRITICAL(&readingsLock);
+      break;
+    }
+  }
+#endif
   portENTER_CRITICAL(&readingsLock);
   const bool present = discoveryPresent;
   if (present) *info = discovered;
   portEXIT_CRITICAL(&readingsLock);
   if (present) {
     info->addedToSupla = findRecord(info->ieee, info->endpoint) >= 0;
-    if (info->addedToSupla) info->recognized = true;
+    if (info->addedToSupla) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+      const auto &record = records[findRecord(info->ieee, info->endpoint)];
+      if (record.measurementType != MeasurementType::ActionTrigger ||
+          record.profileId != kStandardProfile)
+#endif
+        info->recognized = true;
+    }
   }
   return present;
 }
@@ -2352,6 +2405,16 @@ bool getLastCommand(LastCommand *command) {
   portENTER_CRITICAL(&readingsLock);
   const bool present = lastCommandPresent;
   if (present) *command = lastCommand;
+  portEXIT_CRITICAL(&readingsLock);
+  return present;
+}
+
+bool getDeviceLastCommand(const uint8_t ieee[8], LastCommand *command) {
+  if (!ieee || !command) return false;
+  portENTER_CRITICAL(&readingsLock);
+  const bool present = deviceLastCommandPresent &&
+                       memcmp(deviceLastCommand.ieee, ieee, 8) == 0;
+  if (present) *command = deviceLastCommand;
   portEXIT_CRITICAL(&readingsLock);
   return present;
 }
@@ -3015,7 +3078,6 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   if (!ieee) return false;
   const int index = findRecord(ieee, sourceEndpoint);
   if (index < 0) return false;
-  const bool canLeave = isReady();
 #ifdef SUPLA_ZIGBEE_GENERIC
   const bool endpointOnly = records[index].measurementType == MeasurementType::ActionTrigger &&
                             records[index].profileId == kStandardProfile;
@@ -3095,24 +3157,56 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
       }
       if (auto *measurement = kpopSensors[i]) measurement->setValue(NAN);
     }
+  uint8_t retained = 0;
+  for (uint8_t i = 0; i < previousCount; ++i) {
+    if (memcmp(previous[i].ieee, ieee, 8) == 0
 #ifdef SUPLA_ZIGBEE_GENERIC
-  bool remaining = false;
-  for (uint8_t i = 0; i < recordCount; ++i)
-    remaining |= memcmp(records[i].ieee, ieee, 8) == 0;
+        && (!endpointOnly || previous[i].endpoint == sourceEndpoint)
 #endif
-  if (canLeave
-#ifdef SUPLA_ZIGBEE_GENERIC
-      && !remaining
-#endif
-      ) {
-    pairingAllowed = false;
-    pairingClosePending = true;
-    memcpy(leavingIeee, ieee, sizeof(leavingIeee));
-    leavePending = true;
+        ) continue;
+    sensors[retained] = sensors[i];
+    thermometers[retained] = thermometers[i];
+    hygrometers[retained] = hygrometers[i];
+    binarySensors[retained] = binarySensors[i];
+    kpopSensors[retained] = kpopSensors[i];
+    buttonTriggers[retained] = buttonTriggers[i];
+    localActionSlots[retained] = localActionSlots[i];
+    ++retained;
   }
-  restartScheduled = true;
-  commitConfigBeforeRestart();
-  SuplaDevice.scheduleSoftRestart(3000);
+  for (uint8_t i = retained; i < previousCount; ++i) {
+    sensors[i] = nullptr;
+    thermometers[i] = nullptr;
+    hygrometers[i] = nullptr;
+    binarySensors[i] = nullptr;
+    kpopSensors[i] = nullptr;
+    buttonTriggers[i] = nullptr;
+  }
+  portENTER_CRITICAL(&eventLock);
+  eventQueueCount = 0;
+  eventQueueHead = 0;
+  portEXIT_CRITICAL(&eventLock);
+  ZigbeeInterview::Info interview = {};
+  const bool hasInterview = ZigbeeInterview::get(ieee, &interview);
+  portENTER_CRITICAL(&readingsLock);
+  memset(pending, 0, sizeof(pending));
+  if (!discoveryPresent || discovered.endpoint != sourceEndpoint ||
+      memcmp(discovered.ieee, ieee, 8) != 0) {
+    discovered = {};
+    deviceLastCommandPresent = false;
+  }
+  memcpy(discovered.ieee, ieee, 8);
+  discovered.endpoint = sourceEndpoint;
+  if (hasInterview) {
+    memcpy(discovered.manufacturer, interview.manufacturer, sizeof(discovered.manufacturer));
+    memcpy(discovered.model, interview.model, sizeof(discovered.model));
+    discoveredShortAddress = interview.nwk;
+  }
+  discovered.recognized = hasInterview &&
+      (findStoredProfile(discovered.manufacturer, discovered.model) >= 0 ||
+       ZigbeeDefinitions::find(interview) != nullptr);
+  discoveryPresent = true;
+  portEXIT_CRITICAL(&readingsLock);
+  restartPending = true;
   SUPLA_LOG_INFO("Zigbee device removed from %u SUPLA channel(s)",
                  static_cast<unsigned>(previousCount - recordCount));
   return true;
