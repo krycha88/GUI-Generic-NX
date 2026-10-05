@@ -197,16 +197,16 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
              value.dp, static_cast<long>(value.value));
     sender->send(line);
   }
-  bool hasStandardZcl = false;
+  uint8_t standardCount = 0;
   for (uint8_t i = 0; i < device.zclValueCount; ++i)
     if (supportsZclSource(slot, device.zclValues[i]))
-      hasStandardZcl = true;
-  if (!hasStandardZcl && slot == TemperatureSource && device.hasTemperature) {
+      ++standardCount;
+  if (!standardCount && slot == TemperatureSource && device.hasTemperature) {
     snprintf(line, sizeof(line),
              "<option value='Z04020000' data-raw='%.0f'%s>ZCL Temperature Measurement</option>",
              device.temperature * 100, !suggestedDp ? " selected" : "");
     sender->send(line);
-  } else if (!hasStandardZcl && slot == HumiditySource && device.hasHumidity) {
+  } else if (!standardCount && slot == HumiditySource && device.hasHumidity) {
     snprintf(line, sizeof(line),
              "<option value='Z04050000' data-raw='%.0f'%s>ZCL Relative Humidity</option>",
              device.humidity * 100, !suggestedDp ? " selected" : "");
@@ -224,11 +224,21 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
     snprintf(line, sizeof(line),
              "<option value='Z%04X%04X' data-raw='%ld'%s>ZCL %s 0x%04X / 0x%04X (raw %ld)</option>",
              value.cluster, value.attribute, static_cast<long>(value.value),
+#ifdef SUPLA_ZIGBEE_GENERIC
+             !suggestedDp && standardCount == 1 && slot != KpopSource ? " selected" : "",
+#else
              !suggestedDp && slot != KpopSource ? " selected" : "",
+#endif
              name, value.cluster, value.attribute, static_cast<long>(value.value));
     sender->send(line);
   }
   Supla::sendFlash(sender, PSTR("</select></label>"));
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (!suggestedDp && standardCount != 1 &&
+      !(slot == TemperatureSource && device.hasTemperature) &&
+      !(slot == HumiditySource && device.hasHumidity) && slot != KpopSource)
+    Supla::sendFlash(sender, PSTR("<p><strong>Requires confirmation:</strong> choose a source and verify its meaning before Save.</p>"));
+#endif
   if (slot == KpopSource) {
     Supla::sendFlash(sender, PSTR("<div id='kpopExtras'>"));
     sendKpopUnit(sender, suggestedUnit);
@@ -330,57 +340,83 @@ void sendButtonActions(Supla::WebSender *sender,
   }
 }
 
+struct TuyaProposals {
+  uint8_t temperature;
+  uint8_t divisor;
+  uint8_t temperatureCount;
+  uint8_t percentCount;
+};
+
+uint8_t tuyaPossibleRoles(const ZigbeeBridge::RawDp &value) {
+  if (!value.dp || value.datatype != 0x02) return 0;
+  uint8_t roles = 0;
+  if ((value.value >= 150 && value.value <= 350) ||
+      (value.value >= 1500 && value.value <= 3500)) roles |= 1;
+  if (value.value > 0 && value.value <= 100) roles |= 2;
+  return roles;
+}
+
+TuyaProposals tuyaProposals(const ZigbeeBridge::DiscoveredDevice &device) {
+  TuyaProposals result = {};
+  if (device.recognized || ZigbeeDefinitions::suggestedMapping(device.manufacturer, device.model))
+    return result;
+  ZigbeeInterview::Info interview = {};
+  if (ZigbeeInterview::get(device.ieee, &interview)) {
+    bool environmental = false;
+    bool otherSensor = false;
+    for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i) {
+      const auto &endpoint = interview.endpoints[i];
+      if (endpoint.id != device.endpoint || !endpoint.described) continue;
+      for (uint8_t j = 0; j < endpoint.inputCount; ++j) {
+        const uint16_t cluster = endpoint.input[j];
+        environmental |= cluster == 0x0402 || cluster == 0x0405;
+        otherSensor |= cluster == 0x0500 || cluster == 0x0400 || cluster == 0x0406;
+      }
+    }
+    if (otherSensor && !environmental) return result;
+  }
+  for (uint8_t i = 0; i < device.valueCount; ++i) {
+    const auto &value = device.values[i];
+    const uint8_t roles = tuyaPossibleRoles(value);
+    if (roles & 1) {
+      ++result.temperatureCount;
+      result.temperature = value.dp;
+      result.divisor = value.value > 350 ? 100 : 10;
+    }
+    if (roles & 2) ++result.percentCount;
+  }
+  if (result.temperatureCount != 1) result.temperature = 0;
+  return result;
+}
+
 uint8_t sendTuyaValuePatterns(Supla::WebSender *sender,
                            const ZigbeeBridge::DiscoveredDevice &device,
                            uint8_t *suggestedDivisor,
                            bool expanded = false) {
-  if (device.recognized || !device.valueCount ||
-      ZigbeeDefinitions::suggestedMapping(device.manufacturer, device.model)) return 0;
-  ZigbeeInterview::Info interview = {};
-  if (!ZigbeeInterview::get(device.ieee, &interview) ||
-      !(interview.signature & ZigbeeInterview::kTuyaSignature)) return 0;
-  for (uint8_t i = 0; i < interview.capabilityCount; ++i)
-    if (interview.capabilities[i].endpoint == device.endpoint &&
-        (interview.capabilities[i].candidates || interview.capabilities[i].confirmed ||
-         interview.capabilities[i].genericCandidates))
-      return 0;
-  uint8_t temperatureCount = 0;
-  uint8_t percentCount = 0;
-  for (uint8_t i = 0; i < device.valueCount; ++i) {
-    const auto &value = device.values[i];
-    if (!value.dp || value.datatype != 0x02) continue;
-    if ((value.value >= 150 && value.value <= 350) ||
-        (value.value >= 1500 && value.value <= 3500)) ++temperatureCount;
-    if (value.value > 0 && value.value <= 100) ++percentCount;
-  }
-  if (temperatureCount != 1) return 0;
+  const auto proposals = tuyaProposals(device);
+  if (!proposals.temperatureCount && !proposals.percentCount) return 0;
   Supla::sendFlash(sender, expanded
                                ? PSTR("<details open><summary>Suggested sources</summary>")
                                : PSTR("<details><summary>Suggested sources</summary>"));
-  Supla::sendFlash(sender, PSTR("<p>Unverified suggestions. Choose ambiguous roles in the source dropdowns.</p>"));
-  uint8_t suggestedDp = 0;
-  char line[180] = {};
+  Supla::sendFlash(sender, PSTR("<p>Suggested meanings are unverified. Ambiguous sources require selection in Configure. Only Save confirms the mapping.</p>"));
+  char line[200] = {};
   for (uint8_t i = 0; i < device.valueCount; ++i) {
     const auto &value = device.values[i];
-    if (!value.dp || value.datatype != 0x02 || value.value <= 0) continue;
-    const bool temperature = (value.value >= 150 && value.value <= 350) ||
-                             (value.value >= 1500 && value.value <= 3500);
-    const bool percentage = value.value <= 100 && percentCount > 0;
-    if (!temperature && !percentage) continue;
+    const uint8_t roles = tuyaPossibleRoles(value);
+    if (!roles) continue;
+    const bool temperature = roles & 1;
     const uint8_t divisor = temperature ? (value.value > 350 ? 100 : 10) : 1;
     snprintf(line, sizeof(line),
              "<p><strong>DP %u</strong>: %s &mdash; %.*f %s%s</p>",
-             value.dp, temperature ? "Suggested temperature" : "Possible humidity / battery",
+             value.dp, temperature ? "Possible temperature" : "Possible humidity / battery",
              temperature ? 1 : 0, static_cast<double>(value.value) / divisor,
-             temperature ? "&deg;C" : "%", temperature ? " (Suggested)" : "");
+             temperature ? "&deg;C" : "%",
+             temperature && proposals.temperature == value.dp ? " (Suggested)" : " (requires confirmation)");
     sender->send(line);
-    if (temperature) {
-      suggestedDp = value.dp;
-      *suggestedDivisor = divisor;
-    }
   }
   Supla::sendFlash(sender, PSTR("</details>"));
-  return suggestedDp;
+  if (proposals.temperature) *suggestedDivisor = proposals.divisor;
+  return proposals.temperature;
 }
 
 struct GenericSuggestions {
@@ -408,24 +444,8 @@ GenericSuggestions genericSuggestions(const ZigbeeBridge::DiscoveredDevice &devi
       result.declared = interview.capabilities[i].candidates;
       result.confirmed = interview.capabilities[i].confirmed;
     }
-  if (result.declared & ZigbeeCapabilities::Temperature) {
-    uint8_t count = 0;
-    for (uint8_t i = 0; i < device.valueCount; ++i) {
-      const auto &value = device.values[i];
-      if (value.dp && value.datatype == 0x02 &&
-          ((value.value > 100 && value.value <= 850) ||
-           (value.value >= -400 && value.value < 0))) {
-        result.temperature = value.dp;
-        ++count;
-      }
-    }
-    if (count != 1) result.temperature = 0;
-  }
-  if (result.declared & ZigbeeCapabilities::Humidity)
-    result.humidity = soleCandidate(device, 0x02, 1, 99);
-  if ((result.declared & ZigbeeCapabilities::Battery) &&
-      result.temperature && result.humidity)
-    result.battery = soleCandidate(device, 0x02, 100, 100);
+  const auto proposals = tuyaProposals(device);
+  result.temperature = proposals.temperature;
   return result;
 }
 
@@ -441,12 +461,10 @@ void sendGenericSuggestions(Supla::WebSender *sender,
   if (!suggestions.declared && !observedIas) return;
   Supla::sendFlash(sender, PSTR("<h4>Measurements and sources</h4>"
                                 "<p><strong>Suggested</strong> values require confirmation "
-                                "against the device display in Configure.</p>"));
+                                "against the device readings in Configure.</p>"));
   const uint8_t capabilities[] = {ZigbeeCapabilities::Temperature,
                                   ZigbeeCapabilities::Humidity,
                                   ZigbeeCapabilities::Battery};
-  const uint8_t dps[] = {suggestions.temperature, suggestions.humidity,
-                         suggestions.battery};
   const char *names[] = {"Temperature", "Humidity", "Battery"};
   const uint16_t clusters[] = {0x0402, 0x0405, 0x0001};
   char line[280] = {};
@@ -458,28 +476,14 @@ void sendGenericSuggestions(Supla::WebSender *sender,
     if (!(suggestions.declared & capabilities[i])) continue;
     const bool verified = suggestions.confirmed & capabilities[i];
     snprintf(line, sizeof(line),
-             "<div style='border:1px solid;padding:12px;margin:12px 0'>"
-             "<h4 style='margin:0 0 8px'>%s</h4><p><strong>%s</strong><br>%s</p>",
-             names[i], verified ? "Confirmed source" : "Awaiting standard data",
+             "<p><strong>%s: %s</strong><br>%s</p>",
+             names[i], verified ? "Standard source observed" : "Declared only",
              verified ? "Standard Zigbee value received."
-                      : "Declared by the device; no valid standard value received.");
+                      : "Awaiting a valid standard reading; no value confirmed.");
     sender->send(line);
-    for (uint8_t valueIndex = 0; dps[i] && valueIndex < device.valueCount; ++valueIndex) {
-      const auto &value = device.values[valueIndex];
-      if (value.dp != dps[i]) continue;
-      const uint8_t divisor = i == 0 ? 10 : 1;
-      snprintf(line, sizeof(line),
-               "<p><strong>Suggested: %.*f %s</strong><br>Tuya DP %u &mdash; not confirmed</p>"
-               "<details><summary>Tuya source details</summary>"
-               "<p>Raw: %ld; divisor: %u; source: TUYA_DP</p></details>",
-               i == 0 ? 1 : 0, static_cast<double>(value.value) / divisor,
-               i == 0 ? "&deg;C" : "%", value.dp,
-               static_cast<long>(value.value), divisor);
-      sender->send(line);
-    }
     snprintf(line, sizeof(line),
              "<details><summary>Zigbee source details</summary>"
-             "<p>Endpoint %u; declared cluster: 0x%04X; source: %s</p></details></div>",
+             "<p>Endpoint %u; declared cluster: 0x%04X; source: %s</p></details>",
              device.endpoint, clusters[i], verified ? "STANDARD_ZCL" : "UNKNOWN");
     sender->send(line);
   }
@@ -807,7 +811,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                        : "cluster declared; awaiting ZCL value");
           sender->send(detail);
         }
-        if (available && device.state != ZigbeeBridge::NetworkState::Saved) {
+        if (available && device.state != ZigbeeBridge::NetworkState::Saved
+#ifdef SUPLA_ZIGBEE_GENERIC
+            && ZigbeeDefinitions::find(interview)
+#endif
+        ) {
           bool endpointAdded = false;
           for (uint8_t savedIndex = 0; savedIndex < ZigbeeBridge::deviceCount(); ++savedIndex) {
             ZigbeeBridge::DeviceInfo saved = {};
@@ -889,11 +897,19 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   if (!ZigbeeBridge::isReady()) {
     Supla::sendFlash(sender, PSTR("<p>Pairing unavailable: Zigbee coordinator is not running. Connect Wi-Fi in normal mode and refresh this page. If the problem persists, check the device log for the coordinator startup error.</p>"));
   } else if (ZigbeeBridge::isPairingOpen()) {
-    Supla::sendFlash(sender, PSTR("<p>Pairing is open for up to 180 seconds.</p>"));
+    Supla::sendFlash(sender, PSTR("<p id='zbPairingWindow'>Pairing is open.</p>"));
   } else {
-    Supla::sendFlash(sender, PSTR("<p>Pairing is closed.</p>"));
+    Supla::sendFlash(sender, PSTR("<p id='zbPairingWindow'>Pairing is closed.</p>"));
   }
 
+  char pairingStatus[320] = {};
+  snprintf(pairingStatus, sizeof(pairingStatus),
+           "<p id='zbPairingStatus' data-seconds='%u'><strong>Time remaining: <span id='zbPairingSeconds'>%u</span> s</strong><br>%s</p>",
+           ZigbeeBridge::pairingSecondsRemaining(), ZigbeeBridge::pairingSecondsRemaining(),
+           ZigbeeBridge::pairingDeviceDetected() ? "Device detected. Check Last discovered device."
+               : ZigbeeBridge::isPairingOpen() ? "Waiting for device..."
+                                             : "No device detected during this pairing window.");
+  if (ZigbeeBridge::isReady()) sender->send(pairingStatus);
   if (ZigbeeBridge::isReady())
     Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                   "<button type='submit' name='zbAction' value='pair'>Pair new device (180 s)</button>"
@@ -908,6 +924,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "<p>Details and profile setup for one device.</p>"));
   ZigbeeBridge::DiscoveredDevice discovered = {};
   bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
+  if (hasDiscovered && discovered.addedToSupla && !wizardStep)
+    hasDiscovered = false;
 #ifdef SUPLA_ZIGBEE_GENERIC
   if ((editingButton || addingButton) && wizardStep) {
     discovered = wizardDevice;
@@ -1097,9 +1115,44 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       }
       const GenericSuggestions suggestions = genericSuggestions(discovered);
       sendGenericSuggestions(sender, discovered, suggestions);
-      if (!wizardStep && !suggestions.declared) {
+      if (!wizardStep) {
         uint8_t suggestedDivisor = 0;
         sendTuyaValuePatterns(sender, discovered, &suggestedDivisor, true);
+        const auto proposals = tuyaProposals(discovered);
+        uint8_t functions = proposals.temperature ? 1 : 0;
+        if (proposals.temperature && proposals.percentCount) functions |= 2;
+        char source[200] = {};
+        Supla::sendFlash(sender, PSTR("<details><summary>Available sources</summary>"));
+        for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+          const auto &value = discovered.values[i];
+          snprintf(source, sizeof(source), "<p>Tuya DP %u / type 0x%02X / raw %ld &mdash; meaning requires confirmation</p>",
+                   value.dp, value.datatype, static_cast<long>(value.value));
+          sender->send(source);
+        }
+        for (uint8_t i = 0; i < discovered.zclValueCount; ++i) {
+          const auto &value = discovered.zclValues[i];
+          if (supportsZclSource(TemperatureSource, value)) functions |= 1;
+          if (supportsZclSource(HumiditySource, value)) functions |= 2;
+          if (supportsZclSource(BinarySource, value)) functions |= 4;
+          snprintf(source, sizeof(source), "<p>ZCL 0x%04X / 0x%04X / type 0x%02X / raw %ld</p>",
+                   value.cluster, value.attribute, value.datatype, static_cast<long>(value.value));
+          sender->send(source);
+        }
+        if (discovered.hasTemperature) functions |= 1;
+        if (discovered.hasHumidity) functions |= 2;
+        Supla::sendFlash(sender, PSTR("</details>"));
+        if (functions && discovered.manufacturer[0] && discovered.model[0]) {
+          Supla::sendFlash(sender, PSTR("<h4>Choose channel function</h4><p>Choose a function, review sources in Configure, then Save.</p><form method='post' action='/zigbee'>"));
+          if (functions & 1)
+            Supla::sendFlash(sender, PSTR("<button name='zbAction' value='configure:1'>Temperature</button>"));
+          if (functions & 2)
+            Supla::sendFlash(sender, PSTR("<button name='zbAction' value='configure:3'>Humidity</button>"));
+          if ((functions & 3) == 3)
+            Supla::sendFlash(sender, PSTR("<button name='zbAction' value='configure:2'>Temperature + humidity</button>"));
+          if (functions & 4)
+            Supla::sendFlash(sender, PSTR("<button name='zbAction' value='configure:4'>Binary sensor</button>"));
+          Supla::sendFlash(sender, PSTR("</form>"));
+        }
       }
 #endif
       if (!wizardStep && discovered.manufacturer[0] && discovered.model[0])
@@ -1157,25 +1210,6 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       Supla::sendFlash(sender, PSTR("</details></details>"));
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
         wizardStep = 0;
-#ifdef SUPLA_ZIGBEE_GENERIC
-      if (!wizardStep && !discovered.addedToSupla && suggestions.confirmed) {
-        const char *prefixes[] = {"addt:", "addh:", "add:"};
-        const char *labels[] = {"temperature", "humidity", "temperature + humidity"};
-        const uint8_t required[] = {ZigbeeCapabilities::Temperature,
-                                    ZigbeeCapabilities::Humidity,
-                                    ZigbeeCapabilities::Temperature | ZigbeeCapabilities::Humidity};
-        for (uint8_t choice = 0; choice < 3; ++choice) {
-          if ((suggestions.confirmed & required[choice]) != required[choice]) continue;
-          snprintf(row, sizeof(row),
-                   "<form method='post' action='/zigbee'><button name='zbAction' value='%s%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Add %s</button></form>",
-                   prefixes[choice], discovered.ieee[7], discovered.ieee[6],
-                   discovered.ieee[5], discovered.ieee[4], discovered.ieee[3],
-                   discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
-                   discovered.endpoint, labels[choice]);
-          sender->send(row);
-        }
-      }
-#endif
       if (!discovered.manufacturer[0] || !discovered.model[0]) {
 #ifdef SUPLA_ZIGBEE_GENERIC
         if (buttonDevice)
@@ -1407,7 +1441,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         const uint8_t suggestedTemperature = suggestions.confirmed & ZigbeeCapabilities::Temperature
                                                  ? 0 : suggestions.temperature
                                                            ? suggestions.temperature : patternTemperature;
-        const uint8_t temperatureDivisor = suggestions.temperature ? 10 : patternDivisor;
+        const uint8_t temperatureDivisor = patternDivisor;
         if (!knownMapping && patternTemperature && suggestedTemperature == patternTemperature &&
             (measurementType == ZigbeeBridge::MeasurementType::Temperature ||
              measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity))
@@ -1423,7 +1457,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         if (measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
           sendSource(sender, BinarySource, discovered,
                            knownMapping ? knownMapping->binaryDp
-                           : soleCandidate(discovered, 0x04, 0, 1));
+#ifdef SUPLA_ZIGBEE_GENERIC
+                                        : 0);
+#else
+                                        : soleCandidate(discovered, 0x04, 0, 1));
+#endif
           sendBinaryFunction(sender, binaryFunction);
         }
         if (measurementType != ZigbeeBridge::MeasurementType::VirtualBinary &&
@@ -1584,18 +1622,21 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       }
     }
   } else {
-    Supla::sendFlash(sender, PSTR("<p>No Zigbee device detected since gateway start. Open pairing and reset the sensor, then refresh this page.</p>"));
+    Supla::sendFlash(sender, PSTR("<p>No newly discovered device awaiting configuration. Devices already added are listed under SUPLA channels.</p>"));
   }
   Supla::sendFlash(sender, PSTR("</div>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
   Supla::sendFlash(sender, PSTR("<button type='button' onclick='zbCopyDiagnostics(this)'>Copy diagnostics</button>"
                                 "<script>function zbCopyDiagnostics(button){"
+                                "var buttons=[];document.getElementById('zbDiagnostics').querySelectorAll('button').forEach(function(b){"
+                                "if(b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden')buttons.push(b.textContent.trim());});"
                                 "var copy=document.getElementById('zbDiagnostics').cloneNode(true);"
                                 "copy.removeAttribute('id');"
                                 "copy.querySelectorAll('script,style,form,button').forEach(function(e){e.remove();});"
                                 "copy.querySelectorAll('details').forEach(function(e){e.open=true;});"
                                 "copy.style.cssText='position:absolute;left:-10000px;top:0;width:600px';"
                                 "document.body.appendChild(copy);var text=copy.innerText;copy.remove();"
+                                "text+='\\n\\nDisplayed buttons\\n'+(buttons.length?buttons.join('\\n'):'None');"
                                 "function done(){button.textContent='Copied';}"
                                 "function fallback(){var area=document.createElement('textarea');"
                                 "area.value=text;area.style.cssText='position:fixed;left:-10000px;top:0';"
@@ -1607,19 +1648,29 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "navigator.clipboard.writeText(text).then(done,fallback);else fallback();"
                                 "}</script>"));
 #endif
-  if (!wizardStep && ZigbeeBridge::isPairingOpen())
-    Supla::sendFlash(sender, PSTR("<script>(function(){"
-                                  "var stopped=false,until=Date.now()+180000;"
+  if (!wizardStep && ZigbeeBridge::isReady())
+    Supla::sendFlash(sender, PSTR("<p id='zbRefreshStatus'>Automatic refresh: waiting...</p><script>(function(){"
+                                  "var stopped=false,status=document.getElementById('zbPairingStatus');"
+                                  "var deadline=Date.now()+Number(status?status.getAttribute('data-seconds'):0)*1000;"
+                                  "var ticker=setInterval(function(){if(stopped){clearInterval(ticker);return;}"
+                                  "var label=document.getElementById('zbPairingSeconds');"
+                                  "if(label)label.textContent=Math.max(0,Math.ceil((deadline-Date.now())/1000));},1000);"
                                   "document.addEventListener('submit',function(){stopped=true;});"
-                                  "function poll(){if(stopped||Date.now()>until)return;"
+                                  "function poll(){if(stopped)return;"
                                   "if(document.hidden){setTimeout(poll,3000);return;}"
                                   "fetch('/zigbee',{cache:'no-store'}).then(function(r){"
                                   "if(!r.ok)throw new Error('refresh');return r.text();"
                                   "}).then(function(html){if(stopped)return;"
                                   "var page=new DOMParser().parseFromString(html,'text/html');"
+                                  "var updated=page.getElementById('zbPairingStatus');"
+                                  "var windowState=page.getElementById('zbPairingWindow'),liveWindow=document.getElementById('zbPairingWindow');"
+                                  "if(windowState&&liveWindow)liveWindow.textContent=windowState.textContent;"
+                                  "var live=document.getElementById('zbPairingStatus');"
+                                  "if(updated&&live){live.innerHTML=updated.innerHTML;"
+                                  "deadline=Date.now()+Number(updated.dataset.seconds)*1000;}"
                                   "var next=page.getElementById('zbDiagnostics');"
                                   "var current=document.getElementById('zbDiagnostics');"
-                                  "if(!next||!current)return;"
+                                  "if(!next||!current)throw new Error('missing diagnostics');"
                                   "if(next.querySelector('[name=zbAction][value=cancel]')){stopped=true;return;}"
                                   "var open=[];current.querySelectorAll('details[open]').forEach(function(d){"
                                   "var summary=d.querySelector('summary');if(summary)open.push(summary.textContent);});"
@@ -1627,7 +1678,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                   "current.querySelectorAll('details').forEach(function(d){"
                                   "var summary=d.querySelector('summary');"
                                   "if(summary&&open.indexOf(summary.textContent)>=0)d.open=true;});"
-                                  "}).catch(function(){}).then(function(){if(!stopped)setTimeout(poll,3000);});"
+                                  "document.getElementById('zbRefreshStatus').textContent='Updated: '+new Date().toLocaleTimeString();"
+                                  "}).catch(function(){if(!stopped)document.getElementById('zbRefreshStatus').textContent='Automatic refresh failed. Retrying...';})"
+                                  ".then(function(){if(!stopped)setTimeout(poll,3000);});"
                                   "}setTimeout(poll,3000);})();</script>"));
   bool hasUnassigned = false;
   for (uint8_t i = 0; i < ZigbeeBridge::networkDeviceCount(); ++i) {
@@ -1912,7 +1965,13 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     localSaveRequested = true;
     return true;
   }
-  if (strcmp(value, "configure") == 0) {
+  uint8_t configureType = 0;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (strncmp(value, "configure:", 10) == 0 && value[10] >= '1' &&
+      value[10] <= '6' && !value[11])
+    configureType = static_cast<uint8_t>(value[10] - '0');
+#endif
+  if (strcmp(value, "configure") == 0 || configureType) {
 #ifdef SUPLA_ZIGBEE_GENERIC
     editingButton = false;
     addingButton = false;
@@ -1922,7 +1981,9 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
         device.manufacturer[0] && device.model[0]) {
       wizardDevice = device;
       memcpy(wizardIeee, device.ieee, sizeof(wizardIeee));
-      wizardStep = 1;
+      wizardStep = configureType ? 2 : 1;
+      if (configureType)
+        measurementType = static_cast<ZigbeeBridge::MeasurementType>(configureType);
       temperature = {};
       humidity = {};
       kpop = {};

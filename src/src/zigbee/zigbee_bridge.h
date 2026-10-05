@@ -181,6 +181,8 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
                       const LocalBinding bindings[3]);
 bool isReady();
 bool isPairingOpen();
+uint16_t pairingSecondsRemaining();
+bool pairingDeviceDetected();
 bool openPairing();
 bool restartRequired();
 bool restartGateway();

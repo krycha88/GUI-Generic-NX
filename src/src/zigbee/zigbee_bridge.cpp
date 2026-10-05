@@ -203,6 +203,7 @@ bool restartPending = false;
 bool pairingAllowed = false;
 bool pairingClosePending = false;
 uint32_t pairingUntil = 0;
+bool pairingDetected = false;
 bool leavePending = false;
 uint8_t leavingIeee[8] = {};
 
@@ -1994,6 +1995,7 @@ void loop() {
                    static_cast<unsigned>(ESP.getFreeHeap()));
   }
   if (interviewCompleted && interview.endpointCount) {
+    if (isPairingOpen()) pairingDetected = true;
     const auto *definition = ZigbeeDefinitions::find(interview);
 #ifdef SUPLA_ZIGBEE_GENERIC
     if (!definition &&
@@ -2529,11 +2531,11 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
   }
 #endif
   if (!configuredButtonCount ||
-      recordCount + configuredButtonCount > kMaxSensors
+      (recordCount + configuredButtonCount > kMaxSensors
 #ifdef SUPLA_ZIGBEE_GENERIC
       && !updatingButton
 #endif
-      ) {
+      )) {
     SUPLA_LOG_WARNING("Zigbee button mapping rejected: no configured buttons or free records");
     return false;
   }
@@ -2980,6 +2982,12 @@ bool setKpopUnit(const uint8_t ieee[8], uint8_t endpoint, uint8_t unit) {
 bool isReady() { return stackStarted && !stackStopped && !restartScheduled; }
 
 bool isPairingOpen() { return isReady() && pairingAllowed; }
+uint16_t pairingSecondsRemaining() {
+  if (!isPairingOpen()) return 0;
+  const int32_t remaining = static_cast<int32_t>(pairingUntil - millis());
+  return remaining > 0 ? (remaining + 999) / 1000 : 0;
+}
+bool pairingDeviceDetected() { return pairingDetected; }
 
 bool restartRequired() { return restartPending; }
 
@@ -2997,6 +3005,7 @@ bool openPairing() {
   esp_zb_lock_release();
   pairingClosePending = false;
   pairingUntil = millis() + 180000;
+  pairingDetected = false;
   pairingAllowed = true;
   SUPLA_LOG_INFO("Zigbee pairing open for 180 seconds");
   return true;
