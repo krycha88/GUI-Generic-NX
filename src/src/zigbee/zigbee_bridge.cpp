@@ -1163,7 +1163,8 @@ void receiveKpopZcl(const uint8_t ieee[8], uint8_t sourceEndpoint,
 }
 
 #ifdef SUPLA_ZIGBEE_GENERIC
-void observeGenericCommand(const ZigbeeBridge::LastCommand &command);
+void observeGenericCommand(const ZigbeeBridge::LastCommand &command,
+                           bool allowButtonEvidence = true);
 bool dispatchLearnedCommand(const ZigbeeBridge::LastCommand &command);
 bool genericButtonDevice(const uint8_t ieee[8]);
 #endif
@@ -1411,7 +1412,8 @@ bool genericButtonDevice(const uint8_t ieee[8]) {
          findStoredProfile(interview.manufacturer, interview.model) < 0;
 }
 
-void observeGenericCommand(const ZigbeeBridge::LastCommand &command) {
+void observeGenericCommand(const ZigbeeBridge::LastCommand &command,
+                           bool allowButtonEvidence) {
   if (!command.endpoint || command.capturedLength > sizeof(command.payload) ||
       command.payloadLength != command.capturedLength ||
       !genericButtonDevice(command.ieee)) return;
@@ -1421,10 +1423,9 @@ void observeGenericCommand(const ZigbeeBridge::LastCommand &command) {
       (command.cluster == 0x0008 && command.command <= 9) ||
       (command.cluster == 0x0005 && command.command == 0x05) ||
       (command.cluster == 0x0012 && command.command == 0xFE) ||
-      (command.cluster == 0x0500 && command.command == 0 && command.capturedLength >= 6) ||
       (command.cluster == 0xEF00 && command.command == 0xFF && command.capturedLength == 6 &&
        (command.payload[1] == 0x01 || command.payload[1] == 0x04));
-  if (buttonLike && ((discoveryPresent && memcmp(discovered.ieee, command.ieee, 8) == 0) ||
+  if (allowButtonEvidence && buttonLike && ((discoveryPresent && memcmp(discovered.ieee, command.ieee, 8) == 0) ||
                     (buttonLearning.active && memcmp(buttonLearning.ieee, command.ieee, 8) == 0))) {
     uint8_t evidenceSlot = 0;
     for (uint8_t i = 0; i < 4; ++i) {
@@ -1540,7 +1541,7 @@ bool receiveTuya(esp_zb_apsde_data_ind_t frame) {
         event.payload[1] = type;
         for (uint8_t i = 0; i < 4; ++i)
           event.payload[2 + i] = static_cast<uint32_t>(value) >> (8 * i);
-        observeGenericCommand(event);
+        observeGenericCommand(event, false);
         dispatchLearnedCommand(event);
       }
 #endif
@@ -1766,7 +1767,8 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       const int stored = findRecord(command.ieee, frame.src_endpoint);
       const bool matched = dispatchLearnedCommand(command);
 #ifdef SUPLA_ZIGBEE_GENERIC
-      if (command.cluster != ZigbeeTuya::kCluster) observeGenericCommand(command);
+      if (command.cluster != ZigbeeTuya::kCluster)
+        observeGenericCommand(command, !iasZoneCommand);
 #endif
       if (!matched && !iasZoneCommand)
 #ifdef SUPLA_ZIGBEE_GENERIC
