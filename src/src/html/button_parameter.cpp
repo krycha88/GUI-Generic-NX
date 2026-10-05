@@ -4,6 +4,12 @@
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#ifdef SUPLA_BUTTON
+#include "../device/channel_manager.h"
+#include <supla/storage/config_tags.h>
+
+extern ChannelManager cm;
+#endif
 #include "web_message.h"
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
 #include "../io_expander/io_expander.h"
@@ -504,6 +510,20 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
           config.channels[i].buttonType &= BUTTON_CONFIG_DISABLED;
 
         saveChannels();
+#ifdef SUPLA_BUTTON
+        auto *btn = cm.getButtonByChannelNumber(config.channels[i].suplaChannelNumber);
+        auto *cfg = Supla::Storage::ConfigInstance();
+        if (btn && cfg) {
+          char configKey[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+          Supla::Config::generateKey(configKey, btn->getButtonNumber(), Supla::ConfigTag::BtnTypeTag);
+          const uint8_t buttonType = config.channels[i].buttonType & BUTTON_TYPE_MASK;
+          int32_t storedType = 0;
+          if (!cfg->getInt32(configKey, &storedType) || storedType != buttonType) {
+            cfg->setInt32(configKey, buttonType);
+            cfg->saveWithDelay(500);
+          }
+        }
+#endif
         SUPLA_LOG_DEBUG("Button type GPIO %d -> %d", gpio, config.channels[i].buttonType);
       }
 

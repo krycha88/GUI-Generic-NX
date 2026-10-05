@@ -231,6 +231,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
     return;
 
   auto *btn = new Supla::Control::Button(c.gpio, pullup, activeLow);
+  const uint8_t buttonType = c.buttonType & BUTTON_TYPE_MASK;
+  btn->setButtonType(static_cast<Supla::Control::Button::ButtonType>(buttonType));
 
   const auto function = getButtonFunction(c.gpio);
   const bool useConfigMode = (c.buttonType & BUTTON_CONFIG_DISABLED) == 0;
