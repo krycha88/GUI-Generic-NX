@@ -1659,6 +1659,41 @@ bool sendIasEnrollLocked(uint16_t shortAddress, uint8_t endpoint,
 }
 
 bool apsHandler(esp_zb_apsde_data_ind_t frame) {
+  if (frame.cluster_id == ZigbeeTuya::kCluster && frame.asdu) {
+    uint8_t ieee[8] = {};
+    if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) == ESP_OK) {
+      const char *result = "Rejected: APS status/profile/endpoint";
+      uint16_t decodedCount = 0;
+      if (frame.status == 0 && frame.profile_id == ESP_ZB_AF_HA_PROFILE_ID &&
+          frame.dst_endpoint == 1 && frame.src_endpoint) {
+        uint16_t offset = 0;
+        if (ZigbeeTuya::gatewayStatusRequested(frame.asdu, frame.asdu_length)) {
+          result = "Gateway status request (not a DP report)";
+        } else if (!ZigbeeTuya::begin(frame.asdu, frame.asdu_length, &offset)) {
+          result = "Rejected: ZCL header, command or report length";
+        } else {
+          ZigbeeTuya::Report report = {};
+          for (uint16_t i = 0; i < frame.asdu_length / 4 &&
+                               ZigbeeTuya::next(frame.asdu, frame.asdu_length, &offset, &report); ++i)
+            ++decodedCount;
+          result = decodedCount ? "Decoded supported DPs; see received values above"
+                                : "No supported DPs decoded (type/length or malformed data)";
+        }
+      }
+      portENTER_CRITICAL(&readingsLock);
+      if (discoveryPresent && discovered.endpoint == frame.src_endpoint &&
+          memcmp(discovered.ieee, ieee, sizeof(ieee)) == 0) {
+        auto &diagnostic = discovered.tuyaDiagnostic;
+        diagnostic.length = frame.asdu_length;
+        diagnostic.capturedLength = frame.asdu_length > sizeof(diagnostic.frame)
+                                        ? sizeof(diagnostic.frame) : frame.asdu_length;
+        memcpy(diagnostic.frame, frame.asdu, diagnostic.capturedLength);
+        diagnostic.decodedCount = decodedCount;
+        diagnostic.result = result;
+      }
+      portEXIT_CRITICAL(&readingsLock);
+    }
+  }
   if (frame.status == 0 && frame.profile_id == ESP_ZB_AF_HA_PROFILE_ID &&
       frame.src_endpoint && frame.asdu && frame.asdu_length >= 3 &&
       (frame.asdu[0] & 0x03) == 0x01) {

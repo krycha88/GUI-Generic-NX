@@ -55,6 +55,16 @@ channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cl
 are added as SUPLA ActionTrigger channels after interview and restart.
 Single, double and hold presses map to the corresponding SUPLA actions;
 enable the desired actions in SUPLA to receive them.
+Under **Last discovered device > Received values (raw Tuya DPs)**,
+expand **Last Tuya frame (EF00)** below the received values to inspect
+the last EF00 frame for that device and endpoint. This section is available
+even for unrecognized devices with no decoded DPs and shows a message if no
+EF00 frame has been captured. The display includes the ZCL command,
+frame HEX (header and payload), decoded DP count and decoder result.
+Capture is limited to 256 bytes; longer frames are explicitly marked as truncated.
+Decoded DP values above the frame are the latest values collected across reports.
+Diagnostics use RAM only, are cleared when discovery switches to another device
+or after reboot, and require no additional compile-time flag beyond `SUPLA_ZIGBEE`.
 With `SUPLA_ZIGBEE_GENERIC`, unknown devices also show **Observed command patterns**.
 Up to four candidate fingerprints are retained for the active learning session,
 with endpoint, cluster, command, payload and a saturating occurrence count. On/Off and Level

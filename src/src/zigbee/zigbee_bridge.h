@@ -78,6 +78,13 @@ struct DiscoveredDevice {
   char model[33];
   RawDp values[12];
   uint8_t valueCount;
+  struct {
+    uint8_t frame[256];
+    uint16_t length;
+    uint16_t capturedLength;
+    uint16_t decodedCount;
+    const char *result;
+  } tuyaDiagnostic;
   RawZcl zclValues[8];
   uint8_t zclValueCount;
   bool recognized;
