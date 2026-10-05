@@ -1157,42 +1157,6 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                  added ? "Learn actions" : "Add ActionTrigger", endpoint);
         sender->send(candidate);
       }
-      if (!wizardStep) {
-        uint8_t manualEndpoints[8] = {};
-        uint8_t manualCount = 0;
-        auto addEndpoint = [&](uint8_t endpoint) {
-          if (!endpoint || manualCount >= sizeof(manualEndpoints)) return;
-          for (uint8_t i = 0; i < manualCount; ++i)
-            if (manualEndpoints[i] == endpoint) return;
-          manualEndpoints[manualCount++] = endpoint;
-        };
-        for (uint8_t i = 0; deviceInterview.hasDetails && i < deviceInterview.endpointCount; ++i)
-          addEndpoint(deviceInterview.endpoints[i].id);
-        for (uint8_t i = 0; i < endpointCount; ++i) addEndpoint(buttonEndpoints[i]);
-        ZigbeeBridge::LastCommand observed = {};
-        if (ZigbeeBridge::getDeviceLastCommand(discovered.ieee, &observed))
-          addEndpoint(observed.endpoint);
-        for (uint8_t i = 1; i < manualCount; ++i)
-          for (uint8_t j = i; j > 0 && manualEndpoints[j] < manualEndpoints[j - 1]; --j) {
-            const uint8_t endpoint = manualEndpoints[j];
-            manualEndpoints[j] = manualEndpoints[j - 1];
-            manualEndpoints[j - 1] = endpoint;
-          }
-        if (manualCount)
-          Supla::sendFlash(sender, PSTR("<details><summary>Endpoint configuration (manual)</summary>"
-                                        "<p>Choose only if this endpoint belongs to a button. This is not automatic device recognition. Nothing is saved until Save.</p>"));
-        for (uint8_t i = 0; i < manualCount; ++i) {
-          ZigbeeBridge::ButtonConfiguration saved = {};
-          if (savedButtonConfiguration(discovered.ieee, manualEndpoints[i], &saved)) continue;
-          char action[260] = {};
-          snprintf(action, sizeof(action), "<form method='post' action='/zigbee'><button name='zbAction' value='configurebutton:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Configure as button &mdash; EP%u</button></form>",
-                   discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
-                   discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
-                   manualEndpoints[i], manualEndpoints[i]);
-          sender->send(action);
-        }
-        if (manualCount) Supla::sendFlash(sender, PSTR("</details>"));
-      }
       const GenericSuggestions suggestions = genericSuggestions(discovered);
       sendGenericSuggestions(sender, discovered, suggestions);
       if (!wizardStep) {
@@ -2023,8 +1987,7 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
 #ifdef SUPLA_ZIGBEE_GENERIC
   uint8_t buttonIeee[8] = {};
   uint8_t buttonEndpoint = 0;
-  const bool manualButton = parseDevice(value, "configurebutton:", buttonIeee, &buttonEndpoint);
-  const bool addButton = manualButton || parseDevice(value, "addbutton:", buttonIeee, &buttonEndpoint);
+  const bool addButton = parseDevice(value, "addbutton:", buttonIeee, &buttonEndpoint);
   if (addButton || parseDevice(value, "editbutton:", buttonIeee, &buttonEndpoint)) {
     ZigbeeInterview::Info interview = {};
     if (!ZigbeeInterview::get(buttonIeee, &interview)) return false;
@@ -2039,13 +2002,6 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     }
     ZigbeeBridge::LastCommand evidence = {};
     bool endpointKnown = ZigbeeBridge::getButtonEvidence(buttonIeee, buttonEndpoint, &evidence);
-    if (manualButton) {
-      for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i)
-        endpointKnown |= interview.endpoints[i].id == buttonEndpoint;
-      if (ZigbeeBridge::getDeviceLastCommand(buttonIeee, &evidence))
-        endpointKnown |= evidence.endpoint == buttonEndpoint;
-      if (ZigbeeDefinitions::suggestedMapping(interview.manufacturer, interview.model)) return false;
-    }
     if (addButton ? found || !endpointKnown
                   : !found) return false;
     wizardDevice = {};
