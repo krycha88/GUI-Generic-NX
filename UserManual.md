@@ -1,5 +1,29 @@
 # SuplaDeviceGUI user manual
 
+## BTNADC template import and export
+
+Enable `-D SUPLA_BTNADC` together with `SUPLA_BUTTON` to import and export
+`"BTNADC":[750,500,250]` in board templates. Values retain their order and must
+be integers from 0 to 4095. ESP8266 supports up to three buttons; ESP32 supports
+up to fourteen. The array describes exactly one resistor ladder input.
+
+A legacy ESP8266 template with thirteen GPIO entries and BTNADC creates the
+ladder on A0. Other templates, including ESP32 templates, must explicitly assign
+the resistor ladder function (`4704`) to one GPIO. Export includes that GPIO and
+the configured ADC values. Multiple ladder inputs cannot be represented by this
+flat array and produce the existing unsupported-template warning on export.
+
+Imported buttons use tolerance 30, the legacy button function and the ladder's
+control group. Adjust each button's group and other settings in Button Parameters.
+BTNADC exports target values only; tolerances, functions and individual groups
+are not part of this format. Without SUPLA_BTNADC, BTNADC is neither read nor
+exported, and the existing ladder configuration remains available.
+
+Storage reuses the existing versioned `ladderConfig` blob and its backup path;
+no new keys are added. One ESP8266 ladder costs 11 bytes for one button or
+25 bytes for the maximum three buttons, excluding storage overhead. A separate
+blob or per-field keys would add storage overhead without providing extra data.
+
 ## INA219 DC energy meter (ESP8266 and ESP32)
 
 Enable `-D SUPLA_INA219`. PlatformIO uses `Adafruit INA219` 1.2.3;
