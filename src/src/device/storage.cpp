@@ -160,15 +160,15 @@ bool isButtonFunctionValid(int32_t value) {
 }
 
 ButtonFunction getButtonFunction(int gpio) {
-  char key[20];
-  snprintf(key, sizeof(key), "btnFunc%d", gpio);
-  int32_t value = BUTTON_FUNCTION_LEGACY;
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg)
-    cfg->getInt32(key, &value);
-  if (!isButtonFunctionValid(value))
-    value = BUTTON_FUNCTION_LEGACY;
-  return static_cast<ButtonFunction>(value);
+  for (uint8_t i = 0; i < config.channelCount; i++) {
+    const auto &channel = config.channels[i];
+    if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
+                                 channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
+      const uint8_t value = (channel.buttonType & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
+      return isButtonFunctionValid(value) ? static_cast<ButtonFunction>(value) : BUTTON_FUNCTION_LEGACY;
+    }
+  }
+  return BUTTON_FUNCTION_LEGACY;
 }
 
 namespace {
