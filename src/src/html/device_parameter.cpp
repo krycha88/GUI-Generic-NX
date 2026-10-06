@@ -1,6 +1,7 @@
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#include "../io_expander/io_expander.h"
 #include "../network/flash_web.h"
 #include "web_message.h"
 #include "device_parameter.h"
@@ -87,7 +88,11 @@ static bool hasChannelCapacity(ChannelType type) {
   if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_RESISTOR_LADDER)
     return count < MAX_BUTTON_CHANNELS;
   if (type == CHANNEL_HVAC)
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+    return count + Supla::IoExpander::hvacCount() < MAX_HVAC_CHANNELS;
+#else
     return count < MAX_HVAC_CHANNELS;
+#endif
   return true;
 }
 

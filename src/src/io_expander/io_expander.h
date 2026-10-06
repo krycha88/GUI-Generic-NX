@@ -1,5 +1,11 @@
 #pragma once
 
+#include <supla/io/io_pin.h>
+
+namespace DeviceIo {
+Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int device = -1);
+}
+
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 
 #include "../network/custom_html_element.h"
@@ -39,6 +45,7 @@ enum PinFunction : uint8_t {
   PIN_RGBW_W,
   PIN_CCT_WARM,
   PIN_CCT_COLD,
+  PIN_HVAC,
 };
 
 struct __attribute__((packed)) DeviceConfig {
@@ -56,6 +63,8 @@ struct __attribute__((packed)) PinConfig {
   uint8_t flags;
 };
 
+constexpr uint8_t FLAG_INVERTED = 0x01;
+
 constexpr uint8_t MAX_DEVICES = 4;
 #ifdef ARDUINO_ARCH_ESP8266
 constexpr uint8_t MAX_PINS = 16;
@@ -64,6 +73,10 @@ constexpr uint8_t MAX_PINS = 32;
 #endif
 
 void load();
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+uint8_t hvacCount();
+#endif
+const PinConfig *getPinConfig(uint8_t index);
 void setup();
 void connectButtons(ChannelManager &manager);
 #if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)

@@ -2,6 +2,7 @@
 
 #include <Wire.h>
 #include <SuplaDevice.h>
+#include <supla/io/io_pin.h>
 
 #ifdef SUPLA_RELAY
 #include <supla/control/relay.h>
@@ -170,9 +171,8 @@ struct Hlw8012Entry {
 #ifdef SUPLA_HVAC
 struct HvacEntry {
   Supla::Control::HvacBase *ptr = nullptr;
-  int8_t outputGpio = -1;
+  Supla::Control::OutputInterface *output = nullptr;
   int8_t thermometerChannel = -1;
-  bool highIsOn = false;
 };
 #endif
 

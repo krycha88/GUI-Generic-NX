@@ -1,7 +1,5 @@
 #include "channel_manager.h"
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #include "../io_expander/io_expander.h"
-#endif
 #include "../display/oled.h"
 #include "../sensor/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
@@ -113,7 +111,8 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_HVAC
       case CHANNEL_HVAC:
-        processHvac(c);
+        processHvac(DeviceIo::resolveIoPin(c.gpio, channelIsInverted(c.type)),
+                    c.suplaChannelNumber);
         break;
 #endif
 
@@ -409,15 +408,22 @@ void ChannelManager::processDs18(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_HVAC
-void ChannelManager::processHvac(const ChannelConfig &c) {
-  if (hvacs.full() && hvacs.find(c.suplaChannelNumber) == hvacs.end()) {
-    SUPLA_LOG_WARNING("HVAC map full, skipping channel %u", c.suplaChannelNumber);
+void ChannelManager::processHvac(Supla::Io::IoPin output, uint8_t channel) {
+  if (!output.isSet()) {
+    SUPLA_LOG_ERROR("HVAC channel %u: output unavailable; disabled", channel);
     return;
   }
-  auto &entry = hvacs[c.suplaChannelNumber];
-  entry.outputGpio = c.gpio;
+  if (hvacs.full() && hvacs.find(channel) == hvacs.end()) {
+    SUPLA_LOG_WARNING("HVAC map full, skipping channel %u", channel);
+    return;
+  }
+  auto &entry = hvacs[channel];
+  if (entry.output) {
+    SUPLA_LOG_ERROR("HVAC channel %u: duplicate output", channel);
+    return;
+  }
+  entry.output = new Supla::Control::InternalPinOutput(output);
   entry.thermometerChannel = findFirstThermometerChannel();
-  entry.highIsOn = channelIsInverted(c.type);
 }
 
 int16_t ChannelManager::findFirstThermometerChannel() const {
@@ -605,7 +611,12 @@ void ChannelManager::initRelays() {
 
     bool highIsOn = !relayEntry.activeLow;
 
-    auto *relay = new Supla::Control::Relay(relayEntry.relayGpio, highIsOn);
+    const auto pin = DeviceIo::resolveIoPin(relayEntry.relayGpio, highIsOn);
+    if (!pin.isSet()) {
+      SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", entry.first);
+      continue;
+    }
+    auto *relay = new Supla::Control::Relay(pin);
     relay->keepTurnOnDuration();
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
@@ -796,7 +807,13 @@ void ChannelManager::initRollers() {
     if (rs.relayUpPin == 0xFF || rs.relayDownPin == 0xFF)
       continue;
 
-    auto *ptr = new Supla::Control::RollerShutter(rs.relayUpPin, rs.relayDownPin, false);
+    const auto up = DeviceIo::resolveIoPin(rs.relayUpPin, false);
+    const auto down = DeviceIo::resolveIoPin(rs.relayDownPin, false);
+    if (!up.isSet() || !down.isSet()) {
+      SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", rs.suplaChannel);
+      continue;
+    }
+    auto *ptr = new Supla::Control::RollerShutter(up, down);
     ptr->addTiltFunctions();
     ptr->getChannel()->setChannelNumber(rs.suplaChannel);
     rs.ptr = ptr;
@@ -806,14 +823,19 @@ void ChannelManager::initRollers() {
 
 #ifdef SUPLA_HVAC
 void ChannelManager::initHvacs() {
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
+  for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+    const auto *pin = Supla::IoExpander::getPinConfig(i);
+    if (!pin) break;
+    if (pin->function == Supla::IoExpander::PIN_HVAC)
+      processHvac(DeviceIo::resolveIoPin(pin->pin, !(pin->flags & Supla::IoExpander::FLAG_INVERTED), pin->deviceSlot),
+                  pin->suplaChannel);
+  }
+#endif
   for (auto &entry : hvacs) {
     auto &hvacConfig = entry.second;
-    if (hvacConfig.outputGpio < 0)
-      continue;
-
-    auto *output = new Supla::Control::InternalPinOutput(
-        hvacConfig.outputGpio, hvacConfig.highIsOn);
-    auto *hvac = new Supla::Control::HvacBase(output);
+    if (!hvacConfig.output) continue;
+    auto *hvac = new Supla::Control::HvacBase(hvacConfig.output);
     hvac->getChannel()->setChannelNumber(entry.first);
     hvac->setHeatingAndCoolingSupported(true);
     hvac->setTemperatureRoomMin(500);

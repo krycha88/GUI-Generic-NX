@@ -274,6 +274,24 @@ Parameters page shows the updated outputs.
 
 ## I/O expanders
 
+With `SUPLA_HVAC` and at least one of
+`SUPLA_PCF8574` / `SUPLA_MCP23017`, **HVAC thermostat output** is available
+in the pin function list on the I/O Expanders page, beside Relay and Button.
+Select it for a free expander pin to create a thermostat. A pin has one function;
+changing an existing input/output function replaces it. The existing inversion
+setting selects output polarity (default Active HIGH, inverted Active LOW).
+Saving restarts the device. An expander missing at startup disables its HVAC
+channel and produces a SUPLA error log; reconnect it and restart to restore HVAC.
+Digital relay and roller shutter outputs use the same startup availability
+check and remain disabled when their expander is missing. Configuration can
+be saved while hardware is disconnected; availability is checked at startup.
+PCA9685 PWM pins are excluded. Local HVAC GPIO assignment remains on the main
+GPIO page. Both sources share the limit of 2 thermostats on ESP8266 / 4 on ESP32.
+Each thermostat currently has one control output. Expander HVAC uses the
+existing compact `ioExpanders` blob and is included in backup/restore.
+Firmware without this feature cannot load an expander blob containing HVAC
+pin functions; remove those functions before downgrading.
+
 `SUPLA_PCF8574` enables PCF8574/A expanders, `SUPLA_MCP23017` enables
 MCP23017 expanders, and `SUPLA_PCA9685` enables the 16-channel PCA9685 PWM
 controller. When any flag is enabled, the **I/O Expanders** page is

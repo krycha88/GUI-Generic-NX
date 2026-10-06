@@ -99,7 +99,7 @@ class ChannelManager {
 #endif
 
 #ifdef SUPLA_HVAC
-  void processHvac(const ChannelConfig &c);
+  void processHvac(Supla::Io::IoPin output, uint8_t channel);
   int16_t findFirstThermometerChannel() const;
 #endif
 

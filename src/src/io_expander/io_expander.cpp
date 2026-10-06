@@ -1,4 +1,9 @@
 #include "io_expander.h"
+#include <Arduino.h>
+#include <supla/log_wrapper.h>
+#ifdef ARDUINO_ARCH_ESP32
+#include <driver/gpio.h>
+#endif
 
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 
@@ -11,8 +16,8 @@
 #endif
 
 #include <SuplaDevice.h>
+#include <Wire.h>
 #include <supla/actions.h>
-#include <supla/log_wrapper.h>
 #include <supla/control/action_trigger.h>
 #include <supla/control/button.h>
 #include <supla/control/relay.h>
@@ -45,7 +50,6 @@ namespace {
 
 constexpr char kConfigKey[] = "ioExpanders";
 constexpr uint8_t kConfigVersion = 1;
-constexpr uint8_t FLAG_INVERTED = 0x01;
 constexpr uint8_t BUTTON_TYPE_MASK = 0x06;
 constexpr uint8_t BUTTON_TYPE_SHIFT = 1;
 constexpr uint8_t BUTTON_FUNCTION_MASK = 0x38;
@@ -144,6 +148,9 @@ const char *deviceName(DeviceType type) {
 }
 
 const char *functionName(PinFunction function) {
+#ifdef SUPLA_HVAC
+  if (function == PIN_HVAC) return "HVAC thermostat output";
+#endif
   if (function == PIN_RELAY) return "Relay";
   if (function == PIN_BUTTON) return "Button";
   if (function == PIN_BINARY_SENSOR) return "Binary sensor";
@@ -179,6 +186,9 @@ bool isPwmFunction(PinFunction function) {
 }
 
 SuplaBase baseForFunction(PinFunction function) {
+#ifdef SUPLA_HVAC
+  if (function == PIN_HVAC) return BASE_THERMOSTAT;
+#endif
   if (function == PIN_RELAY) return BASE_RELAY;
   if (function == PIN_BUTTON) return BASE_BUTTON;
   if (function == PIN_BINARY_SENSOR) return BASE_BINARY_SENSOR;
@@ -192,6 +202,9 @@ SuplaBase baseForFunction(PinFunction function) {
 }
 
 bool isFunctionEnabled(PinFunction function) {
+#ifdef SUPLA_HVAC
+  if (function == PIN_HVAC) return true;
+#endif
   if (function >= PIN_RELAY && function <= PIN_BINARY_SENSOR) return true;
 #ifdef SUPLA_ROLLERSHUTTER
   if (isRollerFunction(function)) return true;
@@ -232,6 +245,12 @@ bool isAddressAllowed(DeviceType type, uint8_t address) {
 }
 
 bool validate() {
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+  uint8_t totalHvacs = hvacCount();
+  for (uint8_t i = 0; i < config.channelCount; ++i)
+    if (channelBase(config.channels[i].type) == CHANNEL_HVAC) ++totalHvacs;
+  if (totalHvacs > MAX_HVAC_CHANNELS) return false;
+#endif
   for (uint8_t i = 0; i < deviceCount; ++i) {
     if (!isDeviceTypeEnabled(devices[i].type) || devices[i].slot >= MAX_DEVICES ||
         !isAddressAllowed(devices[i].type, devices[i].address)) return false;
@@ -244,6 +263,11 @@ bool validate() {
     if (!device || pins[i].group > 32 ||
         !isFunctionAllowed(device->type, pins[i].function) ||
         pins[i].pin >= (device->type == DEVICE_PCF8574 ? 8 : 16)) return false;
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+    if (pins[i].function == PIN_HVAC &&
+        (pins[i].suplaChannel < BASE_THERMOSTAT ||
+         pins[i].suplaChannel >= BASE_ELECTRICITY_METER)) return false;
+#endif
     for (uint8_t j = i + 1; j < pinCount; ++j) {
       if (pins[i].deviceSlot == pins[j].deviceSlot &&
           pins[i].pin == pins[j].pin) return false;
@@ -337,6 +361,16 @@ uint8_t findChannelForGroup(uint8_t group,
 
 }  // namespace
 
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+uint8_t hvacCount() {
+  uint8_t count = 0;
+  for (uint8_t i = 0; i < pinCount; ++i)
+    if (pins[i].function == PIN_HVAC) ++count;
+  return count;
+}
+
+#endif
+
 void load() {
   deviceCount = 0;
   pinCount = 0;
@@ -371,6 +405,10 @@ bool isChannelUsed(uint8_t channel) {
   return false;
 }
 
+const PinConfig *getPinConfig(uint8_t index) {
+  return index < pinCount ? &pins[index] : nullptr;
+}
+
 void setup() {
   for (uint8_t i = 0; i < deviceCount; ++i) {
     const auto &device = devices[i];
@@ -401,15 +439,13 @@ void setup() {
       if (pins[i].function == PIN_ROLLER_SHUTTER_UP) up = &pins[i];
       else if (pins[i].function == PIN_ROLLER_SHUTTER_DOWN) down = &pins[i];
     }
-    if (!up || !down || up->deviceSlot >= MAX_DEVICES ||
-        down->deviceSlot >= MAX_DEVICES) continue;
-    auto *upIo = ioDevices[up->deviceSlot];
-    auto *downIo = ioDevices[down->deviceSlot];
-    if (!upIo || !downIo) continue;
-    Supla::Io::IoPin upPin(up->pin, upIo);
-    Supla::Io::IoPin downPin(down->pin, downIo);
-    upPin.setActiveHigh(!(up->flags & FLAG_INVERTED));
-    downPin.setActiveHigh(!(down->flags & FLAG_INVERTED));
+    if (!up || !down) continue;
+    const auto upPin = DeviceIo::resolveIoPin(up->pin, !(up->flags & FLAG_INVERTED), up->deviceSlot);
+    const auto downPin = DeviceIo::resolveIoPin(down->pin, !(down->flags & FLAG_INVERTED), down->deviceSlot);
+    if (!upPin.isSet() || !downPin.isSet()) {
+      SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", up->suplaChannel);
+      continue;
+    }
     auto *roller = new Supla::Control::RollerShutter(upPin, downPin, true);
     roller->getChannel()->setChannelNumber(up->suplaChannel);
     rollerByGroup[group] = roller;
@@ -448,9 +484,13 @@ void setup() {
 
   for (uint8_t i = 0; i < pinCount; ++i) {
     const auto &pin = pins[i];
-    auto *io = pin.deviceSlot < MAX_DEVICES ? ioDevices[pin.deviceSlot] : nullptr;
-    if (!io || pin.function != PIN_RELAY) continue;
-    auto *relay = new Supla::Control::Relay(io, pin.pin, !(pin.flags & FLAG_INVERTED));
+    if (pin.function != PIN_RELAY) continue;
+    const auto output = DeviceIo::resolveIoPin(pin.pin, !(pin.flags & FLAG_INVERTED), pin.deviceSlot);
+    if (!output.isSet()) {
+      SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", pin.suplaChannel);
+      continue;
+    }
+    auto *relay = new Supla::Control::Relay(output);
     relay->keepTurnOnDuration();
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
@@ -701,7 +741,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       sender->labeledField(key, "Function", [&]() {
         sender->selectInput(key, key, [&]() {
           sender->selectOption(PIN_NONE, functionName(PIN_NONE), !pinCfg);
-          for (uint8_t f = PIN_RELAY; f <= PIN_CCT_COLD; ++f) {
+          for (uint8_t f = PIN_RELAY; f <= PIN_HVAC; ++f) {
             const auto function = static_cast<PinFunction>(f);
             if (isFunctionAllowed(device->type, function))
               sender->selectOption(f, functionName(function),
@@ -848,3 +888,45 @@ void Parameter::onProcessingEnd() {
 }  // namespace Supla
 
 #endif
+
+namespace DeviceIo {
+
+Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int deviceSlot) {
+  Supla::Io::Base *io = nullptr;
+  bool valid = pin >= 0;
+  if (deviceSlot == -1) {
+#ifdef ARDUINO_ARCH_ESP32
+    valid = valid && GPIO_IS_VALID_OUTPUT_GPIO(pin);
+#else
+    valid = valid && pin <= 16;
+#endif
+  } else {
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+    using namespace Supla::IoExpander;
+    const auto *device = deviceSlot >= 0 && deviceSlot < MAX_DEVICES ? findDevice(deviceSlot) : nullptr;
+    valid = valid && device && isDeviceTypeEnabled(device->type) &&
+            (device->type == DEVICE_PCF8574 || device->type == DEVICE_MCP23017) &&
+            pin < (device->type == DEVICE_PCF8574 ? 8 : 16);
+    if (valid) {
+      io = ioDevices[deviceSlot];
+      valid = io != nullptr;
+      if (valid) {
+        Wire.beginTransmission(device->address);
+        valid = Wire.endTransmission() == 0;
+      }
+    }
+#else
+    valid = false;
+#endif
+  }
+  if (!valid) {
+    SUPLA_LOG_ERROR("I/O output unavailable: device %d, pin %d", deviceSlot, pin);
+    return {};
+  }
+  Supla::Io::IoPin output(pin, io);
+  output.setActiveHigh(activeHigh);
+  output.setMode(OUTPUT);
+  return output;
+}
+
+}  // namespace DeviceIo
