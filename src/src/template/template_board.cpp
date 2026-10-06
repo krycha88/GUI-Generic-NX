@@ -6,6 +6,7 @@
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
 #include "../html/web_message.h"
+#include "../network/lan_config.h"
 
 #include <Arduino.h>
 #include <SuplaDevice.h>
@@ -16,6 +17,20 @@
 namespace Supla {
 namespace Html {
 namespace {
+#if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_ESP32C3_DEV)
+constexpr uint8_t kGpioSlots = 22;
+#elif defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ARDUINO_ESP32C5_DEV)
+constexpr uint8_t kGpioSlots = 29;
+#elif defined(CONFIG_IDF_TARGET_ESP32C6) || defined(ARDUINO_ESP32C6_DEV)
+constexpr uint8_t kGpioSlots = 31;
+#elif defined(CONFIG_IDF_TARGET_ESP32S3) || defined(ARDUINO_ESP32S3_DEV)
+constexpr uint8_t kGpioSlots = 38;
+#elif defined(CONFIG_IDF_TARGET_ESP32S2) || defined(ARDUINO_ESP32S2_DEV) || defined(ARDUINO_ARCH_ESP32)
+constexpr uint8_t kGpioSlots = 36;
+#else
+constexpr uint8_t kGpioSlots = 14;
+#endif
+
 void sendTemplateName(Supla::WebSender *sender) {
   sender->send("{\"NAME\":\"");
   const char *name = Supla::RegisterDevice::getName();
@@ -72,12 +87,23 @@ void importTemplateName(const char *board) {
 }  // namespace
 
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
+  if (gpio >= kGpioSlots)
+    return 0xFF;
+
 #ifdef ARDUINO_ARCH_ESP8266
   if (gpio == 6 || gpio == 7)
     gpio = gpio + 3;
   else if (gpio >= 8)
     gpio = gpio + 4;
-#elif ARDUINO_ARCH_ESP32
+#elif defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_ESP32C3_DEV) || \
+      defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ARDUINO_ESP32C5_DEV) || \
+      defined(CONFIG_IDF_TARGET_ESP32C6) || defined(ARDUINO_ESP32C6_DEV)
+  return gpio;
+#elif defined(CONFIG_IDF_TARGET_ESP32S2) || defined(ARDUINO_ESP32S2_DEV) || \
+      defined(CONFIG_IDF_TARGET_ESP32S3) || defined(ARDUINO_ESP32S3_DEV)
+  if (gpio >= 22)
+    gpio = gpio + 11;
+#elif defined(CONFIG_IDF_TARGET_ESP32) || defined(ARDUINO_ARCH_ESP32)
   if (gpio == 6 || gpio == 7)
     gpio = gpio + 3;
   else if (gpio >= 8 && gpio <= 23)
@@ -315,11 +341,6 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
 }
 
 bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
-#ifdef ARDUINO_ARCH_ESP32
-  constexpr uint8_t kGpioSlots = 36;
-#else
-  constexpr uint8_t kGpioSlots = 14;
-#endif
   int gpio[kGpioSlots] = {};
   bool unsupported = false;
 
@@ -432,7 +453,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     ++pwmStart;
   }
 
-  uint8_t index = 0;
+  size_t index = 0;
   char unsupportedList[128] = {0};
   bool unsupportedFound = false;
 
@@ -441,7 +462,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     char *endPtr = nullptr;
     int gpioJSON = strtol(gpioStart, &endPtr, 10);
 
-    int gpio = getGPIO(index);
+    int gpio = index < kGpioSlots ? getGPIO(index) : 0xFF;
 
 #ifdef ARDUINO_ARCH_ESP8266
     if (oldVersion) {
@@ -450,8 +471,18 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
     if (gpioJSON != NewNone && gpioJSON != NewUsers) {
+      bool gpioAvailable = false;
+      for (size_t pin = 0; pin < gpioListSize; ++pin) {
+        if (getGpioInfo(pin).gpio == gpio) {
+          gpioAvailable = true;
+          break;
+        }
+      }
+      if (lanPinFunction(gpio))
+        gpioAvailable = false;
+
       GpioFunction func{};
-      if (gpioJSON >= NewPWM1 && gpioJSON <= NewPWM5) {
+      if (gpioAvailable && gpioJSON >= NewPWM1 && gpioJSON <= NewPWM5) {
 #ifdef SUPLA_RGBW
         if (pwmCount == 1 && gpioJSON == NewPWM1)
           func = getFunctionByType(CHANNEL_CCT_WARM);
@@ -493,15 +524,20 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         }
 #endif
       }
-      else {
+      else if (gpioAvailable) {
         func = mapTemplateToFunction(gpioJSON);
       }
 
       if (!func.name) {
-        SUPLA_LOG_WARNING("[TPL] Unsupported GPIO JSON=%d (slot=%u)", gpioJSON, index);
+        SUPLA_LOG_WARNING("[TPL] Unsupported GPIO JSON=%d (slot=%u, GPIO=%d)", gpioJSON, static_cast<unsigned>(index), gpio);
 
-        char tmp[8];
-        snprintf(tmp, sizeof(tmp), "%d", gpioJSON);
+        char tmp[32];
+        if (gpio == 0xFF)
+          snprintf(tmp, sizeof(tmp), "%d(slot%u)", gpioJSON, static_cast<unsigned>(index));
+        else if (!gpioAvailable)
+          snprintf(tmp, sizeof(tmp), "%d(GPIO%d)", gpioJSON, gpio);
+        else
+          snprintf(tmp, sizeof(tmp), "%d", gpioJSON);
 
         if (strlen(unsupportedList) + strlen(tmp) + 2 < sizeof(unsupportedList)) {
           if (unsupportedFound) {
