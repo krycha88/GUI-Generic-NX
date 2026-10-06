@@ -28,7 +28,9 @@ enum ButtonFunction : uint8_t {
 };
 
 constexpr uint8_t BUTTON_CONFIG_DISABLED = 0x80;
-constexpr uint8_t BUTTON_TYPE_MASK = 0x7F;
+constexpr uint8_t BUTTON_TYPE_MASK = 0x03;
+constexpr uint8_t BUTTON_FUNCTION_SHIFT = 2;
+constexpr uint8_t BUTTON_FUNCTION_MASK = 0x3C;
 
 #ifdef ESP8266
 #define MAX_LADDER_BUTTONS 3

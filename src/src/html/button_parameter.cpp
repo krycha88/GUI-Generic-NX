@@ -462,16 +462,11 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     if (!isButtonFunctionValid(function))
       return true;
     for (uint8_t i = 0; i < config.channelCount; i++) {
-      const auto &channel = config.channels[i];
+      auto &channel = config.channels[i];
       if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
                                    channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
-        auto cfg = Supla::Storage::ConfigInstance();
-        if (cfg) {
-          char configKey[20];
-          snprintf(configKey, sizeof(configKey), "btnFunc%d", gpio);
-          cfg->setInt32(configKey, function);
-          cfg->saveWithDelay(5000);
-        }
+        channel.buttonType = (channel.buttonType & ~BUTTON_FUNCTION_MASK) | (function << BUTTON_FUNCTION_SHIFT);
+        saveChannels();
         break;
       }
     }
@@ -485,7 +480,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
       if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
                                    channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
         if (useConfigMode)
-          channel.buttonType &= BUTTON_TYPE_MASK;
+          channel.buttonType &= ~BUTTON_CONFIG_DISABLED;
         else
           channel.buttonType |= BUTTON_CONFIG_DISABLED;
         saveChannels();
@@ -505,9 +500,9 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
       if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
           config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
         if (btnType >= 0 && btnType <= 2)
-          config.channels[i].buttonType = (config.channels[i].buttonType & BUTTON_CONFIG_DISABLED) | btnType;
+          config.channels[i].buttonType = (config.channels[i].buttonType & ~BUTTON_TYPE_MASK) | btnType;
         else
-          config.channels[i].buttonType &= BUTTON_CONFIG_DISABLED;
+          config.channels[i].buttonType &= ~BUTTON_TYPE_MASK;
 
         saveChannels();
 #ifdef SUPLA_BUTTON
