@@ -333,6 +333,48 @@ three meters on one RX/TX pair. Set the three meter addresses to 0x01,
 templates use the same PZEM pin codes for both modes; importing a template
 selects 1F by default. Select 3F manually in GPIO Functions if needed.
 
+`SUPLA_ACS758` enables the ACS758 50 A bidirectional module (40 mV/A at
+5 V). Enable the flag and the `robtillaart/ACS712@0.4.1` dependency in
+`platformio.ini`. Select **ACS758 DC** or **ACS758 AC RMS** in GPIO Functions.
+ESP8266 uses A0; ESP32 variants use ADC1 pins. Each configured input creates
+one SUPLA general purpose measurement (KPOP) channel in amperes. DC preserves
+the current direction; AC reports the RMS of the AC component, excluding DC.
+SUPLA Cloud provides the channel multiplier and added value for gain and
+zero calibration. No additional sensor settings page is needed.
+
+Power the module from 5 V and connect OUT through a voltage divider with
+a common ground. Never connect its 5 V output directly to the ESP ADC.
+Defaults assume a total divider ratio of 5 on ESP8266 (a 1 V ADC input)
+and 2 on ESP32 (up to 2.5 V at the ADC). For example, use 40 kOhm / 10 kOhm
+for a bare ESP8266 or 10 kOhm / 10 kOhm for ESP32. Include any divider
+already present on the board when calculating the total ratio. Override
+`SUPLA_ACS758_DIVIDER` to match the actual hardware and
+`SUPLA_ACS758_ADC_RANGE_MV` for the ESP8266 ADC range (default 1000).
+`SUPLA_ACS758_SUPPLY_MV` sets the sensor supply (default 5000); sensitivity
+and the nominal zero point follow this supply. Verify the chip marking is
+the bidirectional 50 A variant before using these defaults.
+
+Samples are collected without waiting in the main loop, over one second.
+AC RMS targets 50/60 Hz; it reports unavailable if fewer than 200 samples
+are collected or a sampling gap exceeds 5 ms. Loop latency, ADC noise and
+the ESP8266 Wi-Fi ADC caching limit accuracy; this is not a billing meter.
+Calibrate DC at zero current, then with a known load; calibrate AC with a
+known AC load. Tasmota template export has no ACS758 mapping; use the full
+configuration backup to preserve these inputs.
+
+The existing GPIO configuration blob retains its size and format. Native
+SUPLA KPOP storage uses two keys per configured input: a 53-byte settings
+blob and a one-byte configuration-change flag, 90 serialized bytes including
+KeyValue headers. ESP8266 supports one input (90 bytes); ESP32 ADC1 supports
+up to ten inputs depending on the board (900 bytes). A server-requested
+channel-function change can additionally use the standard SUPLA function
+key (22 bytes per channel). All these keys are inside `/supla-dev.cfg`,
+already included in full backup/restore. The sampler adds approximately
+72 bytes of state per configured input on 32-bit ESP targets, plus the
+native KPOP object and its configuration storage; no sample array or unused
+input records are allocated. Reusing the native grouped blob avoids a
+second sensor configuration format and separate keys for each setting.
+
 `SUPLA_CSE7761` enables the CSE7761 two-input power monitor. Select one
 CSE7761 RX and one CSE7761 TX in GPIO Functions, using the MCU pin directions.
 RX reserves two consecutive SUPLA channels for inputs A and B; TX reserves no
