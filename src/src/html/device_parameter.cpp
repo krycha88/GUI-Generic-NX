@@ -8,6 +8,9 @@
 #include "../network/lan_config.h"
 #include <SuplaDevice.h>
 #include <supla/log_wrapper.h>
+#ifdef SUPLA_ACS758
+#include "../sensor/ACS758.h"
+#endif
 
 #include <supla/device/register_device.h>
 
@@ -195,6 +198,11 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       const auto f = getGpioFunction(k);
       if (f.type != channelBase(f.type))
         continue;
+#ifdef SUPLA_ACS758
+      if ((f.type == CHANNEL_ACS758_DC || f.type == CHANNEL_ACS758_AC) &&
+          !Supla::Sensor::ACS758::isAdcPin(g.gpio))
+        continue;
+#endif
       if (f.type == selectedBase)
         selectedHasNumber = f.hasNumber;
 
@@ -283,6 +291,13 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ChannelType funcType = static_cast<ChannelType>(atoi(value));
+#ifdef SUPLA_ACS758
+  if ((channelBase(funcType) == CHANNEL_ACS758_DC || channelBase(funcType) == CHANNEL_ACS758_AC) &&
+      !Supla::Sensor::ACS758::isAdcPin(gpio)) {
+    WebMessage::error("ACS758 requires an ADC pin (ADC1 on ESP32)");
+    return true;
+  }
+#endif
   if (lanPinFunction(gpio) && funcType != CHANNEL_NONE) {
     WebMessage::error("GPIO reserved for LAN");
     return true;

@@ -11,6 +11,9 @@
 #endif
 
 #include <HardwareSerial.h>
+#ifdef SUPLA_ACS758
+#include "../sensor/ACS758.h"
+#endif
 
 #ifdef SUPLA_HVAC
 #include <supla/network/html/hvac_parameters.h>
@@ -94,6 +97,16 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #ifdef SUPLA_CSE7766
       case CHANNEL_CSE7766_RX:
         processCse7766(c);
+        break;
+#endif
+
+#ifdef SUPLA_ACS758
+      case CHANNEL_ACS758_DC:
+      case CHANNEL_ACS758_AC:
+        if (Supla::Sensor::ACS758::isAdcPin(c.gpio)) {
+          auto *sensor = new Supla::Sensor::ACS758(c.gpio, channelBase(c.type) == CHANNEL_ACS758_AC);
+          sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        }
         break;
 #endif
 

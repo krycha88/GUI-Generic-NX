@@ -548,6 +548,27 @@ ENERGY_METER:
       name: Compteur d'énergie PZEM
       desc: 'Prend en charge un PZEM-004T v3 en monophasé ou trois modules sur une paire RX/TX en triphasé. Sélectionner le mode pour les deux broches dans GPIO Functions. L’importation d’un modèle Tasmota sélectionne le monophasé.'
       alertOn: '<p><strong>Mode triphasé :</strong></p><ol><li>Connecter chaque module séparément et lui attribuer les adresses <code>0x01</code>, <code>0x02</code> et <code>0x03</code>.</li><li>Utiliser l’exemple <code>PZEMChangeAddress</code> de la bibliothèque <code>PZEM-004T-v30</code>.</li><li>Après avoir connecté les modules, sélectionner <code>PZEM TX/RX 3F</code> dans l’interface.</li></ol><p>L’interface ne peut pas modifier les adresses des modules.</p>'
+  SUPLA_ACS758:
+    name: ACS758 — pomiar prądu DC / AC RMS
+    desc: 'Obsługuje dwukierunkowy moduł ACS758 50 A (40 mV/A przy 5 V). W GPIO Functions wybierz ACS758 DC albo ACS758 AC RMS. ESP8266 używa A0, ESP32 pinów ADC1. Wynik w amperach trafia do kanału KPOP SUPLA, z korekcją skali i zera w SUPLA Cloud. DC zachowuje kierunek prądu, AC mierzy RMS składowej zmiennej.'
+    alertOn: 'OUT wymaga dzielnika napięcia przed ADC i wspólnej masy. Domyślne ustawienia: zasilanie 5 V, całkowity dzielnik 5:1 na ESP8266 lub 2:1 na ESP32. Uwzględnij dzielnik obecny na płytce. Nie podłączaj wyjścia 5 V bezpośrednio do ADC.'
+    defOn: false
+    en:
+      name: ACS758 — DC / AC RMS current measurement
+      desc: 'Supports the bidirectional ACS758 50 A module (40 mV/A at 5 V). Select ACS758 DC or ACS758 AC RMS in GPIO Functions. ESP8266 uses A0; ESP32 uses ADC1 pins. Current in amperes is reported through a SUPLA general purpose measurement channel, with gain and zero correction in SUPLA Cloud. DC preserves current direction; AC measures the RMS of the AC component.'
+      alertOn: 'OUT requires a voltage divider before the ADC and a common ground. Defaults: 5 V supply, total divider ratio 5:1 on ESP8266 or 2:1 on ESP32. Include any divider already present on the board. Do not connect the 5 V output directly to the ADC.'
+    es:
+      name: ACS758 — medición de corriente DC / AC RMS
+      desc: 'Admite el módulo bidireccional ACS758 de 50 A (40 mV/A a 5 V). Seleccione ACS758 DC o ACS758 AC RMS en GPIO Functions. ESP8266 usa A0; ESP32 usa pines ADC1. La corriente en amperios se envía a un canal de medición de propósito general SUPLA, con corrección de escala y cero en SUPLA Cloud. DC conserva el sentido de la corriente; AC mide el RMS de la componente alterna.'
+      alertOn: 'OUT requiere un divisor de tensión antes del ADC y una masa común. Valores predeterminados: alimentación de 5 V, divisor total 5:1 en ESP8266 o 2:1 en ESP32. Incluya cualquier divisor presente en la placa. No conecte la salida de 5 V directamente al ADC.'
+    de:
+      name: ACS758 — Strommessung DC / AC RMS
+      desc: 'Unterstützt das bidirektionale ACS758-Modul für 50 A (40 mV/A bei 5 V). ACS758 DC oder ACS758 AC RMS unter GPIO Functions wählen. ESP8266 verwendet A0; ESP32 verwendet ADC1-Pins. Der Strom in Ampere wird über einen allgemeinen SUPLA-Messkanal mit Skalierungs- und Nullpunktkorrektur in SUPLA Cloud gemeldet. DC erhält die Stromrichtung; AC misst den Effektivwert des Wechselstromanteils.'
+      alertOn: 'OUT benötigt einen Spannungsteiler vor dem ADC und eine gemeinsame Masse. Standardwerte: 5 V Versorgung, gesamtes Teilerverhältnis 5:1 beim ESP8266 oder 2:1 beim ESP32. Vorhandene Spannungsteiler auf der Platine berücksichtigen. Den 5-V-Ausgang nicht direkt an den ADC anschließen.'
+    fr:
+      name: ACS758 — mesure du courant DC / AC RMS
+      desc: 'Prend en charge le module bidirectionnel ACS758 de 50 A (40 mV/A sous 5 V). Sélectionner ACS758 DC ou ACS758 AC RMS dans GPIO Functions. ESP8266 utilise A0; ESP32 utilise les broches ADC1. Le courant en ampères est transmis via un canal de mesure général SUPLA, avec correction du gain et du zéro dans SUPLA Cloud. DC conserve le sens du courant; AC mesure la valeur efficace de la composante alternative.'
+      alertOn: 'OUT nécessite un diviseur de tension avant le convertisseur ADC et une masse commune. Valeurs par défaut : alimentation de 5 V, rapport total 5:1 sur ESP8266 ou 2:1 sur ESP32. Tenir compte du diviseur déjà présent sur la carte. Ne pas connecter directement la sortie 5 V au convertisseur ADC.'
   SUPLA_CSE7761:
     name: Licznik energii CSE7761
     desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. ESP8266 używa programowego UART, ESP32 sprzętowego UART1.'

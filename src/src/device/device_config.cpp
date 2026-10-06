@@ -43,6 +43,10 @@ static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
+#ifdef SUPLA_ACS758
+static const char gpioFunctionsAcs758Dc[] PROGMEM = "ACS758 DC";
+static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
+#endif
 #ifdef SUPLA_CSE7761
 static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
 static const char gpioFunctionsCse7761Rx[] PROGMEM = "CSE7761 RX (A/B meters)";
@@ -129,6 +133,11 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_CSE7766
     {gpioFunctionsText31, CHANNEL_CSE7766_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7766_RX, true},
+#endif
+
+#ifdef SUPLA_ACS758
+    {gpioFunctionsAcs758Dc, CHANNEL_ACS758_DC, BASE_KPOP, false, false},
+    {gpioFunctionsAcs758Ac, CHANNEL_ACS758_AC, BASE_KPOP, false, false},
 #endif
 
 #ifdef SUPLA_CSE7761
