@@ -342,6 +342,7 @@ void sendButtonActions(Supla::WebSender *sender,
 
 struct TuyaProposals {
   uint8_t temperature;
+  uint8_t humidity;
   uint8_t divisor;
   uint8_t temperatureCount;
   uint8_t percentCount;
@@ -375,6 +376,9 @@ TuyaProposals tuyaProposals(const ZigbeeBridge::DiscoveredDevice &device) {
     }
     if (otherSensor && !environmental) return result;
   }
+  uint8_t lowTemperatureCount = 0;
+  uint8_t lowTemperature = 0;
+  uint8_t lowDivisor = 0;
   for (uint8_t i = 0; i < device.valueCount; ++i) {
     const auto &value = device.values[i];
     const uint8_t roles = tuyaPossibleRoles(value);
@@ -382,10 +386,22 @@ TuyaProposals tuyaProposals(const ZigbeeBridge::DiscoveredDevice &device) {
       ++result.temperatureCount;
       result.temperature = value.dp;
       result.divisor = value.value > 350 ? 100 : 10;
+      if (value.dp <= 5) {
+        ++lowTemperatureCount;
+        lowTemperature = value.dp;
+        lowDivisor = result.divisor;
+      }
     }
     if (roles & 2) ++result.percentCount;
   }
-  if (result.temperatureCount != 1) result.temperature = 0;
+  if (result.temperatureCount != 1) {
+    result.temperature = lowTemperatureCount == 1 ? lowTemperature : 0;
+    if (result.temperature) result.divisor = lowDivisor;
+  }
+  if (result.temperature == 1)
+    for (uint8_t i = 0; i < device.valueCount; ++i)
+      if (device.values[i].dp == 2 && (tuyaPossibleRoles(device.values[i]) & 2))
+        result.humidity = 2;
   return result;
 }
 
@@ -398,20 +414,25 @@ uint8_t sendTuyaValuePatterns(Supla::WebSender *sender,
   Supla::sendFlash(sender, expanded
                                ? PSTR("<details open><summary>Suggested sources</summary>")
                                : PSTR("<details><summary>Suggested sources</summary>"));
-  Supla::sendFlash(sender, PSTR("<p>Suggested meanings are unverified. Ambiguous sources require selection in Configure. Only Save confirms the mapping.</p>"));
-  char line[200] = {};
+  Supla::sendFlash(sender, PSTR("<p>Suggested meanings are unverified. Low DP numbers are a priority hint, not proof of a measurement. Ambiguous sources require selection in Configure. Only Save confirms the mapping.</p>"));
+  char line[256] = {};
   for (uint8_t i = 0; i < device.valueCount; ++i) {
     const auto &value = device.values[i];
     const uint8_t roles = tuyaPossibleRoles(value);
     if (!roles) continue;
     const bool temperature = roles & 1;
+    const bool humidity = proposals.humidity && value.dp == proposals.humidity;
     const uint8_t divisor = temperature ? (value.value > 350 ? 100 : 10) : 1;
     snprintf(line, sizeof(line),
-             "<p><strong>DP %u</strong>: %s &mdash; %.*f %s%s</p>",
-             value.dp, temperature ? "Possible temperature" : "Possible humidity / battery",
+             "<p><strong>DP %u</strong>: %s &mdash; %.*f %s%s%s</p>",
+             value.dp, temperature ? "Possible temperature" :
+                       humidity ? "Possible humidity" :
+                                  "Possible humidity / battery",
              temperature ? 1 : 0, static_cast<double>(value.value) / divisor,
              temperature ? "&deg;C" : "%",
-             temperature && proposals.temperature == value.dp ? " (Suggested)" : " (requires confirmation)");
+             (temperature && proposals.temperature == value.dp) || humidity
+                 ? " (Suggested)" : " (requires confirmation)",
+             value.dp <= 5 ? " <strong>Low DP</strong>" : "");
     sender->send(line);
   }
   Supla::sendFlash(sender, PSTR("</details>"));
@@ -446,6 +467,7 @@ GenericSuggestions genericSuggestions(const ZigbeeBridge::DiscoveredDevice &devi
     }
   const auto proposals = tuyaProposals(device);
   result.temperature = proposals.temperature;
+  result.humidity = proposals.humidity;
   return result;
 }
 
@@ -1087,6 +1109,20 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
              discovered.manufacturer[0] ? discovered.manufacturer : "waiting for response",
              discovered.model[0] ? discovered.model : "waiting for response");
     sender->send(row);
+    bool hasSavedChannel = false;
+    for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
+      ZigbeeBridge::DeviceInfo saved = {};
+      if (!ZigbeeBridge::getDevice(i, &saved) ||
+          memcmp(saved.ieee, discovered.ieee, 8) != 0) continue;
+      if (!hasSavedChannel)
+        Supla::sendFlash(sender, PSTR("<p><strong>Already configured in SUPLA.</strong><br>"));
+      snprintf(row, sizeof(row), "SUPLA channel %u &mdash; %s, endpoint %u<br>",
+               saved.channel, measurementName(saved.measurementType), saved.endpoint);
+      sender->send(row);
+      hasSavedChannel = true;
+    }
+    if (hasSavedChannel)
+      Supla::sendFlash(sender, PSTR("Pairing again does not create another channel.</p>"));
     if (!discovered.recognized) {
 #ifdef SUPLA_ZIGBEE_GENERIC
       uint8_t buttonEndpoints[4] = {};
@@ -1501,7 +1537,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           Supla::sendFlash(sender, PSTR("<p><strong>Temperature: Suggested</strong> &mdash; check the preview. "
                                         "Only Save stores the mapping.</p>"));
         const uint8_t suggestedHumidity = suggestions.confirmed & ZigbeeCapabilities::Humidity
-                                              ? 0 : suggestions.humidity;
+                                              ? 0 : suggestions.humidity
+                                                        ? suggestions.humidity : tuyaProposals(discovered).humidity;
+        if (!knownMapping && suggestedHumidity &&
+            (measurementType == ZigbeeBridge::MeasurementType::Humidity ||
+             measurementType == ZigbeeBridge::MeasurementType::TemperatureHumidity))
+          Supla::sendFlash(sender, PSTR("<p><strong>Humidity: Suggested</strong> &mdash; verify the source and preview. "
+                                        "Battery remains an alternative. Only Save stores the mapping.</p>"));
 #else
         const uint8_t temperatureDivisor = 10;
         const uint8_t suggestedTemperature = suggestedMeasurement;
@@ -1696,16 +1738,25 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "root=root||document.getElementById('zbDiagnostics');var buttons=[];root.querySelectorAll('button').forEach(function(b){"
                                 "if(b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden')buttons.push(b.textContent.trim());});"
                                 "var copy=root.cloneNode(true);"
-                                "if(root.id==='zbDiagnostics'){var saved=document.createElement('div');saved.textContent='Saved Zigbee channels';copy.appendChild(saved);document.querySelectorAll('.zigbee-channel').forEach(function(c){copy.appendChild(c.cloneNode(true));});}"
+                                "var fields=[];root.querySelectorAll('select[name],input[name]').forEach(function(e){"
+                                "if(!/^(source[0-3]|tempDiv|humiDiv|batteryDp|kpopDiv|kpopUnit|binaryFunction)$/.test(e.name))return;"
+                                "var label=e.tagName==='SELECT'&&e.selectedIndex>=0?e.options[e.selectedIndex].textContent.trim():e.value;"
+                                "fields.push(e.name+': '+label+' (value='+e.value+')');});"
+                                "if(fields.length){var heading=document.createElement('h3');heading.textContent='Current form selections (unsaved)';copy.appendChild(heading);"
+                                "fields.forEach(function(value){var line=document.createElement('p');line.textContent=value;copy.appendChild(line);});}"
+                                "if(root.id==='zbDiagnostics'){var saved=document.createElement('h3');saved.textContent='Saved Zigbee channels';copy.appendChild(saved);document.querySelectorAll('.zigbee-channel').forEach(function(c){copy.appendChild(c.cloneNode(true));});}"
                                 "copy.removeAttribute('id');"
                                 "copy.querySelectorAll('script,style,form,button').forEach(function(e){e.remove();});"
                                 "copy.querySelectorAll('details').forEach(function(e){e.open=true;});"
+                                "copy.querySelectorAll('h1,h2,h3,h4,summary,.zigbee-channel-head strong').forEach(function(e){e.textContent='[ '+e.textContent.trim()+' ]';});"
                                 "copy.style.cssText='position:absolute;left:-10000px;top:0;width:600px';"
                                 "document.body.appendChild(copy);var text=copy.innerText;copy.remove();"
+                                "text=text.replace(/\\r/g,'').replace(/[ \\t]*;[ \\t]*/g,'\\n').split('\\n').map(function(line){"
+                                "line=line.trim();return line.charAt(0)==='['?'\\n'+line+'\\n':line;}).join('\\n').replace(/\\n{3,}/g,'\\n\\n').trim();"
 #ifdef BUILD_VERSION
                                 "text='Build: " BUILD_VERSION "\\n\\n'+text;"
 #endif
-                                "text+='\\n\\nDisplayed buttons\\n'+(buttons.length?buttons.join('\\n'):'None');"
+                                "text+='\\n\\n[ Displayed buttons ]\\n\\n'+(buttons.length?'- '+buttons.join('\\n- '):'None');"
                                 "function done(){button.textContent='Copied';}"
                                 "function fallback(){var area=document.createElement('textarea');"
                                 "area.value=text;area.style.cssText='position:fixed;left:-10000px;top:0';"

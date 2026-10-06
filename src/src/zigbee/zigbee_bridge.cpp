@@ -2081,6 +2081,16 @@ void loop() {
         break;
       }
     if (!sourceEndpoint) sourceEndpoint = interview.endpoints[0].id;
+#ifdef SUPLA_ZIGBEE_GENERIC
+    bool preserveDiscovery = false;
+    portENTER_CRITICAL(&readingsLock);
+    preserveDiscovery = discoveryPresent &&
+        memcmp(discovered.ieee, interview.ieee, 8) != 0 &&
+        findRecord(discovered.ieee, discovered.endpoint) < 0 &&
+        findRecord(interview.ieee, sourceEndpoint) >= 0;
+    portEXIT_CRITICAL(&readingsLock);
+    if (!preserveDiscovery) {
+#endif
     portENTER_CRITICAL(&readingsLock);
     if (!discoveryPresent || discovered.endpoint != sourceEndpoint ||
         memcmp(discovered.ieee, interview.ieee, sizeof(interview.ieee)) != 0) {
@@ -2100,6 +2110,9 @@ void loop() {
     if (definition && (definition->flags & ZigbeeDefinitions::Query))
       tuyaQueryPending = true;
     portEXIT_CRITICAL(&readingsLock);
+#ifdef SUPLA_ZIGBEE_GENERIC
+    }
+#endif
     if ((interview.manufacturer[0] || interview.model[0]) && !saveConfig())
       SUPLA_LOG_WARNING("Zigbee interview save failed");
     if (definition && definition->buttonProtocol !=
@@ -2842,13 +2855,19 @@ bool configureDiscovered(MeasurementType type, Source temperature,
                          uint16_t kpopCluster, uint16_t kpopAttribute,
                          uint8_t kpopUnit, uint16_t binaryFunction) {
   if (!isReady() || recordCount >= kMaxSensors ||
-      type < MeasurementType::Temperature || type > MeasurementType::Kpop)
+      type < MeasurementType::Temperature || type > MeasurementType::Kpop) {
+    SUPLA_LOG_WARNING("Zigbee profile rejected: ready=%u records=%u/%u type=%u",
+                      isReady(), recordCount, kMaxSensors, static_cast<unsigned>(type));
     return false;
+  }
   DiscoveredDevice device = {};
   if (!getDiscoveredDevice(&device) || !device.manufacturer[0] ||
       !device.model[0] || device.recognized ||
-      findStoredProfile(device.manufacturer, device.model) >= 0)
+      findStoredProfile(device.manufacturer, device.model) >= 0) {
+    SUPLA_LOG_WARNING("Zigbee profile rejected: device identity unavailable or profile already recognized (%s / %s)",
+                      device.manufacturer, device.model);
     return false;
+  }
   const int existingProfile = findStoredProfile(device.manufacturer, device.model);
   if (existingProfile < 0 && profileCount >= kMaxSensors) return false;
   if (existingProfile >= 0)
@@ -2953,10 +2972,18 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   if (!sourceValid(temperature, type == MeasurementType::Temperature ||
                                     type == MeasurementType::TemperatureHumidity, true) ||
       !sourceValid(humidity, type == MeasurementType::Humidity ||
-                                 type == MeasurementType::TemperatureHumidity, false))
+                                 type == MeasurementType::TemperatureHumidity, false)) {
+    SUPLA_LOG_WARNING("Zigbee profile rejected: temperature DP=%u divisor=%u humidity DP=%u divisor=%u confirmed=0x%02X values=%u",
+                      temperature.dp, temperature.divisor, humidity.dp, humidity.divisor,
+                      confirmed, device.valueCount);
     return false;
+  }
   const uint8_t channel = freeChannel(type);
-  if (channel == 0xFF) return false;
+  if (channel == 0xFF) {
+    SUPLA_LOG_WARNING("Zigbee profile rejected: no free SUPLA channel for type=%u",
+                      static_cast<unsigned>(type));
+    return false;
+  }
   const bool separateKpop = type != MeasurementType::Kpop &&
                             (kpop.dp || kpopCluster);
   if (recordCount + 1 + separateKpop > kMaxSensors)
@@ -3009,6 +3036,7 @@ bool configureDiscovered(MeasurementType type, Source temperature,
     profiles[profileId] = oldProfile;
     recordCount -= 1 + separateKpop;
     portEXIT_CRITICAL(&readingsLock);
+    SUPLA_LOG_WARNING("Zigbee profile rejected: configuration save failed");
     return false;
   }
   portENTER_CRITICAL(&readingsLock);
@@ -3226,17 +3254,34 @@ bool forgetNetworkDevice(const uint8_t ieee[8]) {
   for (uint8_t i = 0; i < recordCount; ++i)
     if (memcmp(records[i].ieee, ieee, 8) == 0) return false;
   ZigbeeInterview::Info previous = {};
-  if (!ZigbeeInterview::get(ieee, &previous) ||
-      !ZigbeeInterview::forget(ieee)) return false;
+  const bool hasInterview = ZigbeeInterview::get(ieee, &previous);
+  portENTER_CRITICAL(&readingsLock);
+  const bool isDiscovered = discoveryPresent &&
+      memcmp(discovered.ieee, ieee, sizeof(discovered.ieee)) == 0;
+  portEXIT_CRITICAL(&readingsLock);
+  if (hasInterview) {
+    if (!ZigbeeInterview::forget(ieee)) return false;
+  } else if (!isDiscovered) {
+    return false;
+  }
   if (saveConfig()) {
+    portENTER_CRITICAL(&readingsLock);
+    if (discoveryPresent &&
+        memcmp(discovered.ieee, ieee, sizeof(discovered.ieee)) == 0) {
+      discovered = {};
+      discoveryPresent = false;
+      deviceLastCommandPresent = false;
+    }
+    portEXIT_CRITICAL(&readingsLock);
     if (isReady()) {
       memcpy(leavingIeee, ieee, sizeof(leavingIeee));
       leavePending = true;
     }
     return true;
   }
-  ZigbeeInterview::restore(ieee, previous.manufacturer, previous.model,
-                           previous.endpointCount, previous.signature);
+  if (hasInterview)
+    ZigbeeInterview::restore(ieee, previous.manufacturer, previous.model,
+                             previous.endpointCount, previous.signature);
   return false;
 }
 }  // namespace ZigbeeBridge
