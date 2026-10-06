@@ -932,7 +932,9 @@ void ChannelManager::initI2C() {
   if (sdaPin < 0 || sclPin < 0)
     return;
 
+#if !defined(SUPLA_PCF8574) && !defined(SUPLA_MCP23017) && !defined(SUPLA_PCA9685)
   Wire.begin(sdaPin, sclPin);
+#endif
 
 #ifdef SUPLA_I2C_SENSOR_UI
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {

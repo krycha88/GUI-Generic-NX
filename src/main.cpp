@@ -63,6 +63,7 @@
 #include "src/sensor/i2c_sensor_parameter.h"
 #endif
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#include <Wire.h>
 #include "src/io_expander/io_expander.h"
 #endif
 #ifdef SUPLA_DIRECT_LINKS
@@ -177,6 +178,8 @@ void setup() {
 
   cm.processAllChannels(config.channels, config.channelCount);
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+  if (cm.sdaPin >= 0 && cm.sclPin >= 0)
+    Wire.begin(cm.sdaPin, cm.sclPin);
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
