@@ -343,6 +343,10 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
 bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   int gpio[kGpioSlots] = {};
   bool unsupported = false;
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+  int ladderGpio = -1;
+  uint8_t ladderCount = 0;
+#endif
 
   for (uint8_t channelIndex = 0; channelIndex < config.channelCount; ++channelIndex) {
     const auto &channel = config.channels[channelIndex];
@@ -357,6 +361,12 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     }
     if (!found || function == NewNone)
       unsupported = true;
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+    if (found && channel.type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+      ladderGpio = channel.gpio;
+      ++ladderCount;
+    }
+#endif
   }
 
   sendTemplateName(sender);
@@ -367,7 +377,23 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     snprintf(value, sizeof(value), "%d", gpio[slot]);
     sender->send(value);
   }
-  Supla::sendFlash(sender, PSTR("]}"));
+  sender->send("]");
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+  if (ladderCount == 1) {
+    sender->send(",\"BTNADC\":[");
+    for (uint8_t button = 1; button <= getLadderButtonCount(ladderGpio); ++button) {
+      if (button > 1)
+        sender->send(",");
+      snprintf(value, sizeof(value), "%u", getLadderButtonConfig(ladderGpio, button).targetValue);
+      sender->send(value);
+    }
+    sender->send("]");
+  }
+  else if (ladderCount > 1) {
+    unsupported = true;
+  }
+#endif
+  sender->send("}");
 
   return unsupported;
 }
@@ -411,8 +437,49 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   }
 
   gpioStart += 8;  // skip '"GPIO":['
+  const char *gpioEnd = strchr(gpioStart, ']');
+  if (!gpioEnd) {
+    WebMessage::error("Invalid GPIO array");
+    return;
+  }
 
-  importTemplateName(board);
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+  uint16_t btnAdcValues[MAX_LADDER_BUTTONS] = {};
+  uint8_t btnAdcCount = 0;
+  const char *btnAdc = strstr(board, "\"BTNADC\"");
+  if (btnAdc) {
+    btnAdc += 8;
+    btnAdc += strspn(btnAdc, " \t\r\n");
+    if (*btnAdc++ != ':') {
+      WebMessage::error("Invalid BTNADC array");
+      return;
+    }
+    btnAdc += strspn(btnAdc, " \t\r\n");
+    if (*btnAdc++ != '[') {
+      WebMessage::error("Invalid BTNADC array");
+      return;
+    }
+    for (;;) {
+      char *end = nullptr;
+      const long value = strtol(btnAdc, &end, 10);
+      if (end == btnAdc || value < 0 || value > 4095 || btnAdcCount >= MAX_LADDER_BUTTONS) {
+        WebMessage::error("Invalid BTNADC values or button count");
+        return;
+      }
+      btnAdcValues[btnAdcCount++] = static_cast<uint16_t>(value);
+      btnAdc = end + strspn(end, " \t\r\n");
+      if (*btnAdc == ']')
+        break;
+      if (*btnAdc++ != ',') {
+        WebMessage::error("Invalid BTNADC array");
+        return;
+      }
+    }
+  }
+  int ladderGpio = -1;
+  uint8_t ladderCount = 0;
+  size_t pwmSlot = 0;
+#endif
 
 #ifdef ARDUINO_ARCH_ESP8266
   // -------- OLD TEMPLATE DETECTION --------
@@ -435,11 +502,8 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   }
 #endif
 
-  // -------- RESET CONFIG --------
-  cleanupChannelsAndI2C();
-
   uint8_t pwmCount = 0;
-  for (const char *pwmStart = gpioStart; *pwmStart && *pwmStart != ']';) {
+  for (const char *pwmStart = gpioStart; pwmStart < gpioEnd;) {
     int pwm = strtol(pwmStart, nullptr, 10);
 #ifdef ARDUINO_ARCH_ESP8266
     if (oldVersion)
@@ -447,18 +511,51 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
     if (pwm >= NewPWM1 && pwm <= NewPWM5)
       ++pwmCount;
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+    if (pwm == NewButtonResistorLadder) {
+      ++ladderCount;
+      ladderGpio = pwmSlot < kGpioSlots ? getGPIO(pwmSlot) : 0xFF;
+    }
+    ++pwmSlot;
+#endif
     pwmStart = strchr(pwmStart, ',');
-    if (!pwmStart)
+    if (!pwmStart || pwmStart >= gpioEnd)
       break;
     ++pwmStart;
   }
+
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+  bool addAdcLadder = false;
+#ifdef ARDUINO_ARCH_ESP8266
+  if (btnAdcCount && !ladderCount && oldVersion) {
+    ladderCount = 1;
+    ladderGpio = 17;
+    addAdcLadder = true;
+  }
+#endif
+  if (btnAdcCount) {
+    bool available = false;
+    for (size_t pin = 0; pin < gpioListSize; ++pin) {
+      if (getGpioInfo(pin).gpio == ladderGpio)
+        available = true;
+    }
+    if (ladderCount != 1 || !available || lanPinFunction(ladderGpio)) {
+      WebMessage::error("BTNADC requires exactly one available resistor ladder GPIO");
+      return;
+    }
+  }
+#endif
+
+  importTemplateName(board);
+  // -------- RESET CONFIG --------
+  cleanupChannelsAndI2C();
 
   size_t index = 0;
   char unsupportedList[128] = {0};
   bool unsupportedFound = false;
 
   // -------- PARSE GPIO LIST --------
-  while (*gpioStart && *gpioStart != ']' && config.channelCount < MAX_CHANNELS) {
+  while (gpioStart < gpioEnd && config.channelCount < MAX_CHANNELS) {
     char *endPtr = nullptr;
     int gpioJSON = strtol(gpioStart, &endPtr, 10);
 
@@ -574,19 +671,55 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         SUPLA_LOG_DEBUG("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
 
         config.channelCount++;
-        if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER)
+        if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+            && !btnAdcCount
+#endif
+        )
           configureDefaultLadder(ch.gpio);
       }
     }
 
     // move to next element
     gpioStart = strchr(gpioStart, ',');
-    if (!gpioStart) {
+    if (!gpioStart || gpioStart >= gpioEnd) {
       break;
     }
     gpioStart++;  // skip comma
     index++;
   }
+
+#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
+  if (btnAdcCount) {
+    if (addAdcLadder && config.channelCount < MAX_CHANNELS) {
+      ChannelConfig &ch = config.channels[config.channelCount];
+      ch.gpio = ladderGpio;
+      ch.type = CHANNEL_BUTTON_RESISTOR_LADDER;
+      ch.group = 1;
+      ch.buttonType = 0;
+      ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, BASE_BUTTON);
+      if (ch.suplaChannelNumber != 0xFF)
+        ++config.channelCount;
+    }
+    bool configured = false;
+    for (uint8_t channel = 0; channel < config.channelCount; ++channel) {
+      const auto &ch = config.channels[channel];
+      if (ch.type != CHANNEL_BUTTON_RESISTOR_LADDER || ch.gpio != ladderGpio)
+        continue;
+      configured = setLadderButtonCount(ladderGpio, btnAdcCount);
+      for (uint8_t button = 0; configured && button < btnAdcCount; ++button) {
+        const LadderButtonConfig buttonConfig = {
+            btnAdcValues[button], 30, 0, BUTTON_FUNCTION_LEGACY, ch.group};
+        configured = setLadderButtonConfig(ladderGpio, button + 1, buttonConfig);
+      }
+      break;
+    }
+    if (!configured) {
+      WebMessage::error("Failed to configure BTNADC");
+      return;
+    }
+  }
+#endif
 
   saveChannels();
 
