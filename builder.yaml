@@ -551,7 +551,7 @@ ENERGY_METER:
   SUPLA_ACS758:
     name: ACS758 — pomiar prądu DC / AC RMS
     desc: 'Obsługuje dwukierunkowy moduł ACS758 50 A (40 mV/A przy 5 V). W GPIO Functions wybierz ACS758 DC albo ACS758 AC RMS. ESP8266 używa A0, ESP32 pinów ADC1. Wynik w amperach trafia do kanału KPOP SUPLA, z korekcją skali i zera w SUPLA Cloud. DC zachowuje kierunek prądu, AC mierzy RMS składowej zmiennej.'
-    alertOn: 'OUT wymaga dzielnika napięcia przed ADC i wspólnej masy. Domyślne ustawienia: zasilanie 5 V, całkowity dzielnik 5:1 na ESP8266 lub 2:1 na ESP32. Uwzględnij dzielnik obecny na płytce. Nie podłączaj wyjścia 5 V bezpośrednio do ADC.'
+    alertOn: '<p>Wyjście <strong>OUT</strong> podłącz do ADC przez <strong>dzielnik napięcia</strong>. Połącz masę modułu z masą mikrokontrolera.</p><p><strong>Domyślne ustawienia:</strong></p><ul><li>Zasilanie modułu: <strong>5 V</strong>.</li><li>ESP8266: całkowity dzielnik <strong>5:1</strong>.</li><li>ESP32: całkowity dzielnik <strong>2:1</strong>.</li></ul><p>Przy obliczaniu całkowitego dzielnika uwzględnij dzielnik już obecny na płytce.</p><p><strong>Nie podłączaj wyjścia 5 V bezpośrednio do ADC.</strong></p>'
     defOn: false
     en:
       name: ACS758 — DC / AC RMS current measurement
