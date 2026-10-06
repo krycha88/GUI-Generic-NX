@@ -986,6 +986,13 @@ void ChannelManager::initI2C() {
       } break;
 #endif
 
+#ifdef SUPLA_INA219
+      case I2C_SENSOR_INA219:
+        if (cfg.suplaChannelNumber < SUPLA_CHANNELMAXCOUNT)
+          new Supla::Sensor::INA219(desc->address, cfg.suplaChannelNumber);
+        break;
+#endif
+
 #ifdef SUPLA_OLED
       case I2C_OLED:
         new SuplaOled(sdaPin, sclPin);

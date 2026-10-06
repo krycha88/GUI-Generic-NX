@@ -24,6 +24,10 @@ const I2CSensorDesc i2cSensorList[] = {
     {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP, BASE_NONE},
 #endif
 
+#ifdef SUPLA_INA219
+    {I2C_SENSOR_INA219, 0x40, "INA219 DC energy meter", BASE_ELECTRICITY_METER, BASE_NONE},
+#endif
+
 #ifdef SUPLA_OLED
     {I2C_OLED, 0xFF, "OLED", BASE_NONE, BASE_NONE},
 #endif

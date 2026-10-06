@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.04.3"
+version: "26.10.06.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -427,6 +427,24 @@ EXPANDERS:
       name: Capteur DHT22
       desc: Paramètres de l´appareil->1Wire. Il permet le fonctionnement des capteurs DHT22.
 I2C:
+  SUPLA_INA219:
+    name: INA219 — licznik energii DC
+    desc: 'Obsługuje jeden moduł INA219 pod adresem I2C 0x40. Tworzy jeden kanał licznika energii SUPLA: napięcie w V, prąd w A, moc w W oraz energię pobraną i oddaną w kWh. Licznik korzysta z OnePhaseElectricityMeter w SuplaDevice i zachowuje energię w pamięci stanu.'
+    alertOn: '<p><strong>Podłączenie INA219:</strong></p><ol><li>Połącz VCC z 3,3 V, GND z masą ESP, SDA i SCL z wybranymi GPIO.</li><li>W <strong>GPIO Functions</strong> przypisz I2C SDA i I2C SCL.</li><li>W <strong>I2C Sensors</strong> włącz INA219, zapisz ustawienia i uruchom urządzenie ponownie.</li><li>Włącz moduł szeregowo: plus źródła do VIN+, VIN- do plusa odbiornika. Masa źródła, odbiornika i ESP musi być wspólna.</li></ol><p><strong>Ustawienia:</strong> adres <code>0x40</code>, bocznik <code>0,1 Ω</code> (R100), kalibracja biblioteki <code>32V_2A</code>, odczyt co 1 s. Nazwa kalibracji nie oznacza dopuszczalnego napięcia 32 V. Napięcie mierzone jest na VIN-, moc to napięcie × prąd.</p><p><strong>Jeden kanał licznika:</strong> prąd pokazywany jest jako wartość bezwzględna, kierunek wskazuje znak mocy oraz oddzielne liczniki energii pobranej i oddanej. Energia jest zapisywana co 10 minut; nagła utrata zasilania może utracić przyrost od ostatniego zapisu. Błędy I2C wstrzymują naliczanie. Dostępne jest zdalne zerowanie licznika.</p>'
+    defOn: false
+    en:
+      name: INA219 — DC energy meter
+      desc: 'Supports one INA219 at I2C address 0x40 as one SUPLA electricity meter channel: V, A, W and forward/reverse energy in kWh. Uses SuplaDevice OnePhaseElectricityMeter and persistent state storage.'
+      alertOn: '<p>Connect VCC to 3.3 V, GND to ESP ground, and SDA/SCL to GPIOs assigned as I2C SDA/SCL. Enable INA219 in <strong>I2C Sensors</strong>, save and restart.</p><p>Connect supply positive to VIN+ and load positive to VIN-, with a common ground. Defaults: <code>0x40</code>, R100 <code>0.1 Ω</code> shunt, <code>32V_2A</code> calibration and one-second readings. The calibration name is not a 32 V input rating. Voltage is measured at VIN-; power is voltage times current.</p><p>Current is absolute; signed power and separate forward/reverse energy counters indicate direction. State is saved every 10 minutes; sudden power loss may lose unsaved increments. I2C failures pause integration. Remote counter reset is supported.</p>'
+    es:
+      name: INA219 — contador de energía DC
+      desc: 'Un INA219 en I2C 0x40 crea un canal de contador SUPLA: V, A, W y energía importada/exportada en kWh. Asigne SDA/SCL, active INA219 en I2C Sensors, guarde y reinicie. Shunt R100 de 0,1 Ω; calibración 32V_2A. La corriente es absoluta y la potencia conserva el signo. La energía se guarda cada 10 minutos.'
+    de:
+      name: INA219 — Gleichstrom-Energiezähler
+      desc: 'Ein INA219 an I2C-Adresse 0x40 erzeugt einen SUPLA-Zählerkanal: V, A, W und bezogene/eingespeiste Energie in kWh. SDA/SCL zuweisen, INA219 unter I2C Sensors aktivieren, speichern und neu starten. R100-Shunt mit 0,1 Ω; Kalibrierung 32V_2A. Strom als Betrag, Leistung mit Vorzeichen. Energie wird alle 10 Minuten gespeichert.'
+    fr:
+      name: INA219 — compteur d’énergie DC
+      desc: 'Un INA219 à l’adresse I2C 0x40 crée un canal compteur SUPLA : V, A, W et énergie consommée/injectée en kWh. Attribuez SDA/SCL, activez INA219 dans I2C Sensors, enregistrez et redémarrez. Shunt R100 de 0,1 Ω ; calibration 32V_2A. Courant absolu, puissance signée. L’énergie est enregistrée toutes les 10 minutes.'
   SUPLA_BH1750:
     name: BH1750 — natężenie oświetlenia
     desc: Włącza czujnik natężenia oświetlenia BH1750 na magistrali I2C. W GUI należy przypisać piny SDA i SCL.

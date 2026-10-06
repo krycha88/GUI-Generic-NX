@@ -124,6 +124,7 @@ enum I2CSensorType : uint8_t
   I2C_SENSOR_BME280,
   I2C_SENSOR_BH1750,
   I2C_OLED,
+  I2C_SENSOR_INA219,
 };
 
 // ===================== STRUKTURY =====================

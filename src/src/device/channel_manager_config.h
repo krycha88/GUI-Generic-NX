@@ -45,6 +45,10 @@
 #include <supla/sensor/bh1750.h>
 #endif
 
+#ifdef SUPLA_INA219
+#include "../sensor/INA219.h"
+#endif
+
 #ifdef SUPLA_BMP280
 #include <supla/sensor/BMP280.h>
 #endif

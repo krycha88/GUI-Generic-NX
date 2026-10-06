@@ -1,5 +1,46 @@
 # SuplaDeviceGUI user manual
 
+## INA219 DC energy meter (ESP8266 and ESP32)
+
+Enable `-D SUPLA_INA219`. PlatformIO uses `Adafruit INA219` 1.2.3;
+SuplaDevice `OnePhaseElectricityMeter` handles reporting, units and remote
+counter reset. Assign **I2C SDA** and **I2C SCL**
+in **GPIO Functions**, enable **INA219** in **I2C Sensors**, save and restart.
+One module at address `0x40` creates one electricity meter channel: voltage (V),
+current (A), active power (W) and forward/reverse active energy (kWh).
+The single-phase channel represents DC; AC frequency, power factor and reactive
+power are not reported.
+Without the flag, no INA219 UI, runtime object or sampling is included.
+
+Connect VCC to 3.3 V, GND to ESP ground and SDA/SCL to the configured pins.
+Connect source positive to VIN+ and load positive to VIN-, with a common ground
+for the source, load and ESP. The driver uses the library's `32V_2A` calibration
+for a 0.1 ohm (R100) shunt; this calibration name is not a 32 V input rating.
+Voltage is measured at VIN- relative to GND. Current is reported as an absolute
+value; signed power is calculated as voltage times signed current. Positive
+power increments forward energy and negative power increments reverse energy.
+SuplaDevice schedules one-second readings using millis(). Energy is integrated
+only between valid readings no more than three seconds apart. I2C failures mark
+the channel offline and pause integration; reconnection is retried without
+blocking waits. The existing state storage saves counters every 10 minutes,
+so a sudden power loss can lose unsaved increments. Remote reset clears both
+counters and schedules a state save.
+
+Storage reuses one existing four-byte I2C record in the `cfg` blob; its layout,
+size and existing enum values remain compatible. Only one INA219 is supported,
+so the single-device and maximum-device costs are identical. No new application
+keys or files are introduced, and `cfg` remains 114 bytes on ESP8266 (226 on
+ESP32). A separate versioned blob would add a key and a header without reducing
+this existing storage. No new KeyValue keys are generated. Forward and reverse
+counters, including fractional energy, use two uint64_t values (16 bytes) in the
+existing EEPROM state storage, not an additional configuration file or blob.
+One configured device and the maximum of one device both add exactly 16 bytes
+of serialized state. There are no unused-slot records. Runtime RAM uses one
+existing meter object, one Adafruit driver, 16 bytes of counters and timing flags,
+allocated only when enabled in the saved configuration. Compared with three GPM
+channels, no six additional keys or 162-byte GPM payload is needed. EEPROM state
+is separate from the configuration TAR backup.
+
 ## Zigbee subdevice
 
 `SUPLA_ZIGBEE` also groups all Zigbee channels under **Zigbee** (subdevice ID 255).
