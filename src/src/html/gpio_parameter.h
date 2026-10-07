@@ -1,6 +1,6 @@
 #pragma once
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH)
+#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER)
 #define SUPLA_GPIO_PARAMETERS
 #endif
 

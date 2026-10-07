@@ -144,6 +144,8 @@ struct RollerShutterEntry {
 
   uint8_t relayUpPin = 0xFF;
   uint8_t relayDownPin = 0xFF;
+  bool relayUpActiveHigh = false;
+  bool relayDownActiveHigh = false;
 
   int8_t suplaChannel = -1;
 };

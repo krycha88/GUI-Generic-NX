@@ -387,14 +387,16 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
   auto &rs = rollers[c.group];
   rs.index = c.group;
 
-  switch (c.type) {
+  switch (channelBase(c.type)) {
     case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
       rs.relayUpPin = c.gpio;
+      rs.relayUpActiveHigh = channelIsInverted(c.type);
       rs.suplaChannel = c.suplaChannelNumber;
       break;
 
     case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
       rs.relayDownPin = c.gpio;
+      rs.relayDownActiveHigh = channelIsInverted(c.type);
       rs.suplaChannel = c.suplaChannelNumber;
       break;
 
@@ -820,8 +822,8 @@ void ChannelManager::initRollers() {
     if (rs.relayUpPin == 0xFF || rs.relayDownPin == 0xFF)
       continue;
 
-    const auto up = DeviceIo::resolveIoPin(rs.relayUpPin, false);
-    const auto down = DeviceIo::resolveIoPin(rs.relayDownPin, false);
+    const auto up = DeviceIo::resolveIoPin(rs.relayUpPin, rs.relayUpActiveHigh);
+    const auto down = DeviceIo::resolveIoPin(rs.relayDownPin, rs.relayDownActiveHigh);
     if (!up.isSet() || !down.isSet()) {
       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", rs.suplaChannel);
       continue;

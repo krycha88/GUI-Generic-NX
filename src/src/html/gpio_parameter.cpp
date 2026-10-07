@@ -17,6 +17,10 @@ namespace Html {
 #ifdef SUPLA_GPIO_PARAMETERS
 static bool isElectricalGpio(ChannelType type) {
   type = channelBase(type);
+#ifdef SUPLA_ROLLERSHUTTER
+  if (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
+    return true;
+#endif
   return type == CHANNEL_RELAY || type == CHANNEL_LED ||
          type == CHANNEL_STATUS_LED || type == CHANNEL_BINARY_SENSOR ||
          type == CHANNEL_HVAC;
@@ -29,6 +33,10 @@ static const char *electricalTypeName(ChannelType type) {
     case CHANNEL_STATUS_LED: return "Status LED";
     case CHANNEL_BINARY_SENSOR: return "Binary sensor";
     case CHANNEL_HVAC: return "HVAC thermostat output";
+#ifdef SUPLA_ROLLERSHUTTER
+    case CHANNEL_ROLLER_SHUTTER_MOTOR_UP: return "Roller shutter UP";
+    case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN: return "Roller shutter DOWN";
+#endif
     default: return "";
   }
 }
@@ -134,6 +142,10 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 #endif
 #ifdef SUPLA_GPIO_PARAMETERS
   sendElectricalSettings(sender, CHANNEL_RELAY);
+#ifdef SUPLA_ROLLERSHUTTER
+  sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_UP);
+  sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN);
+#endif
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
   sendElectricalSettings(sender, CHANNEL_BINARY_SENSOR);
