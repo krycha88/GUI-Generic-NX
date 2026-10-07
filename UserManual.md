@@ -507,3 +507,7 @@ per configured meter), with remote reset using the existing authorization path.
 No new configuration keys or files are created. Sub-unit energy fractions are
 kept in RAM and can be lost on restart; energy during outages is not recovered.
 Reactive power, power factor and frequency are not currently exposed.
+
+### Zigbee sockets (`SUPLA_ZIGBEE`)
+
+With `SUPLA_ZIGBEE`, choose **Relay / Socket** in Configure for a standard HA endpoint declaring On/Off (0x0006). Save creates a mapping in the existing Zigbee configuration; restart manually to activate the channel. SUPLA controls the socket. The gateway sends one initial Read Attributes for OnOff when Zigbee and the device address are available; subsequent state changes require Report Attributes from the socket. There is no periodic polling or startup switching. For Relay devices and devices declaring mains power, all mapped channels become offline after 90 seconds without incoming APS communication and return online when communication resumes. Battery-powered devices are excluded. Offline does not change channel values; a silent powered device can reach this inactivity timeout even while connected. Tuya EF00 relay mappings, timed switching and energy measurement are not supported in this first version. Removing the mapping deactivates its transport. Socket mappings add no separate persistent keys.

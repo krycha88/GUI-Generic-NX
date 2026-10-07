@@ -135,6 +135,7 @@ const char *measurementName(ZigbeeBridge::MeasurementType type) {
     case ZigbeeBridge::MeasurementType::Humidity: return "Humidity";
     case ZigbeeBridge::MeasurementType::VirtualBinary: return "VirtualBinary";
     case ZigbeeBridge::MeasurementType::ActionTrigger: return "Button (ActionTrigger)";
+    case ZigbeeBridge::MeasurementType::Relay: return "Relay / Socket";
     case ZigbeeBridge::MeasurementType::Kpop: return "General-purpose measurement (KPOP)";
   }
   return "Unknown";
@@ -1237,6 +1238,26 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         }
       }
 #endif
+      if (!wizardStep) {
+        ZigbeeInterview::Info interview = {};
+        if (ZigbeeInterview::get(discovered.ieee, &interview) && interview.hasDetails)
+          for (uint8_t i = 0; i < interview.endpointCount; ++i) {
+            const auto &endpoint = interview.endpoints[i];
+            if (endpoint.profileId != 0x0104) continue;
+            bool onOff = false;
+            for (uint8_t j = 0; j < endpoint.inputCount; ++j)
+              onOff |= endpoint.input[j] == 0x0006;
+            if (!onOff) continue;
+            snprintf(row, sizeof(row),
+                     "<form method='post' action='/zigbee'><button name='zbAction' "
+                     "value='relay:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>"
+                     "Add Relay / Socket &mdash; EP%u</button></form>",
+                     discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
+                     discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
+                     endpoint.id, endpoint.id);
+            sender->send(row);
+          }
+      }
       if (!wizardStep && discovered.manufacturer[0] && discovered.model[0])
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='configure'>Configure</button></form>"));
@@ -1302,14 +1323,17 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 #endif
         Supla::sendFlash(sender, PSTR("<p>Waiting for manufacturer and model. Wake the sensor, retry interview and refresh this page.</p>"));
       } else if (wizardStep == 1) {
-        Supla::sendFlash(sender, PSTR("<h4>Step 1: Measurement</h4>"
+        Supla::sendFlash(sender, PSTR(
+                                      "<h4>Step 1: Channel function</h4>"
                                       "<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='type:1'>Temperature</button> "
                                       "<button name='zbAction' value='type:2'>Temperature + humidity</button> "
                                       "<button name='zbAction' value='type:3'>Humidity</button> "
                                       "<button name='zbAction' value='type:4'>VirtualBinary</button> "
                                       "<button name='zbAction' value='type:5'>Button</button> "
-                                      "<button name='zbAction' value='type:6'>KPOP</button></form>"));
+                                      "<button name='zbAction' value='type:6'>KPOP</button>"
+                                      "<button name='zbAction' value='type:7'>Relay / Socket</button>"
+                                      "</form>"));
       } else if (wizardStep == 2) {
 #ifdef SUPLA_ZIGBEE_GENERIC
         if (editingButton || addingButton)
@@ -1317,6 +1341,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         else
 #endif
         Supla::sendFlash(sender, PSTR("<h4>Step 2: Sources and formats</h4>"));
+        if (measurementType == ZigbeeBridge::MeasurementType::Relay) {
+          snprintf(row, sizeof(row), "<p>Standard On/Off &mdash; endpoint %u.</p>", discovered.endpoint);
+          sender->send(row);
+          Supla::sendFlash(sender, PSTR("<p>The endpoint must declare On/Off. The gateway reads the actual state; "
+                                        "energy measurements and timed switching are not supported.</p>"
+                                        "<form method='post' action='/zigbee'><button name='zbAction' value='save'>Save and add to SUPLA</button></form>"));
+        } else
         if (measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
 #ifdef SUPLA_ZIGBEE_GENERIC
           if (editingButton || addingButton)
@@ -1865,6 +1896,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       snprintf(lastValue, sizeof(lastValue), "%.2f &deg;C", device.temperature);
     else if (device.hasHumidity)
       snprintf(lastValue, sizeof(lastValue), "%.1f %%", device.humidity);
+    else if (device.measurementType == ZigbeeBridge::MeasurementType::Relay && device.hasBinary)
+      snprintf(lastValue, sizeof(lastValue), "%s", device.binary ? "On" : "Off");
     else if (device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
              device.hasBinary)
       snprintf(lastValue, sizeof(lastValue), "%s",
@@ -2125,6 +2158,14 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   uint8_t configureType = 0;
+  uint8_t relayIeee[8] = {}, relayEndpoint = 0;
+  if (parseDevice(value, "relay:", relayIeee, &relayEndpoint)) {
+    if (ZigbeeBridge::configureRelay(relayIeee, relayEndpoint))
+      WebMessage::success("Relay saved. Restart the gateway to activate the channel.");
+    else
+      WebMessage::error("Endpoint requires On/Off and a free SUPLA channel.");
+    return true;
+  }
 #ifdef SUPLA_ZIGBEE_GENERIC
   if (strncmp(value, "configure:", 10) == 0 && value[10] >= '1' &&
       value[10] <= '6' && !value[11])
@@ -2166,7 +2207,9 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   if (strncmp(value, "type:", 5) == 0 && value[5] >= '1' &&
-      value[5] <= '6' && !value[6] && wizardStep == 1) {
+      value[5] <=
+          '7'
+      && !value[6] && wizardStep == 1) {
     measurementType = static_cast<ZigbeeBridge::MeasurementType>(value[5] - '0');
     wizardStep = 2;
     temperature = {};
@@ -2573,6 +2616,8 @@ void ZigbeeParameter::onProcessingEnd() {
       (measurementType == ZigbeeBridge::MeasurementType::ActionTrigger
            ? ZigbeeBridge::configureButtons(device.ieee, device.endpoint,
                                             buttonConfigurations, buttonCount)
+           : measurementType == ZigbeeBridge::MeasurementType::Relay
+               ? ZigbeeBridge::configureRelay(device.ieee, device.endpoint)
            : ZigbeeBridge::configureDiscovered(measurementType, temperature,
                                                humidity, batteryDp, binaryDp,
                                                kpop, kpopCluster,

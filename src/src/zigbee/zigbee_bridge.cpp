@@ -22,6 +22,7 @@
 #include <supla/sensor/virtual_binary.h>
 #include <supla/sensor/general_purpose_measurement.h>
 #include <supla/control/action_trigger.h>
+#include <supla/control/virtual_relay.h>
 #include <supla/local_action.h>
 #include <supla/events.h>
 
@@ -204,6 +205,82 @@ bool stackStopped = false;
 bool stackAttempted = false;
 bool restartScheduled = false;
 bool restartPending = false;
+bool sendZclLocked(uint16_t shortAddress, uint8_t endpoint, uint16_t cluster,
+                   uint8_t *frame, uint8_t length);
+
+class ZigbeeRelay : public Supla::Control::VirtualRelay {
+ public:
+  ZigbeeRelay(const uint8_t address[8], uint8_t endpoint)
+      : VirtualRelay(SUPLA_BIT_FUNC_POWERSWITCH), endpoint(endpoint) {
+    memcpy(ieee, address, 8);
+    channel.setDefaultFunction(SUPLA_CHANNELFNC_POWERSWITCH);
+  }
+  void onInit() override { channel.setStateOffline(); readPending = true; }
+  void onLoadState() override {}
+  void onSaveState() override {}
+  void turnOn(_supla_int_t duration = 0) override { request(true, duration); }
+  void turnOff(_supla_int_t duration = 0) override { request(false, duration); }
+  int32_t handleNewValueFromServer(TSD_SuplaChannelNewValue *value) override {
+    if (value->DurationMS) return -1;
+    return VirtualRelay::handleNewValueFromServer(value);
+  }
+  void report(bool value) {
+    portENTER_CRITICAL(&readingsLock);
+    reported = value;
+    reportPending = true;
+    portEXIT_CRITICAL(&readingsLock);
+  }
+  void deactivate() { enabled = false; channel.setStateOffline(); }
+  void iterateAlways() override {
+    if (!enabled) return;
+    portENTER_CRITICAL(&readingsLock);
+    const bool fresh = reportPending;
+    const bool value = reported;
+    reportPending = false;
+    portEXIT_CRITICAL(&readingsLock);
+    if (fresh) {
+      state = value;
+      channel.setNewValue(value);
+      channel.setStateOnline();
+    }
+    if (!ZigbeeBridge::isReady() || (!commandPending && !readPending)) return;
+    uint16_t nwk = 0xFFFF;
+    for (uint8_t i = 0; i < ZigbeeInterview::deviceCount(); ++i) {
+      ZigbeeInterview::NetworkDevice device = {};
+      if (ZigbeeInterview::getNetworkDevice(i, &device) && memcmp(device.ieee, ieee, 8) == 0 &&
+          device.state != ZigbeeInterview::NetworkState::Left) nwk = device.nwk;
+    }
+    if (nwk == 0xFFFF || !esp_zb_lock_acquire(0)) return;
+    static uint8_t sequence = 0;
+    uint8_t payload[] = {static_cast<uint8_t>(commandPending ? 0x01 : 0x00),
+                         sequence++, static_cast<uint8_t>(commandPending ? desired : 0), 0, 0};
+    const bool sent = sendZclLocked(nwk, endpoint, 0x0006, payload,
+                                     commandPending ? 3 : 5);
+    esp_zb_lock_release();
+    if (commandPending) commandPending = false;
+    else readPending = false;
+    if (!sent) {
+      channel.setStateOffline();
+      SUPLA_LOG_WARNING("Zigbee relay transmission failed: EP=%u", endpoint);
+    }
+  }
+ private:
+  void request(bool value, _supla_int_t duration) {
+    if (duration) {
+      SUPLA_LOG_WARNING("Zigbee relay: timed switching is not supported");
+      return;
+    }
+    desired = value;
+    commandPending = true;
+  }
+  uint8_t ieee[8];
+  uint8_t endpoint;
+  bool enabled = true;
+  bool desired = false, commandPending = false, reported = false, reportPending = false;
+  bool readPending = true;
+};
+ZigbeeRelay *relays[kMaxSensors] = {};
+
 bool pairingAllowed = false;
 bool pairingClosePending = false;
 uint32_t pairingUntil = 0;
@@ -354,8 +431,10 @@ bool recordUsesChannel(uint8_t channel) {
 bool validChannelForType(uint8_t channel,
                          ZigbeeBridge::MeasurementType type) {
   return channel < SUPLA_CHANNELMAXCOUNT &&
-         type >= ZigbeeBridge::MeasurementType::Temperature &&
-         type <= ZigbeeBridge::MeasurementType::Kpop;
+         ((type >= ZigbeeBridge::MeasurementType::Temperature &&
+           type <= ZigbeeBridge::MeasurementType::Kpop)
+          || type == ZigbeeBridge::MeasurementType::Relay
+         );
 }
 
 constexpr bool recordMatchesProfile(ZigbeeBridge::MeasurementType recordType,
@@ -385,6 +464,8 @@ static_assert(recordMatchesProfile(ZigbeeBridge::MeasurementType::VirtualBinary,
 uint8_t freeChannel(ZigbeeBridge::MeasurementType type,
                     uint8_t excluded = 0xFF,
                     uint8_t secondExcluded = 0xFF) {
+  if (type == ZigbeeBridge::MeasurementType::Relay)
+    return findLowestFreeSuplaChannel(BASE_RELAY);
   if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
     return findLowestFreeSuplaChannel(BASE_BUTTON);
   if (type == ZigbeeBridge::MeasurementType::VirtualBinary)
@@ -1186,6 +1267,12 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
   if (signedValue && valueLength < 4 &&
       (bits & (1UL << (valueLength * 8 - 1))))
     bits |= 0xFFFFFFFFUL << (valueLength * 8);
+  if (frame.cluster_id == 0x0006 && attribute == 0 && datatype == 0x10 &&
+      valueLength == 1 && bits <= 1) {
+    const int index = findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::Relay);
+    if (index >= 0 && relays[index]) relays[index]->report(bits != 0);
+    return;
+  }
   ZigbeeCapabilities::Measurement measurement = {};
 #ifdef SUPLA_ZIGBEE_GENERIC
   if (frame.cluster_id == 0x0012 && attribute == 0x0055 &&
@@ -1308,7 +1395,9 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   uint8_t ieee[8] = {};
   if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) != ESP_OK) return;
 #ifdef SUPLA_ZIGBEE_GENERIC
-  if (frame.cluster_id != ZigbeeTuya::kCluster) {
+  if (frame.cluster_id != ZigbeeTuya::kCluster
+      && findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::Relay) < 0
+      ) {
     const int stored = findRecord(ieee, frame.src_endpoint);
     ZigbeeInterview::Info interview = {};
     if (ZigbeeInterview::get(ieee, &interview) &&
@@ -1329,7 +1418,9 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   offset += 2;
   if (command == 0x01 && data[offset++] != 0) return;
   const uint8_t datatype = data[offset++];
-  const uint8_t valueLength = (datatype == 0x18 || datatype == 0x20 ||
+  const uint8_t valueLength = (
+                               datatype == 0x10 ||
+                               datatype == 0x18 || datatype == 0x20 ||
                                datatype == 0x28) ? 1 :
                               (datatype == 0x21 || datatype == 0x29) ? 2 :
                               (datatype == 0x23 || datatype == 0x2B) ? 4 : 0;
@@ -1819,8 +1910,7 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       }
     }
   }
-  if (frame.status == 0 && frame.profile_id == ESP_ZB_AF_HA_PROFILE_ID &&
-      frame.src_endpoint && frame.asdu) {
+  if (frame.status == 0 && frame.asdu && frame.asdu_length) {
     uint8_t ieee[8] = {};
     if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) == ESP_OK)
       ZigbeeInterview::onReport(ieee, frame.src_short_addr);
@@ -1875,6 +1965,10 @@ void begin() {
       continue;
     }
     Supla::Channel *suplaChannel = nullptr;
+    if (record.measurementType == MeasurementType::Relay) {
+      relays[i] = new ZigbeeRelay(record.ieee, record.endpoint);
+      suplaChannel = relays[i]->getChannel();
+    } else
     if (record.measurementType == MeasurementType::Temperature) {
       auto &sensor = thermometers[i];
       sensor = new Supla::Sensor::VirtualThermometer;
@@ -2192,6 +2286,33 @@ void loop() {
   }
   if (restartScheduled) return;
 
+  for (uint8_t i = 0; i < ZigbeeInterview::deviceCount(); ++i) {
+    ZigbeeInterview::NetworkDevice device = {};
+    ZigbeeInterview::Info info = {};
+    if (!ZigbeeInterview::getNetworkDevice(i, &device) ||
+        !ZigbeeInterview::get(device.ieee, &info)) continue;
+    const uint8_t powerSource = info.powerSource & 0x7F;
+    if (info.hasPowerSource && powerSource == 3) continue;
+    bool alwaysPowered = info.hasPowerSource &&
+                         (powerSource == 1 || powerSource == 2 ||
+                          powerSource == 5 || powerSource == 6);
+    for (uint8_t j = 0; j < recordCount; ++j)
+      if (memcmp(records[j].ieee, device.ieee, 8) == 0 &&
+          records[j].measurementType == MeasurementType::Relay)
+        alwaysPowered = true;
+    if (!alwaysPowered) continue;
+    const bool online = device.nwk != 0xFFFF &&
+                        device.state != ZigbeeInterview::NetworkState::Saved &&
+                        device.state != ZigbeeInterview::NetworkState::Left &&
+                        static_cast<uint32_t>(millis() - device.lastSeen) < 90000;
+    for (uint8_t j = 0; j < recordCount; ++j)
+      if (memcmp(records[j].ieee, device.ieee, 8) == 0)
+        if (auto *channel = Supla::Channel::GetByChannelNumber(records[j].channel)) {
+          if (online) channel->setStateOnline();
+          else channel->setStateOffline();
+        }
+  }
+
   ZigbeeEvent zigbeeEvent = {};
   bool hasZigbeeEvent = false;
   uint16_t droppedEvents = 0;
@@ -2372,6 +2493,10 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
       info->kpopUnit = definition->kpopUnit;
       info->requiredSignature = definition->signature;
     }
+  }
+  if (records[index].measurementType == MeasurementType::Relay && relays[index]) {
+    info->binary = relays[index]->isOn();
+    info->hasBinary = relays[index]->getChannel()->isStateOnline();
   }
   portEXIT_CRITICAL(&readingsLock);
   return true;
@@ -2849,6 +2974,33 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
   return true;
 }
 
+bool configureRelay(const uint8_t ieee[8], uint8_t endpoint) {
+  if (!ieee || !endpoint || !isReady() || recordCount >= kMaxSensors ||
+      findRecord(ieee, endpoint) >= 0) return false;
+  ZigbeeInterview::Info interview = {};
+  if (!ZigbeeInterview::get(ieee, &interview)) return false;
+  bool supported = false;
+  for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i)
+    if (interview.endpoints[i].id == endpoint && interview.endpoints[i].profileId == 0x0104)
+      for (uint8_t j = 0; j < interview.endpoints[i].inputCount; ++j)
+        supported |= interview.endpoints[i].input[j] == 0x0006;
+  if (!supported) return false;
+  const uint8_t channel = freeChannel(MeasurementType::Relay);
+  if (channel == 0xFF) return false;
+  auto &record = records[recordCount];
+  record = {};
+  latest[recordCount] = {};
+  memcpy(record.ieee, ieee, 8);
+  record.endpoint = endpoint;
+  record.channel = channel;
+  record.profileId = kStandardProfile;
+  record.measurementType = MeasurementType::Relay;
+  ++recordCount;
+  if (!saveConfig()) { --recordCount; record = {}; return false; }
+  restartPending = true;
+  return true;
+}
+
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
                          uint8_t binaryDp, Source kpop,
@@ -3175,6 +3327,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
         && (!endpointOnly || previous[i].endpoint == sourceEndpoint)
 #endif
         ) {
+      if (relays[i]) relays[i]->deactivate();
       const auto &record = previous[i];
       if (record.measurementType == MeasurementType::Temperature) {
         auto sensor = thermometers[i];
@@ -3201,6 +3354,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
         && (!endpointOnly || previous[i].endpoint == sourceEndpoint)
 #endif
         ) continue;
+    relays[retained] = relays[i];
     sensors[retained] = sensors[i];
     thermometers[retained] = thermometers[i];
     hygrometers[retained] = hygrometers[i];
@@ -3211,6 +3365,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     ++retained;
   }
   for (uint8_t i = retained; i < previousCount; ++i) {
+    relays[i] = nullptr;
     sensors[i] = nullptr;
     thermometers[i] = nullptr;
     hygrometers[i] = nullptr;

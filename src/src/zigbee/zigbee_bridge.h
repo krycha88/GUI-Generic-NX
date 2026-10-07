@@ -15,6 +15,7 @@ enum class MeasurementType : uint8_t {
   VirtualBinary = 4,
   ActionTrigger = 5,
   Kpop = 6,
+  Relay = 7,
 };
 struct Source {
   uint8_t dp;
@@ -167,6 +168,7 @@ bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
 Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
+bool configureRelay(const uint8_t ieee[8], uint8_t endpoint);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
                          uint8_t binaryDp = 0, Source kpop = {},
