@@ -77,9 +77,6 @@
 #include "src/network/improv_serial.h"
 #endif
 
-// #define LOOP_INTERVAL 16
-// uint32_t last_loop = 0;
-
 Supla::ESPWifi wifi;
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
 Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST, SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO, SUPLA_LAN_MOSI);
@@ -218,20 +215,11 @@ void loop() {
 #ifdef SUPLA_ZIGBEE
   ZigbeeBridge::loop();
 #endif
-  // uint32_t now = millis();
 
-  // if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL) {
   SuplaDevice.iterate();
 #ifdef SUPLA_IMPROV_SERIAL
   improvSerial.loop();
 #endif
-
-  //   last_loop += LOOP_INTERVAL;
-  //   if ((uint32_t)(now - last_loop) >= LOOP_INTERVAL)
-  //     last_loop = now;
-
-  //   delay(1);
-  // }
 
   static bool localWebServerStarted = false;
   uint8_t localWebServerEnabled = 1;
@@ -244,4 +232,6 @@ void loop() {
       SuplaDevice.handleAction(0, Supla::START_LOCAL_WEB_SERVER);
     }
   }
+
+  delay(1);
 }
