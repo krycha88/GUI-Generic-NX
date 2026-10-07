@@ -30,7 +30,7 @@ static void saveGpioConfiguration(bool changed) {
 #endif
 }
 
-static bool sameChannelFamily(ChannelType first, ChannelType second) {
+static bool sameChannelFamily(::ChannelType first, ::ChannelType second) {
   first = channelBase(first);
   second = channelBase(second);
   const bool firstRelay = first == CHANNEL_RELAY;
@@ -46,11 +46,11 @@ static bool sameChannelFamily(ChannelType first, ChannelType second) {
   return (first == CHANNEL_HVAC) == (second == CHANNEL_HVAC);
 }
 
-static bool hasChannelCapacity(ChannelType type) {
+static bool hasChannelCapacity(::ChannelType type) {
   type = channelBase(type);
   uint8_t count = 0;
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    const ChannelType current = config.channels[i].type;
+    const ::ChannelType current = config.channels[i].type;
     if (sameChannelFamily(current, type))
       count++;
   }
@@ -158,7 +158,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       continue;
     }
 
-    ChannelType selectedType = CHANNEL_NONE;
+    ::ChannelType selectedType = CHANNEL_NONE;
     uint8_t selectedNumber = 1;
     int16_t suplaCh = -1;
 
@@ -185,7 +185,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     }
     Supla::sendFlash(sender, PSTR("</label>"));
 
-    const ChannelType selectedBase = channelBase(selectedType);
+    const ::ChannelType selectedBase = channelBase(selectedType);
     bool selectedHasNumber = false;
     Supla::sendFlash(sender, PSTR("<select style=\"width:225px;\" name=\""));
     Supla::sendFlash(sender, g.gpioStr);
@@ -290,7 +290,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
-  ChannelType funcType = static_cast<ChannelType>(atoi(value));
+  ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
 #ifdef SUPLA_ACS758
   if ((channelBase(funcType) == CHANNEL_ACS758_DC || channelBase(funcType) == CHANNEL_ACS758_AC) &&
       !Supla::Sensor::ACS758::isAdcPin(gpio)) {
@@ -342,7 +342,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     auto& ch = config.channels[i];
     if (ch.gpio == gpio) {
-      const ChannelType oldType = ch.type;
+      const ::ChannelType oldType = ch.type;
       const uint8_t oldChannel = ch.suplaChannelNumber;
       auto oldFunc = getFunctionByType(ch.type);
 
@@ -351,8 +351,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         return false;
       }
 
-      const ChannelType oldBase = channelBase(ch.type);
-      const ChannelType newBase = channelBase(newFunc.type);
+      const ::ChannelType oldBase = channelBase(ch.type);
+      const ::ChannelType newBase = channelBase(newFunc.type);
       if (oldBase == newBase) {
         const uint8_t flags = static_cast<uint8_t>(ch.type) & ~CHANNEL_TYPE_MASK;
         ch.type = makeChannelType(newBase, flags);
