@@ -19,6 +19,38 @@
 #include <supla/network/html/hvac_parameters.h>
 #endif
 
+#ifdef SUPLA_RELAY
+#include <supla/auto_lock.h>
+
+namespace {
+class RelayStatusLed : public Supla::Device::StatusLed {
+ public:
+  RelayStatusLed(uint8_t gpio, bool inverted, Supla::Io::IoPin relayPin)
+      : Supla::Device::StatusLed(gpio, inverted), relayPin(relayPin) {}
+
+  void iterateAlways() override {
+    Supla::Device::StatusLed::iterateAlways();
+    Supla::AutoLock autoLock(mutex);
+    const int status = SuplaDevice.getCurrentStatus();
+    const bool ready = status == STATUS_REGISTERED_AND_READY ||
+                       status == STATUS_OFFLINE_MODE ||
+                       status == STATUS_SUPLA_PROTOCOL_DISABLED;
+    if (ready && (currentSequence == Supla::REGISTERED_AND_READY ||
+                  (ledMode == Supla::LED_ALWAYS_OFF &&
+                   currentSequence != Supla::CUSTOM_SEQUENCE))) {
+      const bool on = relayPin.isSet() && relayPin.readActive();
+      onDuration = on ? 1000 : 0;
+      offDuration = on ? 0 : 1000;
+      updatePin();
+    }
+  }
+
+ private:
+  Supla::Io::IoPin relayPin;
+};
+}
+#endif
+
 // ======================================================================
 //   1. PROCESS CHANNELS
 // ======================================================================
@@ -349,8 +381,21 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
         break;
       }
     }
-    if (!hasDedicatedStatusLed)
+    if (!hasDedicatedStatusLed) {
+#ifdef SUPLA_RELAY
+      for (uint8_t i = 0; i < config.channelCount; ++i) {
+        const auto &channel = config.channels[i];
+        if (channelBase(channel.type) == CHANNEL_RELAY &&
+            channel.group == c.group && channel.gpio >= 0) {
+          new RelayStatusLed(c.gpio, invert,
+                             DeviceIo::resolveIoPin(
+                                 channel.gpio, channelIsInverted(channel.type)));
+          return;
+        }
+      }
+#endif
       new Supla::Device::StatusLed(c.gpio, invert);
+    }
   }
 
 #ifdef SUPLA_RELAY
