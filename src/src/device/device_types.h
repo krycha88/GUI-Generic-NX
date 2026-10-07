@@ -55,9 +55,11 @@ enum ChannelType : uint8_t
   CHANNEL_CSE7761_RX,
   CHANNEL_ACS758_DC,
   CHANNEL_ACS758_AC,
+  CHANNEL_BL0939_TX,
+  CHANNEL_BL0939_RX,
 };
 
-static_assert(CHANNEL_ACS758_AC <= 0x3F, "Channel type bits overlap channel flags");
+static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 
 constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;

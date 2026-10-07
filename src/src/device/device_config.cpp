@@ -51,6 +51,15 @@ static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
 static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
 static const char gpioFunctionsCse7761Rx[] PROGMEM = "CSE7761 RX (A/B meters)";
 #endif
+#ifdef SUPLA_BL0939
+static const char gpioFunctionsBl0939Tx[] PROGMEM = "BL0939 TX";
+static const char gpioFunctionsBl0939Rx[] PROGMEM = "BL0939 RX (meter A)";
+#if defined(ARDUINO_ARCH_ESP8266)
+constexpr bool bl0939HardwareUart = false;
+#else
+constexpr bool bl0939HardwareUart = true;
+#endif
+#endif
 static const char gpioFunctionsText32[] PROGMEM = "Binary sensor";
 #ifdef SUPLA_PZEM
 #if defined(ESP32)
@@ -143,6 +152,10 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_CSE7761
     {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
     {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
+#endif
+#ifdef SUPLA_BL0939
+    {gpioFunctionsBl0939Tx, CHANNEL_BL0939_TX, BASE_NONE, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},
+    {gpioFunctionsBl0939Rx, CHANNEL_BL0939_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH

@@ -615,6 +615,9 @@ void ChannelManager::initializeAll() {
 #ifdef SUPLA_CSE7761
   initCse7761();
 #endif
+#ifdef SUPLA_BL0939
+  initBl0939();
+#endif
 
 #ifdef SUPLA_I2C
   initI2C();
@@ -661,6 +664,45 @@ void ChannelManager::initCse7761() {
   inputA->getChannel()->setChannelNumber(first);
   inputB->getChannel()->setChannelNumber(first + 1);
   new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+}
+#endif
+
+#ifdef SUPLA_BL0939
+void ChannelManager::initBl0939() {
+  const ChannelConfig *rx = nullptr;
+  const ChannelConfig *tx = nullptr;
+  bool conflict = false;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &c = config.channels[i];
+    if (c.gpio < 0) continue;
+    const auto type = channelBase(c.type);
+    if (type == CHANNEL_BL0939_RX) {
+      if (rx) conflict = true;
+      rx = &c;
+    } else if (type == CHANNEL_BL0939_TX) {
+      if (tx) conflict = true;
+      tx = &c;
+    }
+  }
+  if (!rx && !tx) return;
+  if (!rx || !tx || conflict || rx->gpio == tx->gpio) {
+    SUPLA_LOG_ERROR("BL0939: require exactly one RX/TX pair");
+    return;
+  }
+  if (!isSuplaChannelRangeAvailable(rx->suplaChannelNumber, 1, rx)) {
+    SUPLA_LOG_ERROR("BL0939: unavailable SUPLA channel");
+    return;
+  }
+#if defined(ARDUINO_ARCH_ESP8266)
+  auto *uart = DeviceUtils::createSoftwareSerial(rx->gpio, tx->gpio, 4800,
+                                                SWSERIAL_8N2);
+#else
+  auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_BL0939_RX, rx->gpio,
+                                                 tx->gpio, 4800, SERIAL_8N2);
+#endif
+  if (!uart) return;
+  auto *sensor = new Supla::Sensor::BL0939(*uart);
+  sensor->getChannel()->setChannelNumber(rx->suplaChannelNumber);
 }
 #endif
 

@@ -101,7 +101,7 @@ uint8_t getCountChannels() {
   return count;
 }
 
-#if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_CSE7761)
+#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939))
 Stream *createSoftwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud,
                              EspSoftwareSerial::Config cfg) {
   if (rxPin < 0 || txPin < 0 || rxPin == txPin) {

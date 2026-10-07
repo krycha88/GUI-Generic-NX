@@ -74,6 +74,9 @@
 #ifdef SUPLA_CSE7761
 #include "../sensor/CSE_7761.h"
 #endif
+#ifdef SUPLA_BL0939
+#include "../sensor/BL0939.h"
+#endif
 
 #ifdef SUPLA_LIMIT_SWITCH
 #include "supla/sensor/binary.h"

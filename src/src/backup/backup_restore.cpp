@@ -275,7 +275,7 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");
-      for (uint8_t slot = 0; result && slot < 4; ++slot) {
+      for (uint8_t slot = 0; result && slot < 6; ++slot) {
         char path[16] = {};
         snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);
         result = sendExistingArchiveFile(nativeServer, path);

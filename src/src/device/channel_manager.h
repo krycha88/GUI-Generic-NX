@@ -122,6 +122,9 @@ class ChannelManager {
 #ifdef SUPLA_CSE7761
   void initCse7761();
 #endif
+#ifdef SUPLA_BL0939
+  void initBl0939();
+#endif
 
   // ==========================
   //      INIT FUNCTIONS

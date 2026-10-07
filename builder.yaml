@@ -596,6 +596,13 @@ ENERGY_METER:
       name: CSE7761 energy meter
       desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. ESP8266 uses software UART; ESP32 uses hardware UART1.'
       alertOn: 'ESP8266/ESP8285: select free GPIOs, e.g. RX GPIO12 and TX GPIO14. GPIO16 cannot be used for RX. GPIO1/3 are reserved when Improv is enabled. GUI uses scale 1 and chip power polarity.'
+  SUPLA_BL0939:
+    name: Licznik BL0939 (tor A)
+    desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25, pomiary toru A. ESP8266: programowy UART; ESP32: UART1, bez innego licznika na tym UART. Domyślne współczynniki dla Dual R3 v2. Bez energii i template.'
+    defOn: false
+    en:
+      name: BL0939 meter (input A, bring-up)
+      desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25, input A measurements and default board scaling. ESP8266 software UART; ESP32 UART1, exclusive owner. No energy or template support.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.

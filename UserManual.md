@@ -1,5 +1,26 @@
 # SuplaDeviceGUI user manual
 
+## BL0939 bring-up
+
+Enable `-D SUPLA_BL0939` and configure exactly one BL0939 RX/TX pair in
+GPIO Functions. On Sonoff Dual R3 v2, select RX GPIO26 and TX GPIO25.
+RX owns one electricity-meter channel; TX has no channel.
+Only input A is supported, using UART 4800 baud, 8N2 and chip address 5
+(the address used by the reference protocol's `0x55`/`0xA5` commands).
+ESP8266 uses the existing software UART helper; ESP32 uses UART1 exclusively.
+Choose free pins; Improv reserves GPIO1/3 on ESP8266, and serial logging
+reserves GPIO1. No BL0939 code or GPIO entries run when the flag is disabled.
+
+Default scaling targets Sonoff Dual R3 v2 (1 mOhm shunt, 1950/0.51 kOhm
+divider, 1.218 V reference), as documented by the ESPHome BL0939 driver.
+For other boards, verify the analogue circuit and supply positive compile-time
+`SUPLA_BL0939_VOLTAGE_REFERENCE`, `SUPLA_BL0939_CURRENT_REFERENCE` and
+`SUPLA_BL0939_POWER_REFERENCE` values (raw-register units per V, A and W).
+Non-positive values disable measurements. No HLW8012/BL0937 coefficients
+are assumed. Only current/power input A is published; input B is not supported.
+This version has no energy accumulation, calibration GUI, template mappings,
+temperature, alarms, SPI or second input. It adds no persistent configuration.
+
 ## BTNADC template import and export
 
 Enable `-D SUPLA_BTNADC` together with `SUPLA_BUTTON` to import and export
