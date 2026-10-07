@@ -2303,8 +2303,7 @@ void loop() {
     if (!alwaysPowered) continue;
     const bool online = device.nwk != 0xFFFF &&
                         device.state != ZigbeeInterview::NetworkState::Saved &&
-                        device.state != ZigbeeInterview::NetworkState::Left &&
-                        static_cast<uint32_t>(millis() - device.lastSeen) < 90000;
+                        device.state != ZigbeeInterview::NetworkState::Left;
     for (uint8_t j = 0; j < recordCount; ++j)
       if (memcmp(records[j].ieee, device.ieee, 8) == 0)
         if (auto *channel = Supla::Channel::GetByChannelNumber(records[j].channel)) {
