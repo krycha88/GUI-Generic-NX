@@ -11,6 +11,10 @@
 #include <supla/storage/storage.h>
 #include <string.h>
 
+#ifdef ARDUINO_ARCH_ESP8266
+#include "../device/device_utils.h"
+#endif
+
 extern Supla::ESPWifi wifi;
 
 namespace DeviceUtils {
@@ -226,6 +230,9 @@ void ImprovSerial::startWifiConnection() {
   const bool setupNeeded = Supla::Network::PopSetupNeeded();
   if (setupNeeded) {
     Supla::Network::Setup();
+#ifdef ARDUINO_ARCH_ESP8266
+    DeviceUtils::setupWiFiStability();
+#endif
   }
 }
 
