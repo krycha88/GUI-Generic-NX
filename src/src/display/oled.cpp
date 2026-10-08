@@ -388,7 +388,7 @@ void SuplaOled::displayTemperature(OLEDDisplay* display, OLEDDisplayUiState* sta
     return;
 
   char buf[BUF_SIZE];
-  getTempString(channel->getValueDouble(), buf, sizeof(buf));
+  getTempString(channel->getLastTemperature(), buf, sizeof(buf));
 
   displayUiGeneral(display, state, x, y, buf, "°C", temp_bits);
 }
