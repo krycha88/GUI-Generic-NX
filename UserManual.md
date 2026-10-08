@@ -50,8 +50,8 @@ save it first and then set the bounds for that function.
 
 Enable `-D SUPLA_BL0939` and configure exactly one BL0939 RX/TX pair in
 GPIO Functions. On Sonoff Dual R3 v2, select RX GPIO26 and TX GPIO25.
-RX owns one electricity-meter channel; TX has no channel.
-Only input A is supported, using UART 4800 baud, 8N2 and chip address 5
+RX reserves two consecutive electricity-meter channels (A/B); TX has no channel.
+Both inputs are supported, using UART 4800 baud, 8N2 and chip address 5
 (the address used by the reference protocol's `0x55`/`0xA5` commands).
 ESP8266 uses the existing software UART helper; ESP32 uses UART1 exclusively.
 Choose free pins; Improv reserves GPIO1/3 on ESP8266, and serial logging
@@ -63,9 +63,21 @@ For other boards, verify the analogue circuit and supply positive compile-time
 `SUPLA_BL0939_VOLTAGE_REFERENCE`, `SUPLA_BL0939_CURRENT_REFERENCE` and
 `SUPLA_BL0939_POWER_REFERENCE` values (raw-register units per V, A and W).
 Non-positive values disable measurements. No HLW8012/BL0937 coefficients
-are assumed. Only current/power input A is published; input B is not supported.
-This version has no energy accumulation, calibration GUI, template mappings,
-temperature, alarms, SPI or second input. It adds no persistent configuration.
+are assumed. Each input publishes current and active power with shared voltage.
+The Sonoff Dual R3 v2 template supports import and export using RX 8128 and
+TX 3200. Enable `SUPLA_BL0939` to expose both meters and template mappings.
+Imported energy is estimated separately for A/B by integrating positive active
+power; the hardware impulse counters are not used. The first sample after
+startup, invalid checksum, timeout or a sample gap exceeding 1500 ms establishes
+a new time baseline without adding energy for the gap. Negative power does not
+increase imported energy. No exported energy is reported.
+Each meter saves its counter and fractional remainder through SUPLA state
+storage every 10 minutes, and supports counter reset. A sudden power loss can
+lose energy accumulated since the last save. Two meters add 32 bytes of state
+payload and no configuration keys or additional files. Existing firmware with
+only input A gains a second consecutive channel, so check channel assignments
+before enabling this version. Calibration GUI, temperature, alarms and SPI
+are not implemented.
 
 ## BTNADC template import and export
 

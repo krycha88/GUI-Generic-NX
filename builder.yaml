@@ -597,12 +597,12 @@ ENERGY_METER:
       desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. ESP8266 uses software UART; ESP32 uses hardware UART1.'
       alertOn: 'ESP8266/ESP8285: select free GPIOs, e.g. RX GPIO12 and TX GPIO14. GPIO16 cannot be used for RX. GPIO1/3 are reserved when Improv is enabled. GUI uses scale 1 and chip power polarity.'
   SUPLA_BL0939:
-    name: Licznik BL0939 (tor A)
-    desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25, pomiary toru A. ESP8266: programowy UART; ESP32: UART1, bez innego licznika na tym UART. Domyślne współczynniki dla Dual R3 v2. Bez energii i template.'
+    name: Licznik BL0939 (tory A/B)
+    desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25. Dwa niezależne kanały A/B: napięcie, prąd, moc czynna i energia pobrana szacowana przez całkowanie dodatniej mocy. Trwały zapis liczników co 10 minut; brak doliczania przerw komunikacji. Import i eksport template. Domyślne współczynniki dla Dual R3 v2. ESP8266: programowy UART; ESP32: wyłączny UART1.'
     defOn: false
     en:
-      name: BL0939 meter (input A, bring-up)
-      desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25, input A measurements and default board scaling. ESP8266 software UART; ESP32 UART1, exclusive owner. No energy or template support.'
+      name: BL0939 meter (inputs A/B)
+      desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25. Two independent A/B channels: voltage, current, active power and imported energy estimated by integrating positive power. Counters saved every 10 minutes; communication gaps excluded. Template import and export supported. Default scaling for Dual R3 v2. ESP8266 software UART; ESP32 exclusive UART1.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.

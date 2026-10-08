@@ -693,7 +693,7 @@ void ChannelManager::initBl0939() {
     SUPLA_LOG_ERROR("BL0939: require exactly one RX/TX pair");
     return;
   }
-  if (!isSuplaChannelRangeAvailable(rx->suplaChannelNumber, 1, rx)) {
+  if (!isSuplaChannelRangeAvailable(rx->suplaChannelNumber, 2, rx)) {
     SUPLA_LOG_ERROR("BL0939: unavailable SUPLA channel");
     return;
   }
@@ -705,8 +705,11 @@ void ChannelManager::initBl0939() {
                                                  tx->gpio, 4800, SERIAL_8N2);
 #endif
   if (!uart) return;
-  auto *sensor = new Supla::Sensor::BL0939(*uart);
-  sensor->getChannel()->setChannelNumber(rx->suplaChannelNumber);
+  auto *inputA = new Supla::Sensor::BL0939Meter;
+  auto *inputB = new Supla::Sensor::BL0939Meter;
+  inputA->getChannel()->setChannelNumber(rx->suplaChannelNumber);
+  inputB->getChannel()->setChannelNumber(rx->suplaChannelNumber + 1);
+  new Supla::Sensor::BL0939(*uart, inputA, inputB);
 }
 #endif
 

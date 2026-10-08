@@ -53,7 +53,7 @@ static const char gpioFunctionsCse7761Rx[] PROGMEM = "CSE7761 RX (A/B meters)";
 #endif
 #ifdef SUPLA_BL0939
 static const char gpioFunctionsBl0939Tx[] PROGMEM = "BL0939 TX";
-static const char gpioFunctionsBl0939Rx[] PROGMEM = "BL0939 RX (meter A)";
+static const char gpioFunctionsBl0939Rx[] PROGMEM = "BL0939 RX (meters A/B)";
 #if defined(ARDUINO_ARCH_ESP8266)
 constexpr bool bl0939HardwareUart = false;
 #else
@@ -177,6 +177,9 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 }
 
 uint8_t getReservedChannelSpan(ChannelType type) {
+#ifdef SUPLA_BL0939
+  if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
+#endif
 #ifdef SUPLA_CSE7761
   if (channelBase(type) == CHANNEL_CSE7761_RX) return 2;
 #endif

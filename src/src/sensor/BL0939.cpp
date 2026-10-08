@@ -2,6 +2,7 @@
 #include "BL0939.h"
 #include <math.h>
 #include <supla/log_wrapper.h>
+#include <supla/storage/storage.h>
 
 #ifndef SUPLA_BL0939_VOLTAGE_REFERENCE
 #define SUPLA_BL0939_VOLTAGE_REFERENCE (79931.0 * 0.51 * 1000 / (1.218 * (1950 + 0.51)))
@@ -30,7 +31,53 @@ uint32_t read24(const uint8_t *bytes) {
 }
 }
 
-BL0939::BL0939(Stream &serial) : serial(serial) {}
+void BL0939Meter::onInit() {
+  extChannel.setFlag(SUPLA_CHANNEL_FLAG_CALCFG_RESET_COUNTERS);
+  setFwdActEnergy(0, forwardEnergy);
+}
+
+void BL0939Meter::onSaveState() {
+  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardEnergy),
+                           sizeof(forwardEnergy));
+  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardFraction),
+                           sizeof(forwardFraction));
+}
+
+void BL0939Meter::onLoadState() {
+  Supla::Storage::ReadState(reinterpret_cast<unsigned char *>(&forwardEnergy),
+                          sizeof(forwardEnergy));
+  Supla::Storage::ReadState(reinterpret_cast<unsigned char *>(&forwardFraction),
+                          sizeof(forwardFraction));
+  if (!isfinite(forwardFraction) || forwardFraction < 0 || forwardFraction >= 1)
+    forwardFraction = 0;
+}
+
+void BL0939Meter::resetStorage() {
+  forwardEnergy = 0;
+  forwardFraction = 0;
+  setFwdActEnergy(0, 0);
+  Supla::Storage::ScheduleSave(1000);
+  updateChannelValues();
+}
+
+void BL0939Meter::acceptSample(double voltage, double current, double power,
+                              uint32_t elapsedMs) {
+  setVoltage(0, static_cast<uint16_t>(voltage));
+  setCurrent(0, static_cast<uint32_t>(current));
+  setPowerActive(0, static_cast<int64_t>(power));
+  if (power > 0) {
+    forwardFraction += power * elapsedMs / 3600000000.0;
+    const uint64_t whole = static_cast<uint64_t>(forwardFraction);
+    forwardEnergy += whole;
+    forwardFraction -= whole;
+  }
+  setFwdActEnergy(0, forwardEnergy);
+  updateChannelValues();
+}
+
+BL0939::BL0939(Stream &serial, BL0939Meter *inputA,
+               BL0939Meter *inputB)
+    : serial(serial), meters{inputA, inputB} {}
 
 void BL0939::onInit() {
   nextAction = millis();
@@ -40,7 +87,6 @@ void BL0939::onInit() {
 
 void BL0939::iterateAlways() {
   pollSerial();
-  ElectricityMeter::iterateAlways();
 }
 
 void BL0939::pollSerial() {
@@ -57,6 +103,8 @@ void BL0939::pollSerial() {
           sum += response[j];
         if (response[34] == static_cast<uint8_t>(~sum))
           publishSample();
+        else
+          sampleValid = false;
         received = 0;
         pending = false;
         nextAction = now + 1000;
@@ -64,6 +112,7 @@ void BL0939::pollSerial() {
       }
     }
     if (now - requestedAt >= 250) {
+      sampleValid = false;
       received = 0;
       pending = false;
       nextAction = now + 1000;
@@ -102,19 +151,26 @@ void BL0939::publishSample() {
   if (voltageReference <= 0 || currentReference <= 0 || powerReference <= 0)
     return;
   const double voltage = read24(response + 10) / voltageReference * 100;
-  const double current = read24(response + 4) / currentReference * 1000;
-  const uint32_t rawPower = read24(response + 16);
-  const int32_t signedPower = static_cast<int32_t>(rawPower) -
-                              ((rawPower & 0x800000) ? 0x1000000 : 0);
-  const double power = signedPower / powerReference * 100000;
-  if (!isfinite(voltage) || !isfinite(current) || !isfinite(power) ||
-      voltage < 0 || voltage > 65535 || current < 0 ||
-      current > 2147483647.0 || fabs(power) > 9.0e18) return;
-  setVoltage(0, static_cast<uint16_t>(voltage));
-  setCurrent(0, static_cast<uint32_t>(current));
-  setPowerActive(0, static_cast<int64_t>(power));
-  // TODO: energy requires verified counter reset/overflow behaviour.
-  updateChannelValues();
+  const uint32_t now = millis();
+  const uint32_t elapsedMs = sampleValid && now - lastSample <= 1500
+                                 ? now - lastSample : 0;
+  bool valid = true;
+  for (uint8_t input = 0; input < 2; ++input) {
+    const double current = read24(response + 4 + input * 3) / currentReference * 1000;
+    const uint32_t rawPower = read24(response + 16 + input * 3);
+    const int32_t signedPower = static_cast<int32_t>(rawPower) -
+                                ((rawPower & 0x800000) ? 0x1000000 : 0);
+    const double power = signedPower / powerReference * 100000;
+    if (!isfinite(voltage) || !isfinite(current) || !isfinite(power) ||
+        voltage < 0 || voltage > 65535 || current < 0 ||
+        current > 2147483647.0 || fabs(power) > 9.0e18) {
+      valid = false;
+      continue;
+    }
+    meters[input]->acceptSample(voltage, current, power, elapsedMs);
+  }
+  lastSample = now;
+  sampleValid = valid;
 }
 
 }  // namespace Sensor
