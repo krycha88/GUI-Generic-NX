@@ -277,7 +277,12 @@ void SuplaOled::displayUiGeneral(
   const int16_t height = display->getHeight();
   const uint8_t* font = ArialMT_Win1250_Plain_24;
   display->setFont(font);
-  const int16_t textWidth = display->getStringWidth(full, strlen(full));
+  int16_t textWidth = display->getStringWidth(full, strlen(full));
+  if (xbm != nullptr && width > 64 && textWidth + 36 > width) {
+    font = ArialMT_Win1250_Plain_16;
+    display->setFont(font);
+    textWidth = display->getStringWidth(full, strlen(full));
+  }
   const bool showIcon = xbm != nullptr && width > 64 && textWidth + 36 <= width;
   const int16_t iconSpace = showIcon ? 36 : 0;
   const int16_t fontHeight = pgm_read_byte(font + 1);
@@ -398,7 +403,8 @@ void SuplaOled::displayDoubleHumidity(OLEDDisplay* display, OLEDDisplayUiState* 
   if (state->currentFrame >= frameCount)
     return;
 
-  if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
+  if (channel && (channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR ||
+                  channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYSENSOR)) {
     char buf[BUF_SIZE];
     getHumidityString(channel->getValueDoubleSecond(), buf, sizeof(buf));
 
@@ -876,10 +882,12 @@ void SuplaOled::onInit() {
         // --- tryb tylko sensory ---
         else {
           const auto type = channel->getChannelType();
-          if (thermostatFrames != 0 && type != SUPLA_CHANNELTYPE_THERMOMETER && type != SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR)
+          if (thermostatFrames != 0 && type != SUPLA_CHANNELTYPE_THERMOMETER &&
+              type != SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR && type != SUPLA_CHANNELTYPE_HUMIDITYSENSOR &&
+              type != SUPLA_CHANNELTYPE_PRESSURESENSOR)
             continue;
-#ifdef SUPLA_HVAC
           bool temperatureOnHvac = false;
+#ifdef SUPLA_HVAC
           for (uint8_t i = 0; i < thermostatFrames; ++i) {
             const auto hvac = oled[i].hvac;
             if (hvac && (channel->getChannelNumber() == hvac->getMainThermometerChannelNo() ||
@@ -888,14 +896,14 @@ void SuplaOled::onInit() {
               break;
             }
           }
-          if (temperatureOnHvac)
-            continue;
 #endif
           uint8_t idx = frameCount;
           if (idx >= MAX_FRAMES)
             break;
           switch (channel->getChannelType()) {
             case SUPLA_CHANNELTYPE_THERMOMETER:
+              if (temperatureOnHvac)
+                break;
               frames[idx] = SuplaOled::displayTemperature;
               oled[idx].channelSensor = channel->getChannelNumber();
               oled[idx].channel = channel;
@@ -904,14 +912,13 @@ void SuplaOled::onInit() {
               break;
 
             case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
-              frames[idx] = SuplaOled::displayTemperature;
-              oled[idx].channelSensor = channel->getChannelNumber();
-              oled[idx].channel = channel;
-              oled[idx].hasName = idx < OLED_MAX_FRAMES;
-              frameCount++;
-
-              if (thermostatFrames != 0)
-                break;
+              if (!temperatureOnHvac) {
+                frames[idx] = SuplaOled::displayTemperature;
+                oled[idx].channelSensor = channel->getChannelNumber();
+                oled[idx].channel = channel;
+                oled[idx].hasName = idx < OLED_MAX_FRAMES;
+                frameCount++;
+              }
 
               idx = frameCount;
 
@@ -925,7 +932,7 @@ void SuplaOled::onInit() {
               break;
 
             case SUPLA_CHANNELTYPE_HUMIDITYSENSOR:
-              frames[idx] = SuplaOled::displayGeneral;
+              frames[idx] = SuplaOled::displayDoubleHumidity;
               oled[idx].channelSensor = channel->getChannelNumber();
               oled[idx].channel = channel;
               oled[idx].forSecondaryValue = true;
