@@ -68,7 +68,9 @@ class SettingsHvacParameters : public HvacParameters {
  public:
   explicit SettingsHvacParameters(Supla::Control::HvacBase* hvac);
   void send(Supla::WebSender* sender) override;
+  bool handleResponse(const char* key, const char* value) override;
   void onProcessingEnd() override;
+  bool save();
   int channelNumber() const { return hvac->getChannelNumber(); }
   SettingsHvacParameters* nextSettings;
   static SettingsHvacParameters* first;

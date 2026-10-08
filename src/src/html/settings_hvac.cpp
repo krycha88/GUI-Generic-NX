@@ -7,11 +7,29 @@
 #include "../network/flash_web.h"
 #include <supla/channels/channel.h>
 #include <supla/storage/storage.h>
+#include <supla/storage/config.h>
+#include <supla/storage/config_tags.h>
 #include <supla/tools.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 namespace {
+
+bool applyTemperatureLimits(Supla::Control::HvacBase* hvac, const THVACTemperatureCfg* temperatures) {
+  const int16_t roomMin = hvac->getTemperatureRoomMin(temperatures);
+  const int16_t roomMax = hvac->getTemperatureRoomMax(temperatures);
+  const int16_t auxMin = hvac->getTemperatureAuxMin(temperatures);
+  const int16_t auxMax = hvac->getTemperatureAuxMax(temperatures);
+  if (roomMin == INT16_MIN || roomMax == INT16_MIN ||
+      auxMin == INT16_MIN || auxMax == INT16_MIN ||
+      roomMin >= roomMax || auxMin >= auxMax) return false;
+  hvac->setTemperatureRoomMin(roomMin);
+  hvac->setTemperatureRoomMax(roomMax);
+  hvac->setTemperatureAuxMin(auxMin);
+  hvac->setTemperatureAuxMax(auxMax);
+  return true;
+}
 
 template <typename Fn>
 void emitSelectField(Supla::WebSender* sender,
@@ -109,9 +127,53 @@ SettingsHvacParameters* SettingsHvacParameters::first = nullptr;
 SettingsHvacParameters::SettingsHvacParameters(Supla::Control::HvacBase* hvac)
     : HvacParameters(hvac), nextSettings(first) {
   first = this;
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!hvac || !cfg) return;
+  char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+  hvac->generateKey(key, Supla::ConfigTag::HvacCfgTag);
+  TChannelConfig_HVAC stored = {};
+  const int32_t function = cfg->getChannelFunction(hvac->getChannelNumber());
+  if (hvac->isFunctionSupported(function) &&
+      cfg->getBlob(key, reinterpret_cast<char*>(&stored), sizeof(stored)) &&
+      applyTemperatureLimits(hvac, &stored.Temperatures)) {
+    hvac->setDefaultTemperatureRoomMin(function, hvac->getTemperatureRoomMin());
+    hvac->setDefaultTemperatureRoomMax(function, hvac->getTemperatureRoomMax());
+  }
+}
+
+bool SettingsHvacParameters::handleResponse(const char* key, const char* value) {
+  if (HvacParameters::handleResponse(key, value)) return true;
+  if (!hvacConfig) return false;
+  const char* names[] = {"r_lo", "r_hi", "a_lo", "a_hi"};
+  const int32_t indices[] = {TEMPERATURE_ROOM_MIN, TEMPERATURE_ROOM_MAX,
+                            TEMPERATURE_AUX_MIN, TEMPERATURE_AUX_MAX};
+  for (int i = 0; i < 4; ++i) {
+    char match[16] = {};
+    hvac->generateKey(match, names[i]);
+    if (strcmp(key, match) != 0) continue;
+    char* end = nullptr;
+    const double temperature = strtod(value, &end);
+    if (end == value || *end || !(temperature > -327.68 && temperature <= 327.67)) {
+      Supla::Control::HvacBase::setTemperatureInStruct(&hvacConfig->Temperatures, indices[i], INT16_MIN);
+      return true;
+    }
+    const int32_t scaled = static_cast<int32_t>(temperature * 100.0 + (temperature < 0 ? -0.5 : 0.5));
+    if (scaled == INT16_MIN) {
+      Supla::Control::HvacBase::setTemperatureInStruct(&hvacConfig->Temperatures, indices[i], INT16_MIN);
+      return true;
+    }
+    Supla::Control::HvacBase::setTemperatureInStruct(&hvacConfig->Temperatures, indices[i], scaled);
+    return true;
+  }
+  return false;
 }
 
 void SettingsHvacParameters::onProcessingEnd() {
+  save();
+}
+
+bool SettingsHvacParameters::save() {
+  bool saveValid = true;
   if (hvacConfig) {
     char antiFreeze[16] = {};
     char auxiliary[16] = {};
@@ -130,7 +192,64 @@ void SettingsHvacParameters::onProcessingEnd() {
     if (!(fields.present & 4))
       hvacConfig->TemperatureSetpointChangeSwitchesToManualMode = hvac->isTemperatureSetpointChangeSwitchesToManualMode();
   }
+  if (config) {
+    const int16_t limits[] = {hvac->getTemperatureRoomMin(&hvacConfig->Temperatures),
+                             hvac->getTemperatureRoomMax(&hvacConfig->Temperatures),
+                             hvac->getTemperatureAuxMin(&hvacConfig->Temperatures),
+                             hvac->getTemperatureAuxMax(&hvacConfig->Temperatures)};
+    saveValid = limits[0] != INT16_MIN && limits[1] != INT16_MIN &&
+                limits[2] != INT16_MIN && limits[3] != INT16_MIN &&
+                limits[0] < limits[1] && limits[2] < limits[3];
+    const int16_t previousLimits[] = {hvac->getTemperatureRoomMin(), hvac->getTemperatureRoomMax(),
+                                     hvac->getTemperatureAuxMin(), hvac->getTemperatureAuxMax()};
+    const bool sameFunction = static_cast<uint32_t>(config->Func) == hvac->getChannel()->getDefaultFunction();
+    bool limitsApplied = false;
+    bool limitsChanged = false;
+    if (saveValid && sameFunction) {
+      limitsApplied = applyTemperatureLimits(hvac, &hvacConfig->Temperatures);
+      saveValid = limitsApplied && hvac->isConfigValid(hvacConfig);
+      limitsChanged = hvac->getTemperatureRoomMin() != previousLimits[0] ||
+                      hvac->getTemperatureRoomMax() != previousLimits[1] ||
+                      hvac->getTemperatureAuxMin() != previousLimits[2] ||
+                      hvac->getTemperatureAuxMax() != previousLimits[3];
+      if (saveValid && limitsChanged) {
+        auto cfg = Supla::Storage::ConfigInstance();
+        const char* tags[] = {Supla::ConfigTag::HvacWeeklyCfgTag, Supla::ConfigTag::HvacAltWeeklyCfgTag};
+        TChannelConfig_WeeklySchedule schedule = {};
+        for (int i = 0; i < 2 && saveValid; ++i) {
+          if (i == 1 && !hvac->isAltWeeklySchedulePossible()) continue;
+          char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+          hvac->generateKey(key, tags[i]);
+          if (cfg->getBlob(key, reinterpret_cast<char*>(&schedule), sizeof(schedule)))
+            saveValid = hvac->isWeeklyScheduleValid(&schedule, i == 1);
+        }
+      }
+    }
+    if (saveValid) saveValid = hvac->handleChannelConfig(config, true) == SUPLA_CONFIG_RESULT_TRUE;
+    if (!saveValid && limitsApplied) {
+      hvac->setTemperatureRoomMin(previousLimits[0]);
+      hvac->setTemperatureRoomMax(previousLimits[1]);
+      hvac->setTemperatureAuxMin(previousLimits[2]);
+      hvac->setTemperatureAuxMax(previousLimits[3]);
+    }
+    if (saveValid && limitsChanged) {
+      hvac->setDefaultTemperatureRoomMin(config->Func, hvac->getTemperatureRoomMin());
+      hvac->setDefaultTemperatureRoomMax(config->Func, hvac->getTemperatureRoomMax());
+      config->ConfigSize = 0;
+      hvac->handleChannelConfig(config, true);
+      hvac->saveConfig();
+    }
+    delete config;
+    config = nullptr;
+    hvacConfig = nullptr;
+  }
+  if (!saveValid) {
+    delete newValue;
+    newValue = nullptr;
+    hvacValue = nullptr;
+  }
   HvacParameters::onProcessingEnd();
+  return saveValid;
 }
 
 void SettingsHvacParameters::send(Supla::WebSender* sender) {
@@ -451,6 +570,16 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
           }
         });
   }
+
+  sender->tag("h2").body("Absolute temperature limits");
+  hvac->generateKey(key, "r_lo");
+  emitNumberField(sender, key, "Room min. temperature [°C]", [&]() { return hvac->getTemperatureRoomMin(); });
+  hvac->generateKey(key, "r_hi");
+  emitNumberField(sender, key, "Room max. temperature [°C]", [&]() { return hvac->getTemperatureRoomMax(); });
+  hvac->generateKey(key, "a_lo");
+  emitNumberField(sender, key, "Aux min. temperature [°C]", [&]() { return hvac->getTemperatureAuxMin(); });
+  hvac->generateKey(key, "a_hi");
+  emitNumberField(sender, key, "Aux max. temperature [°C]", [&]() { return hvac->getTemperatureAuxMax(); });
 
   if (!hvac->parameterFlags.AntiFreezeAndOverheatProtectionEnabledHidden) {
     sender->tag("h2").body("Anti freeze and overheat protection");

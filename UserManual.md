@@ -18,6 +18,21 @@ handlers and the existing Wi-Fi scan cache. Forms require authentication
 according to the existing server rules and a valid CSRF token. Removing the
 flag restores the previous settings layout and handlers.
 
+## HVAC absolute temperature limits
+
+With `SUPLA_HVAC` and `SUPLA_SETTINGS_PAGES`, `/hvac` includes an
+"Absolute temperature limits" section for ROOM min/max and AUX min/max.
+These bounds are separate from auxiliary temperature setpoints. Each minimum
+must be lower than its maximum; invalid values or conflicting configured
+temperatures and schedules reject the save. Existing rules adjust the current
+operating setpoints to the accepted range.
+The bounds use the existing HVAC configuration blob, survive a restart, and
+remain protected against changes from the server. No extra flag or storage
+keys or supla-device library changes are required. The project-owned HTML
+component restores the bounds before HVAC initialization and applies changes
+through the library's public setters. When changing the thermostat function,
+save it first and then set the bounds for that function.
+
 ## BL0939 bring-up
 
 Enable `-D SUPLA_BL0939` and configure exactly one BL0939 RX/TX pair in
