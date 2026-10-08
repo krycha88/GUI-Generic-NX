@@ -1,5 +1,23 @@
 # SuplaDeviceGUI user manual
 
+## Separate WWW settings pages
+
+Enable `-D SUPLA_SETTINGS_PAGES` to use project-owned settings views:
+`/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
+ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_LAN8720` also provide `/ethernet`.
+Each settings form has one SAVE button and saves only its own controls.
+On `/hvac`, select a thermostat by channel number; SAVE updates only that
+thermostat. Device name belongs to Wi-Fi Settings; GPIO Functions has its own
+page at `/gpio`. Ethernet configuration has its own page and isolated save at
+`/ethernet`. Additional Settings contains the existing
+form components except HVAC. Existing configuration keys, files and formats
+are unchanged; no persistent settings are added.
+
+The views are in `src/src/html/settings_*.cpp`. They reuse library configuration
+handlers and the existing Wi-Fi scan cache. Forms require authentication
+according to the existing server rules and a valid CSRF token. Removing the
+flag restores the previous settings layout and handlers.
+
 ## BL0939 bring-up
 
 Enable `-D SUPLA_BL0939` and configure exactly one BL0939 RX/TX pair in

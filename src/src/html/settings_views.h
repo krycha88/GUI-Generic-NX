@@ -1,0 +1,80 @@
+#pragma once
+
+#ifdef SUPLA_SETTINGS_PAGES
+#include <supla/network/html/wifi_parameters.h>
+#include <supla/network/html/protocol_parameters.h>
+#include <supla/network/html/status_led_parameters.h>
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#include <supla/network/html/ethernet_parameters.h>
+#endif
+#include "local_web_server_parameter.h"
+#ifdef SUPLA_BUTTON
+#include <supla/network/html/button_multiclick_parameters.h>
+#include <supla/network/html/button_hold_time_parameters.h>
+#endif
+#ifdef SUPLA_HVAC
+#include <supla/network/html/hvac_parameters.h>
+#endif
+
+namespace Supla {
+namespace Html {
+
+class SettingsWifiParameters : public WifiParameters {
+ public:
+  void send(Supla::WebSender* sender) override;
+};
+void sendWifiNetworkAddress(Supla::WebSender* sender);
+
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+class SettingsEthernetParameters : public EthernetParameters {
+ public:
+  void send(Supla::WebSender* sender) override;
+};
+void sendEthernetNetworkAddress(Supla::WebSender* sender);
+#endif
+
+class SettingsProtocolParameters : public ProtocolParameters {
+ public:
+  void send(Supla::WebSender*) override {}
+};
+
+void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly = false);
+void sendMqttSettings(Supla::WebSender* sender, bool collectOnly = false);
+
+class SettingsStatusLedParameters : public StatusLedParameters {
+ public:
+  void send(Supla::WebSender* sender) override;
+};
+
+class SettingsLocalWebServerParameter : public LocalWebServerParameter {
+ public:
+  void send(Supla::WebSender* sender) override;
+};
+
+#ifdef SUPLA_BUTTON
+class SettingsButtonMulticlickParameters : public ButtonMulticlickParameters {
+ public:
+  void send(Supla::WebSender* sender) override;
+};
+
+class SettingsButtonHoldTimeParameters : public ButtonHoldTimeParameters {
+ public:
+  void send(Supla::WebSender* sender) override;
+};
+#endif
+
+#ifdef SUPLA_HVAC
+class SettingsHvacParameters : public HvacParameters {
+ public:
+  explicit SettingsHvacParameters(Supla::Control::HvacBase* hvac);
+  void send(Supla::WebSender* sender) override;
+  void onProcessingEnd() override;
+  int channelNumber() const { return hvac->getChannelNumber(); }
+  SettingsHvacParameters* nextSettings;
+  static SettingsHvacParameters* first;
+};
+#endif
+
+}
+}
+#endif

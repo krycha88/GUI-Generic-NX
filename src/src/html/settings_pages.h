@@ -1,0 +1,36 @@
+#pragma once
+
+#ifdef SUPLA_SETTINGS_PAGES
+#include "../network/custom_html_element.h"
+#include <supla/network/esp_web_server.h>
+
+namespace Supla {
+namespace Html {
+
+enum class SettingsPageKind {
+  General, Wifi, Supla, Mqtt, Additional, Hvac, Gpio,
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+  Ethernet,
+#endif
+};
+
+class SettingsPage : public CustomHtmlElement {
+ public:
+  SettingsPage(const char* url, SettingsPageKind kind, Supla::HtmlElement* element = nullptr,
+               Supla::HtmlElement* secondary = nullptr);
+  void send(Supla::WebSender* sender) override;
+  void sendCustom(Supla::WebSender* sender) override;
+  bool isSettingsPage() const override { return true; }
+  bool save(::ESPWebServer* request);
+  void redirectUrl(::ESPWebServer* request, char* url, size_t size) const;
+
+  static void sendGeneral(Supla::WebSender* sender);
+  static bool saveGeneral(::ESPWebServer* request);
+
+ private:
+  SettingsPageKind kind;
+};
+
+}
+}
+#endif

@@ -5,6 +5,9 @@
 namespace Supla {
 class CustomHtmlElement;
 class CustomHtmlGenerator;
+#ifdef SUPLA_SETTINGS_PAGES
+namespace Html { class SettingsPage; }
+#endif
 }  // namespace Supla
 
 namespace Supla {
@@ -20,6 +23,9 @@ class EspWebServerAuth : public EspWebServer {
   bool checkAuth();
 
  private:
+#ifdef SUPLA_SETTINGS_PAGES
+  bool saveSettings(Supla::Html::SettingsPage* page);
+#endif
   CustomHtmlGenerator *customGenerator;
 
   static void getHandlerAuth();

@@ -13,6 +13,9 @@ class CustomHtmlElement : public HtmlElement {
 
   virtual void sendCustom(Supla::WebSender *sender) = 0;
   virtual bool customHandleResponse(const char *key, const char *value);
+#ifdef SUPLA_SETTINGS_PAGES
+  virtual bool isSettingsPage() const { return false; }
+#endif
 
   const char *getUrl() const {
     return url_;
@@ -27,7 +30,11 @@ class CustomHtmlElement : public HtmlElement {
   }
 
  private:
+#ifdef SUPLA_SETTINGS_PAGES
+  static constexpr uint8_t MAX_ELEMENTS = 15;
+#else
   static constexpr uint8_t MAX_ELEMENTS = 8;
+#endif
 
   const char *url_;
 

@@ -16,7 +16,11 @@
 #endif
 
 #ifdef SUPLA_HVAC
+#ifdef SUPLA_SETTINGS_PAGES
+#include "../html/settings_views.h"
+#else
 #include <supla/network/html/hvac_parameters.h>
+#endif
 #endif
 
 #ifdef SUPLA_RELAY
@@ -948,7 +952,11 @@ void ChannelManager::initHvacs() {
     if (hvacConfig.thermometerChannel >= 0)
       hvac->setMainThermometerChannelNo(hvacConfig.thermometerChannel);
 
+#ifdef SUPLA_SETTINGS_PAGES
+    new Supla::Html::SettingsHvacParameters(hvac);
+#else
     new Supla::Html::HvacParameters(hvac);
+#endif
     hvacConfig.ptr = hvac;
   }
 }

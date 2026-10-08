@@ -2,8 +2,15 @@
 #include "custom_html_element.h"
 
 #include "../html/custom_html_generator.h"
+#ifdef SUPLA_SETTINGS_PAGES
+#include "../html/settings_pages.h"
+#include "../html/web_message.h"
+#endif
 
 #include <supla/log_wrapper.h>
+#ifdef SUPLA_SETTINGS_PAGES
+#include <supla/tools.h>
+#endif
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
 #include <SuplaDevice.h>
@@ -22,6 +29,9 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
   srv->on(url, HTTP_GET, [this, element]() {
     if (!checkAuth())
       return;
+#ifdef SUPLA_SETTINGS_PAGES
+    if (element->isSettingsPage()) notifyClientConnected();
+#endif
 
     Supla::EspSender sender(getServerPtr());
 
@@ -39,6 +49,17 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
       return;
 
     auto srvPtr = getServerPtr();
+#ifdef SUPLA_SETTINGS_PAGES
+    if (element->isSettingsPage()) {
+      auto page = static_cast<Supla::Html::SettingsPage*>(element);
+      if (!saveSettings(page)) return;
+      char redirect[40] = {};
+      page->redirectUrl(srvPtr, redirect, sizeof(redirect));
+      srvPtr->sendHeader("Location", redirect);
+      srvPtr->send(303);
+      return;
+    }
+#endif
     for (int i = 0; i < srvPtr->args(); i++) {
       element->handleResponse(srvPtr->argName(i).c_str(), srvPtr->arg(i).c_str());
     }
@@ -108,11 +129,41 @@ void EspWebServerAuth::postHandlerAuth() {
   if (!instance->checkAuth())
     return;
 
+#ifdef SUPLA_SETTINGS_PAGES
+  if (instance->saveSettings(nullptr)) {
+#else
   if (instance->handlePost()) {
+#endif
     instance->getServerPtr()->sendHeader("Location", "/", true);
     instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
   }
 }
+
+#ifdef SUPLA_SETTINGS_PAGES
+bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
+  auto srv = getServerPtr();
+  if (srv->args() < 1 || srv->argName(0) != "csrf" ||
+      !isCsrfTokenValid(srv->arg(0).c_str())) {
+    srv->send(400, "text/plain", "Invalid CSRF token");
+    return false;
+  }
+  notifyClientConnected(true);
+  if (!(page ? page->save(srv) : Supla::Html::SettingsPage::saveGeneral(srv))) {
+    srv->send(400, "text/plain", "Invalid settings form");
+    return false;
+  }
+  Supla::Storage::ConfigInstance()->commit();
+  SuplaDevice.disableLocalActionsIfNeeded();
+  if (srv->hasArg("rbt")) {
+    const int reboot = ::stringToUInt(srv->arg("rbt").c_str());
+    if (reboot == 2) SuplaDevice.scheduleSoftRestart(2500);
+    else if (reboot) SuplaDevice.scheduleSoftRestart(1000);
+  }
+  if (page) WebMessage::success("Settings saved");
+  else dataSaved = true;
+  return true;
+}
+#endif
 
 void EspWebServerAuth::postBetaHandlerAuth() {
   if (!instance->checkAuth())
