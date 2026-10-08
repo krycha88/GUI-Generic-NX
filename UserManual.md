@@ -18,6 +18,19 @@ handlers and the existing Wi-Fi scan cache. Forms require authentication
 according to the existing server rules and a valid CSRF token. Removing the
 flag restores the previous settings layout and handlers.
 
+## OLED HVAC schedule selection
+
+With `SUPLA_OLED`, `SUPLA_HVAC` and `SUPLA_BUTTON`, the OLED panel menu
+includes "Program / Manual" when a thermostat is available.
+Hold the panel OK button to open the menu, select the item with minus/plus,
+and press OK. The selection starts with the current schedule mode of the
+thermostat controlled by the panel. Minus/plus selects Program (weekly
+schedule) or Manual; OK applies the selection. A rejected change
+shows "Save failed" and keeps the selection open.
+This item is separate from HEAT/COOL/AUTO/OFF; AUTO means HEAT_COOL.
+The feature reuses existing HVAC runtime settings and adds no persistent
+configuration keys or blobs. The panel menu labels and prompts are in English.
+
 ## HVAC absolute temperature limits
 
 With `SUPLA_HVAC` and `SUPLA_SETTINGS_PAGES`, `/hvac` includes an

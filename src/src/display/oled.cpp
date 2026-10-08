@@ -1254,13 +1254,18 @@ void SuplaOled::handlePanelAction(int event, int action) {
   }
   if (panelState == PanelState::Menu) {
     if (!ok) {
-      panelSelection = (panelSelection + direction + 4) % 4;
+#ifdef SUPLA_HVAC
+      const int itemCount = panelHvac ? 5 : 4;
+#else
+      const int itemCount = 4;
+#endif
+      panelSelection = (panelSelection + direction + itemCount) % itemCount;
 #ifdef SUPLA_HVAC
       if (panelSelection == 0 && !panelHvac)
 #else
       if (panelSelection == 0)
 #endif
-        panelSelection = (panelSelection + direction + 4) % 4;
+        panelSelection = (panelSelection + direction + itemCount) % itemCount;
     }
     else if (panelSelection == 1) {
       panelState = PanelState::Screens;
@@ -1274,6 +1279,10 @@ void SuplaOled::handlePanelAction(int event, int action) {
           panelMode = i;
       }
       panelState = PanelState::Mode;
+    }
+    else if (panelSelection == 3 && panelHvac) {
+      panelMode = panelHvac->getChannel()->isHvacFlagWeeklySchedule() ? 1 : 0;
+      panelState = PanelState::Schedule;
     }
 #endif
     else if (panelSelection == 2) {
@@ -1324,6 +1333,18 @@ void SuplaOled::handlePanelAction(int event, int action) {
       }
     }
   }
+  else if (panelState == PanelState::Schedule) {
+    if (ok) {
+      const int mode = panelMode ? SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE : SUPLA_HVAC_MODE_CMD_SWITCH_TO_MANUAL;
+      if (panelHvac->applyNewRuntimeSettings(mode))
+        panelState = PanelState::Browse;
+      else
+        panelError = true;
+    }
+    else {
+      panelMode = panelMode ? 0 : 1;
+    }
+  }
 #endif
 }
 
@@ -1342,25 +1363,34 @@ bool SuplaOled::drawPanel() {
   const int center = display->getWidth() / 2;
   const char* title = "Menu";
   const char* value = "";
-  const char* hint = "OK: wybierz";
+  const char* hint = "OK: select";
   if (panelState == PanelState::Menu) {
-    const char* items[] = {"Operating Mode", "Screen Selection", "Enter Config Mode", "Exit"};
+    const char* items[] = {"Operating Mode", "Screen Selection", "Enter Config Mode",
+#ifdef SUPLA_HVAC
+                           panelHvac ? "Program / Manual" : "Exit",
+#endif
+                           "Exit"};
     value = items[panelSelection];
   }
   else if (panelState == PanelState::ConfirmOff) {
-    title = "Wylaczyc?";
-    value = panelConfirm ? "Tak" : "Nie";
+    title = "Turn off?";
+    value = panelConfirm ? "Yes" : "No";
   }
 #ifdef SUPLA_HVAC
   else if (panelState == PanelState::Mode) {
     const char* modes[] = {"HEAT", "COOL", "AUTO", "OFF"};
-    title = "Tryb";
+    title = "Mode";
     value = modes[panelMode];
-    hint = "OK: zapisz";
+    hint = "OK: save";
+  }
+  else if (panelState == PanelState::Schedule) {
+    title = "Program / Manual";
+    value = panelMode ? "Program" : "Manual";
+    hint = "OK: save";
   }
 #endif
   if (panelError)
-    hint = "Blad zapisu";
+    hint = "Save failed";
   display->drawString(center, 0, title);
   display->drawRect(0, 14, display->getWidth(), 17);
   const uint16_t valueWidth = display->getStringWidth(value, strlen(value));

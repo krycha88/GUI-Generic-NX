@@ -107,7 +107,10 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
     ConfirmOff,
     Menu,
     Screens,
-    Mode
+#ifdef SUPLA_HVAC
+    Mode,
+    Schedule
+#endif
   };
   PanelState panelState = PanelState::Browse;
   bool panelActive = false;
