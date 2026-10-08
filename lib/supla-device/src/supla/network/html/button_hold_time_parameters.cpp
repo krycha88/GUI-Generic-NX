@@ -18,6 +18,7 @@ ButtonHoldTimeParameters::ButtonHoldTimeParameters(uint32_t defaultHoldTime)
 }
 
 void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     uint32_t value = defaultHoldTime;  // default value
@@ -42,6 +43,9 @@ void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
               });
         });
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool ButtonHoldTimeParameters::handleResponse(const char* key,

@@ -19,6 +19,7 @@ EthernetParameters::EthernetParameters()
 EthernetParameters::~EthernetParameters() {
 }
 void EthernetParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     const char ethEn[] = "eth_en";    // HTML field
@@ -47,6 +48,9 @@ void EthernetParameters::send(Supla::WebSender* sender) {
 
     netifParameters.send(sender);
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool EthernetParameters::handleResponse(const char* key, const char* value) {

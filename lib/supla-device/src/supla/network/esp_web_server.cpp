@@ -46,6 +46,7 @@ void getHandler() {
   }
 }
 
+#ifndef SUPLA_SETTINGS_PAGES
 void getBetaHandler() {
   SUPLA_LOG_DEBUG("SERVER: get beta request");
 
@@ -57,6 +58,7 @@ void getBetaHandler() {
     serverInstance->dataSaved = false;
   }
 }
+#endif
 
 void postHandler() {
   SUPLA_LOG_DEBUG("SERVER: post request");
@@ -75,6 +77,7 @@ void postHandler() {
   }
 }
 
+#ifndef SUPLA_SETTINGS_PAGES
 void postBetaHandler() {
   SUPLA_LOG_DEBUG("SERVER: beta post request");
   if (serverInstance) {
@@ -88,6 +91,7 @@ void postBetaHandler() {
     }
   }
 }
+#endif
 
 ::ESPWebServer *Supla::EspWebServer::getServerPtr() {
   return &server;
@@ -178,10 +182,14 @@ void Supla::EspWebServer::start() {
   SUPLA_LOG_INFO("Starting local web server");
 
   server.on("/", HTTP_GET, getHandler);
+#ifndef SUPLA_SETTINGS_PAGES
   server.on("/beta", HTTP_GET, getBetaHandler);
+#endif
   server.on("/favicon.ico", HTTP_GET, getFavicon);
   server.on("/", HTTP_POST, postHandler);
+#ifndef SUPLA_SETTINGS_PAGES
   server.on("/beta", HTTP_POST, postBetaHandler);
+#endif
 
   server.begin();
 }

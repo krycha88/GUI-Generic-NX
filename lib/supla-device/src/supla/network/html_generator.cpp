@@ -28,6 +28,7 @@ const char headerBegin[] SUPLA_WEB_PROGMEM =
 // Generated from extras/resources/css_for_cfg_page.css.
 #include "html_generator_styles.inc"
 
+#ifndef SUPLA_SETTINGS_PAGES
 const char javascript[] SUPLA_WEB_PROGMEM =
     "<script>"
     "function protocolChanged(){"
@@ -166,6 +167,7 @@ const char javascript[] SUPLA_WEB_PROGMEM =
     "document.getElementById(\"form_content\").style.display=\"block\";"
 
     "</script>";
+#endif
 
 const char headerEnd[] SUPLA_WEB_PROGMEM = "</head>";
 
@@ -257,6 +259,7 @@ void Supla::HtmlGenerator::sendPage(Supla::WebSender *sender,
 
 void Supla::HtmlGenerator::sendLogsPage(Supla::WebSender *sender,
                                         bool includeSessionLinks) {
+#ifndef SUPLA_SETTINGS_PAGES
   sendHeaderBegin(sender);
   sendHeader(sender);
   sendHeaderEnd(sender);
@@ -287,11 +290,16 @@ void Supla::HtmlGenerator::sendLogsPage(Supla::WebSender *sender,
   sender->send("</div>");  // .content end
   sender->send("</div>");  // .wrapper end
   sendBodyEnd(sender);
+#else
+  (void)sender;
+  (void)includeSessionLinks;
+#endif
 }
 
 void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
                                         bool dataSaved,
                                         bool includeSessionLinks) {
+#ifndef SUPLA_SETTINGS_PAGES
   sendHeaderBegin(sender);
   sendHeader(sender);
   sendHeaderEnd(sender);
@@ -312,10 +320,16 @@ void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
   sender->send("</div>");  // .content end
   sender->send("</div>");  // .wrapper end
   sendBodyEnd(sender);
+#else
+  (void)sender;
+  (void)dataSaved;
+  (void)includeSessionLinks;
+#endif
 }
 
 void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
                                          bool loginError) {
+#ifndef SUPLA_SETTINGS_PAGES
   sendHeaderBegin(sender);
   sendHeader(sender);
   sendHeaderEnd(sender);
@@ -356,12 +370,17 @@ void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
   sender->send("</div>");  // .content end
   sender->send("</div>");  // .wrapper end
   sendBodyEnd(sender);
+#else
+  (void)sender;
+  (void)loginError;
+#endif
 }
 
 void Supla::HtmlGenerator::sendSetupPage(
     Supla::WebSender *sender,
     bool changePassword,
     Supla::SetupRequestResult setupResult) {
+#ifndef SUPLA_SETTINGS_PAGES
   sendHeaderBegin(sender);
   sendHeader(sender);
   sendHeaderEnd(sender);
@@ -449,6 +468,11 @@ void Supla::HtmlGenerator::sendSetupPage(
   sender->send("</div>");  // .content end
   sender->send("</div>");  // .wrapper end
   sendBodyEnd(sender);
+#else
+  (void)sender;
+  (void)changePassword;
+  (void)setupResult;
+#endif
 }
 
 void Supla::HtmlGenerator::sendHeaderBegin(Supla::WebSender *sender) {
@@ -493,6 +517,7 @@ void Supla::HtmlGenerator::sendDeviceInfo(Supla::WebSender *sender) {
 }
 
 void Supla::HtmlGenerator::sendForm(Supla::WebSender *sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   sender->send("<form id=\"cfgform\" method=\"post\">");
   sender->send("<div class=\"box\">");
   sender->sendCsrfField();
@@ -532,9 +557,13 @@ void Supla::HtmlGenerator::sendForm(Supla::WebSender *sender) {
 
   sendButtons(sender);
   sender->send("</form>");
+#else
+  (void)sender;
+#endif
 }
 
 void Supla::HtmlGenerator::sendBetaForm(Supla::WebSender *sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   sender->send("<form id=\"cfgform\" method=\"post\">");
   sender->sendCsrfField();
 
@@ -557,9 +586,13 @@ void Supla::HtmlGenerator::sendBetaForm(Supla::WebSender *sender) {
 
   sendButtons(sender);
   sender->send("</form>");
+#else
+  (void)sender;
+#endif
 }
 
 void Supla::HtmlGenerator::sendButtons(Supla::WebSender *sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   bool securityLogsEnabled = false;
   for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
        htmlElement = htmlElement->next()) {
@@ -582,15 +615,22 @@ void Supla::HtmlGenerator::sendButtons(Supla::WebSender *sender) {
     }
     delay(0);
   }
+#else
+  (void)sender;
+#endif
 }
 
 void Supla::HtmlGenerator::sendSubmitButton(Supla::WebSender *sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   sender->send(
       "<button type=\"submit\">SAVE</button>"
       "<button type=\"button\" onclick=\"saveAndReboot();\">"
       "SAVE &amp; RESTART"
       "</button>"
       "<input type=\"hidden\" name=\"rbt\" value=\"0\">");
+#else
+  (void)sender;
+#endif
 }
 
 void Supla::HtmlGenerator::sendSessionLinks(Supla::WebSender *sender) {
@@ -618,5 +658,9 @@ void Supla::HtmlGenerator::sendStyle(Supla::WebSender *sender) {
 }
 
 void Supla::HtmlGenerator::sendJavascript(Supla::WebSender *sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   sender->sendStatic(javascript, sizeof(javascript) - 1);
+#else
+  (void)sender;
+#endif
 }

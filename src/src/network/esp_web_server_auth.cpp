@@ -112,6 +112,7 @@ void EspWebServerAuth::getHandlerAuth() {
   }
 }
 
+#ifndef SUPLA_SETTINGS_PAGES
 void EspWebServerAuth::getBetaHandlerAuth() {
   if (!instance->checkAuth())
     return;
@@ -124,6 +125,7 @@ void EspWebServerAuth::getBetaHandlerAuth() {
     instance->dataSaved = false;
   }
 }
+#endif
 
 void EspWebServerAuth::postHandlerAuth() {
   if (!instance->checkAuth())
@@ -165,6 +167,7 @@ bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
 }
 #endif
 
+#ifndef SUPLA_SETTINGS_PAGES
 void EspWebServerAuth::postBetaHandlerAuth() {
   if (!instance->checkAuth())
     return;
@@ -174,6 +177,7 @@ void EspWebServerAuth::postBetaHandlerAuth() {
     instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
   }
 }
+#endif
 
 void EspWebServerAuth::getLogoutHandlerAuth() {
   if (!instance->checkAuth())
@@ -232,10 +236,14 @@ void EspWebServerAuth::start() {
 
   auto srv = getServerPtr();
   srv->on("/", HTTP_GET, getHandlerAuth);
+#ifndef SUPLA_SETTINGS_PAGES
   srv->on("/beta", HTTP_GET, getBetaHandlerAuth);
+#endif
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);
   srv->on("/", HTTP_POST, postHandlerAuth);
+#ifndef SUPLA_SETTINGS_PAGES
   srv->on("/beta", HTTP_POST, postBetaHandlerAuth);
+#endif
   srv->on("/logout", HTTP_GET, getLogoutHandlerAuth);
   srv->on("/logout", HTTP_POST, postLogoutHandlerAuth);
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);

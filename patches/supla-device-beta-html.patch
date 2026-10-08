@@ -1,0 +1,116 @@
+--- a/lib/supla-device/src/supla/network/html_generator.cpp
++++ b/lib/supla-device/src/supla/network/html_generator.cpp
+@@ -299,6 +299,7 @@
+ void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
+                                         bool dataSaved,
+                                         bool includeSessionLinks) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sendHeaderBegin(sender);
+   sendHeader(sender);
+   sendHeaderEnd(sender);
+@@ -319,6 +320,11 @@
+   sender->send("</div>");  // .content end
+   sender->send("</div>");  // .wrapper end
+   sendBodyEnd(sender);
++#else
++  (void)sender;
++  (void)dataSaved;
++  (void)includeSessionLinks;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
+@@ -557,6 +563,7 @@
+ }
+ 
+ void Supla::HtmlGenerator::sendBetaForm(Supla::WebSender *sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sender->send("<form id=\"cfgform\" method=\"post\">");
+   sender->sendCsrfField();
+ 
+@@ -579,9 +586,13 @@
+ 
+   sendButtons(sender);
+   sender->send("</form>");
++#else
++  (void)sender;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendButtons(Supla::WebSender *sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   bool securityLogsEnabled = false;
+   for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
+        htmlElement = htmlElement->next()) {
+@@ -604,15 +615,22 @@
+     }
+     delay(0);
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendSubmitButton(Supla::WebSender *sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sender->send(
+       "<button type=\"submit\">SAVE</button>"
+       "<button type=\"button\" onclick=\"saveAndReboot();\">"
+       "SAVE &amp; RESTART"
+       "</button>"
+       "<input type=\"hidden\" name=\"rbt\" value=\"0\">");
++#else
++  (void)sender;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendSessionLinks(Supla::WebSender *sender) {
+--- a/lib/supla-device/src/supla/network/esp_web_server.cpp
++++ b/lib/supla-device/src/supla/network/esp_web_server.cpp
+@@ -46,6 +46,7 @@
+   }
+ }
+ 
++#ifndef SUPLA_SETTINGS_PAGES
+ void getBetaHandler() {
+   SUPLA_LOG_DEBUG("SERVER: get beta request");
+ 
+@@ -57,6 +58,7 @@
+     serverInstance->dataSaved = false;
+   }
+ }
++#endif
+ 
+ void postHandler() {
+   SUPLA_LOG_DEBUG("SERVER: post request");
+@@ -75,6 +77,7 @@
+   }
+ }
+ 
++#ifndef SUPLA_SETTINGS_PAGES
+ void postBetaHandler() {
+   SUPLA_LOG_DEBUG("SERVER: beta post request");
+   if (serverInstance) {
+@@ -88,6 +91,7 @@
+     }
+   }
+ }
++#endif
+ 
+ ::ESPWebServer *Supla::EspWebServer::getServerPtr() {
+   return &server;
+@@ -178,10 +182,14 @@
+   SUPLA_LOG_INFO("Starting local web server");
+ 
+   server.on("/", HTTP_GET, getHandler);
++#ifndef SUPLA_SETTINGS_PAGES
+   server.on("/beta", HTTP_GET, getBetaHandler);
++#endif
+   server.on("/favicon.ico", HTTP_GET, getFavicon);
+   server.on("/", HTTP_POST, postHandler);
++#ifndef SUPLA_SETTINGS_PAGES
+   server.on("/beta", HTTP_POST, postBetaHandler);
++#endif
+ 
+   server.begin();
+ }

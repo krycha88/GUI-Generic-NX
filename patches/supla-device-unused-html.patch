@@ -1,0 +1,97 @@
+--- a/lib/supla-device/src/supla/network/html_generator.cpp
++++ b/lib/supla-device/src/supla/network/html_generator.cpp
+@@ -259,6 +259,7 @@
+ 
+ void Supla::HtmlGenerator::sendLogsPage(Supla::WebSender *sender,
+                                         bool includeSessionLinks) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sendHeaderBegin(sender);
+   sendHeader(sender);
+   sendHeaderEnd(sender);
+@@ -289,6 +290,10 @@
+   sender->send("</div>");  // .content end
+   sender->send("</div>");  // .wrapper end
+   sendBodyEnd(sender);
++#else
++  (void)sender;
++  (void)includeSessionLinks;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
+@@ -318,6 +323,7 @@
+ 
+ void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
+                                          bool loginError) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sendHeaderBegin(sender);
+   sendHeader(sender);
+   sendHeaderEnd(sender);
+@@ -358,12 +364,17 @@
+   sender->send("</div>");  // .content end
+   sender->send("</div>");  // .wrapper end
+   sendBodyEnd(sender);
++#else
++  (void)sender;
++  (void)loginError;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendSetupPage(
+     Supla::WebSender *sender,
+     bool changePassword,
+     Supla::SetupRequestResult setupResult) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sendHeaderBegin(sender);
+   sendHeader(sender);
+   sendHeaderEnd(sender);
+@@ -451,6 +462,11 @@
+   sender->send("</div>");  // .content end
+   sender->send("</div>");  // .wrapper end
+   sendBodyEnd(sender);
++#else
++  (void)sender;
++  (void)changePassword;
++  (void)setupResult;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendHeaderBegin(Supla::WebSender *sender) {
+@@ -495,6 +511,7 @@
+ }
+ 
+ void Supla::HtmlGenerator::sendForm(Supla::WebSender *sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sender->send("<form id=\"cfgform\" method=\"post\">");
+   sender->send("<div class=\"box\">");
+   sender->sendCsrfField();
+@@ -534,6 +551,9 @@
+ 
+   sendButtons(sender);
+   sender->send("</form>");
++#else
++  (void)sender;
++#endif
+ }
+ 
+ void Supla::HtmlGenerator::sendBetaForm(Supla::WebSender *sender) {
+--- a/lib/supla-device/src/supla/network/html/custom_checkbox_parameter.cpp
++++ b/lib/supla-device/src/supla/network/html/custom_checkbox_parameter.cpp
+@@ -75,6 +75,7 @@
+ }
+ 
+ void CustomCheckboxParameter::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     cfg->getUInt8(tag, &checkboxValue);
+@@ -93,6 +94,9 @@
+         },
+         "form-field right-checkbox");
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool CustomCheckboxParameter::handleResponse(

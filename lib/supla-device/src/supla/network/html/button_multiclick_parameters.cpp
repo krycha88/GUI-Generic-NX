@@ -23,6 +23,7 @@ ButtonMulticlickParameters::~ButtonMulticlickParameters() {
 }
 
 void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     uint32_t value = 300;  // default value
@@ -47,6 +48,9 @@ void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
               });
         });
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool ButtonMulticlickParameters::handleResponse(const char* key,

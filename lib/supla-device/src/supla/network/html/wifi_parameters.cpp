@@ -22,6 +22,7 @@ namespace Supla {
 namespace Html {
 
 namespace {
+#ifndef SUPLA_SETTINGS_PAGES
 const char kWifiScanScriptBegin[] SUPLA_WEB_PROGMEM =
 "<script>"
 "var wifiScanHints=Object.create(null);"
@@ -59,6 +60,7 @@ bool hasFreshWifiScanResults() {
          cache->getCount() > 0 &&
          millis() - cache->getTimestampMs() <= WifiScanDefaultMaxAgeMs;
 }
+#endif
 
 void formatWifiScanMessage(char *message,
                            size_t messageSize,
@@ -117,6 +119,7 @@ void formatWifiScanMessage(char *message,
   }
 }
 
+#ifndef SUPLA_SETTINGS_PAGES
 const char *wifiScanHintClass(const char *ssid) {
   WifiScanResult result = {};
   auto status = WifiScanResultCache::Instance()->lookup(
@@ -248,6 +251,7 @@ void sendWifiScanScript(Supla::WebSender *sender) {
   sender->send(freshScan ? "true" : "false");
   sender->sendStatic(kWifiScanScriptEnd, sizeof(kWifiScanScriptEnd) - 1);
 }
+#endif
 
 }  // namespace
 
@@ -260,6 +264,7 @@ WifiParameters::~WifiParameters() {
 }
 
 void WifiParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     sender->tag("h3").body("Wi-Fi Settings");
@@ -317,6 +322,9 @@ void WifiParameters::send(Supla::WebSender* sender) {
 
     netifParameters.send(sender);
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool WifiParameters::handleResponse(const char* key, const char* value) {

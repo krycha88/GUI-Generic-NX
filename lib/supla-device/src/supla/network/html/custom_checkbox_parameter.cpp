@@ -75,6 +75,7 @@ CustomCheckboxParameter::~CustomCheckboxParameter() {
 }
 
 void CustomCheckboxParameter::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     cfg->getUInt8(tag, &checkboxValue);
@@ -93,6 +94,9 @@ void CustomCheckboxParameter::send(Supla::WebSender* sender) {
         },
         "form-field right-checkbox");
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool CustomCheckboxParameter::handleResponse(

@@ -24,6 +24,7 @@ StatusLedParameters::~StatusLedParameters() {
 }
 
 void StatusLedParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     int8_t value = 0;
@@ -38,6 +39,9 @@ void StatusLedParameters::send(Supla::WebSender* sender) {
       });
     });
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool StatusLedParameters::handleResponse(const char* key, const char* value) {

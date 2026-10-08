@@ -1,0 +1,248 @@
+diff --git a/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp b/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp
+index fa180d2..b821725 100644
+--- a/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp
+@@ -18,6 +18,7 @@ ButtonHoldTimeParameters::ButtonHoldTimeParameters(uint32_t defaultHoldTime)
+ }
+ 
+ void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     uint32_t value = defaultHoldTime;  // default value
+@@ -42,6 +43,9 @@ void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
+               });
+         });
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool ButtonHoldTimeParameters::handleResponse(const char* key,
+diff --git a/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp b/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp
+index b5c1032..66c6c32 100644
+--- a/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp
+@@ -23,6 +23,7 @@ ButtonMulticlickParameters::~ButtonMulticlickParameters() {
+ }
+ 
+ void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     uint32_t value = 300;  // default value
+@@ -47,6 +48,9 @@ void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
+               });
+         });
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool ButtonMulticlickParameters::handleResponse(const char* key,
+diff --git a/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp b/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp
+index a3e1de2..8bc7d50 100644
+--- a/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp
+@@ -19,6 +19,7 @@ EthernetParameters::EthernetParameters()
+ EthernetParameters::~EthernetParameters() {
+ }
+ void EthernetParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     const char ethEn[] = "eth_en";    // HTML field
+@@ -47,6 +48,9 @@ void EthernetParameters::send(Supla::WebSender* sender) {
+ 
+     netifParameters.send(sender);
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool EthernetParameters::handleResponse(const char* key, const char* value) {
+diff --git a/lib/supla-device/src/supla/network/html/hvac_parameters.cpp b/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
+index dc71a86..b3de0f0 100644
+--- a/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
+@@ -16,6 +16,7 @@
+ 
+ using Supla::Html::HvacParameters;
+ 
++#ifndef SUPLA_SETTINGS_PAGES
+ namespace {
+ 
+ template <typename Fn>
+@@ -106,6 +107,7 @@ void emitIntField(Supla::WebSender* sender,
+ }
+ 
+ }  // namespace
++#endif
+ 
+ HvacParameters::HvacParameters(Supla::Control::HvacBase* hvac)
+     : HtmlElement(HTML_SECTION_FORM), hvac(hvac) {
+@@ -119,6 +121,7 @@ void HvacParameters::setHvacPtr(Supla::Control::HvacBase* hvac) {
+ }
+ 
+ void HvacParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (hvac == nullptr || cfg == nullptr) {
+     return;
+@@ -731,6 +734,9 @@ void HvacParameters::send(Supla::WebSender* sender) {
+   emitNumberField(sender, key, "Above alarm [°C]",
+                   [&]() { return hvac->getTemperatureAboveAlarm(); });
+   */
++#else
++  (void)sender;
++#endif
+ }  // NOLINT(readability/fn_size)
+ 
+ bool HvacParameters::handleResponse(const char* key, const char* value) {
+diff --git a/lib/supla-device/src/supla/network/html/protocol_parameters.cpp b/lib/supla-device/src/supla/network/html/protocol_parameters.cpp
+index df7de15..52f5686 100644
+--- a/lib/supla-device/src/supla/network/html/protocol_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/protocol_parameters.cpp
+@@ -16,6 +16,7 @@ namespace Supla {
+ 
+ namespace Html {
+ 
++#ifndef SUPLA_SETTINGS_PAGES
+ namespace {
+ const char kSecurityScript[] SUPLA_WEB_PROGMEM =
+ "<script>"
+@@ -44,6 +45,7 @@ const char kMqttTlsScript[] SUPLA_WEB_PROGMEM =
+ "}"
+ "</script>";
+ }  // namespace
++#endif
+ 
+ ProtocolParameters::ProtocolParameters(bool addMqttParams,
+                                        bool concurrentProtocols)
+@@ -56,6 +58,7 @@ ProtocolParameters::~ProtocolParameters() {
+ }
+ 
+ void ProtocolParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     char buf[512] = {};
+@@ -486,6 +489,9 @@ void ProtocolParameters::send(Supla::WebSender* sender) {
+       }
+     }
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool ProtocolParameters::handleResponse(const char* key, const char* value) {
+diff --git a/lib/supla-device/src/supla/network/html/status_led_parameters.cpp b/lib/supla-device/src/supla/network/html/status_led_parameters.cpp
+index e53ba7c..a72fef4 100644
+--- a/lib/supla-device/src/supla/network/html/status_led_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/status_led_parameters.cpp
+@@ -24,6 +24,7 @@ StatusLedParameters::~StatusLedParameters() {
+ }
+ 
+ void StatusLedParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     int8_t value = 0;
+@@ -38,6 +39,9 @@ void StatusLedParameters::send(Supla::WebSender* sender) {
+       });
+     });
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool StatusLedParameters::handleResponse(const char* key, const char* value) {
+diff --git a/lib/supla-device/src/supla/network/html/wifi_parameters.cpp b/lib/supla-device/src/supla/network/html/wifi_parameters.cpp
+index 7ab7d52..9b6816f 100644
+--- a/lib/supla-device/src/supla/network/html/wifi_parameters.cpp
++++ b/lib/supla-device/src/supla/network/html/wifi_parameters.cpp
+@@ -22,6 +22,7 @@ namespace Supla {
+ namespace Html {
+ 
+ namespace {
++#ifndef SUPLA_SETTINGS_PAGES
+ const char kWifiScanScriptBegin[] SUPLA_WEB_PROGMEM =
+ "<script>"
+ "var wifiScanHints=Object.create(null);"
+@@ -59,6 +60,7 @@ bool hasFreshWifiScanResults() {
+          cache->getCount() > 0 &&
+          millis() - cache->getTimestampMs() <= WifiScanDefaultMaxAgeMs;
+ }
++#endif
+ 
+ void formatWifiScanMessage(char *message,
+                            size_t messageSize,
+@@ -117,6 +119,7 @@ void formatWifiScanMessage(char *message,
+   }
+ }
+ 
++#ifndef SUPLA_SETTINGS_PAGES
+ const char *wifiScanHintClass(const char *ssid) {
+   WifiScanResult result = {};
+   auto status = WifiScanResultCache::Instance()->lookup(
+@@ -248,6 +251,7 @@ void sendWifiScanScript(Supla::WebSender *sender) {
+   sender->send(freshScan ? "true" : "false");
+   sender->sendStatic(kWifiScanScriptEnd, sizeof(kWifiScanScriptEnd) - 1);
+ }
++#endif
+ 
+ }  // namespace
+ 
+@@ -260,6 +264,7 @@ WifiParameters::~WifiParameters() {
+ }
+ 
+ void WifiParameters::send(Supla::WebSender* sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   auto cfg = Supla::Storage::ConfigInstance();
+   if (cfg) {
+     sender->tag("h3").body("Wi-Fi Settings");
+@@ -317,6 +322,9 @@ void WifiParameters::send(Supla::WebSender* sender) {
+ 
+     netifParameters.send(sender);
+   }
++#else
++  (void)sender;
++#endif
+ }
+ 
+ bool WifiParameters::handleResponse(const char* key, const char* value) {
+diff --git a/lib/supla-device/src/supla/network/html_generator.cpp b/lib/supla-device/src/supla/network/html_generator.cpp
+index d710eb9..6c41d5c 100644
+--- a/lib/supla-device/src/supla/network/html_generator.cpp
++++ b/lib/supla-device/src/supla/network/html_generator.cpp
+@@ -28,6 +28,7 @@ const char headerBegin[] SUPLA_WEB_PROGMEM =
+ // Generated from extras/resources/css_for_cfg_page.css.
+ #include "html_generator_styles.inc"
+ 
++#ifndef SUPLA_SETTINGS_PAGES
+ const char javascript[] SUPLA_WEB_PROGMEM =
+     "<script>"
+     "function protocolChanged(){"
+@@ -166,6 +167,7 @@ const char javascript[] SUPLA_WEB_PROGMEM =
+     "document.getElementById(\"form_content\").style.display=\"block\";"
+ 
+     "</script>";
++#endif
+ 
+ const char headerEnd[] SUPLA_WEB_PROGMEM = "</head>";
+ 
+@@ -618,5 +620,9 @@ void Supla::HtmlGenerator::sendStyle(Supla::WebSender *sender) {
+ }
+ 
+ void Supla::HtmlGenerator::sendJavascript(Supla::WebSender *sender) {
++#ifndef SUPLA_SETTINGS_PAGES
+   sender->sendStatic(javascript, sizeof(javascript) - 1);
++#else
++  (void)sender;
++#endif
+ }

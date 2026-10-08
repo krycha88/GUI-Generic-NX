@@ -16,6 +16,7 @@ namespace Supla {
 
 namespace Html {
 
+#ifndef SUPLA_SETTINGS_PAGES
 namespace {
 const char kSecurityScript[] SUPLA_WEB_PROGMEM =
 "<script>"
@@ -44,6 +45,7 @@ const char kMqttTlsScript[] SUPLA_WEB_PROGMEM =
 "}"
 "</script>";
 }  // namespace
+#endif
 
 ProtocolParameters::ProtocolParameters(bool addMqttParams,
                                        bool concurrentProtocols)
@@ -56,6 +58,7 @@ ProtocolParameters::~ProtocolParameters() {
 }
 
 void ProtocolParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     char buf[512] = {};
@@ -486,6 +489,9 @@ void ProtocolParameters::send(Supla::WebSender* sender) {
       }
     }
   }
+#else
+  (void)sender;
+#endif
 }
 
 bool ProtocolParameters::handleResponse(const char* key, const char* value) {

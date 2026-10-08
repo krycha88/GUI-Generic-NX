@@ -16,6 +16,7 @@
 
 using Supla::Html::HvacParameters;
 
+#ifndef SUPLA_SETTINGS_PAGES
 namespace {
 
 template <typename Fn>
@@ -106,6 +107,7 @@ void emitIntField(Supla::WebSender* sender,
 }
 
 }  // namespace
+#endif
 
 HvacParameters::HvacParameters(Supla::Control::HvacBase* hvac)
     : HtmlElement(HTML_SECTION_FORM), hvac(hvac) {
@@ -119,6 +121,7 @@ void HvacParameters::setHvacPtr(Supla::Control::HvacBase* hvac) {
 }
 
 void HvacParameters::send(Supla::WebSender* sender) {
+#ifndef SUPLA_SETTINGS_PAGES
   auto cfg = Supla::Storage::ConfigInstance();
   if (hvac == nullptr || cfg == nullptr) {
     return;
@@ -731,6 +734,9 @@ void HvacParameters::send(Supla::WebSender* sender) {
   emitNumberField(sender, key, "Above alarm [°C]",
                   [&]() { return hvac->getTemperatureAboveAlarm(); });
   */
+#else
+  (void)sender;
+#endif
 }  // NOLINT(readability/fn_size)
 
 bool HvacParameters::handleResponse(const char* key, const char* value) {
