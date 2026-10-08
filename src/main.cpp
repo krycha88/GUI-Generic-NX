@@ -235,11 +235,9 @@ void setup() {
 #endif
 
   SuplaDevice.setSwVersion(BUILD_VERSION);
-#ifdef SUPLA_ZIGBEE
+  
   SuplaDevice.begin(25);
-#else
-  SuplaDevice.begin();
-#endif
+
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::bind();
 #endif
