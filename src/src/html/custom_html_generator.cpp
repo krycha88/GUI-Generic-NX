@@ -14,6 +14,11 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
     if (element->section == HTML_SECTION_BUTTON_BEFORE || element->section == HTML_SECTION_BUTTON_AFTER)
       element->send(sender);
   }
+  auto form = sender->tag("form");
+  form.attr("method", "post").attr("action", "/").close();
+  sender->sendCsrfField();
+  Supla::sendFlash(sender, PSTR("<button type=\"submit\" name=\"rbt\" value=\"1\">RESTART</button>"));
+  form.end();
 }
 
 #endif
