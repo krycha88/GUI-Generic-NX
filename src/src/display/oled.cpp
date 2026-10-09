@@ -264,7 +264,7 @@ void SuplaOled::displayUiGeneral(
   char full[32];
 
   if (unit && unit[0] != '\0') {
-    snprintf_P(full, sizeof(full), PSTR("%s %s"), value, unit);
+    snprintf_P(full, sizeof(full), xbm == temp_bits ? PSTR("%s%s") : PSTR("%s %s"), value, unit);
   }
   else {
     strncpy(full, value, sizeof(full));
@@ -628,9 +628,9 @@ void SuplaOled::displayThermostat(OLEDDisplay* display, OLEDDisplayUiState* stat
       if (!sensor)
         continue;
       if (sensor->getChannelNumber() == thermometerChannel)
-        currentValue = sensor->getValueDouble();
+        currentValue = sensor->getLastTemperature();
       if (showAuxiliary && sensor->getChannelNumber() == auxiliaryChannel)
-        auxiliaryValue = sensor->getValueDouble();
+        auxiliaryValue = sensor->getLastTemperature();
     }
   }
 
