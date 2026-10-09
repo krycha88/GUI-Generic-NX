@@ -88,7 +88,6 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
     auto server = static_cast<Supla::EspWebServer*>(Supla::WebServer::Instance());
     selected = selectedHvac(server->getServerPtr(), false);
     for (auto hvac = SettingsHvacParameters::first; hvac; hvac = hvac->nextSettings) {
-      if (hvac == selected) continue;
       char href[32] = {};
       char label[32] = {};
       snprintf(href, sizeof(href), "/hvac?channel=%d", hvac->channelNumber());

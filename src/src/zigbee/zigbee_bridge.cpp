@@ -2742,7 +2742,6 @@ void loop() {
       meter->setPowerActive(0, static_cast<int64_t>(static_cast<int16_t>(reading.raw[2])) * reading.multiplier[2] * 100000 / reading.divisor[2]);
     if ((reading.received & 8) && reading.energyKwh && reading.raw[3] <= UINT64_MAX / reading.multiplier[3] / 100000)
       meter->setFwdActEnergy(0, reading.raw[3] * reading.multiplier[3] * 100000 / reading.divisor[3]);
-    meter->updateChannelValues();
   }
 
   if (meteringReadStep < 2 && !(meteringClusters & (1 << meteringReadStep)))
