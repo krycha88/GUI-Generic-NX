@@ -172,6 +172,7 @@ struct MeterReading {
   uint16_t received = 0;
   bool pending = false;
   bool requested = false;
+  uint32_t refreshAt = 0;
   bool energyKwh = true;
 };
 MeterReading meterReadings[kMaxSensors] = {};
@@ -257,7 +258,7 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
                       static_cast<unsigned long>(millis()), channel.getChannelNumber(), sequence);
       return;
     }
-    if (command == 0x01) readAwaited = false;
+    if (command == 0x01 || command == 0x0A) readAwaited = false;
     reported = value;
     reportPending = true;
     portEXIT_CRITICAL(&readingsLock);
@@ -271,6 +272,16 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
     reportPending = false;
     portEXIT_CRITICAL(&readingsLock);
     if (fresh) {
+      if (state != value) {
+        portENTER_CRITICAL(&readingsLock);
+        for (uint8_t i = 0; i < recordCount; ++i)
+          if (electricityMeters[i] && records[i].endpoint == endpoint &&
+              memcmp(records[i].ieee, ieee, 8) == 0) {
+            meterReadings[i].requested = false;
+            meterReadings[i].refreshAt = millis();
+          }
+        portEXIT_CRITICAL(&readingsLock);
+      }
       state = value;
       channel.setNewValue(value);
       channel.setStateOnline();
@@ -2702,13 +2713,21 @@ void loop() {
     reading = meterReadings[i];
     meterReadings[i].pending = false;
     portEXIT_CRITICAL(&readingsLock);
-    ZigbeeInterview::Info device = {};
-    if (!reading.requested && meteringReadStep == 2 &&
-        ZigbeeInterview::get(records[i].ieee, &device) && device.nwk != 0xFFFF &&
-        requestMeteringDiagnostics(records[i].ieee, records[i].endpoint, 0xFFFF, 0, true)) {
-      portENTER_CRITICAL(&readingsLock);
-      meterReadings[i].requested = true;
-      portEXIT_CRITICAL(&readingsLock);
+    if (!reading.requested && (!reading.refreshAt || millis() - reading.refreshAt >= 1000) && meteringReadStep == 2) {
+      for (uint8_t j = 0; j < ZigbeeInterview::deviceCount(); ++j) {
+        ZigbeeInterview::NetworkDevice device = {};
+        if (!ZigbeeInterview::getNetworkDevice(j, &device) ||
+            memcmp(device.ieee, records[i].ieee, 8) != 0) continue;
+        if (device.nwk != 0xFFFF &&
+            (device.state == ZigbeeInterview::NetworkState::Joined ||
+             device.state == ZigbeeInterview::NetworkState::Rejoined) &&
+            requestMeteringDiagnostics(records[i].ieee, records[i].endpoint, 0xFFFF, 0, true)) {
+          portENTER_CRITICAL(&readingsLock);
+          meterReadings[i].requested = true;
+          portEXIT_CRITICAL(&readingsLock);
+        }
+        break;
+      }
     }
     if (!reading.pending) continue;
     if (reading.received & 1) {

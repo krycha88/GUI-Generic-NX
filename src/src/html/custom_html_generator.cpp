@@ -47,22 +47,28 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 
 #ifdef SUPLA_CHANNEL_READINGS
 namespace {
+const char readingBegin[] PROGMEM = "<div>";
+const char readingEnd[] PROGMEM = "</div>";
+const char readingPercent[] PROGMEM = "%";
+const char readingDegrees[] PROGMEM = "\xC2\xB0" "C";
+
 void sendReadingText(Supla::WebSender *sender, const char *text) {
-  sender->tag("div").body([&]() { sender->sendStatic(text, static_cast<size_t>(-1), true); });
+  sender->sendStatic(readingBegin, sizeof(readingBegin) - 1);
+  sender->sendStatic(text, static_cast<size_t>(-1), true);
+  sender->sendStatic(readingEnd, sizeof(readingEnd) - 1);
 }
 
 void sendReadingValue(Supla::WebSender *sender, const char *name, const char *value, const char *unit) {
-  sender->tag("div").body([&]() {
-    sender->sendStatic(name, static_cast<size_t>(-1), true);
-    sender->sendStatic(PSTR(": "));
-    if (!value) {
-      sender->sendStatic(PSTR("unavailable"));
-      return;
-    }
+  sender->sendStatic(readingBegin, sizeof(readingBegin) - 1);
+  sender->sendStatic(name, static_cast<size_t>(-1), true);
+  sender->sendStatic(PSTR(": "));
+  if (!value) sender->sendStatic(PSTR("unavailable"));
+  else {
     sender->sendSafe(value);
     sender->sendStatic(PSTR(" "));
     sender->sendStatic(unit, static_cast<size_t>(-1), true);
-  });
+  }
+  sender->sendStatic(readingEnd, sizeof(readingEnd) - 1);
 }
 
 void sendReading(Supla::WebSender *sender, const char *name, double value, const char *unit) {
@@ -96,7 +102,9 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
   for (int phase = 0; phase < 3; ++phase) {
     char name[24];
     SUPLA_WEB_SNPRINTF(name, sizeof(name), "Phase L%d", phase + 1);
-    sender->tag("strong").body(name);
+    sender->sendStatic(PSTR("<strong>"));
+    sender->sendSafe(name);
+    sender->sendStatic(PSTR("</strong>"));
     if (meter.m_count > 0) {
       const auto &m = meter.m[0];
       if (flags & EM_VAR_VOLTAGE) sendReading(sender, PSTR("Voltage"), m.voltage[phase] / 100.0, PSTR("V"));
@@ -125,15 +133,17 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
 void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<table><tbody>"));
   for (auto channel = Channel::Begin(); channel; channel = channel->next()) {
-    auto row = sender->tag("tr");
-    row.close();
     char label[40];
-    SUPLA_WEB_SNPRINTF(label, sizeof(label), "Channel #%d", channel->getChannelNumber());
-    sender->tag("th").attr("scope", "row").body([&]() {
-      sender->tag("div").body(label);
-      if (channel->getInitialCaption()) sender->tag("div").body(channel->getInitialCaption());
-    });
-    sender->tag("td").body([&]() {
+    sender->sendStatic(PSTR("<tr><th scope='row'><div>Channel #"));
+    sender->send(channel->getChannelNumber());
+    sender->sendStatic(readingEnd, sizeof(readingEnd) - 1);
+    if (channel->getInitialCaption()) {
+      sender->sendStatic(readingBegin, sizeof(readingBegin) - 1);
+      sender->sendSafe(channel->getInitialCaption());
+      sender->sendStatic(readingEnd, sizeof(readingEnd) - 1);
+    }
+    sender->sendStatic(PSTR("</th><td>"));
+    [&]() {
       if (!channel->isStateOnline() || channel->isStateOnlineAndNotAvailable()) {
         sendReadingText(sender, PSTR("Unavailable"));
         return;
@@ -144,9 +154,9 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
           function == SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND ||
           function == SUPLA_CHANNELFNC_ROLLER_GARAGE_DOOR) {
         if (channel->getValueIsCalibrating()) sendReadingText(sender, PSTR("Calibrating"));
-        else sendIntegerReading(sender, PSTR("Closed"), channel->getValueClosingPercentage(), PSTR("%"));
+        else sendIntegerReading(sender, PSTR("Closed"), channel->getValueClosingPercentage(), readingPercent);
         if (function == SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND)
-          sendIntegerReading(sender, PSTR("Tilt"), channel->getValueTilt(), PSTR("%"));
+          sendIntegerReading(sender, PSTR("Tilt"), channel->getValueTilt(), readingPercent);
         return;
       }
 #endif
@@ -154,13 +164,13 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
     defined(SUPLA_BMP280) || defined(SUPLA_BME280)
         case SUPLA_CHANNELTYPE_THERMOMETER:
-          sendReading(sender, PSTR("Temperature"), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
+          sendReading(sender, PSTR("Temperature"), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), readingDegrees); break;
 #endif
 #if defined(SUPLA_DHT22) || defined(SUPLA_BME280)
         case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
-          sendReading(sender, PSTR("Temperature"), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), PSTR("\xC2\xB0" "C"));
-          sendReading(sender, PSTR("Humidity"), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), PSTR("%")); break;
-        case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: sendReading(sender, PSTR("Humidity"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("%")); break;
+          sendReading(sender, PSTR("Temperature"), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), readingDegrees);
+          sendReading(sender, PSTR("Humidity"), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), readingPercent); break;
+        case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: sendReading(sender, PSTR("Humidity"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), readingPercent); break;
 #endif
         case SUPLA_CHANNELTYPE_DISTANCESENSOR: sendReading(sender, PSTR("Distance"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("m")); break;
         case SUPLA_CHANNELTYPE_WINDSENSOR: sendReading(sender, PSTR("Wind"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("m/s")); break;
@@ -180,40 +190,47 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
         case SUPLA_CHANNELTYPE_RGBLEDCONTROLLER:
         case SUPLA_CHANNELTYPE_DIMMERANDRGBLED:
           if (channel->getChannelType() != SUPLA_CHANNELTYPE_RGBLEDCONTROLLER)
-            sendIntegerReading(sender, PSTR("Brightness"), channel->getValueBrightness(), PSTR("%"));
+            sendIntegerReading(sender, PSTR("Brightness"), channel->getValueBrightness(), readingPercent);
           if (channel->getChannelType() != SUPLA_CHANNELTYPE_DIMMER) {
             SUPLA_WEB_SNPRINTF(label, sizeof(label), "RGB: %u, %u, %u", channel->getValueRed(), channel->getValueGreen(), channel->getValueBlue());
-            sender->tag("div").body(label);
-            sendIntegerReading(sender, PSTR("Color brightness"), channel->getValueColorBrightness(), PSTR("%"));
+            sender->sendStatic(readingBegin, sizeof(readingBegin) - 1);
+            sender->sendSafe(label);
+            sender->sendStatic(readingEnd, sizeof(readingEnd) - 1);
+            sendIntegerReading(sender, PSTR("Color brightness"), channel->getValueColorBrightness(), readingPercent);
           }
           sendIntegerReading(sender, PSTR("White temperature (raw)"), channel->getValueWhiteTemperature(), PSTR("")); break;
 #endif
         case SUPLA_CHANNELTYPE_IMPULSE_COUNTER:
           SUPLA_WEB_SNPRINTF(label, sizeof(label), "Impulses: %llu", static_cast<unsigned long long>(channel->getValueInt64()));
-          sender->tag("div").body(label); break;
+          sender->sendStatic(readingBegin, sizeof(readingBegin) - 1);
+          sender->sendSafe(label);
+          sender->sendStatic(readingEnd, sizeof(readingEnd) - 1); break;
 #ifdef SUPLA_CHANNEL_READINGS_METER
         case SUPLA_CHANNELTYPE_ELECTRICITY_METER: sendMeterReadings(sender, channel); break;
 #endif
 #ifdef SUPLA_HVAC
         case SUPLA_CHANNELTYPE_HVAC:
-          sender->tag("div").body(channel->getHvacModeCstr());
-          if (channel->getHvacIsOnRaw() > 2) sendIntegerReading(sender, PSTR("Output"), channel->getHvacIsOnPercent(), PSTR("%"));
+          sender->sendStatic(readingBegin, sizeof(readingBegin) - 1);
+          sender->sendSafe(channel->getHvacModeCstr());
+          sender->sendStatic(readingEnd, sizeof(readingEnd) - 1);
+          if (channel->getHvacIsOnRaw() > 2) sendIntegerReading(sender, PSTR("Output"), channel->getHvacIsOnPercent(), readingPercent);
           else sendReadingText(sender, channel->getHvacIsOnBool() ? PSTR("Output: ON") : PSTR("Output: OFF"));
-          if (channel->isHvacFlagSetpointTemperatureHeatSet()) sendReading(sender, PSTR("Heating setpoint"), channel->getHvacSetpointTemperatureHeat() / 100.0, PSTR("\xC2\xB0" "C"));
-          if (channel->isHvacFlagSetpointTemperatureCoolSet()) sendReading(sender, PSTR("Cooling setpoint"), channel->getHvacSetpointTemperatureCool() / 100.0, PSTR("\xC2\xB0" "C"));
+          if (channel->isHvacFlagSetpointTemperatureHeatSet()) sendReading(sender, PSTR("Heating setpoint"), channel->getHvacSetpointTemperatureHeat() / 100.0, readingDegrees);
+          if (channel->isHvacFlagSetpointTemperatureCoolSet()) sendReading(sender, PSTR("Cooling setpoint"), channel->getHvacSetpointTemperatureCool() / 100.0, readingDegrees);
           if (channel->isHvacFlagThermometerError()) sendReadingText(sender, PSTR("Thermometer error"));
           break;
 #endif
         case SUPLA_CHANNELTYPE_VALVE_OPENCLOSE:
-        case SUPLA_CHANNELTYPE_VALVE_PERCENTAGE: sendIntegerReading(sender, PSTR("Valve open"), channel->getValveOpenState(), PSTR("%")); break;
+        case SUPLA_CHANNELTYPE_VALVE_PERCENTAGE: sendIntegerReading(sender, PSTR("Valve open"), channel->getValveOpenState(), readingPercent); break;
         case SUPLA_CHANNELTYPE_CONTAINER:
-          if (channel->getContainerFillValue() < 0) sendReading(sender, PSTR("Fill"), NAN, PSTR("%"));
-          else sendIntegerReading(sender, PSTR("Fill"), channel->getContainerFillValue(), PSTR("%"));
+          if (channel->getContainerFillValue() < 0) sendReading(sender, PSTR("Fill"), NAN, readingPercent);
+          else sendIntegerReading(sender, PSTR("Fill"), channel->getContainerFillValue(), readingPercent);
           break;
         case SUPLA_CHANNELTYPE_ACTIONTRIGGER: sendReadingText(sender, PSTR("Action trigger (no continuous reading)")); break;
         default: sendReadingText(sender, PSTR("Unsupported channel type")); break;
       }
-    });
+    }();
+    sender->sendStatic(PSTR("</td></tr>"));
   }
   Supla::sendFlash(sender, PSTR("</tbody></table>"));
 }
