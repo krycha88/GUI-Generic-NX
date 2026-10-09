@@ -22,6 +22,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <Update.h>
+#include <esp_ota_ops.h>
 #endif
 
 #include <supla/network/web_server.h>
@@ -141,6 +142,19 @@ void HTTPUpdateServer::sendSection(Supla::WebSender *sender) {
 
   sender->send(buf);
 
+#elif defined(ARDUINO_ARCH_ESP32)
+  const esp_partition_t *otaPartition = esp_ota_get_next_update_partition(nullptr);
+  if (otaPartition) {
+    char buf[128];
+    snprintf(buf, sizeof(buf),
+             "<div class='info'>Flash: %u KB | Firmware: %u KB | Max OTA: %u KB</div>",
+             static_cast<unsigned>(ESP.getFlashChipSize() / 1024),
+             static_cast<unsigned>(ESP.getSketchSize() / 1024),
+             static_cast<unsigned>(otaPartition->size / 1024));
+    sender->send(buf);
+  } else {
+    Supla::sendFlash(sender, PSTR("<div class='info'>OTA unavailable: no update partition</div>"));
+  }
 #endif
 
 #ifdef OPTIONS_HASH

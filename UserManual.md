@@ -1,5 +1,16 @@
 # SuplaDeviceGUI user manual
 
+## Home page channel readings
+
+`SUPLA_CHANNEL_READINGS` enables the home page table of configured SuplaDevice
+channels. It refreshes every two seconds while the page is visible, using the
+existing HTTP authentication. Values come directly from SuplaDevice channels,
+including electricity meter measurements and HVAC state and setpoints.
+Offline channels show Unavailable. Action triggers have no continuous reading;
+unrecognized channel types are identified as unsupported. General purpose
+values are displayed without a unit. No persistent configuration is added.
+Remove `-D SUPLA_CHANNEL_READINGS` to exclude the table and refresh handler.
+
 ## Separate WWW settings pages
 
 Project-owned settings views are the default configuration interface:
