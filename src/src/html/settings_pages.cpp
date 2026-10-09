@@ -16,7 +16,7 @@ Supla::HtmlElement* wifi = nullptr;
 Supla::HtmlElement* protocol = nullptr;
 Supla::HtmlElement* deviceName = nullptr;
 Supla::HtmlElement* gpio = nullptr;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
 Supla::HtmlElement* ethernet = nullptr;
 #endif
 
@@ -47,7 +47,7 @@ bool isHvac(Supla::HtmlElement* element) {
 bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlElement* selected) {
   switch (kind) {
     case SettingsPageKind::Wifi: return element == wifi || element == deviceName;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
     case SettingsPageKind::Ethernet: return element == ethernet;
 #endif
     case SettingsPageKind::Gpio: return element == gpio;
@@ -60,7 +60,7 @@ bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlEle
 #endif
       return element->section == HTML_SECTION_FORM;
     case SettingsPageKind::General:
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
       if (element == ethernet) return false;
 #endif
       if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE &&
@@ -217,7 +217,7 @@ SettingsPage::SettingsPage(const char* url, SettingsPageKind kind, Supla::HtmlEl
     protocol = element;
   } else if (kind == SettingsPageKind::Gpio) {
     gpio = element;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
   } else if (kind == SettingsPageKind::Ethernet) {
     ethernet = element;
 #endif
@@ -230,7 +230,7 @@ void SettingsPage::send(Supla::WebSender* sender) {
   link.body([&]() {
     switch (kind) {
       case SettingsPageKind::Wifi: Supla::sendFlash(sender, PSTR("Wi-Fi Settings")); break;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
       case SettingsPageKind::Ethernet: Supla::sendFlash(sender, PSTR("Ethernet Settings")); break;
 #endif
       case SettingsPageKind::Supla: Supla::sendFlash(sender, PSTR("Supla Settings")); break;
