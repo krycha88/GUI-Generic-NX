@@ -13,10 +13,10 @@
 #endif
 #include <supla/network/esp_wifi.h>
 #include "src/network/lan_config.h"
-#if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_LAN8720)
+#if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_RMII)
 #error "Select only one LAN module"
 #endif
-#if defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720)
+#if defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII)
 #ifndef ARDUINO_ARCH_ESP32
 #error "SUPLA LAN requires ESP32"
 #else
@@ -84,8 +84,8 @@
 Supla::ESPWifi wifi;
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
 Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST, SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO, SUPLA_LAN_MOSI);
-#elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_LAN8720)
-Supla::ESPETH ethernet(ETH_PHY_LAN8720, SUPLA_LAN_PHY_ADDR, SUPLA_LAN_MDC, SUPLA_LAN_MDIO, SUPLA_LAN_POWER, SUPLA_LAN_CLK_MODE);
+#elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+Supla::Lan::Ethernet ethernet;
 #endif
 Supla::LittleFsConfig configSupla(2048);
 
@@ -147,10 +147,12 @@ void setup() {
 #else
   new Supla::Html::WifiParameters;
 #endif
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
 #ifdef SUPLA_SETTINGS_PAGES
   auto *ethernetSettings = new Supla::Html::SettingsEthernetParameters;
   new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
+#elif defined(SUPLA_LAN_RMII)
+  new Supla::Html::LanEthernetParameters;
 #else
   new Supla::Html::EthernetParameters;
 #endif
@@ -212,6 +214,9 @@ void setup() {
   OutputProtection::load();
 #endif
 
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+  Supla::Lan::loadRuntime();
+#endif
   cm.processAllChannels(config.channels, config.channelCount);
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   if (cm.sdaPin >= 0 && cm.sclPin >= 0)

@@ -3,7 +3,7 @@
 
 #include "settings_views.h"
 #if defined(SUPLA_SETTINGS_PAGES) && defined(ARDUINO_ARCH_ESP32) && \
-    (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+    (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
 #include "../network/flash_web.h"
 #include <supla/network/network.h>
 #include <supla/storage/config_tags.h>
@@ -40,6 +40,10 @@ void SettingsEthernetParameters::send(Supla::WebSender* sender) {
         },
         "form-field right-checkbox");
 
+#ifdef SUPLA_LAN_RMII
+    sendHardware(sender);
+    sender->tag("h3").body("Ethernet network");
+#endif
     sendEthernetNetworkAddress(sender);
     Supla::sendFlash(sender, PSTR("</div>"));
   }

@@ -405,6 +405,9 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     unsupported = true;
   }
 #endif
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+  Supla::Lan::sendTemplate(sender);
+#endif
   sender->send("}");
 
   return unsupported;
@@ -454,6 +457,16 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     WebMessage::error("Invalid GPIO array");
     return;
   }
+
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+  Supla::Lan::Settings lanSettings = Supla::Lan::load();
+  bool lanPresent = false;
+  if (!Supla::Lan::parseTemplate(board, &lanSettings, &lanPresent)) {
+    WebMessage::error("Invalid LAN template settings");
+    return;
+  }
+  size_t lanSlot = 0;
+#endif
 
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   uint16_t btnAdcValues[MAX_LADDER_BUTTONS] = {};
@@ -516,7 +529,28 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
   uint8_t pwmCount = 0;
   for (const char *pwmStart = gpioStart; pwmStart < gpioEnd;) {
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+    char *end = nullptr;
+    const long function = strtol(pwmStart, &end, 10);
+    if (end == pwmStart) {
+      WebMessage::error("Invalid GPIO array");
+      return;
+    }
+    end += strspn(end, " \t\r\n");
+    if (end != gpioEnd && *end != ',') {
+      WebMessage::error("Invalid GPIO array");
+      return;
+    }
+    if (lanSlot < kGpioSlots && function != NewNone && function != NewUsers &&
+        Supla::Lan::pinFunction(getGPIO(lanSlot), lanSettings)) {
+      WebMessage::error("Template assigns a channel to an Ethernet GPIO");
+      return;
+    }
+    ++lanSlot;
+    int pwm = function;
+#else
     int pwm = strtol(pwmStart, nullptr, 10);
+#endif
 #ifdef ARDUINO_ARCH_ESP8266
     if (oldVersion)
       pwm = convertOldToNew(pwm);
@@ -551,13 +585,24 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       if (getGpioInfo(pin).gpio == ladderGpio)
         available = true;
     }
-    if (ladderCount != 1 || !available || lanPinFunction(ladderGpio)) {
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+    const bool lanReserved = Supla::Lan::pinFunction(ladderGpio, lanSettings) != nullptr;
+#else
+    const bool lanReserved = lanPinFunction(ladderGpio) != nullptr;
+#endif
+    if (ladderCount != 1 || !available || lanReserved) {
       WebMessage::error("BTNADC requires exactly one available resistor ladder GPIO");
       return;
     }
   }
 #endif
 
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+  if (lanPresent && !Supla::Lan::save(lanSettings)) {
+    WebMessage::error("Could not save LAN template settings");
+    return;
+  }
+#endif
   importTemplateName(board);
   // -------- RESET CONFIG --------
   cleanupChannelsAndI2C();
@@ -587,7 +632,11 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           break;
         }
       }
+#if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
+      if (Supla::Lan::pinFunction(gpio, lanSettings))
+#else
       if (lanPinFunction(gpio))
+#endif
         gpioAvailable = false;
 
       GpioFunction func{};

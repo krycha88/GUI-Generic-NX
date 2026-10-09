@@ -4,8 +4,11 @@
 #include <supla/network/html/wifi_parameters.h>
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
 #include <supla/network/html/ethernet_parameters.h>
+#ifdef SUPLA_LAN_RMII
+#include "../network/lan_rmii.h"
+#endif
 #endif
 #include "local_web_server_parameter.h"
 #ifdef SUPLA_BUTTON
@@ -25,8 +28,12 @@ class SettingsWifiParameters : public WifiParameters {
 };
 void sendWifiNetworkAddress(Supla::WebSender* sender);
 
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#ifdef SUPLA_LAN_RMII
+class SettingsEthernetParameters : public LanEthernetParameters {
+#else
 class SettingsEthernetParameters : public EthernetParameters {
+#endif
  public:
   void send(Supla::WebSender* sender) override;
 };

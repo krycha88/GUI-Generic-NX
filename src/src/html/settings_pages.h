@@ -9,7 +9,7 @@ namespace Html {
 
 enum class SettingsPageKind {
   General, Wifi, Supla, Mqtt, Additional, Hvac, Gpio,
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_LAN8720))
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
   Ethernet,
 #endif
 };

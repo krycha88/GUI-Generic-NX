@@ -4,7 +4,7 @@
 
 Enable `-D SUPLA_SETTINGS_PAGES` to use project-owned settings views:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
-ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_LAN8720` also provide `/ethernet`.
+ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_RMII` also provide `/ethernet`.
 Each settings form has one SAVE button and saves only its own controls.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that
 thermostat. Device name belongs to Wi-Fi Settings; GPIO Functions has its own
@@ -155,57 +155,34 @@ for that boot and Zigbee channels remain on the main device (ID 0).
 When grouped Zigbee channels exist, the name Zigbee is sent approximately
 6 seconds after each SUPLA registration. No separate grouping flag is required.
 
-## WT32-ETH01 Ethernet (ESP32)
+## RMII Ethernet hardware (ESP32)
 
-Enable `-D SUPLA_LAN_WT32_ETH01` to use the WT32-ETH01 board's LAN8720.
-This flag automatically enables `SUPLA_LAN_LAN8720` with PHY address 1,
-power/enable GPIO16, MDC GPIO23, MDIO GPIO18 and the external clock on GPIO0.
-It requires a classic ESP32 and cannot be combined with `SUPLA_LAN_W5500`.
-Without this flag, `SUPLA_LAN_LAN8720` retains PHY address 0 and no power pin.
+Select `SUPLA_LAN_RMII` for classic ESP32 or `SUPLA_LAN_W5500` for SPI Ethernet.
+Old builder board flags map to RMII; select their wiring again in the GUI or template.
+The Ethernet page uses one Save action for hardware and network settings.
 
-The builder's LAN / Ethernet section also offers the test preset
-**LAN8710A (RMII, PHY=0, GPIO5)** (`SUPLA_LAN_LAN8710A`). Select it alone;
-it enables the LAN8720 driver with PHY address 0, POWER/ENABLE GPIO5,
-MDC GPIO23, MDIO GPIO18 and external 50 MHz clock on GPIO0.
-It requires classic ESP32, creates no persistent keys and needs hardware
-verification, including the GPIO5 control polarity.
+For RMII, choose LAN8720, WT32-ETH01 or LAN8710A, or edit PHY address (0-31),
+POWER/ENABLE (-1: no GPIO control), MDC, MDIO and the 50 MHz clock.
+Defaults: PHY0, no POWER, MDC23, MDIO18, external clock on GPIO0.
+WT32-ETH01 uses PHY1/POWER16; the LAN8710A example uses PHY0/POWER5.
+For ESP32-PoE with PHY_PWR on GPIO12, set POWER=12 and use the address and clock
+specified by the board. LAN8710A needs hardware verification. POWER uses Arduino
+ETH power control; separate reset and polarity are not configurable.
+Save and restart to apply. Wi-Fi remains available; active and saved LAN GPIOs
+stay reserved until restart.
 
-The builder also provides independent RMII parameter switches:
-- `SUPLA_LAN_PHY_ADDR_0` / `SUPLA_LAN_PHY_ADDR_1`.
-- `SUPLA_LAN_POWER_NONE`, `SUPLA_LAN_POWER_GPIO5`, `SUPLA_LAN_POWER_GPIO12`,
-  `SUPLA_LAN_POWER_GPIO16`.
-- `SUPLA_LAN_CLK_GPIO0_IN`, `SUPLA_LAN_CLK_GPIO0_OUT`,
-  `SUPLA_LAN_CLK_GPIO16_OUT`, `SUPLA_LAN_CLK_GPIO17_OUT`.
+Templates import/export `"LAN":[1,address,power,mdc,mdio,clock]` alongside `GPIO`.
+Clock: 0=GPIO0 input, 1=GPIO0 output, 2=GPIO16 output, 3=GPIO17 output.
+Example: `"LAN":[1,0,12,23,18,0]` (PHY0/POWER12/external GPIO0 clock).
+See `template_boards.json`. Missing LAN preserves settings; invalid parameters
+or channel assignments to LAN pins are rejected.
 
-Select one RMII controller/preset, then at most one switch from each parameter
-group. Unselected groups retain the preset defaults. For a board whose PHY power
-is GPIO12, select `SUPLA_LAN_LAN8720` and `SUPLA_LAN_POWER_GPIO12`, then select
-the PHY address and clock required by that board. GPIO12 alone does not specify
-the complete board wiring. Parameter switches have no effect without RMII LAN.
-The builder excludes conflicting power/clock selections; the code also rejects
-multiple choices in a group and power/clock GPIO conflicts. Do not combine
-parameter switches with explicit values for the same parameter. Existing preset
-GPIO alerts list defaults; selected parameter switches override those defaults.
-All switches are compile-time only: zero persistent keys, zero serialized bytes,
-and no additional configuration RAM or blob on ESP8266.
-
-LAN parameters can be overridden in the selected environment's `build_flags`.
-For a LAN8710A board using PHY address 0 and GPIO5 for PHY power/reset control:
-
-```ini
--D SUPLA_LAN_LAN8720
--D SUPLA_LAN_PHY_ADDR=0
--D SUPLA_LAN_POWER=5
-```
-
-`SUPLA_LAN_POWER` is passed to Arduino `ETH.begin()` as its power control pin;
-it does not provide a separate reset pin or configurable control polarity.
-Verify that the board's control signal matches the Arduino driver's behavior.
-The RMII driver remains `ETH_PHY_LAN8720`; verify LAN8710A compatibility on hardware.
-`SUPLA_LAN_MDC`, `SUPLA_LAN_MDIO` and `SUPLA_LAN_CLK_MODE` can also be overridden.
-For W5500, the overridable pins are `SUPLA_LAN_CS`, `SUPLA_LAN_IRQ`,
-`SUPLA_LAN_RST`, `SUPLA_LAN_SCK`, `SUPLA_LAN_MISO` and `SUPLA_LAN_MOSI`.
-These compile-time settings create no persistent configuration entries.
+Storage: one optional `lan_rmii` key in `/supla-dev.cfg`, six-byte versioned blob,
+24 serialized bytes maximum for the one supported interface. Defaults create no
+key. Five separate one-byte keys would take 95 bytes (blob saves about 75%).
+RAM: two six-byte active/saved records, a six-byte GUI record and two status bytes;
+configured storage adds one KeyValue node and six payload bytes. ESP8266 excludes
+this feature entirely. Backup already exports and restores `/supla-dev.cfg`.
 
 ## Zigbee temperature and humidity sensor (ESP32-C6)
 
