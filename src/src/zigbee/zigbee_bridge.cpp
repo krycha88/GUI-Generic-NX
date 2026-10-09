@@ -24,6 +24,7 @@
 #include <supla/sensor/one_phase_electricity_meter.h>
 #include <supla/control/action_trigger.h>
 #include <supla/control/virtual_relay.h>
+#include <supla/control/lighting_pwm_base.h>
 #include <supla/local_action.h>
 #include <supla/events.h>
 
@@ -339,6 +340,142 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
   uint8_t readSequence = 0;
 };
 ZigbeeRelay *relays[kMaxSensors] = {};
+class ZigbeeLighting : public Supla::Control::LightingPwmBase {
+ public:
+  ZigbeeLighting(const uint8_t address[8], uint8_t sourceEndpoint)
+      : endpoint(sourceEndpoint) {
+    memcpy(ieee, address, 8);
+    channel.setFuncList(SUPLA_RGBW_BIT_FUNC_DIMMER_CCT_AND_RGB);
+    channel.setDefaultFunction(SUPLA_CHANNELFNC_DIMMER_CCT_AND_RGB);
+    setFadeEffectTime(0);
+  }
+  void onInit() override {
+    LightingPwmBase::onInit();
+    target = requested;
+    previousChannelFunction = channel.getDefaultFunction();
+    armed = true;
+    channel.setStateOffline();
+  }
+  void onLoadState() override {}
+  void onSaveState() override {}
+  void setRGBCCTValueOnDevice(uint32_t[5], int) override {
+    if (!armed || memcmp(&target, &requested, sizeof(target)) == 0) return;
+    const bool colorChanged = target.red != requested.red || target.green != requested.green ||
+                              target.blue != requested.blue || target.colorBrightness != requested.colorBrightness;
+    const bool whiteChanged = target.whiteBrightness != requested.whiteBrightness ||
+                              target.whiteTemperature != requested.whiteTemperature;
+    if (colorChanged && requested.colorBrightness) whiteMode = false;
+    else if (whiteChanged && requested.whiteBrightness) whiteMode = true;
+    else if (!requested.whiteBrightness) whiteMode = false;
+    else if (!requested.colorBrightness) whiteMode = true;
+    target = requested;
+    step = 0;
+  }
+  void deactivate() { armed = false; channel.setStateOffline(); }
+  void attribute(uint16_t id, uint16_t value) {
+    portENTER_CRITICAL(&readingsLock);
+    if (id == 0x400A) capabilities = value;
+    if (id == 0x400B && value && value != 0xFFFF) minimum = value;
+    if (id == 0x400C && value && value != 0xFFFF) maximum = value;
+    portEXIT_CRITICAL(&readingsLock);
+  }
+  void iterateAlways() override {
+    if (!armed) return;
+    LightingPwmBase::iterateAlways();
+    if (!ZigbeeBridge::isReady() || (initialized && step >= 3)) return;
+    uint16_t nwk = 0xFFFF;
+    for (uint8_t i = 0; i < ZigbeeInterview::deviceCount(); ++i) {
+      ZigbeeInterview::NetworkDevice device = {};
+      if (ZigbeeInterview::getNetworkDevice(i, &device) && memcmp(device.ieee, ieee, 8) == 0 &&
+          device.state != ZigbeeInterview::NetworkState::Left) nwk = device.nwk;
+    }
+    if (nwk == 0xFFFF || !esp_zb_lock_acquire(0)) return;
+    static uint8_t sequence = 0;
+    uint8_t payload[9] = {0x01, sequence++};
+    uint16_t cluster = 0x0006;
+    uint8_t length = 3;
+    const bool white = whiteMode;
+    const uint8_t brightness = white ? target.whiteBrightness : target.colorBrightness;
+    if (!initialized) {
+      cluster = 0x0300;
+      uint8_t read[] = {0x00, payload[1], 0x00, 0x0A, 0x40, 0x0B, 0x40, 0x0C, 0x40};
+      initialized = sendZclLocked(nwk, endpoint, cluster, read, sizeof(read));
+      esp_zb_lock_release();
+      return;
+    }
+    if (!brightness || step == 2) payload[2] = brightness ? 0x01 : 0x00;
+    else if (step == 1) {
+      cluster = 0x0008;
+      payload[2] = 0x04;
+      payload[3] = brightness * 254 / 100;
+      length = 6;
+    } else {
+      cluster = 0x0300;
+      uint16_t low, high, supported;
+      portENTER_CRITICAL(&readingsLock);
+      low = minimum; high = maximum; supported = capabilities;
+      portEXIT_CRITICAL(&readingsLock);
+      if (white && !(supported & 0x10)) {
+        step = 1;
+        esp_zb_lock_release();
+        return;
+      }
+      if (white) {
+        const uint16_t mired = low + (high > low ? (high - low) * (100 - target.whiteTemperature) / 100 : 0);
+        payload[2] = 0x0A;
+        payload[3] = mired; payload[4] = mired >> 8;
+        length = 7;
+      } else {
+        const double r = target.red / 255.0, g = target.green / 255.0, b = target.blue / 255.0;
+        if (supported & 0x08) {
+          const double rr = r > 0.04045 ? pow((r + 0.055) / 1.055, 2.4) : r / 12.92;
+          const double gg = g > 0.04045 ? pow((g + 0.055) / 1.055, 2.4) : g / 12.92;
+          const double bb = b > 0.04045 ? pow((b + 0.055) / 1.055, 2.4) : b / 12.92;
+          const double x = 0.4124564 * rr + 0.3575761 * gg + 0.1804375 * bb;
+          const double y = 0.2126729 * rr + 0.7151522 * gg + 0.0721750 * bb;
+          const double z = 0.0193339 * rr + 0.1191920 * gg + 0.9503041 * bb;
+          const uint16_t cx = x + y + z > 0 ? x / (x + y + z) * 65535 : 0;
+          const uint16_t cy = x + y + z > 0 ? y / (x + y + z) * 65535 : 0;
+          payload[2] = 0x07;
+          payload[3] = cx; payload[4] = cx >> 8;
+          payload[5] = cy; payload[6] = cy >> 8;
+          length = 9;
+        } else if (supported & 1) {
+          const double top = fmax(r, fmax(g, b)), bottom = fmin(r, fmin(g, b)), delta = top - bottom;
+          double hue = delta == 0 ? 0 : top == r ? (g - b) / delta : top == g ? 2 + (b - r) / delta : 4 + (r - g) / delta;
+          if (hue < 0) hue += 6;
+          payload[2] = 0x06;
+          payload[3] = hue * 254 / 6;
+          payload[4] = top > 0 ? delta / top * 254 : 0;
+          length = 7;
+        } else {
+          step = 1;
+          esp_zb_lock_release();
+          return;
+        }
+      }
+    }
+    const bool sent = sendZclLocked(nwk, endpoint, cluster, payload, length);
+    SUPLA_LOG_INFO("Zigbee Light TX: CH=%u NWK=0x%04X EP=%u cluster=0x%04X cmd=0x%02X seq=%u brightness=%u accepted=%u",
+                   channel.getChannelNumber(), nwk, endpoint, cluster, payload[2], payload[1], brightness, sent);
+    if (sent) {
+      if (!brightness) step = 3;
+      else ++step;
+      channel.setStateOnline();
+    }
+    esp_zb_lock_release();
+  }
+ private:
+  uint8_t ieee[8];
+  uint8_t endpoint;
+  RequestedState target;
+  bool whiteMode = false;
+  uint8_t step = 3;
+  bool armed = false, initialized = false;
+  uint16_t capabilities = 0x19;
+  uint16_t minimum = 153, maximum = 370;
+};
+ZigbeeLighting *lights[kMaxSensors] = {};
 
 bool pairingAllowed = false;
 bool pairingClosePending = false;
@@ -494,6 +631,7 @@ bool validChannelForType(uint8_t channel,
            type <= ZigbeeBridge::MeasurementType::Kpop)
           || type == ZigbeeBridge::MeasurementType::Relay
           || type == ZigbeeBridge::MeasurementType::ElectricityMeter
+          || type == ZigbeeBridge::MeasurementType::Lighting
          );
 }
 
@@ -524,6 +662,8 @@ static_assert(recordMatchesProfile(ZigbeeBridge::MeasurementType::VirtualBinary,
 uint8_t freeChannel(ZigbeeBridge::MeasurementType type,
                     uint8_t excluded = 0xFF,
                     uint8_t secondExcluded = 0xFF) {
+  if (type == ZigbeeBridge::MeasurementType::Lighting)
+    return findLowestFreeSuplaChannel(BASE_RGBW);
   if (type == ZigbeeBridge::MeasurementType::ElectricityMeter)
     return findLowestFreeSuplaChannel(BASE_ELECTRICITY_METER);
   if (type == ZigbeeBridge::MeasurementType::Relay)
@@ -1324,6 +1464,10 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
   uint32_t bits = 0;
   for (uint8_t i = 0; i < valueLength; ++i)
     bits |= static_cast<uint32_t>(value[i]) << (i * 8);
+  if (frame.cluster_id == 0x0300 && datatype == 0x21 && valueLength == 2) {
+    const int index = findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::Lighting);
+    if (index >= 0 && lights[index]) lights[index]->attribute(attribute, bits);
+  }
   const bool signedValue = datatype == 0x28 || datatype == 0x29 ||
                            datatype == 0x2B;
   if (signedValue && valueLength < 4 &&
@@ -1475,7 +1619,9 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   }
   portEXIT_CRITICAL(&readingsLock);
   const int meter = findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::ElectricityMeter);
-  if (capture || (meter >= 0 && (frame.cluster_id == 0x0B04 || frame.cluster_id == 0x0702))) {
+  bool lighting = false;
+  lighting = frame.cluster_id == 0x0300 && findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::Lighting) >= 0;
+  if (capture || lighting || (meter >= 0 && (frame.cluster_id == 0x0B04 || frame.cluster_id == 0x0702))) {
     uint16_t offset = 3;
     for (; offset < frame.asdu_length;) {
       if (frame.asdu_length - offset < 2) return;
@@ -1550,6 +1696,8 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
         }
       }
       portEXIT_CRITICAL(&readingsLock);
+      if (lighting && !status && datatype == 0x21 && length == 2)
+        receiveStandardAttribute(frame, attribute, datatype, bytes, length, ieee);
     }
   }
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -2199,6 +2347,10 @@ void begin() {
       continue;
     }
     Supla::Channel *suplaChannel = nullptr;
+    if (record.measurementType == MeasurementType::Lighting) {
+      lights[i] = new ZigbeeLighting(record.ieee, record.endpoint);
+      suplaChannel = lights[i]->getChannel();
+    } else
     if (record.measurementType == MeasurementType::ElectricityMeter) {
       electricityMeters[i] = new Supla::Sensor::OnePhaseElectricityMeter;
       suplaChannel = electricityMeters[i]->getChannel();
@@ -2617,7 +2769,8 @@ void loop() {
                           powerSource == 5 || powerSource == 6);
     for (uint8_t j = 0; j < recordCount; ++j)
       if (memcmp(records[j].ieee, device.ieee, 8) == 0 &&
-          records[j].measurementType == MeasurementType::Relay)
+          (records[j].measurementType == MeasurementType::Relay ||
+           records[j].measurementType == MeasurementType::Lighting))
         alwaysPowered = true;
     if (!alwaysPowered) continue;
     const bool online = device.nwk != 0xFFFF &&
@@ -3305,14 +3458,16 @@ bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter) {
   if (!ieee || !endpoint || !isReady()) return false;
   ZigbeeInterview::Info interview = {};
   if (!ZigbeeInterview::get(ieee, &interview)) return false;
-  bool supported = false, metering = false;
+  bool supported = false, metering = false, level = false, color = false;
   for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i)
     if (interview.endpoints[i].id == endpoint && interview.endpoints[i].profileId == 0x0104)
       for (uint8_t j = 0; j < interview.endpoints[i].inputCount; ++j) {
         supported |= interview.endpoints[i].input[j] == 0x0006;
         metering |= interview.endpoints[i].input[j] == 0x0702 || interview.endpoints[i].input[j] == 0x0B04;
+        level |= interview.endpoints[i].input[j] == 0x0008;
+        color |= interview.endpoints[i].input[j] == 0x0300;
       }
-  if (!supported || (addMeter && !metering)) return false;
+  if (!supported || (level && color) || (addMeter && !metering)) return false;
   const bool newRelay = findRecord(ieee, endpoint, MeasurementType::Relay) < 0;
   const bool newMeter = addMeter && findRecord(ieee, endpoint, MeasurementType::ElectricityMeter) < 0;
   if (recordCount + newRelay + newMeter > kMaxSensors) return false;
@@ -3339,6 +3494,36 @@ bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter) {
     recordCount = previousCount;
     return false;
   }
+  restartPending = true;
+  return true;
+}
+
+bool configureLighting(const uint8_t ieee[8], uint8_t endpoint) {
+  if (!ieee || !endpoint || !isReady() || recordCount >= kMaxSensors || findRecord(ieee, endpoint) >= 0) return false;
+  ZigbeeInterview::Info info = {};
+  if (!ZigbeeInterview::get(ieee, &info)) return false;
+  uint8_t clusters = 0;
+  for (uint8_t i = 0; info.hasDetails && i < info.endpointCount; ++i)
+    if (info.endpoints[i].id == endpoint && info.endpoints[i].profileId == 0x0104)
+      for (uint8_t j = 0; j < info.endpoints[i].inputCount; ++j) {
+        const uint16_t cluster = info.endpoints[i].input[j];
+        if (cluster == 0x0006) clusters |= 1;
+        if (cluster == 0x0008) clusters |= 2;
+        if (cluster == 0x0300) clusters |= 4;
+      }
+  if (clusters != 7) return false;
+  const uint8_t channel = freeChannel(MeasurementType::Lighting);
+  if (channel == 0xFF) return false;
+  auto &record = records[recordCount];
+  record = {};
+  latest[recordCount] = {};
+  memcpy(record.ieee, ieee, 8);
+  record.endpoint = endpoint;
+  record.channel = channel;
+  record.profileId = kStandardProfile;
+  record.measurementType = MeasurementType::Lighting;
+  ++recordCount;
+  if (!saveConfig()) { --recordCount; record = {}; return false; }
   restartPending = true;
   return true;
 }
@@ -3671,6 +3856,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
 #endif
         ) {
       if (relays[i]) relays[i]->deactivate();
+      if (lights[i]) lights[i]->deactivate();
       if (electricityMeters[i]) electricityMeters[i]->getChannel()->setStateOffline();
       const auto &record = previous[i];
       if (record.measurementType == MeasurementType::Temperature) {
@@ -3699,6 +3885,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
 #endif
         ) continue;
     relays[retained] = relays[i];
+    lights[retained] = lights[i];
     electricityMeters[retained] = electricityMeters[i];
     meterReadings[retained] = meterReadings[i];
     sensors[retained] = sensors[i];
@@ -3712,6 +3899,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   }
   for (uint8_t i = retained; i < previousCount; ++i) {
     relays[i] = nullptr;
+    lights[i] = nullptr;
     electricityMeters[i] = nullptr;
     meterReadings[i] = {};
     sensors[i] = nullptr;

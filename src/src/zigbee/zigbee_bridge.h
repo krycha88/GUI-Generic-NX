@@ -17,6 +17,7 @@ enum class MeasurementType : uint8_t {
   Kpop = 6,
   Relay = 7,
   ElectricityMeter = 8,
+  Lighting = 9,
 };
 struct Source {
   uint8_t dp;
@@ -186,6 +187,7 @@ bool getDevice(uint8_t index, DeviceInfo *info);
 Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
 bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter = false);
+bool configureLighting(const uint8_t ieee[8], uint8_t endpoint);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
                          uint8_t binaryDp = 0, Source kpop = {},

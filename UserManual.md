@@ -163,6 +163,50 @@ power/enable GPIO16, MDC GPIO23, MDIO GPIO18 and the external clock on GPIO0.
 It requires a classic ESP32 and cannot be combined with `SUPLA_LAN_W5500`.
 Without this flag, `SUPLA_LAN_LAN8720` retains PHY address 0 and no power pin.
 
+The builder's LAN / Ethernet section also offers the test preset
+**LAN8710A (RMII, PHY=0, GPIO5)** (`SUPLA_LAN_LAN8710A`). Select it alone;
+it enables the LAN8720 driver with PHY address 0, POWER/ENABLE GPIO5,
+MDC GPIO23, MDIO GPIO18 and external 50 MHz clock on GPIO0.
+It requires classic ESP32, creates no persistent keys and needs hardware
+verification, including the GPIO5 control polarity.
+
+The builder also provides independent RMII parameter switches:
+- `SUPLA_LAN_PHY_ADDR_0` / `SUPLA_LAN_PHY_ADDR_1`.
+- `SUPLA_LAN_POWER_NONE`, `SUPLA_LAN_POWER_GPIO5`, `SUPLA_LAN_POWER_GPIO12`,
+  `SUPLA_LAN_POWER_GPIO16`.
+- `SUPLA_LAN_CLK_GPIO0_IN`, `SUPLA_LAN_CLK_GPIO0_OUT`,
+  `SUPLA_LAN_CLK_GPIO16_OUT`, `SUPLA_LAN_CLK_GPIO17_OUT`.
+
+Select one RMII controller/preset, then at most one switch from each parameter
+group. Unselected groups retain the preset defaults. For a board whose PHY power
+is GPIO12, select `SUPLA_LAN_LAN8720` and `SUPLA_LAN_POWER_GPIO12`, then select
+the PHY address and clock required by that board. GPIO12 alone does not specify
+the complete board wiring. Parameter switches have no effect without RMII LAN.
+The builder excludes conflicting power/clock selections; the code also rejects
+multiple choices in a group and power/clock GPIO conflicts. Do not combine
+parameter switches with explicit values for the same parameter. Existing preset
+GPIO alerts list defaults; selected parameter switches override those defaults.
+All switches are compile-time only: zero persistent keys, zero serialized bytes,
+and no additional configuration RAM or blob on ESP8266.
+
+LAN parameters can be overridden in the selected environment's `build_flags`.
+For a LAN8710A board using PHY address 0 and GPIO5 for PHY power/reset control:
+
+```ini
+-D SUPLA_LAN_LAN8720
+-D SUPLA_LAN_PHY_ADDR=0
+-D SUPLA_LAN_POWER=5
+```
+
+`SUPLA_LAN_POWER` is passed to Arduino `ETH.begin()` as its power control pin;
+it does not provide a separate reset pin or configurable control polarity.
+Verify that the board's control signal matches the Arduino driver's behavior.
+The RMII driver remains `ETH_PHY_LAN8720`; verify LAN8710A compatibility on hardware.
+`SUPLA_LAN_MDC`, `SUPLA_LAN_MDIO` and `SUPLA_LAN_CLK_MODE` can also be overridden.
+For W5500, the overridable pins are `SUPLA_LAN_CS`, `SUPLA_LAN_IRQ`,
+`SUPLA_LAN_RST`, `SUPLA_LAN_SCK`, `SUPLA_LAN_MISO` and `SUPLA_LAN_MOSI`.
+These compile-time settings create no persistent configuration entries.
+
 ## Zigbee temperature and humidity sensor (ESP32-C6)
 
 The **ZIGBEE** page lists devices announced on the Zigbee network since the
@@ -590,6 +634,10 @@ Reactive power, power factor and frequency are not currently exposed.
 ### Zigbee sockets (`SUPLA_ZIGBEE`)
 
 With `SUPLA_ZIGBEE`, choose **Relay / Socket** in Configure for a standard HA endpoint declaring On/Off (0x0006). Save creates a mapping in the existing Zigbee configuration; restart manually to activate the channel. SUPLA controls the socket. The gateway sends one initial Read Attributes for OnOff when Zigbee and the device address are available; after each successfully submitted ON/OFF command it also sends one Read Attributes on the next relay iteration, without an intentional delay. Responses and Report Attributes from the socket update the actual state. There is no periodic polling or startup switching. For Relay devices and devices declaring mains power, all mapped channels become offline when the device leaves the network or its NWK address is unavailable and return online when communication restores its network state. Battery-powered devices are excluded. Silence alone does not mark a device offline; loss of power may remain undetected until the network state changes. Offline does not change channel values. Tuya EF00 relay mappings and timed switching are not supported. Standard energy measurement is a separate optional Zigbee channel described below. Removing the mapping deactivates its transport. Socket mappings add no separate persistent keys.
+
+### Zigbee RGB + CCT (`SUPLA_ZIGBEE`)
+
+HA endpoints declaring On/Off (0x0006), Level Control (0x0008) and Color Control (0x0300) show **Add RGB + CCT — EPx** instead of Relay. The existing configuration wizard uses the same Save and Cancel workflow; restart after Save. A standard SUPLA RGBCCT channel uses `LightingPwmBase`, with Zigbee commands instead of GPIO/PWM. ON/OFF, brightness, RGB color and white temperature are supported. Color capabilities and physical temperature limits are read once; missing attributes use XY color and an approximate 2700–6500 K range. RGB falls back to hue/saturation when the device reports that capability without XY support. If white and RGB brightness are both nonzero, white mode takes priority because the bulb has a single color mode. There is no periodic polling and no startup ON/OFF command. The SUPLA value represents requested settings; complete feedback of the bulb's actual color/brightness is not implemented. Tuya-only lighting commands are not supported. Each configured light adds one existing 12-byte Zigbee record, with no new persistent keys or profile format. Zigbee lighting is included in `SUPLA_ZIGBEE` and does not require the local PWM feature flag `SUPLA_RGBW`.
 
 ### Raw Zigbee attribute diagnostics
 
