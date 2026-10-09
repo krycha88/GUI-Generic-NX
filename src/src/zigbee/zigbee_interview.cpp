@@ -22,6 +22,7 @@ struct Slot {
   char manufacturer[33];
   char model[33];
   bool queued;
+  bool addressRequested;
   uint32_t lastReportRetry;
   uint8_t capabilityCount;
   uint8_t signature;
@@ -323,7 +324,7 @@ void onReport(const uint8_t ieee[8], uint16_t nwk) {
     if (restored || changedAddress) {
       slots[index].network.state = NetworkState::Rejoined;
       if (index == active && changedAddress) active = -1;
-      if (index != active) {
+      if (!restored && index != active) {
         slots[index].state = State::Joined;
         slots[index].queued = true;
       }
@@ -509,6 +510,35 @@ void onBasicFrame(uint16_t nwk, uint8_t endpoint, uint16_t profile,
 
 void loop(bool ready) {
   if (!ready) return;
+  uint8_t addressIeee[8] = {};
+  bool resolveAddress = false;
+  portENTER_CRITICAL(&interviewLock);
+  for (uint8_t i = 0; i < slotCount; ++i)
+    if (slots[i].network.state == NetworkState::Saved && !slots[i].addressRequested) {
+      memcpy(addressIeee, slots[i].network.ieee, sizeof(addressIeee));
+      resolveAddress = true;
+      break;
+    }
+  portEXIT_CRITICAL(&interviewLock);
+  if (resolveAddress && esp_zb_lock_acquire(0)) {
+    portENTER_CRITICAL(&interviewLock);
+    const int index = findSlot(addressIeee);
+    if (index >= 0) slots[index].addressRequested = true;
+    portEXIT_CRITICAL(&interviewLock);
+    const uint16_t nwk = esp_zb_address_short_by_ieee(addressIeee);
+    if (nwk < 0xFFF8) onReport(addressIeee, nwk);
+    else {
+      esp_zb_zdo_nwk_addr_req_param_t request = {};
+      request.dst_nwk_addr = 0xFFFD;
+      memcpy(request.ieee_addr_of_interest, addressIeee, sizeof(addressIeee));
+      esp_zb_zdo_nwk_addr_req(&request,
+          [](esp_zb_zdp_status_t status, esp_zb_zdo_nwk_addr_rsp_t *response, void *) {
+            if (status == ESP_ZB_ZDP_STATUS_SUCCESS && response && response->nwk_addr < 0xFFF8)
+              ZigbeeInterview::onReport(response->ieee_addr, response->nwk_addr);
+          }, nullptr);
+    }
+    esp_zb_lock_release();
+  }
   portENTER_CRITICAL(&interviewLock);
   if (active < 0) {
     for (uint8_t i = 0; i < slotCount; ++i)

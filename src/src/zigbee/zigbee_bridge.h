@@ -32,6 +32,20 @@ struct RawZcl {
   uint8_t datatype;
   int32_t value;
 };
+struct MeteringDiagnostic {
+  uint64_t raw;
+  uint8_t bytes[32];
+  uint16_t length;
+  uint16_t cluster;
+  uint16_t attribute;
+  uint8_t datatype;
+  uint8_t status;
+};
+bool requestMeteringDiagnostics(const uint8_t ieee[8], uint8_t endpoint,
+                               uint16_t cluster = 0xFFFF, uint16_t attribute = 0,
+                               bool automatic = false);
+bool getMeteringDiagnostic(const uint8_t ieee[8], uint8_t endpoint,
+                          uint8_t index, MeteringDiagnostic *value);
 enum class MappingOrigin : uint8_t {
   StandardZcl,
   UserProfile,

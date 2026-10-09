@@ -900,6 +900,45 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         }
         Supla::sendFlash(sender, PSTR("</p>"));
       }
+      for (uint8_t i = 0; i < interview.endpointCount; ++i) {
+        const auto &ep = interview.endpoints[i];
+        if (ep.profileId != 0x0104 || (added && ep.id != endpointFilter)) continue;
+        bool metering = false;
+        for (uint8_t j = 0; j < ep.inputCount; ++j)
+          metering |= ep.input[j] == 0x0702 || ep.input[j] == 0x0B04;
+        if (metering) {
+        snprintf(detail, sizeof(detail),
+                 "<form method='post' action='/zigbee'><button name='zbAction' "
+                 "value='metering:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>Read metering diagnostics &mdash; EP%u</button></form>",
+                 device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
+                 device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0], ep.id, ep.id);
+        sender->send(detail);
+        }
+        ZigbeeBridge::MeteringDiagnostic value = {};
+        if (!ZigbeeBridge::getMeteringDiagnostic(device.ieee, ep.id, 0, &value)) continue;
+        Supla::sendFlash(sender, PSTR("<details><summary>ZCL attribute diagnostics (raw)</summary>"
+            "<p>0x0B04: 0505 voltage, 0508 current, 050B signed power; 0600/0601 voltage, "
+            "0602/0603 current, 0604/0605 power multiplier/divisor. "
+            "0x0702: 0000 energy, 0300 unit, 0301 multiplier, 0302 divisor, 0303 formatting. "
+            "Raw values are unscaled; signed values retain their raw bits. HEX includes string length prefixes; at most 32 bytes per attribute. "
+            "Status FF: no valid response captured; FE: SDK send failed; FD: cluster not declared, read skipped; other nonzero: ZCL error.</p>"));
+        for (uint8_t j = 0; ZigbeeBridge::getMeteringDiagnostic(device.ieee, ep.id, j, &value); ++j) {
+          snprintf(detail, sizeof(detail),
+                   "<p>EP%u / cluster 0x%04X / attribute 0x%04X / status 0x%02X / datatype 0x%02X / raw %llu (0x%llX)</p>",
+                   ep.id, value.cluster, value.attribute, value.status, value.datatype,
+                   static_cast<unsigned long long>(value.raw), static_cast<unsigned long long>(value.raw));
+          sender->send(detail);
+          snprintf(detail, sizeof(detail), "<p>Raw length: %u bytes; HEX: ", value.length);
+          sender->send(detail);
+          for (uint8_t k = 0; k < value.length && k < sizeof(value.bytes); ++k) {
+            snprintf(detail, sizeof(detail), "%02X ", value.bytes[k]);
+            sender->send(detail);
+          }
+          if (value.length > sizeof(value.bytes)) sender->send("(truncated)");
+          sender->send("</p>");
+        }
+        Supla::sendFlash(sender, PSTR("</details>"));
+      }
       if (device.state != ZigbeeBridge::NetworkState::Saved &&
           device.state != ZigbeeBridge::NetworkState::Left) {
         snprintf(detail, sizeof(detail),
@@ -2159,6 +2198,31 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   uint8_t configureType = 0;
   uint8_t relayIeee[8] = {}, relayEndpoint = 0;
+  if (strncmp(value, "readattr:", 9) == 0) {
+    char device[29] = {};
+    if (strlen(value) != 38 || value[28] != ':' || value[33] != ':') return false;
+    memcpy(device, value, 28);
+    if (!parseDevice(device, "readattr:", relayIeee, &relayEndpoint)) return false;
+    uint16_t cluster = 0, attribute = 0;
+    for (uint8_t i = 0; i < 4; ++i) {
+      const int c = hexDigit(value[29 + i]), a = hexDigit(value[34 + i]);
+      if (c < 0 || a < 0) return false;
+      cluster = (cluster << 4) | c;
+      attribute = (attribute << 4) | a;
+    }
+    if (ZigbeeBridge::requestMeteringDiagnostics(relayIeee, relayEndpoint, cluster, attribute))
+      WebMessage::success("Attribute read queued. Result is included in Copy diagnostics.");
+    else
+      WebMessage::error("HA endpoint unavailable. Retry interview first.");
+    return true;
+  }
+  if (parseDevice(value, "metering:", relayIeee, &relayEndpoint)) {
+    if (ZigbeeBridge::requestMeteringDiagnostics(relayIeee, relayEndpoint))
+      WebMessage::success("Metering reads queued. Refresh diagnostics after the replies arrive.");
+    else
+      WebMessage::error("Metering endpoint unavailable. Retry interview first.");
+    return true;
+  }
   if (parseDevice(value, "relay:", relayIeee, &relayEndpoint)) {
     if (ZigbeeBridge::configureRelay(relayIeee, relayEndpoint))
       WebMessage::success("Relay saved. Restart the gateway to activate the channel.");
