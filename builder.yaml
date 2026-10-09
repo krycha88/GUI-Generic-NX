@@ -601,6 +601,43 @@ OTHER:
     fr:
       name: Liens directs
       desc: Paramètres de l'appareil -> Liens directs. Permet de récupérer périodiquement des données de mesure à partir d'adresses HTTP et HTTPS.
+LAN:
+  SUPLA_LAN_W5500:
+    name: W5500 (SPI)
+    desc: 'Ethernet W5500 przez SPI na ESP32, z zachowaniem Wi-Fi. Domyślne połączenie: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST niepodłączony). Udostępnia konfigurację DHCP i statycznego IPv4. GUI umożliwia zmianę ustawień sieci; piny W5500 są ustalane przy kompilacji.'
+    soc:
+      only: [esp32, esp32c5, esp32c6]
+    alertOn: "<b>Domy\u015blne ustawienia W5500:</b><br>Piny ustalane przy kompilacji; ustawienia sieci mo\u017cna zmienia\u0107 w GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset niepod\u0142\u0105czony."
+    defOn: false
+    depRel: [SUPLA_LAN_RMII]
+    en:
+      name: W5500 (SPI)
+      desc: 'W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Default wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. Network settings can be changed in the GUI; W5500 pins are set at compile time.'
+      alertOn: "<b>W5500 defaults:</b><br>Pins are set at compile time; network settings can be changed in the GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset disconnected."
+    es:
+      name: W5500 (SPI)
+      desc: 'Ethernet W5500 por SPI en ESP32, manteniendo el Wi-Fi. Conexión predeterminada: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST sin conectar). Incluye configuración DHCP e IPv4 estática. La GUI permite cambiar los ajustes de red; los pines W5500 se definen al compilar.'
+      alertOn: "<b>Valores predeterminados de W5500:</b><br>Los pines se definen al compilar; los ajustes de red se pueden cambiar en la GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset sin conectar."
+    de:
+      name: W5500 (SPI)
+      desc: 'W5500-Ethernet über SPI auf dem ESP32, WLAN bleibt erhalten. Standardverdrahtung: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST nicht angeschlossen). Enthält DHCP- und statische IPv4-Einstellungen. Netzwerkeinstellungen können in der GUI geändert werden; W5500-Pins werden beim Kompilieren festgelegt.'
+      alertOn: "<b>W5500-Standardwerte:</b><br>Pins werden beim Kompilieren festgelegt; Netzwerkeinstellungen sind in der GUI \u00e4nderbar.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> Reset nicht angeschlossen."
+    fr:
+      name: W5500 (SPI)
+      desc: 'Ethernet W5500 via SPI sur ESP32, en conservant le Wi-Fi. Câblage par défaut : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST non connecté). Inclut les réglages DHCP et IPv4 statique. Les réglages réseau sont modifiables dans la GUI ; les broches W5500 sont définies à la compilation.'
+      alertOn: "<b>Valeurs par d\u00e9faut W5500:</b><br>Les broches sont d\u00e9finies \u00e0 la compilation ; les r\u00e9glages r\u00e9seau sont modifiables dans la GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset non connect\u00e9."
+  SUPLA_LAN_RMII:
+    name: "Ethernet LAN8720 / LAN8710A"
+    soc:
+      only: [esp32]
+    defOn: false
+    depRel: [SUPLA_LAN_W5500]
+    replaces: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A, SUPLA_ETH01_LAN8720]
+    desc: "W\u0142\u0105cza Ethernet dla klasycznego ESP32 z uk\u0142adem LAN8720 lub LAN8710A, tak\u017ce na p\u0142ytkach WT32-ETH01 i ESP32-PoE. W GUI Ethernet wybierz profil p\u0142ytki lub wpisz jej parametry; mo\u017cesz te\u017c u\u017cy\u0107 template JSON. Wi-Fi pozostaje dost\u0119pne. LAN8710A wymaga sprawdzenia na sprz\u0119cie."
+    alertOn: "<b>Jak uruchomi\u0107:</b><br>1. Otw\u00f3rz stron\u0119 Ethernet w GUI urz\u0105dzenia przez Wi-Fi.<br>2. Wybierz profil p\u0142ytki albo ustaw adres uk\u0142adu PHY, pin zasilania i zegar zgodnie z dokumentacj\u0105 p\u0142ytki. Dla ESP32-PoE z PHY_PWR na GPIO12 ustaw POWER=12.<br>3. Zapisz i uruchom urz\u0105dzenie ponownie.<br><b>Po\u0142\u0105czenie:</b> RMII to interfejs mi\u0119dzy ESP32 a uk\u0142adem Ethernet.<br><b>Sta\u0142e GPIO:</b> TXD0=19, TXD1=22, TX_EN=21, RXD0=25, RXD1=26, CRS_DV=27.<br><b>Domy\u015blne ustawienia:</b> adres PHY=0, brak sterowania zasilaniem, MDC=GPIO23, MDIO=GPIO18, zewn\u0119trzny zegar 50 MHz na GPIO0. Profil p\u0142ytki mo\u017ce wymaga\u0107 innych ustawie\u0144.<br>LAN8710A wymaga weryfikacji; pin POWER nie zapewnia osobnej konfiguracji resetu ani polaryzacji."
+    en:
+      name: "Ethernet LAN8720 / LAN8710A"
+      desc: "Enables Ethernet on classic ESP32 using LAN8720 or LAN8710A, including WT32-ETH01 and ESP32-PoE boards. Select a board preset or enter its wiring in the Ethernet GUI, or use a JSON template. Wi-Fi remains available. LAN8710A requires hardware verification."
 DEBUG:
   SUPLA_DISABLE_LOGS:
     soc:
@@ -620,43 +657,6 @@ DEBUG:
     fr:
       name: Désactiver tous les journaux
       desc: Cette option permet de désactiver tous les messages de journalisation affichés sur l'interface UART. La désactivation de cette fonction entraîne une taille binaire plus petite. (SUPLA_DISABLE_LOGS)
-LAN:
-  SUPLA_LAN_W5500:
-    name: W5500 (SPI)
-    desc: 'Ethernet W5500 przez SPI na ESP32, z zachowaniem Wi-Fi. Wymaga podłączenia: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST niepodłączony). Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.'
-    soc:
-      only: [esp32, esp32c5, esp32c6]
-    alertOn: "<b>Domy\u015blne ustawienia profilu:</b><br>Tylko ESP32.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset niepod\u0142\u0105czony."
-    defOn: false
-    depRel: [SUPLA_LAN_RMII]
-    en:
-      name: W5500 (SPI)
-      desc: 'W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Requires wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.'
-      alertOn: "<b>Preset defaults:</b><br>ESP32 only.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset disconnected."
-    es:
-      name: W5500 (SPI)
-      desc: 'Ethernet W5500 por SPI en ESP32, manteniendo el Wi-Fi. Requiere conexión: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST sin conectar). Incluye configuración DHCP e IPv4 estática. Los pines LAN en la GUI son de solo lectura.'
-      alertOn: "<b>Valores predeterminados del perfil:</b><br>Solo ESP32.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset sin conectar."
-    de:
-      name: W5500 (SPI)
-      desc: 'W5500-Ethernet über SPI auf dem ESP32, WLAN bleibt erhalten. Erforderliche Verdrahtung: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST nicht angeschlossen). Enthält DHCP- und statische IPv4-Einstellungen. LAN-Pins sind in der GUI schreibgeschützt.'
-      alertOn: "<b>Standardwerte des Profils:</b><br>Nur ESP32.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> Reset nicht angeschlossen."
-    fr:
-      name: W5500 (SPI)
-      desc: 'Ethernet W5500 via SPI sur ESP32, en conservant le Wi-Fi. Câblage requis : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST non connecté). Inclut les réglages DHCP et IPv4 statique. Les broches LAN sont en lecture seule dans la GUI.'
-      alertOn: "<b>Valeurs par d\u00e9faut du profil:</b><br>ESP32 uniquement.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset non connect\u00e9."
-  SUPLA_LAN_RMII:
-    name: "Ethernet LAN8720 / LAN8710A"
-    soc:
-      only: [esp32]
-    defOn: false
-    depRel: [SUPLA_LAN_W5500]
-    replaces: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A, SUPLA_ETH01_LAN8720]
-    desc: "W\u0142\u0105cza Ethernet dla klasycznego ESP32 z uk\u0142adem LAN8720 lub LAN8710A, tak\u017ce na p\u0142ytkach WT32-ETH01 i ESP32-PoE. W GUI Ethernet wybierz profil p\u0142ytki lub wpisz jej parametry; mo\u017cesz te\u017c u\u017cy\u0107 template JSON. Wi-Fi pozostaje dost\u0119pne. LAN8710A wymaga sprawdzenia na sprz\u0119cie."
-    alertOn: "<b>Jak uruchomi\u0107:</b><br>1. Otw\u00f3rz stron\u0119 Ethernet w GUI urz\u0105dzenia przez Wi-Fi.<br>2. Wybierz profil p\u0142ytki albo ustaw adres uk\u0142adu PHY, pin zasilania i zegar zgodnie z dokumentacj\u0105 p\u0142ytki. Dla ESP32-PoE z PHY_PWR na GPIO12 ustaw POWER=12.<br>3. Zapisz i uruchom urz\u0105dzenie ponownie.<br><b>Po\u0142\u0105czenie:</b> RMII to interfejs mi\u0119dzy ESP32 a uk\u0142adem Ethernet.<br><b>Sta\u0142e GPIO:</b> TXD0=19, TXD1=22, TX_EN=21, RXD0=25, RXD1=26, CRS_DV=27.<br><b>Domy\u015blne ustawienia:</b> adres PHY=0, brak sterowania zasilaniem, MDC=GPIO23, MDIO=GPIO18, zewn\u0119trzny zegar 50 MHz na GPIO0. Profil p\u0142ytki mo\u017ce wymaga\u0107 innych ustawie\u0144.<br>Tylko klasyczny ESP32; ESP8266, C3, C5, C6, S2 i S3 nie obs\u0142uguj\u0105 tej opcji. LAN8710A wymaga weryfikacji; pin POWER nie zapewnia osobnej konfiguracji resetu ani polaryzacji."
-    en:
-      name: "Ethernet LAN8720 / LAN8710A"
-      desc: "Enables Ethernet on classic ESP32 using LAN8720 or LAN8710A, including WT32-ETH01 and ESP32-PoE boards. Select a board preset or enter its wiring in the Ethernet GUI, or use a JSON template. Wi-Fi remains available. LAN8710A requires hardware verification."
 SECTIONS:
   BASIC:
     pl: Podstawowe
@@ -688,6 +688,12 @@ SECTIONS:
     es: Otro
     de: Andere
     fr: Autre
+  LAN:
+    pl: LAN / Ethernet
+    en: LAN / Ethernet
+    es: LAN / Ethernet
+    de: LAN / Ethernet
+    fr: LAN / Ethernet
   NEW:
     pl: Nowe
     en: New
@@ -718,9 +724,3 @@ SECTIONS:
     es: Debug
     de: Debug
     fr: Debug
-  LAN:
-    pl: LAN / Ethernet
-    en: LAN / Ethernet
-    es: LAN / Ethernet
-    de: LAN / Ethernet
-    fr: LAN / Ethernet
