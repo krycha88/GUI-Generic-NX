@@ -838,8 +838,13 @@ void ChannelManager::initButtons() {
     auto *button = buttonConfig.btn;
     auto *actionTrigger = buttonConfig.at;
 
-    if (buttonConfig.dedicated)
+    if (buttonConfig.dedicated) {
+#ifdef SUPLA_OLED
+      if (buttonConfig.function >= BUTTON_FUNCTION_PANEL_MINUS && buttonConfig.function <= BUTTON_FUNCTION_PANEL_OK)
+        actionTrigger->attach(button);
+#endif
       continue;
+    }
 
     actionTrigger->attach(button);
 

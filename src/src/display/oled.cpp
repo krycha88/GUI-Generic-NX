@@ -1044,13 +1044,8 @@ void SuplaOled::initializeDisplay() {
 
   ui->init();
 
-  if (oledConfig.brightness != 0) {
-    display->setBrightness(255);
-    timeLastChangeOled = millis();
-  }
-  else {
-    display->setBrightness(oledConfig.brightness * 255);
-  }
+  display->setBrightness(oledConfig.brightness);
+  timeLastChangeOled = millis();
   display->flipScreenVertically();
   display->setFontTableLookupFunction(&utf8win1250);
   uiInitialized = true;
@@ -1111,9 +1106,8 @@ void SuplaOled::iterateAlways() {
   int screenTime = oledConfig.screenTime;        // w sekundach
 
   // automatyczne wyłączanie podświetlenia
-  if ((currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_NETWORK_DISCONNECTED || currentStatus == STATUS_INITIALIZED ||
-       currentStatus == STATUS_REGISTER_IN_PROGRESS) &&
-      (backlightTime != 0 || panelActive)) {
+  if (currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_NETWORK_DISCONNECTED || currentStatus == STATUS_INITIALIZED ||
+      currentStatus == STATUS_REGISTER_IN_PROGRESS) {
     if (!panelActive && backlightTime != 0 && millis() - timeLastChangeOled > (unsigned long)(backlightTime * 1000) && this->isDisplayEnabled()) {
       this->enableDisplay(false);
     }
@@ -1438,19 +1432,13 @@ void SuplaOled::handleAction(int event, int action) {
 }
 
 void SuplaOled::enableDisplay(bool isOn) {
-  // if (!oledON && isOn && ConfigESP->getBrightnessLevelOLED() != 100) {
-  display->setBrightness(255);
-  // }
-
   if (isOn) {
+    display->setBrightness(oledConfig.brightness);
+    display->displayOn();
     ui->disableAutoTransition();
   }
   else {
-    int brightnessLevel = 100;  //= ConfigManager->get(KEY_OLED_BACK_LIGHT)->getValueInt();
-
-    // if (brightnessLevel != 100) {
-    display->setBrightness((brightnessLevel / 100.0) * 255);
-    // }
+    display->displayOff();
   }
 
   oledON = isOn;
