@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.06.2"
+version: "26.10.09.4"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -86,80 +86,214 @@ PARTITIONS:
     name: Zigbee 8MB (3.75MB APP with OTA/128KB SPIFFS)
     soc:
       only: [esp32c6]
-BASIC:
+LAN:
   SUPLA_LAN_W5500:
-    name: LAN W5500 (SPI, ESP32)
+    name: W5500 (SPI)
     desc: 'Ethernet W5500 przez SPI na ESP32, z zachowaniem Wi-Fi. Wymaga podłączenia: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST niepodłączony). Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.'
     soc:
       only: [esp32, esp32c5, esp32c6]
-    alertOn: 'Tylko ESP32. Wymagane piny SPI: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+    alertOn: "<b>Domy\u015blne ustawienia profilu:</b><br>Tylko ESP32.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset niepod\u0142\u0105czony."
     defOn: false
-    depRel: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01]
+    depRel: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A, SUPLA_LAN_PHY_ADDR_0, SUPLA_LAN_PHY_ADDR_1, SUPLA_LAN_POWER_NONE, SUPLA_LAN_POWER_GPIO5, SUPLA_LAN_POWER_GPIO12, SUPLA_LAN_POWER_GPIO16, SUPLA_LAN_CLK_GPIO0_IN, SUPLA_LAN_CLK_GPIO0_OUT, SUPLA_LAN_CLK_GPIO16_OUT, SUPLA_LAN_CLK_GPIO17_OUT]
     en:
-      name: LAN W5500 (SPI, ESP32)
+      name: W5500 (SPI)
       desc: 'W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Requires wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.'
-      alertOn: 'ESP32 only. Required SPI pins: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+      alertOn: "<b>Preset defaults:</b><br>ESP32 only.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset disconnected."
     es:
-      name: LAN W5500 (SPI, ESP32)
+      name: W5500 (SPI)
       desc: 'Ethernet W5500 por SPI en ESP32, manteniendo el Wi-Fi. Requiere conexión: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST sin conectar). Incluye configuración DHCP e IPv4 estática. Los pines LAN en la GUI son de solo lectura.'
-      alertOn: 'Solo ESP32. Pines SPI necesarios: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+      alertOn: "<b>Valores predeterminados del perfil:</b><br>Solo ESP32.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset sin conectar."
     de:
-      name: LAN W5500 (SPI, ESP32)
+      name: W5500 (SPI)
       desc: 'W5500-Ethernet über SPI auf dem ESP32, WLAN bleibt erhalten. Erforderliche Verdrahtung: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST nicht angeschlossen). Enthält DHCP- und statische IPv4-Einstellungen. LAN-Pins sind in der GUI schreibgeschützt.'
-      alertOn: 'Nur ESP32. Erforderliche SPI-Pins: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+      alertOn: "<b>Standardwerte des Profils:</b><br>Nur ESP32.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> Reset nicht angeschlossen."
     fr:
-      name: LAN W5500 (SPI, ESP32)
+      name: W5500 (SPI)
       desc: 'Ethernet W5500 via SPI sur ESP32, en conservant le Wi-Fi. Câblage requis : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST non connecté). Inclut les réglages DHCP et IPv4 statique. Les broches LAN sont en lecture seule dans la GUI.'
-      alertOn: 'ESP32 uniquement. Broches SPI requises : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.'
+      alertOn: "<b>Valeurs par d\u00e9faut du profil:</b><br>ESP32 uniquement.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset non connect\u00e9."
   SUPLA_LAN_LAN8720:
-    name: LAN LAN8720 (RMII, ESP32)
-    desc: 'Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Konfiguracja: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, zewnętrzny zegar 50 MHz na GPIO0 (brak sterowania zasilaniem POWER). Szyna RMII zajmuje GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Udostępnia konfigurację DHCP i statycznego IPv4. Piny LAN w GUI są tylko do odczytu.'
+    name: LAN8720 (RMII)
+    desc: "Ethernet LAN8720 na klasycznym ESP32 z RMII, z zachowaniem Wi-Fi. Konfiguracja: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, zewn\u0119trzny zegar 50 MHz na GPIO0 (brak sterowania zasilaniem POWER). Szyna RMII zajmuje GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Udost\u0119pnia konfiguracj\u0119 DHCP i statycznego IPv4. Piny LAN w GUI s\u0105 tylko do odczytu. Wybierz jeden modu\u0142 lub profil LAN. Nast\u0119pnie opcjonalnie wybierz po jednej opcji adresu PHY, POWER/ENABLE i zegara RMII. Brak wyboru w grupie zachowuje ustawienie profilu; zaznaczona opcja je nadpisuje."
     soc:
       only: [esp32]
-    alertOn: 'Wymaga klasycznego ESP32 z RMII oraz podłączenia: MDC=GPIO23, MDIO=GPIO18, CLK 50 MHz na GPIO0 oraz linii RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). Nie obsługuje ESP8266, C3, C5, C6, S2 ani S3.'
+    alertOn: "<b>Domy\u015blne ustawienia profilu:</b><br>Tylko klasyczny ESP32 z RMII.<br><b>Parametry PHY:</b> adres 0, POWER/ENABLE: bez sterowania zasilaniem PHY.<br><b>Sterowanie:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (zewn\u0119trzne 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.<br><b>Wyb\u00f3r parametr\u00f3w:</b> Wybierz jeden modu\u0142 lub profil LAN. Nast\u0119pnie opcjonalnie wybierz po jednej opcji adresu PHY, POWER/ENABLE i zegara RMII. Brak wyboru w grupie zachowuje ustawienie profilu; zaznaczona opcja je nadpisuje."
     defOn: false
-    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_WT32_ETH01]
+    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
     replaces: [SUPLA_ETH01_LAN8720]
     en:
-      name: LAN LAN8720 (RMII, ESP32)
-      desc: 'LAN8720 Ethernet on classic ESP32 with RMII, retaining Wi-Fi. Configuration: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, external 50 MHz clock on GPIO0 (POWER control disabled). RMII interface uses GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI.'
-      alertOn: 'Requires classic ESP32 with RMII and wiring: MDC=GPIO23, MDIO=GPIO18, 50 MHz CLK on GPIO0, and RMII bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 and S3 are unsupported.'
+      name: LAN8720 (RMII)
+      desc: "LAN8720 Ethernet on classic ESP32 with RMII, retaining Wi-Fi. Configuration: PHY addr=0, MDC=GPIO23, MDIO=GPIO18, external 50 MHz clock on GPIO0 (POWER control disabled). RMII interface uses GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Includes DHCP and static IPv4 settings. LAN pins are read-only in the GUI. Select one LAN module or preset, then optionally one PHY address, POWER/ENABLE and RMII clock option per group. Unselected groups retain preset defaults; selected options override them."
+      alertOn: "<b>Preset defaults:</b><br>Classic ESP32 with RMII only.<br><b>PHY:</b> address 0, POWER/ENABLE=-1 (disabled).<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (external 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.<br><b>Parameter selection:</b> Select one LAN module or preset, then optionally one PHY address, POWER/ENABLE and RMII clock option per group. Unselected groups retain preset defaults; selected options override them."
     es:
-      name: LAN LAN8720 (RMII, ESP32)
+      name: LAN8720 (RMII)
       desc: 'Ethernet LAN8720 en ESP32 clásico con RMII, manteniendo el Wi-Fi. Configuración: dirección PHY=0, MDC=GPIO23, MDIO=GPIO18, reloj externo de 50 MHz en GPIO0 (control POWER desactivado). La interfaz RMII usa GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Incluye configuración DHCP e IPv4 estática. Los pines LAN en la GUI son de solo lectura.'
-      alertOn: 'Requiere ESP32 clásico con RMII y conexión: MDC=GPIO23, MDIO=GPIO18, reloj de 50 MHz en GPIO0 y bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 y S3 no son compatibles.'
+      alertOn: "<b>Valores predeterminados del perfil:</b><br>Solo ESP32 cl\u00e1sico con RMII.<br><b>PHY:</b> direcci\u00f3n 0, POWER/ENABLE=-1 (desactivado).<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externos).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27."
     de:
-      name: LAN LAN8720 (RMII, ESP32)
+      name: LAN8720 (RMII)
       desc: 'LAN8720-Ethernet auf dem klassischen ESP32 mit RMII, WLAN bleibt erhalten. Konfiguration: PHY-Adresse=0, MDC=GPIO23, MDIO=GPIO18, externer 50-MHz-Takt an GPIO0 (POWER-Steuerung deaktiviert). Die RMII-Schnittstelle nutzt GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Enthält DHCP- und statische IPv4-Einstellungen. LAN-Pins sind in der GUI schreibgeschützt.'
-      alertOn: 'Erfordert einen klassischen ESP32 mit RMII und Verdrahtung: MDC=GPIO23, MDIO=GPIO18, 50-MHz-Takt an GPIO0 und RMII-Bus (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 und S3 werden nicht unterstützt.'
+      alertOn: "<b>Standardwerte des Profils:</b><br>Nur klassischer ESP32 mit RMII.<br><b>PHY:</b> Adresse 0, POWER/ENABLE=-1 (deaktiviert).<br><b>Steuerung:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (extern 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27."
     fr:
-      name: LAN LAN8720 (RMII, ESP32)
+      name: LAN8720 (RMII)
       desc: 'Ethernet LAN8720 sur ESP32 classique avec RMII, en conservant le Wi-Fi. Configuration : adresse PHY=0, MDC=GPIO23, MDIO=GPIO18, horloge externe 50 MHz sur GPIO0 (commande POWER désactivée). L''interface RMII utilise GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27. Inclut les réglages DHCP et IPv4 statique. Les broches LAN sont en lecture seule dans la GUI.'
-      alertOn: 'Nécessite un ESP32 classique avec RMII et le câblage : MDC=GPIO23, MDIO=GPIO18, horloge 50 MHz sur GPIO0 et bus RMII (GPIO19, GPIO21, GPIO22, GPIO25, GPIO26, GPIO27). ESP8266, C3, C5, C6, S2 et S3 ne sont pas pris en charge.'
+      alertOn: "<b>Valeurs par d\u00e9faut du profil:</b><br>ESP32 classique avec RMII uniquement.<br><b>PHY:</b> adresse 0, POWER/ENABLE=-1 (d\u00e9sactiv\u00e9).<br><b>Commande:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externes).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27."
   SUPLA_LAN_WT32_ETH01:
-    name: LAN WT32-ETH01 (LAN8720, ESP32)
-    desc: 'Ethernet na płytce WT32-ETH01 z zachowaniem Wi-Fi. Automatycznie włącza obsługę LAN8720 oraz konfigurację DHCP i statycznego IPv4. Połączenia Ethernet są wykonane na płytce. Piny LAN w GUI są tylko do odczytu.'
+    name: WT32-ETH01 (RMII, LAN8720)
+    desc: "Ethernet na p\u0142ytce WT32-ETH01 z zachowaniem Wi-Fi. Automatycznie w\u0142\u0105cza obs\u0142ug\u0119 LAN8720 oraz konfiguracj\u0119 DHCP i statycznego IPv4. Po\u0142\u0105czenia Ethernet s\u0105 wykonane na p\u0142ytce. Piny LAN w GUI s\u0105 tylko do odczytu. Wybierz jeden modu\u0142 lub profil LAN. Nast\u0119pnie opcjonalnie wybierz po jednej opcji adresu PHY, POWER/ENABLE i zegara RMII. Brak wyboru w grupie zachowuje ustawienie profilu; zaznaczona opcja je nadpisuje."
     soc:
       only: [esp32]
-    alertOn: 'Tylko WT32-ETH01 z klasycznym ESP32. GPIO16 jest zajęty przez sterowanie PHY; pozostałe piny Ethernet również nie mogą służyć do innych funkcji.<br><b>Parametry PHY:</b> adres 1, POWER/ENABLE=GPIO16.<br><b>Sterowanie:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (zewnętrzne 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+    alertOn: "<b>Domy\u015blne ustawienia profilu:</b><br>Tylko WT32-ETH01 z klasycznym ESP32. GPIO16 jest zaj\u0119ty przez sterowanie PHY; pozosta\u0142e piny Ethernet r\u00f3wnie\u017c nie mog\u0105 s\u0142u\u017cy\u0107 do innych funkcji.<br><b>Parametry PHY:</b> adres 1, POWER/ENABLE=GPIO16.<br><b>Sterowanie:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (zewn\u0119trzne 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.<br><b>Wyb\u00f3r parametr\u00f3w:</b> Wybierz jeden modu\u0142 lub profil LAN. Nast\u0119pnie opcjonalnie wybierz po jednej opcji adresu PHY, POWER/ENABLE i zegara RMII. Brak wyboru w grupie zachowuje ustawienie profilu; zaznaczona opcja je nadpisuje."
     defOn: false
-    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_LAN8720]
+    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_LAN8720, SUPLA_LAN_LAN8710A, SUPLA_LAN_CLK_GPIO16_OUT]
     en:
-      name: LAN WT32-ETH01 (LAN8720, ESP32)
-      desc: 'WT32-ETH01 Ethernet, retaining Wi-Fi. Automatically enables LAN8720 support with DHCP and static IPv4 settings. Ethernet connections are built into the board. LAN pins are read-only in the GUI.'
-      alertOn: 'WT32-ETH01 with classic ESP32 only. GPIO16 controls the PHY; all Ethernet pins are unavailable for other functions.<br><b>PHY:</b> address 1, POWER/ENABLE=GPIO16.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (external 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+      name: WT32-ETH01 (RMII, LAN8720)
+      desc: "WT32-ETH01 Ethernet, retaining Wi-Fi. Automatically enables LAN8720 support with DHCP and static IPv4 settings. Ethernet connections are built into the board. LAN pins are read-only in the GUI. Select one LAN module or preset, then optionally one PHY address, POWER/ENABLE and RMII clock option per group. Unselected groups retain preset defaults; selected options override them."
+      alertOn: "<b>Preset defaults:</b><br>WT32-ETH01 with classic ESP32 only. GPIO16 controls the PHY; all Ethernet pins are unavailable for other functions.<br><b>PHY:</b> address 1, POWER/ENABLE=GPIO16.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (external 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.<br><b>Parameter selection:</b> Select one LAN module or preset, then optionally one PHY address, POWER/ENABLE and RMII clock option per group. Unselected groups retain preset defaults; selected options override them."
     es:
-      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      name: WT32-ETH01 (RMII, LAN8720)
       desc: 'Ethernet WT32-ETH01, manteniendo Wi-Fi. Activa LAN8720 con DHCP e IPv4 estática. Conexiones Ethernet integradas en la placa. Pines LAN de solo lectura en la GUI.'
-      alertOn: 'Solo WT32-ETH01 con ESP32 clásico. Los pines Ethernet, incluido GPIO16, no están disponibles para otras funciones.<br><b>PHY:</b> dirección 1, POWER/ENABLE=GPIO16.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externos).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+      alertOn: "<b>Valores predeterminados del perfil:</b><br>Solo WT32-ETH01 con ESP32 cl\u00e1sico. Los pines Ethernet, incluido GPIO16, no est\u00e1n disponibles para otras funciones.<br><b>PHY:</b> direcci\u00f3n 1, POWER/ENABLE=GPIO16.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externos).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27."
     de:
-      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      name: WT32-ETH01 (RMII, LAN8720)
       desc: 'WT32-ETH01-Ethernet mit WLAN. Aktiviert LAN8720 mit DHCP und statischem IPv4. Ethernet-Verbindungen sind auf der Platine integriert. LAN-Pins sind in der GUI schreibgeschützt.'
-      alertOn: 'Nur WT32-ETH01 mit klassischem ESP32. Ethernet-Pins einschließlich GPIO16 sind für andere Funktionen nicht verfügbar.<br><b>PHY:</b> Adresse 1, POWER/ENABLE=GPIO16.<br><b>Steuerung:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (extern 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+      alertOn: "<b>Standardwerte des Profils:</b><br>Nur WT32-ETH01 mit klassischem ESP32. Ethernet-Pins einschlie\u00dflich GPIO16 sind f\u00fcr andere Funktionen nicht verf\u00fcgbar.<br><b>PHY:</b> Adresse 1, POWER/ENABLE=GPIO16.<br><b>Steuerung:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (extern 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27."
     fr:
-      name: LAN WT32-ETH01 (LAN8720, ESP32)
+      name: WT32-ETH01 (RMII, LAN8720)
       desc: 'Ethernet WT32-ETH01 avec Wi-Fi. Active LAN8720 avec DHCP et IPv4 statique. Connexions Ethernet intégrées à la carte. Broches LAN en lecture seule dans la GUI.'
-      alertOn: 'WT32-ETH01 avec ESP32 classique uniquement. Les broches Ethernet, dont GPIO16, ne sont pas disponibles pour les autres fonctions.<br><b>PHY :</b> adresse 1, POWER/ENABLE=GPIO16.<br><b>Commande :</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externes).<br><b>RMII :</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.'
+      alertOn: "<b>Valeurs par d\u00e9faut du profil:</b><br>WT32-ETH01 avec ESP32 classique uniquement. Les broches Ethernet, dont GPIO16, ne sont pas disponibles pour les autres fonctions.<br><b>PHY :</b> adresse 1, POWER/ENABLE=GPIO16.<br><b>Commande :</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (50 MHz externes).<br><b>RMII :</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27."
+  SUPLA_LAN_LAN8710A:
+    name: LAN8710A (RMII, PHY=0, GPIO5)
+    desc: "Profil LAN8710A dla klasycznego ESP32: adres PHY=0, POWER/ENABLE=GPIO5, MDC=GPIO23, MDIO=GPIO18, zewn\u0119trzny zegar 50 MHz na GPIO0. U\u017cywa sterownika LAN8720. Zachowuje Wi-Fi i udost\u0119pnia DHCP oraz statyczne IPv4. Wybierz jeden modu\u0142 lub profil LAN. Nast\u0119pnie opcjonalnie wybierz po jednej opcji adresu PHY, POWER/ENABLE i zegara RMII. Brak wyboru w grupie zachowuje ustawienie profilu; zaznaczona opcja je nadpisuje."
+    soc:
+      only: [esp32]
+    defOn: false
+    test: true
+    depRel: [SUPLA_LAN_W5500, SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01]
+    alertOn: "<b>Domy\u015blne ustawienia profilu:</b><br>Profil wymaga weryfikacji na sprz\u0119cie. GPIO5 jest pinem sterowania zasilaniem PHY w Arduino ETH, bez osobnej konfiguracji resetu i polaryzacji.<br><b>Parametry PHY:</b> adres 0, POWER/ENABLE=GPIO5.<br><b>Sterowanie:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (zewn\u0119trzne 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.<br><b>Wyb\u00f3r parametr\u00f3w:</b> Wybierz jeden modu\u0142 lub profil LAN. Nast\u0119pnie opcjonalnie wybierz po jednej opcji adresu PHY, POWER/ENABLE i zegara RMII. Brak wyboru w grupie zachowuje ustawienie profilu; zaznaczona opcja je nadpisuje."
+    en:
+      name: LAN8710A (RMII, PHY=0, GPIO5)
+      desc: "LAN8710A preset for classic ESP32: PHY address 0, POWER/ENABLE GPIO5, MDC GPIO23, MDIO GPIO18, external 50 MHz clock on GPIO0. Uses the LAN8720 driver. Retains Wi-Fi and provides DHCP and static IPv4. Select one LAN module or preset, then optionally one PHY address, POWER/ENABLE and RMII clock option per group. Unselected groups retain preset defaults; selected options override them."
+      alertOn: "<b>Preset defaults:</b><br>Hardware verification required. GPIO5 is the Arduino ETH PHY power control pin, without separate reset or polarity configuration.<br><b>PHY:</b> address 0, POWER/ENABLE=GPIO5.<br><b>Control:</b> MDC=GPIO23, MDIO=GPIO18, REF_CLK=GPIO0 (external 50 MHz).<br><b>RMII:</b> TXD0=GPIO19, TXD1=GPIO22, TX_EN=GPIO21, RXD0=GPIO25, RXD1=GPIO26, CRS_DV=GPIO27.<br><b>Parameter selection:</b> Select one LAN module or preset, then optionally one PHY address, POWER/ENABLE and RMII clock option per group. Unselected groups retain preset defaults; selected options override them."
+  SUPLA_LAN_PHY_ADDR_0:
+    name: "Adres PHY: 0"
+    desc: "Sprz\u0119towy adres PHY 0, okre\u015blony przez p\u0142ytk\u0119; to nie jest adres IP. Nadpisuje adres profilu. Bez zaznaczenia opcji adresu pozostaje warto\u015b\u0107 profilu."
+    alertOn: "<b>PHY:</b> adres 0."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_PHY_ADDR_1]
+    en:
+      name: "PHY address: 0"
+      desc: "Hardware PHY address 0, determined by the board; this is not an IP address. Overrides the preset address. Leave both address options unselected to retain the preset value."
+  SUPLA_LAN_PHY_ADDR_1:
+    name: "Adres PHY: 1"
+    desc: "Sprz\u0119towy adres PHY 1, okre\u015blony przez p\u0142ytk\u0119; to nie jest adres IP. Nadpisuje adres profilu. Bez zaznaczenia opcji adresu pozostaje warto\u015b\u0107 profilu."
+    alertOn: "<b>PHY:</b> adres 1."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_PHY_ADDR_0]
+    en:
+      name: "PHY address: 1"
+      desc: "Hardware PHY address 1, determined by the board; this is not an IP address. Overrides the preset address. Leave both address options unselected to retain the preset value."
+  SUPLA_LAN_POWER_NONE:
+    name: "POWER/ENABLE: bez sterowania zasilaniem PHY"
+    desc: "Zaznaczenie wy\u0142\u0105cza sterowanie zasilaniem PHY przez GPIO. Niezaznaczenie \u017cadnej opcji POWER/ENABLE zachowuje ustawienie profilu. Nie wy\u0142\u0105cza samego Ethernetu."
+    alertOn: "<b>POWER/ENABLE:</b> brak sterowania GPIO."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_POWER_GPIO5, SUPLA_LAN_POWER_GPIO12, SUPLA_LAN_POWER_GPIO16]
+    en:
+      name: "POWER/ENABLE: no PHY power control"
+      desc: "Selecting this disables GPIO control of PHY power. Leaving all POWER/ENABLE options unselected retains the preset value. Ethernet itself remains enabled."
+  SUPLA_LAN_POWER_GPIO5:
+    name: "POWER/ENABLE: GPIO5"
+    desc: "Ustawia GPIO5 do sterowania zasilaniem PHY i nadpisuje pin profilu. Bez zaznaczenia opcji POWER/ENABLE pozostaje ustawienie profilu. Nie ustawia osobnego resetu ani polaryzacji."
+    alertOn: "<b>POWER/ENABLE:</b> GPIO5."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_POWER_NONE, SUPLA_LAN_POWER_GPIO12, SUPLA_LAN_POWER_GPIO16]
+    en:
+      name: "POWER/ENABLE: GPIO5"
+      desc: "Sets GPIO5 as the PHY power control pin, overriding the preset. Leave all POWER/ENABLE options unselected to retain the preset value. Does not configure a separate reset or polarity."
+  SUPLA_LAN_POWER_GPIO12:
+    name: "POWER/ENABLE: GPIO12"
+    desc: "Ustawia GPIO12 do sterowania zasilaniem PHY i nadpisuje pin profilu. Bez zaznaczenia opcji POWER/ENABLE pozostaje ustawienie profilu. Nie ustawia osobnego resetu ani polaryzacji."
+    alertOn: "<b>POWER/ENABLE:</b> GPIO12."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_POWER_NONE, SUPLA_LAN_POWER_GPIO5, SUPLA_LAN_POWER_GPIO16]
+    en:
+      name: "POWER/ENABLE: GPIO12"
+      desc: "Sets GPIO12 as the PHY power control pin, overriding the preset. Leave all POWER/ENABLE options unselected to retain the preset value. Does not configure a separate reset or polarity."
+  SUPLA_LAN_POWER_GPIO16:
+    name: "POWER/ENABLE: GPIO16"
+    desc: "Ustawia GPIO16 do sterowania zasilaniem PHY i nadpisuje pin profilu. Bez zaznaczenia opcji POWER/ENABLE pozostaje ustawienie profilu. Nie ustawia osobnego resetu ani polaryzacji."
+    alertOn: "<b>POWER/ENABLE:</b> GPIO16."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_POWER_NONE, SUPLA_LAN_POWER_GPIO5, SUPLA_LAN_POWER_GPIO12, SUPLA_LAN_CLK_GPIO16_OUT]
+    en:
+      name: "POWER/ENABLE: GPIO16"
+      desc: "Sets GPIO16 as the PHY power control pin, overriding the preset. Leave all POWER/ENABLE options unselected to retain the preset value. Does not configure a separate reset or polarity."
+  SUPLA_LAN_CLK_GPIO0_IN:
+    name: "Zegar RMII: GPIO0 wej\u015bcie"
+    desc: "GPIO0: ESP32 odbiera zewn\u0119trzny zegar 50 MHz. Nadpisuje zegar profilu. Bez zaznaczenia opcji zegara pozostaje ustawienie profilu."
+    alertOn: "<b>REF_CLK:</b> GPIO0 (wej\u015bcie).<br>ESP32 odbiera zewn\u0119trzny zegar 50 MHz."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_CLK_GPIO0_OUT, SUPLA_LAN_CLK_GPIO16_OUT, SUPLA_LAN_CLK_GPIO17_OUT]
+    en:
+      name: "RMII clock: GPIO0 input"
+      desc: "GPIO0: ESP32 receives an external 50 MHz clock. Overrides the preset clock. Leave all clock options unselected to retain the preset value."
+  SUPLA_LAN_CLK_GPIO0_OUT:
+    name: "Zegar RMII: GPIO0 wyj\u015bcie"
+    desc: "GPIO0: ESP32 generuje zegar 50 MHz. Nadpisuje zegar profilu. Bez zaznaczenia opcji zegara pozostaje ustawienie profilu."
+    alertOn: "<b>REF_CLK:</b> GPIO0 (wyj\u015bcie).<br>ESP32 generuje zegar 50 MHz."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_CLK_GPIO0_IN, SUPLA_LAN_CLK_GPIO16_OUT, SUPLA_LAN_CLK_GPIO17_OUT]
+    en:
+      name: "RMII clock: GPIO0 output"
+      desc: "GPIO0: ESP32 generates the 50 MHz clock. Overrides the preset clock. Leave all clock options unselected to retain the preset value."
+  SUPLA_LAN_CLK_GPIO16_OUT:
+    name: "Zegar RMII: GPIO16 wyj\u015bcie"
+    desc: "GPIO16: ESP32 generuje zegar 50 MHz. Nadpisuje zegar profilu. Bez zaznaczenia opcji zegara pozostaje ustawienie profilu."
+    alertOn: "<b>REF_CLK:</b> GPIO16 (wyj\u015bcie).<br>ESP32 generuje zegar 50 MHz."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_CLK_GPIO0_IN, SUPLA_LAN_CLK_GPIO0_OUT, SUPLA_LAN_CLK_GPIO17_OUT, SUPLA_LAN_POWER_GPIO16, SUPLA_LAN_WT32_ETH01]
+    en:
+      name: "RMII clock: GPIO16 output"
+      desc: "GPIO16: ESP32 generates the 50 MHz clock. Overrides the preset clock. Leave all clock options unselected to retain the preset value."
+  SUPLA_LAN_CLK_GPIO17_OUT:
+    name: "Zegar RMII: GPIO17 wyj\u015bcie"
+    desc: "GPIO17: ESP32 generuje zegar 50 MHz. Nadpisuje zegar profilu. Bez zaznaczenia opcji zegara pozostaje ustawienie profilu."
+    alertOn: "<b>REF_CLK:</b> GPIO17 (wyj\u015bcie).<br>ESP32 generuje zegar 50 MHz."
+    soc:
+      only: [esp32]
+    defOn: false
+    depOff: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A]
+    depRel: [SUPLA_LAN_CLK_GPIO0_IN, SUPLA_LAN_CLK_GPIO0_OUT, SUPLA_LAN_CLK_GPIO16_OUT]
+    en:
+      name: "RMII clock: GPIO17 output"
+      desc: "GPIO17: ESP32 generates the 50 MHz clock. Overrides the preset clock. Leave all clock options unselected to retain the preset value."
+BASIC:
   SUPLA_HTTP_UPDATE:
     name: Aktualizacja przez HTTP
     desc: Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.
@@ -692,6 +826,12 @@ DEBUG:
       name: Désactiver tous les journaux
       desc: Cette option permet de désactiver tous les messages de journalisation affichés sur l'interface UART. La désactivation de cette fonction entraîne une taille binaire plus petite. (SUPLA_DISABLE_LOGS)
 SECTIONS:
+  LAN:
+    pl: LAN / Ethernet
+    en: LAN / Ethernet
+    es: LAN / Ethernet
+    de: LAN / Ethernet
+    fr: LAN / Ethernet
   BASIC:
     pl: Podstawowe
     en: Basic
