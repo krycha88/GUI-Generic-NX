@@ -1,0 +1,26 @@
+name: Settings pages tests
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  patches:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout project and bundled library
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run patch tests
+        run: python -B -m unittest discover -s tests/settings_pages -v
+
+      - name: Run C++ parser and save isolation tests
+        run: python -B tests/settings_pages/run_host.py
