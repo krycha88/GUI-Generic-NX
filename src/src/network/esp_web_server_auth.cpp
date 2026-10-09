@@ -95,13 +95,11 @@ void EspWebServerAuth::getHandlerAuth() {
   if (!instance->checkAuth())
     return;
 
-#ifdef SUPLA_CHANNEL_READINGS
   if (instance->customGenerator && instance->getServerPtr()->hasArg("channel_readings")) {
     Supla::EspSender sender(instance->getServerPtr());
     instance->customGenerator->sendChannelReadings(&sender);
     return;
   }
-#endif
 
   if (instance && instance->htmlGenerator) {
     Supla::EspSender sender(instance->getServerPtr());

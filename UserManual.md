@@ -2,14 +2,18 @@
 
 ## Home page channel readings
 
-`SUPLA_CHANNEL_READINGS` enables the home page table of configured SuplaDevice
-channels. It refreshes every two seconds while the page is visible, using the
+The home page always displays the table of configured SuplaDevice channels.
+It refreshes every two seconds while the page is visible, using the
 existing HTTP authentication. Values come directly from SuplaDevice channels,
 including electricity meter measurements and HVAC state and setpoints.
 Offline channels show Unavailable. Action triggers have no continuous reading;
 unrecognized channel types are identified as unsupported. General purpose
 values are displayed without a unit. No persistent configuration is added.
-Remove `-D SUPLA_CHANNEL_READINGS` to exclude the table and refresh handler.
+Only channel types created by this project are supported. Rendering is compiled
+with the existing `SUPLA_*` flags for their producers, including `SUPLA_ZIGBEE`.
+General purpose measurements require `SUPLA_BH1750`, `SUPLA_ACS758` or
+`SUPLA_ZIGBEE`; binary sensors require `SUPLA_LIMIT_SWITCH` or `SUPLA_ZIGBEE`.
+Wind, rain, weight, distance, impulse counters, valves and containers are excluded.
 
 ## Separate WWW settings pages
 
