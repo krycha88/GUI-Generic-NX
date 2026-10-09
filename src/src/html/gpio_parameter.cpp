@@ -46,29 +46,8 @@ IoParameter::IoParameter() : Supla::CustomHtmlElement("/io-parameters", HTML_SEC
 }
 
 void IoParameter::send(Supla::WebSender *sender) {
-#ifdef SUPLA_BUTTON
-  if (ButtonParameter::isAvailable()) {
-    sender->tag("button").attr("type", "button")
-        .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
-    return;
-  }
-#endif
-#ifdef SUPLA_GPIO_PARAMETERS
-  for (uint8_t i = 0; i < config.channelCount; ++i) {
-    if (isElectricalGpio(config.channels[i].type)) {
-      sender->tag("button").attr("type", "button")
-          .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
-      return;
-    }
-  }
-#endif
-#ifdef SUPLA_OUTPUT_PROTECTION
-  if (OutputProtection::hasOutputs()) {
-    sender->tag("button").attr("type", "button")
-        .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
-    return;
-  }
-#endif
+  sender->tag("button").attr("type", "button")
+      .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
 }
 
 #ifdef SUPLA_GPIO_PARAMETERS

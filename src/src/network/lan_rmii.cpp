@@ -160,7 +160,7 @@ void LanEthernetParameters::sendHardware(Supla::WebSender *sender) {
       sender->selectOption("custom", "Current / Custom", true);
       sender->selectOption(0, "LAN8720");
       sender->selectOption(1, "WT32-ETH01");
-      sender->selectOption(2, "LAN8710A (POWER GPIO5)");
+      sender->selectOption(2, "LAN8710A");
     });
   });
   const char *names[] = {"lan_addr", "lan_power", "lan_mdc", "lan_mdio"};

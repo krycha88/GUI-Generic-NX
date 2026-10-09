@@ -128,6 +128,10 @@ void setup() {
   auto *deviceNameSettings = new Supla::Html::DeviceNameParameter;
   auto *gpioSettings = new Supla::Html::DeviceParameter;
   new Supla::Html::SettingsPage("/wifi", SettingsPageKind::Wifi, wifiSettings, deviceNameSettings);
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+  auto *ethernetSettings = new Supla::Html::SettingsEthernetParameters;
+  new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
+#endif
   new Supla::Html::SettingsPage("/supla", SettingsPageKind::Supla, protocolSettings);
   new Supla::Html::SettingsPage("/mqtt", SettingsPageKind::Mqtt, protocolSettings);
   new Supla::Html::SettingsPage("/additional", SettingsPageKind::Additional);
@@ -141,10 +145,6 @@ void setup() {
 #endif
   new Supla::Html::SettingsStatusLedParameters;
   new Supla::Html::SettingsLocalWebServerParameter;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  auto *ethernetSettings = new Supla::Html::SettingsEthernetParameters;
-  new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
-#endif
 
 
 
