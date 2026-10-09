@@ -21,6 +21,7 @@
 #include <supla/sensor/virtual_hygromometer.h>
 #include <supla/sensor/virtual_binary.h>
 #include <supla/sensor/general_purpose_measurement.h>
+#include <supla/sensor/one_phase_electricity_meter.h>
 #include <supla/control/action_trigger.h>
 #include <supla/control/virtual_relay.h>
 #include <supla/local_action.h>
@@ -162,6 +163,17 @@ Supla::Sensor::VirtualThermometer *thermometers[kMaxSensors] = {};
 Supla::Sensor::VirtualHygroMeter *hygrometers[kMaxSensors] = {};
 Supla::Sensor::VirtualBinary *binarySensors[kMaxSensors] = {};
 Supla::Sensor::GeneralPurposeMeasurement *kpopSensors[kMaxSensors] = {};
+Supla::Sensor::OnePhaseElectricityMeter *electricityMeters[kMaxSensors] = {};
+struct MeterReading {
+  uint64_t raw[4] = {};
+  uint32_t multiplier[4] = {1, 1, 1, 1};
+  uint32_t divisor[4] = {1, 1000, 1, 100};
+  uint16_t received = 0;
+  bool pending = false;
+  bool requested = false;
+  bool energyKwh = true;
+};
+MeterReading meterReadings[kMaxSensors] = {};
 Supla::Control::ActionTrigger *buttonTriggers[kMaxSensors] = {};
 Supla::LocalAction localActions[kMaxSensors] = {};
 uint8_t localActionSlots[kMaxSensors] = {};
@@ -481,6 +493,7 @@ bool validChannelForType(uint8_t channel,
          ((type >= ZigbeeBridge::MeasurementType::Temperature &&
            type <= ZigbeeBridge::MeasurementType::Kpop)
           || type == ZigbeeBridge::MeasurementType::Relay
+          || type == ZigbeeBridge::MeasurementType::ElectricityMeter
          );
 }
 
@@ -511,6 +524,8 @@ static_assert(recordMatchesProfile(ZigbeeBridge::MeasurementType::VirtualBinary,
 uint8_t freeChannel(ZigbeeBridge::MeasurementType type,
                     uint8_t excluded = 0xFF,
                     uint8_t secondExcluded = 0xFF) {
+  if (type == ZigbeeBridge::MeasurementType::ElectricityMeter)
+    return findLowestFreeSuplaChannel(BASE_ELECTRICITY_METER);
   if (type == ZigbeeBridge::MeasurementType::Relay)
     return findLowestFreeSuplaChannel(BASE_RELAY);
   if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
@@ -1459,7 +1474,8 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
     capture = (meteringSent & (1 << step)) && data[1] == meteringSequences[step];
   }
   portEXIT_CRITICAL(&readingsLock);
-  if (capture) {
+  const int meter = findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::ElectricityMeter);
+  if (capture || (meter >= 0 && (frame.cluster_id == 0x0B04 || frame.cluster_id == 0x0702))) {
     uint16_t offset = 3;
     for (; offset < frame.asdu_length;) {
       if (frame.asdu_length - offset < 2) return;
@@ -1494,6 +1510,34 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
         offset += size;
       }
       portENTER_CRITICAL(&readingsLock);
+      if (meter >= 0 && !status) {
+        auto &reading = meterReadings[meter];
+        int field = -1;
+        if (frame.cluster_id == 0x0B04 && datatype == 0x21) {
+          if (attribute == 0x0505) field = 0;
+          if (attribute == 0x0508) field = 1;
+        }
+        if (frame.cluster_id == 0x0B04 && attribute == 0x050B && datatype == 0x29 && raw != 0x8000) field = 2;
+        if (frame.cluster_id == 0x0702 && attribute == 0 && datatype == 0x25 && raw != 0xFFFFFFFFFFFFULL) field = 3;
+        if (field >= 0 && !(field < 2 && raw == 0xFFFF)) {
+          reading.raw[field] = raw;
+          reading.received |= 1 << field;
+          reading.pending = true;
+        }
+        if (frame.cluster_id == 0x0B04 && attribute >= 0x0600 && attribute <= 0x0605 && datatype == 0x21 && raw && raw != 0xFFFF) {
+          const uint8_t index = (attribute - 0x0600) / 2;
+          if (attribute & 1) reading.divisor[index] = raw;
+          else reading.multiplier[index] = raw;
+          reading.pending = true;
+        }
+        if (frame.cluster_id == 0x0702 && (attribute == 0x0301 || attribute == 0x0302) && datatype == 0x22 && raw && raw != 0xFFFFFF) {
+          if (attribute == 0x0301) reading.multiplier[3] = raw;
+          else reading.divisor[3] = raw;
+          reading.pending = true;
+        }
+        if (frame.cluster_id == 0x0702 && attribute == 0x0300 && datatype == 0x30)
+          reading.energyKwh = raw == 0;
+      }
       for (uint8_t i = 0; i < meteringDiagnosticCount; ++i) {
         auto &value = meteringDiagnostics[i];
         if (frame.src_endpoint == meteringEndpoint && memcmp(ieee, meteringIeee, 8) == 0 &&
@@ -2067,6 +2111,11 @@ bool requestMeteringDiagnostics(const uint8_t ieee[8], uint8_t endpoint,
         if (info.endpoints[i].input[j] == 0x0702) clusters |= 2;
       }
     }
+  if (!supported && cluster == 0xFFFF && !info.hasDetails &&
+      findRecord(ieee, endpoint, MeasurementType::ElectricityMeter) >= 0) {
+    supported = true;
+    clusters = 3;
+  }
   if (!supported) return false;
   portENTER_CRITICAL(&readingsLock);
   if (automatic && meteringSelected && discoveryPresent &&
@@ -2150,7 +2199,11 @@ void begin() {
       continue;
     }
     Supla::Channel *suplaChannel = nullptr;
-    if (record.measurementType == MeasurementType::Relay) {
+    if (record.measurementType == MeasurementType::ElectricityMeter) {
+      electricityMeters[i] = new Supla::Sensor::OnePhaseElectricityMeter;
+      suplaChannel = electricityMeters[i]->getChannel();
+      suplaChannel->setStateOffline();
+    } else if (record.measurementType == MeasurementType::Relay) {
       relays[i] = new ZigbeeRelay(record.ieee, record.endpoint);
       suplaChannel = relays[i]->getChannel();
     } else
@@ -2225,6 +2278,16 @@ void begin() {
                                     suplaEvent(binarySource ? binaryEvents[event]
                                                             : buttonEvents[event]),
                                     true);
+      }
+    }
+  }
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    if (!relays[i]) continue;
+    for (uint8_t j = 0; j < recordCount; ++j) {
+      if (electricityMeters[j] && records[i].endpoint == records[j].endpoint &&
+          memcmp(records[i].ieee, records[j].ieee, 8) == 0) {
+        relays[i]->setDefaultRelatedMeterChannelNo(records[j].channel);
+        break;
       }
     }
   }
@@ -2479,6 +2542,38 @@ void loop() {
   }
   if (restartScheduled) return;
 
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    auto *meter = electricityMeters[i];
+    if (!meter) continue;
+    MeterReading reading;
+    portENTER_CRITICAL(&readingsLock);
+    reading = meterReadings[i];
+    meterReadings[i].pending = false;
+    portEXIT_CRITICAL(&readingsLock);
+    ZigbeeInterview::Info device = {};
+    if (!reading.requested && meteringReadStep == 2 &&
+        ZigbeeInterview::get(records[i].ieee, &device) && device.nwk != 0xFFFF &&
+        requestMeteringDiagnostics(records[i].ieee, records[i].endpoint, 0xFFFF, 0, true)) {
+      portENTER_CRITICAL(&readingsLock);
+      meterReadings[i].requested = true;
+      portEXIT_CRITICAL(&readingsLock);
+    }
+    if (!reading.pending) continue;
+    if (reading.received & 1) {
+      const uint64_t voltage = reading.raw[0] * reading.multiplier[0] * 100 / reading.divisor[0];
+      if (voltage <= UINT16_MAX) meter->setVoltage(0, voltage);
+    }
+    if (reading.received & 2) {
+      const uint64_t current = reading.raw[1] * reading.multiplier[1] * 1000 / reading.divisor[1];
+      if (current <= UINT32_MAX) meter->setCurrent(0, current);
+    }
+    if (reading.received & 4)
+      meter->setPowerActive(0, static_cast<int64_t>(static_cast<int16_t>(reading.raw[2])) * reading.multiplier[2] * 100000 / reading.divisor[2]);
+    if ((reading.received & 8) && reading.energyKwh && reading.raw[3] <= UINT64_MAX / reading.multiplier[3] / 100000)
+      meter->setFwdActEnergy(0, reading.raw[3] * reading.multiplier[3] * 100000 / reading.divisor[3]);
+    meter->updateChannelValues();
+  }
+
   if (meteringReadStep < 2 && !(meteringClusters & (1 << meteringReadStep)))
     ++meteringReadStep;
   if (meteringReadStep < 2 && isReady() && esp_zb_lock_acquire(0)) {
@@ -2720,6 +2815,15 @@ bool getDevice(uint8_t index, DeviceInfo *info) {
   if (records[index].measurementType == MeasurementType::Relay && relays[index]) {
     info->binary = relays[index]->isOn();
     info->hasBinary = relays[index]->getChannel()->isStateOnline();
+  }
+  info->meterValuesPresent = 0;
+  if (auto *meter = electricityMeters[index]) {
+    info->meterValuesPresent = meterReadings[index].received & 0x0F;
+    if (!meterReadings[index].energyKwh) info->meterValuesPresent &= ~8;
+    info->meterValues[0] = meter->getVoltage(0) / 100.0;
+    info->meterValues[1] = meter->getCurrent(0) / 1000.0;
+    info->meterValues[2] = meter->getPowerActive(0) / 100000.0;
+    info->meterValues[3] = meter->getFwdActEnergy(0) / 100000.0;
   }
   portEXIT_CRITICAL(&readingsLock);
   return true;
@@ -3197,29 +3301,44 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
   return true;
 }
 
-bool configureRelay(const uint8_t ieee[8], uint8_t endpoint) {
-  if (!ieee || !endpoint || !isReady() || recordCount >= kMaxSensors ||
-      findRecord(ieee, endpoint) >= 0) return false;
+bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter) {
+  if (!ieee || !endpoint || !isReady()) return false;
   ZigbeeInterview::Info interview = {};
   if (!ZigbeeInterview::get(ieee, &interview)) return false;
-  bool supported = false;
+  bool supported = false, metering = false;
   for (uint8_t i = 0; interview.hasDetails && i < interview.endpointCount; ++i)
     if (interview.endpoints[i].id == endpoint && interview.endpoints[i].profileId == 0x0104)
-      for (uint8_t j = 0; j < interview.endpoints[i].inputCount; ++j)
+      for (uint8_t j = 0; j < interview.endpoints[i].inputCount; ++j) {
         supported |= interview.endpoints[i].input[j] == 0x0006;
-  if (!supported) return false;
-  const uint8_t channel = freeChannel(MeasurementType::Relay);
-  if (channel == 0xFF) return false;
-  auto &record = records[recordCount];
-  record = {};
-  latest[recordCount] = {};
-  memcpy(record.ieee, ieee, 8);
-  record.endpoint = endpoint;
-  record.channel = channel;
-  record.profileId = kStandardProfile;
-  record.measurementType = MeasurementType::Relay;
-  ++recordCount;
-  if (!saveConfig()) { --recordCount; record = {}; return false; }
+        metering |= interview.endpoints[i].input[j] == 0x0702 || interview.endpoints[i].input[j] == 0x0B04;
+      }
+  if (!supported || (addMeter && !metering)) return false;
+  const bool newRelay = findRecord(ieee, endpoint, MeasurementType::Relay) < 0;
+  const bool newMeter = addMeter && findRecord(ieee, endpoint, MeasurementType::ElectricityMeter) < 0;
+  if (recordCount + newRelay + newMeter > kMaxSensors) return false;
+  const uint8_t relayChannel = newRelay ? freeChannel(MeasurementType::Relay) : 0;
+  const uint8_t meterChannel = newMeter ? freeChannel(MeasurementType::ElectricityMeter) : 0;
+  if (relayChannel == 0xFF || meterChannel == 0xFF ||
+      (newRelay && newMeter && relayChannel == meterChannel)) return false;
+  if (!newRelay && !newMeter) return true;
+  const uint8_t previousCount = recordCount;
+  for (uint8_t i = 0; i < 2; ++i) {
+    if (i ? !newMeter : !newRelay) continue;
+    auto &record = records[recordCount];
+    record = {};
+    latest[recordCount] = {};
+    memcpy(record.ieee, ieee, 8);
+    record.endpoint = endpoint;
+    record.channel = i ? meterChannel : relayChannel;
+    record.profileId = kStandardProfile;
+    record.measurementType = i ? MeasurementType::ElectricityMeter : MeasurementType::Relay;
+    ++recordCount;
+  }
+  if (!saveConfig()) {
+    for (uint8_t i = previousCount; i < recordCount; ++i) records[i] = {};
+    recordCount = previousCount;
+    return false;
+  }
   restartPending = true;
   return true;
 }
@@ -3552,6 +3671,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
 #endif
         ) {
       if (relays[i]) relays[i]->deactivate();
+      if (electricityMeters[i]) electricityMeters[i]->getChannel()->setStateOffline();
       const auto &record = previous[i];
       if (record.measurementType == MeasurementType::Temperature) {
         auto sensor = thermometers[i];
@@ -3579,6 +3699,8 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
 #endif
         ) continue;
     relays[retained] = relays[i];
+    electricityMeters[retained] = electricityMeters[i];
+    meterReadings[retained] = meterReadings[i];
     sensors[retained] = sensors[i];
     thermometers[retained] = thermometers[i];
     hygrometers[retained] = hygrometers[i];
@@ -3590,6 +3712,8 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   }
   for (uint8_t i = retained; i < previousCount; ++i) {
     relays[i] = nullptr;
+    electricityMeters[i] = nullptr;
+    meterReadings[i] = {};
     sensors[i] = nullptr;
     thermometers[i] = nullptr;
     hygrometers[i] = nullptr;

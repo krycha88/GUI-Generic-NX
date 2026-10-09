@@ -16,6 +16,7 @@ enum class MeasurementType : uint8_t {
   ActionTrigger = 5,
   Kpop = 6,
   Relay = 7,
+  ElectricityMeter = 8,
 };
 struct Source {
   uint8_t dp;
@@ -83,6 +84,8 @@ struct DeviceInfo {
   uint16_t kpopAttribute;
   uint8_t requiredSignature;
   LocalBinding localBindings[3];
+  double meterValues[4];
+  uint8_t meterValuesPresent;
 };
 using NetworkState = ZigbeeInterview::NetworkState;
 using NetworkDevice = ZigbeeInterview::NetworkDevice;
@@ -182,7 +185,7 @@ bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
 Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
-bool configureRelay(const uint8_t ieee[8], uint8_t endpoint);
+bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter = false);
 bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
                          uint8_t binaryDp = 0, Source kpop = {},

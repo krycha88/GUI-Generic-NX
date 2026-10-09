@@ -55,6 +55,7 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   bool learningDiscovery = false;
   char learningStatus[160] = {};
   bool saveRequested = false;
+  bool relayMeter = true;
   ZigbeeBridge::LocalBinding localBindings[3] = {};
   uint8_t localIeee[8] = {};
   uint8_t localEndpoint = 0;
