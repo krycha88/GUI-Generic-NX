@@ -225,6 +225,9 @@ bool sendZclLocked(uint16_t shortAddress, uint8_t endpoint, uint16_t cluster,
 uint8_t meteringIeee[8] = {};
 uint8_t meteringEndpoint = 0, meteringReadStep = 2;
 uint8_t meteringSequences[2] = {}, meteringSent = 0;
+uint16_t meteringPending = 0;
+uint32_t meteringReadAt = 0;
+constexpr uint32_t kZclReadTimeoutMs = 5000;
 uint8_t meteringClusters = 0;
 bool meteringSelected = false;
 ZigbeeBridge::MeteringDiagnostic meteringDiagnostics[14] = {};
@@ -252,16 +255,32 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
   }
   void report(bool value, uint8_t command, uint8_t sequence) {
     portENTER_CRITICAL(&readingsLock);
-    if (command == 0x01 && (!readAwaited || sequence != readSequence)) {
+    const bool expired = readAwaited && millis() - readAt >= kZclReadTimeoutMs;
+    if (command == 0x01 && (!readAwaited || sequence != readSequence || expired)) {
+      if (expired) readAwaited = false;
       portEXIT_CRITICAL(&readingsLock);
-      SUPLA_LOG_DEBUG("Zigbee Relay: t=%lu ms CH=%u ignored stale Read response seq=%u",
-                      static_cast<unsigned long>(millis()), channel.getChannelNumber(), sequence);
+      SUPLA_LOG_DEBUG("Zigbee Relay: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X CH=%u EP=%u cluster=0x0006 attribute=0x0000 seq=%u ignored stale Read response expired=%u",
+                      static_cast<unsigned long>(millis()), ieee[7], ieee[6], ieee[5], ieee[4],
+                      ieee[3], ieee[2], ieee[1], ieee[0], channel.getChannelNumber(), endpoint, sequence, expired);
       return;
     }
     if (command == 0x01 || command == 0x0A) readAwaited = false;
+    bool scheduled = false;
+    if (reported != value)
+      for (uint8_t i = 0; i < recordCount; ++i)
+        if (electricityMeters[i] && records[i].endpoint == endpoint &&
+            memcmp(records[i].ieee, ieee, 8) == 0) {
+          meterReadings[i].requested = false;
+          meterReadings[i].refreshAt = millis();
+          scheduled = true;
+        }
     reported = value;
     reportPending = true;
     portEXIT_CRITICAL(&readingsLock);
+    if (scheduled)
+      SUPLA_LOG_DEBUG("Zigbee Meter: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X EP=%u scheduled after OnOff=%u delay=1000 ms",
+                      static_cast<unsigned long>(millis()), ieee[7], ieee[6], ieee[5], ieee[4],
+                      ieee[3], ieee[2], ieee[1], ieee[0], endpoint, value);
   }
   void deactivate() { enabled = false; channel.setStateOffline(); }
   void iterateAlways() override {
@@ -270,17 +289,18 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
     const bool fresh = reportPending;
     const bool value = reported;
     reportPending = false;
+    const bool expired = readAwaited && millis() - readAt >= kZclReadTimeoutMs;
+    const uint8_t expiredSequence = readSequence;
+    if (expired) readAwaited = false;
     portEXIT_CRITICAL(&readingsLock);
+    if (expired)
+      SUPLA_LOG_DEBUG("Zigbee Relay: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X EP=%u cluster=0x0006 attribute=0x0000 seq=%u Read timeout",
+                      static_cast<unsigned long>(millis()), ieee[7], ieee[6], ieee[5], ieee[4],
+                      ieee[3], ieee[2], ieee[1], ieee[0], endpoint, expiredSequence);
     if (fresh) {
-      if (state != value) {
-        portENTER_CRITICAL(&readingsLock);
-        for (uint8_t i = 0; i < recordCount; ++i)
-          if (electricityMeters[i] && records[i].endpoint == endpoint &&
-              memcmp(records[i].ieee, ieee, 8) == 0) {
-            meterReadings[i].requested = false;
-            meterReadings[i].refreshAt = millis();
-          }
-        portEXIT_CRITICAL(&readingsLock);
+      if (value == desired) {
+        readPending = false;
+        readAt = 0;
       }
       state = value;
       channel.setNewValue(value);
@@ -289,6 +309,7 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
                      static_cast<unsigned long>(millis()), channel.getChannelNumber(), endpoint, value);
     }
     if (!ZigbeeBridge::isReady() || (!commandPending && !readPending)) return;
+    if (!commandPending && readAt && static_cast<int32_t>(millis() - readAt) < 0) return;
     uint16_t nwk = 0xFFFF;
     for (uint8_t i = 0; i < ZigbeeInterview::deviceCount(); ++i) {
       ZigbeeInterview::NetworkDevice device = {};
@@ -304,6 +325,7 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
       portENTER_CRITICAL(&readingsLock);
       readSequence = payload[1];
       readAwaited = true;
+      readAt = sendStartedAt;
       portEXIT_CRITICAL(&readingsLock);
     }
     const bool sent = sendZclLocked(nwk, endpoint, 0x0006, payload,
@@ -322,6 +344,15 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
       commandPending = false;
       if (sent) {
         readPending = true;
+        readAt = millis() + 1000;
+        portENTER_CRITICAL(&readingsLock);
+        const bool awaitingReport = !reportPending;
+        portEXIT_CRITICAL(&readingsLock);
+        if (awaitingReport) {
+          state = desired;
+          channel.setNewValue(desired);
+          channel.setStateOnline();
+        }
       }
     }
     else readPending = false;
@@ -347,6 +378,7 @@ class ZigbeeRelay : public Supla::Control::VirtualRelay {
   bool enabled = true;
   bool desired = false, commandPending = false, reported = false, reportPending = false;
   bool readPending = true;
+  uint32_t readAt = 0;
   bool readAwaited = false;
   uint8_t readSequence = 0;
 };
@@ -1624,10 +1656,6 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
   for (uint8_t i = 0; i < meteringDiagnosticCount; ++i)
     requestedCluster |= meteringDiagnostics[i].cluster == frame.cluster_id;
   capture &= requestedCluster;
-  if (capture && command == 0x01) {
-    const uint8_t step = frame.cluster_id == meteringDiagnostics[0].cluster ? 0 : 1;
-    capture = (meteringSent & (1 << step)) && data[1] == meteringSequences[step];
-  }
   portEXIT_CRITICAL(&readingsLock);
   const int meter = findRecord(ieee, frame.src_endpoint, ZigbeeBridge::MeasurementType::ElectricityMeter);
   bool lighting = false;
@@ -1667,7 +1695,21 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
         offset += size;
       }
       portENTER_CRITICAL(&readingsLock);
-      if (meter >= 0 && !status) {
+      int diagnostic = -1;
+      if (frame.src_endpoint == meteringEndpoint && memcmp(ieee, meteringIeee, 8) == 0)
+        for (uint8_t i = 0; i < meteringDiagnosticCount; ++i)
+          if (meteringDiagnostics[i].cluster == frame.cluster_id &&
+              meteringDiagnostics[i].attribute == attribute) { diagnostic = i; break; }
+      bool fresh = command == 0x0A;
+      if (diagnostic >= 0) {
+        const uint16_t bit = 1U << diagnostic;
+        const uint8_t step = frame.cluster_id == meteringDiagnostics[0].cluster ? 0 : 1;
+        if (command == 0x01)
+          fresh = (meteringSent & (1 << step)) && (meteringPending & bit) &&
+                  data[1] == meteringSequences[step] && millis() - meteringReadAt < kZclReadTimeoutMs;
+        if (fresh) meteringPending &= ~bit;
+      }
+      if (meter >= 0 && fresh && !status) {
         auto &reading = meterReadings[meter];
         int field = -1;
         if (frame.cluster_id == 0x0B04 && datatype == 0x21) {
@@ -1695,18 +1737,21 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
         if (frame.cluster_id == 0x0702 && attribute == 0x0300 && datatype == 0x30)
           reading.energyKwh = raw == 0;
       }
-      for (uint8_t i = 0; i < meteringDiagnosticCount; ++i) {
-        auto &value = meteringDiagnostics[i];
-        if (frame.src_endpoint == meteringEndpoint && memcmp(ieee, meteringIeee, 8) == 0 &&
-            value.cluster == frame.cluster_id && value.attribute == attribute) {
-          value.raw = raw;
-          value.length = length;
-          if (bytes) memcpy(value.bytes, bytes, length < sizeof(value.bytes) ? length : sizeof(value.bytes));
-          value.datatype = datatype;
-          value.status = status;
-        }
+      if (diagnostic >= 0 && fresh) {
+        auto &value = meteringDiagnostics[diagnostic];
+        value.raw = raw;
+        value.length = length;
+        if (bytes) memcpy(value.bytes, bytes, length < sizeof(value.bytes) ? length : sizeof(value.bytes));
+        value.datatype = datatype;
+        value.status = status;
       }
       portEXIT_CRITICAL(&readingsLock);
+      if (diagnostic >= 0 || (meter >= 0 && (frame.cluster_id == 0x0B04 || frame.cluster_id == 0x0702)))
+        SUPLA_LOG_DEBUG("Zigbee Meter: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X EP=%u cluster=0x%04X attribute=0x%04X seq=%u RX=%s type=0x%02X raw=0x%llX status=0x%02X %s",
+                        static_cast<unsigned long>(millis()), ieee[7], ieee[6], ieee[5], ieee[4],
+                        ieee[3], ieee[2], ieee[1], ieee[0], frame.src_endpoint, frame.cluster_id,
+                        attribute, data[1], command == 0x0A ? "Report" : "Read response", datatype,
+                        static_cast<unsigned long long>(raw), status, fresh ? "accepted" : "ignored stale Read");
       if (lighting && !status && datatype == 0x21 && length == 2)
         receiveStandardAttribute(frame, attribute, datatype, bytes, length, ieee);
     }
@@ -2277,6 +2322,10 @@ bool requestMeteringDiagnostics(const uint8_t ieee[8], uint8_t endpoint,
   }
   if (!supported) return false;
   portENTER_CRITICAL(&readingsLock);
+  if (meteringReadStep < 2 || meteringPending) {
+    portEXIT_CRITICAL(&readingsLock);
+    return false;
+  }
   if (automatic && meteringSelected && discoveryPresent &&
       findRecord(discovered.ieee, discovered.endpoint) < 0 &&
       memcmp(discovered.ieee, ieee, 8) != 0) {
@@ -2317,8 +2366,14 @@ bool requestMeteringDiagnostics(const uint8_t ieee[8], uint8_t endpoint,
   }
   meteringReadStep = 0;
   meteringSent = 0;
+  meteringPending = 0;
+  meteringReadAt = millis();
   meteringClusters = clusters;
   portEXIT_CRITICAL(&readingsLock);
+  SUPLA_LOG_DEBUG("Zigbee Meter: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X EP=%u scheduled clusters=0x%02X timeout=%lu ms",
+                  static_cast<unsigned long>(millis()), ieee[7], ieee[6], ieee[5], ieee[4],
+                  ieee[3], ieee[2], ieee[1], ieee[0], endpoint, clusters,
+                  static_cast<unsigned long>(kZclReadTimeoutMs));
   return true;
 }
 
@@ -2705,15 +2760,48 @@ void loop() {
   }
   if (restartScheduled) return;
 
-  for (uint8_t i = 0; i < recordCount; ++i) {
+  uint8_t expiredIeee[8], expiredEndpoint = 0, expiredCount = 0;
+  uint16_t expiredClusters[14], expiredAttributes[14];
+  uint8_t expiredSequences[14];
+  bool expiredResponse = false;
+  portENTER_CRITICAL(&readingsLock);
+  if ((meteringReadStep < 2 || meteringPending) && millis() - meteringReadAt >= kZclReadTimeoutMs) {
+    memcpy(expiredIeee, meteringIeee, 8);
+    expiredEndpoint = meteringEndpoint;
+    expiredResponse = meteringPending != 0;
+    for (uint8_t i = 0; i < meteringDiagnosticCount; ++i)
+      if ((meteringPending & (1U << i)) || (!meteringPending && meteringDiagnostics[i].status == 0xFF)) {
+        auto &value = meteringDiagnostics[i];
+        expiredClusters[expiredCount] = value.cluster;
+        expiredAttributes[expiredCount] = value.attribute;
+        expiredSequences[expiredCount++] = expiredResponse ? meteringSequences[value.cluster == meteringDiagnostics[0].cluster ? 0 : 1] : 0;
+        value.status = 0xFE;
+      }
+    if (!meteringPending) meteringReadStep = 2;
+    meteringPending = 0;
+    meteringReadAt = millis();
+  }
+  portEXIT_CRITICAL(&readingsLock);
+  for (uint8_t i = 0; i < expiredCount; ++i)
+    SUPLA_LOG_DEBUG("Zigbee Meter: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X EP=%u cluster=0x%04X attribute=0x%04X seq=%u Read %s timeout",
+                    static_cast<unsigned long>(millis()), expiredIeee[7], expiredIeee[6], expiredIeee[5], expiredIeee[4],
+                    expiredIeee[3], expiredIeee[2], expiredIeee[1], expiredIeee[0], expiredEndpoint,
+                    expiredClusters[i], expiredAttributes[i], expiredSequences[i], expiredResponse ? "response" : "send");
+
+  portENTER_CRITICAL(&readingsLock);
+  const int previousMeter = findRecord(meteringIeee, meteringEndpoint, MeasurementType::ElectricityMeter);
+  portEXIT_CRITICAL(&readingsLock);
+  for (uint8_t offset = 0; offset < recordCount; ++offset) {
+    const uint8_t i = (previousMeter + 1 + offset) % recordCount;
     auto *meter = electricityMeters[i];
     if (!meter) continue;
     MeterReading reading;
     portENTER_CRITICAL(&readingsLock);
     reading = meterReadings[i];
     meterReadings[i].pending = false;
+    const bool meteringIdle = meteringReadStep == 2 && !meteringPending;
     portEXIT_CRITICAL(&readingsLock);
-    if (!reading.requested && (!reading.refreshAt || millis() - reading.refreshAt >= 1000) && meteringReadStep == 2) {
+    if (!reading.requested && (!reading.refreshAt || millis() - reading.refreshAt >= 1000) && meteringIdle) {
       for (uint8_t j = 0; j < ZigbeeInterview::deviceCount(); ++j) {
         ZigbeeInterview::NetworkDevice device = {};
         if (!ZigbeeInterview::getNetworkDevice(j, &device) ||
@@ -2723,7 +2811,8 @@ void loop() {
              device.state == ZigbeeInterview::NetworkState::Rejoined) &&
             requestMeteringDiagnostics(records[i].ieee, records[i].endpoint, 0xFFFF, 0, true)) {
           portENTER_CRITICAL(&readingsLock);
-          meterReadings[i].requested = true;
+          if (meterReadings[i].refreshAt == reading.refreshAt)
+            meterReadings[i].requested = true;
           portEXIT_CRITICAL(&readingsLock);
         }
         break;
@@ -2744,35 +2833,59 @@ void loop() {
       meter->setFwdActEnergy(0, reading.raw[3] * reading.multiplier[3] * 100000 / reading.divisor[3]);
   }
 
-  if (meteringReadStep < 2 && !(meteringClusters & (1 << meteringReadStep)))
-    ++meteringReadStep;
-  if (meteringReadStep < 2 && isReady() && esp_zb_lock_acquire(0)) {
-    const uint16_t nwk = esp_zb_address_short_by_ieee(meteringIeee);
-    if (nwk != 0xFFFF) {
-      const uint16_t cluster = meteringDiagnostics[meteringReadStep == 0 ? 0 : 9].cluster;
-      static uint8_t sequence = 0;
-      uint8_t payload[21] = {0x00, sequence++, 0x00};
-      uint8_t length = 3;
+  portENTER_CRITICAL(&readingsLock);
+  const bool meteringReady = meteringReadStep < 2 && !meteringPending;
+  portEXIT_CRITICAL(&readingsLock);
+  if (meteringReady && isReady() && esp_zb_lock_acquire(0)) {
+    uint8_t ieee[8] = {}, sourceEndpoint = 0, step = 2;
+    uint16_t cluster = 0, attributes = 0;
+    static uint8_t sequence = 0;
+    uint8_t payload[21] = {0x00, 0, 0x00}, length = 3;
+    portENTER_CRITICAL(&readingsLock);
+    if (!meteringPending && meteringReadStep < 2 && !(meteringClusters & (1 << meteringReadStep)))
+      ++meteringReadStep;
+    if (!meteringPending && meteringReadStep < 2) {
+      step = meteringReadStep;
+      memcpy(ieee, meteringIeee, 8);
+      sourceEndpoint = meteringEndpoint;
+      cluster = meteringDiagnostics[step == 0 ? 0 : 9].cluster;
+      payload[1] = sequence++;
       for (uint8_t i = 0; i < meteringDiagnosticCount; ++i) {
         const auto &value = meteringDiagnostics[i];
         if (value.cluster == cluster) {
           payload[length++] = value.attribute;
           payload[length++] = value.attribute >> 8;
+          attributes |= 1U << i;
         }
       }
-      portENTER_CRITICAL(&readingsLock);
-      meteringSequences[meteringReadStep] = payload[1];
-      meteringSent |= 1 << meteringReadStep;
-      portEXIT_CRITICAL(&readingsLock);
-      if (!sendZclLocked(nwk, meteringEndpoint, cluster, payload, length)) {
-        portENTER_CRITICAL(&readingsLock);
-        for (auto &value : meteringDiagnostics)
-          if (value.cluster == cluster) value.status = 0xFE;
-        portEXIT_CRITICAL(&readingsLock);
-      }
-      meteringReadStep = meteringDiagnosticCount == 1 ? 2 : meteringReadStep + 1;
+      meteringSequences[step] = payload[1];
+      meteringSent |= 1 << step;
+      meteringPending = attributes;
+      meteringReadAt = millis();
     }
-    esp_zb_lock_release();
+    portEXIT_CRITICAL(&readingsLock);
+    if (step < 2) {
+      const uint16_t nwk = esp_zb_address_short_by_ieee(ieee);
+      const bool sent = nwk != 0xFFFF && sendZclLocked(nwk, sourceEndpoint, cluster, payload, length);
+      portENTER_CRITICAL(&readingsLock);
+      if (!sent) {
+        for (uint8_t i = 0; i < meteringDiagnosticCount; ++i)
+          if (attributes & (1U << i)) meteringDiagnostics[i].status = 0xFE;
+        meteringPending = 0;
+        meteringSent &= ~(1 << step);
+      }
+      meteringReadStep = meteringDiagnosticCount == 1 ? 2 : step + 1;
+      portEXIT_CRITICAL(&readingsLock);
+      esp_zb_lock_release();
+      for (uint8_t i = 3; i < length; i += 2)
+        SUPLA_LOG_DEBUG("Zigbee Meter: t=%lu ms IEEE=%02X%02X%02X%02X%02X%02X%02X%02X NWK=0x%04X EP=%u cluster=0x%04X attribute=0x%04X seq=%u TX Read SDK=%s",
+                        static_cast<unsigned long>(millis()), ieee[7], ieee[6], ieee[5], ieee[4],
+                        ieee[3], ieee[2], ieee[1], ieee[0], nwk, sourceEndpoint, cluster,
+                        payload[i] | (static_cast<uint16_t>(payload[i + 1]) << 8), payload[1],
+                        sent ? "accepted" : (nwk == 0xFFFF ? "unknown NWK" : "failed"));
+    } else {
+      esp_zb_lock_release();
+    }
   }
 
   for (uint8_t i = 0; i < ZigbeeInterview::deviceCount(); ++i) {
