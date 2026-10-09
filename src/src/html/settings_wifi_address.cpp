@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "settings_views.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include <supla/network/netif_config.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/config.h>
@@ -215,4 +214,3 @@ void sendEthernetNetworkAddress(Supla::WebSender* sender) {
 
 }
 }
-#endif

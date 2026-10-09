@@ -11,10 +11,8 @@ class CustomHtmlGenerator : public HtmlGenerator {
 
   virtual void sendPageBegin(Supla::WebSender *sender);
   virtual void sendPageEnd(Supla::WebSender *sender);
-#ifdef SUPLA_SETTINGS_PAGES
   void sendForm(Supla::WebSender *sender) override;
   void sendJavascript(Supla::WebSender *sender) override;
-#endif
 };
 
 }  // namespace Supla

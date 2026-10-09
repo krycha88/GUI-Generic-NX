@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "settings_views.h"
-#if defined(SUPLA_SETTINGS_PAGES) && defined(SUPLA_HVAC)
+#if defined(SUPLA_HVAC)
 #include "settings_fields.h"
 #include "../network/flash_web.h"
 #include <supla/channels/channel.h>

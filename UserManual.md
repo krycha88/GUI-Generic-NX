@@ -2,7 +2,7 @@
 
 ## Separate WWW settings pages
 
-Enable `-D SUPLA_SETTINGS_PAGES` to use project-owned settings views:
+Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
 ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_RMII` also provide `/ethernet`.
 Each settings form has one SAVE button and saves only its own controls.
@@ -15,8 +15,30 @@ are unchanged; no persistent settings are added.
 
 The views are in `src/src/html/settings_*.cpp`. They reuse library configuration
 handlers and the existing Wi-Fi scan cache. Forms require authentication
-according to the existing server rules and a valid CSRF token. Removing the
-flag restores the previous settings layout and handlers.
+according to the existing server rules and a valid CSRF token. The former
+`SUPLA_SETTINGS_PAGES` switch and legacy layout branches have been removed.
+The pre-build script `scripts/patch_supla_device.py` remains required: the three
+patches in `patches/` now disable the replaced library HTML unconditionally.
+
+### Restoring the previous interface
+
+Keep this migration as a separate commit. To restore the previous version,
+run `git revert <migration-commit>` with a clean working tree. The migration
+includes the project views, PlatformIO flags, patches and their tracked
+`lib/supla-device` targets, so reverting it restores these files together.
+Do not revert only `platformio.ini` or only the patch files. Reverting the
+migration restores the switch with its previous enabled default; remove
+`-D SUPLA_SETTINGS_PAGES` afterwards if you want the legacy interface.
+
+If the library was replaced or patched separately after the migration,
+restore the affected files to the matching reverted commit before building.
+Preserve any independent library edits first. Do not apply the old patches
+on top of the new patch state. For an external clean library copy, use the
+patches from the selected project revision in this order: settings-pages,
+unused-html, beta-html; undo them in reverse order. The pre-build script
+checks the selected patches and refuses incompatible library states.
+Firmware already running on the device changes only after rebuilding and
+uploading the restored version; no configuration format migration is needed.
 
 ## OLED HVAC schedule selection
 
@@ -33,7 +55,7 @@ configuration keys or blobs. The panel menu labels and prompts are in English.
 
 ## HVAC absolute temperature limits
 
-With `SUPLA_HVAC` and `SUPLA_SETTINGS_PAGES`, `/hvac` includes an
+With `SUPLA_HVAC`, `/hvac` includes an
 "Absolute temperature limits" section for ROOM min/max and AUX min/max.
 These bounds are separate from auxiliary temperature setpoints. Each minimum
 must be lower than its maximum; invalid values or conflicting configured

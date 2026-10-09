@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef SUPLA_SETTINGS_PAGES
 #include <supla/network/html/wifi_parameters.h>
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
@@ -86,4 +85,3 @@ class SettingsHvacParameters : public HvacParameters {
 
 }
 }
-#endif

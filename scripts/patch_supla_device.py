@@ -24,20 +24,20 @@ try:
     for patch_name in patch_names:
         patch_path = project_dir / "patches" / patch_name
         if not patch_path.is_file():
-            raise RuntimeError(f"Missing SUPLA_SETTINGS_PAGES patch: {patch_path}")
+            raise RuntimeError(f"Missing Settings pages patch: {patch_path}")
         if apply_patch(patch_path, "--reverse", "--check").returncode == 0:
-            print(f"SUPLA_SETTINGS_PAGES: {patch_name} already applied")
+            print(f"Settings pages: {patch_name} already applied")
         else:
             check = apply_patch(patch_path, "--check")
             if check.returncode != 0:
                 raise RuntimeError(
-                    "SUPLA_SETTINGS_PAGES patch conflicts with lib/supla-device. "
+                    "Settings pages patch conflicts with lib/supla-device. "
                     f"Update patches/{patch_name} for this "
                     "library version.\n" + check.stderr
                 )
             result = apply_patch(patch_path)
             if result.returncode != 0:
                 raise RuntimeError(result.stderr)
-            print(f"SUPLA_SETTINGS_PAGES: {patch_name} applied")
+            print(f"Settings pages: {patch_name} applied")
 except (OSError, RuntimeError) as error:
     raise RuntimeError(f"Cannot prepare lib/supla-device: {error}") from error

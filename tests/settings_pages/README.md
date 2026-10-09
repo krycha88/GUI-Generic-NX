@@ -1,4 +1,4 @@
-# Testy SUPLA_SETTINGS_PAGES
+# Testy domyślnych stron ustawień
 
 ## Lokalne testy patchy
 
@@ -22,7 +22,7 @@ i nie łączy się z urządzeniem. Wynik jest w kroku **Run patch tests**.
 
 Skrypt `device_forms.py` wymaga zainstalowanego Playwright dla Python i jego
 przeglądarki Chromium. Nie instaluje zależności automatycznie. Używaj urządzenia
-testowego z firmware zawierającym SUPLA_SETTINGS_PAGES, poza trybem konfiguracji.
+testowego z firmware używającym domyślnych osobnych stron, poza trybem konfiguracji.
 W trybie konfiguracji restart i kontrola dostępności mogą zachowywać się inaczej.
 
 Odczyt stron, formularzy, tokenów CSRF i markerów:

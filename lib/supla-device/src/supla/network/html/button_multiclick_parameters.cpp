@@ -23,34 +23,7 @@ ButtonMulticlickParameters::~ButtonMulticlickParameters() {
 }
 
 void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) {
-    uint32_t value = 300;  // default value
-    cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &value);
-    if (value < 200) {
-      value = 200;
-    } else if (value > 10000) {
-      value = 10000;
-    }
-
-    sender->labeledField(
-        Supla::ConfigTag::BtnMulticlickTag,
-        "Multiclick detection time [s]",
-        [&]() {
-          sender->numberInput(
-              Supla::ConfigTag::BtnMulticlickTag,
-              {
-                  .min = fixed(200, 3),
-                  .max = fixed(10000, 3),
-                  .value = fixed(static_cast<int>(value), 3),
-                  .step = fixed(100, 3),
-              });
-        });
-  }
-#else
   (void)sender;
-#endif
 }
 
 bool ButtonMulticlickParameters::handleResponse(const char* key,

@@ -1,248 +1,1728 @@
-diff --git a/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp b/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp
-index fa180d2..b821725 100644
 --- a/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/button_hold_time_parameters.cpp
-@@ -18,6 +18,7 @@ ButtonHoldTimeParameters::ButtonHoldTimeParameters(uint32_t defaultHoldTime)
+@@ -18,30 +18,7 @@
  }
  
  void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (cfg) {
-     uint32_t value = defaultHoldTime;  // default value
-@@ -42,6 +43,9 @@ void ButtonHoldTimeParameters::send(Supla::WebSender* sender) {
-               });
-         });
-   }
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (cfg) {
+-    uint32_t value = defaultHoldTime;  // default value
+-    cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &value);
+-    if (value < 200) {
+-      value = 200;
+-    } else if (value > 10000) {
+-      value = 10000;
+-    }
+-
+-    sender->labeledField(
+-        Supla::ConfigTag::BtnHoldTag,
+-        "Hold detection time [s]",
+-        [&]() {
+-          sender->numberInput(
+-              Supla::ConfigTag::BtnHoldTag,
+-              {
+-                  .min = fixed(200, 3),
+-                  .max = fixed(10000, 3),
+-                  .value = fixed(static_cast<int>(value), 3),
+-                  .step = fixed(100, 3),
+-              });
+-        });
+-  }
 +  (void)sender;
-+#endif
  }
  
  bool ButtonHoldTimeParameters::handleResponse(const char* key,
-diff --git a/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp b/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp
-index b5c1032..66c6c32 100644
 --- a/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/button_multiclick_parameters.cpp
-@@ -23,6 +23,7 @@ ButtonMulticlickParameters::~ButtonMulticlickParameters() {
+@@ -23,30 +23,7 @@
  }
  
  void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (cfg) {
-     uint32_t value = 300;  // default value
-@@ -47,6 +48,9 @@ void ButtonMulticlickParameters::send(Supla::WebSender* sender) {
-               });
-         });
-   }
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (cfg) {
+-    uint32_t value = 300;  // default value
+-    cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &value);
+-    if (value < 200) {
+-      value = 200;
+-    } else if (value > 10000) {
+-      value = 10000;
+-    }
+-
+-    sender->labeledField(
+-        Supla::ConfigTag::BtnMulticlickTag,
+-        "Multiclick detection time [s]",
+-        [&]() {
+-          sender->numberInput(
+-              Supla::ConfigTag::BtnMulticlickTag,
+-              {
+-                  .min = fixed(200, 3),
+-                  .max = fixed(10000, 3),
+-                  .value = fixed(static_cast<int>(value), 3),
+-                  .step = fixed(100, 3),
+-              });
+-        });
+-  }
 +  (void)sender;
-+#endif
  }
  
  bool ButtonMulticlickParameters::handleResponse(const char* key,
-diff --git a/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp b/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp
-index a3e1de2..8bc7d50 100644
 --- a/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/ethernet_parameters.cpp
-@@ -19,6 +19,7 @@ EthernetParameters::EthernetParameters()
+@@ -19,34 +19,7 @@
  EthernetParameters::~EthernetParameters() {
  }
  void EthernetParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (cfg) {
-     const char ethEn[] = "eth_en";    // HTML field
-@@ -47,6 +48,9 @@ void EthernetParameters::send(Supla::WebSender* sender) {
- 
-     netifParameters.send(sender);
-   }
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (cfg) {
+-    const char ethEn[] = "eth_en";    // HTML field
+-    uint8_t ethDisabled = 0;
+-    cfg->getUInt8(Supla::EthDisableTag, &ethDisabled);
+-
+-    sender->tag("h3").body("Ethernet Settings");
+-    sender->labeledField(
+-        ethEn,
+-        "Enable Ethernet",
+-        [&]() {
+-          sender->tag("label").body([&]() {
+-            sender->tag("span").attr("class", "switch").body([&]() {
+-              auto input = sender->voidTag("input");
+-              input.attr("type", "checkbox");
+-              input.attr("value", "on");
+-              input.attrIf("checked", ethDisabled == 0);
+-              input.attr("name", ethEn);
+-              input.attr("id", ethEn);
+-              input.finish();
+-              sender->tag("span").attr("class", "slider").body([]() {});
+-            });
+-          });
+-        },
+-        "form-field right-checkbox");
+-
+-    netifParameters.send(sender);
+-  }
 +  (void)sender;
-+#endif
  }
  
  bool EthernetParameters::handleResponse(const char* key, const char* value) {
-diff --git a/lib/supla-device/src/supla/network/html/hvac_parameters.cpp b/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
-index dc71a86..b3de0f0 100644
 --- a/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
-@@ -16,6 +16,7 @@
+@@ -16,96 +16,6 @@
  
  using Supla::Html::HvacParameters;
  
-+#ifndef SUPLA_SETTINGS_PAGES
- namespace {
- 
- template <typename Fn>
-@@ -106,6 +107,7 @@ void emitIntField(Supla::WebSender* sender,
- }
- 
- }  // namespace
-+#endif
+-namespace {
+-
+-template <typename Fn>
+-void emitSelectField(Supla::WebSender* sender,
+-                     const char* key,
+-                     const char* label,
+-                     Fn&& fill,
+-                     bool disabled = false,
+-                     bool hidden = false) {
+-  sender->labeledField(key, label, [&]() {
+-    auto select = sender->selectTag(key, key);
+-    select.attrIf("disabled", disabled);
+-    select.attrIf("hidden", hidden);
+-    select.body(fill);
+-  });
+-}
+-
+-void emitSwitchField(Supla::WebSender* sender,
+-                     const char* key,
+-                     const char* label,
+-                     bool checked,
+-                     bool readonly,
+-                     const char* onchange) {
+-  sender->formField(
+-      [&]() {
+-        sender->labelFor(key, label);
+-        auto wrapper = sender->tag("label");
+-        wrapper.body([&]() {
+-          auto switchTag = sender->tag("span");
+-          switchTag.attr("class", "switch");
+-          switchTag.body([&]() {
+-            auto input = sender->voidTag("input");
+-            input.attr("type", "checkbox");
+-            input.attr("value", "on");
+-            input.attrIf("checked", checked);
+-            input.attrIf("readonly", readonly);
+-            input.attr("name", key);
+-            input.attr("id", key);
+-            if (onchange != nullptr) {
+-              input.attr("onchange", onchange);
+-            }
+-            input.finish();
+-            sender->tag("span").attr("class", "slider").body("");
+-          });
+-        });
+-      },
+-      "form-field right-checkbox");
+-}
+-
+-template <typename ValueGetter>
+-void emitNumberField(Supla::WebSender* sender,
+-                     const char* key,
+-                     const char* label,
+-                     ValueGetter&& valueGetter,
+-                     bool readonly = false) {
+-  sender->labeledField(key, label, [&]() {
+-    auto input = sender->voidTag("input");
+-    input.attr("type", "number");
+-    input.attr("step", "0.1");
+-    input.attrIf("readonly", readonly);
+-    input.attr("name", key);
+-    input.attr("id", key);
+-    auto value = valueGetter();
+-    if (value != INT16_MIN) {
+-      char buf[32] = {};
+-      snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(value) / 100.0);
+-      input.attr("value", buf);
+-    }
+-    input.finish();
+-  });
+-}
+-
+-template <typename ValueGetter>
+-void emitIntField(Supla::WebSender* sender,
+-                  const char* key,
+-                  const char* label,
+-                  ValueGetter&& valueGetter,
+-                  bool readonly = false) {
+-  sender->labeledField(key, label, [&]() {
+-    auto input = sender->voidTag("input");
+-    input.attr("type", "number");
+-    input.attrIf("readonly", readonly);
+-    input.attr("name", key);
+-    input.attr("id", key);
+-    input.attr("value", valueGetter());
+-    input.finish();
+-  });
+-}
+-
+-}  // namespace
  
  HvacParameters::HvacParameters(Supla::Control::HvacBase* hvac)
      : HtmlElement(HTML_SECTION_FORM), hvac(hvac) {
-@@ -119,6 +121,7 @@ void HvacParameters::setHvacPtr(Supla::Control::HvacBase* hvac) {
+@@ -119,618 +29,7 @@
  }
  
  void HvacParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (hvac == nullptr || cfg == nullptr) {
-     return;
-@@ -731,6 +734,9 @@ void HvacParameters::send(Supla::WebSender* sender) {
-   emitNumberField(sender, key, "Above alarm [°C]",
-                   [&]() { return hvac->getTemperatureAboveAlarm(); });
-   */
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (hvac == nullptr || cfg == nullptr) {
+-    return;
+-  }
+-
+-  char key[16] = {};
+-  int32_t channelFunc = hvac->getChannel()->getDefaultFunction();
+-
+-  char tmp[100] = {};
+-  snprintf(tmp, sizeof(tmp), "Thermostat #%d", hvac->getChannelNumber());
+-  char auxSettingsKey[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+-  hvac->generateKey(auxSettingsKey, "aux_box");
+-  char antiFreezeSettingsKey[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+-  hvac->generateKey(antiFreezeSettingsKey, "af_box");
+-
+-  sender->send("</div><div class=\"box\">");
+-  sender->tag("h3").body(tmp);
+-
+-  hvac->generateKey(key, "fnc");
+-  emitSelectField(sender, key, "Channel function", [&]() {
+-    if (hvac->isFunctionSupported(SUPLA_CHANNELFNC_HVAC_THERMOSTAT)) {
+-      sender->selectOption(SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+-                           "Room thermostat",
+-                           channelFunc == SUPLA_CHANNELFNC_HVAC_THERMOSTAT);
+-    }
+-    if (hvac->isFunctionSupported(SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER)) {
+-      sender->selectOption(
+-          SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER,
+-          "Domestic hot water",
+-          channelFunc == SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER);
+-    }
+-    if (hvac->isFunctionSupported(SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL)) {
+-      sender->selectOption(
+-          SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL,
+-          "Heat + cool",
+-          channelFunc == SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL);
+-    }
+-    if (hvac->isFunctionSupported(
+-            SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL)) {
+-      sender->selectOption(
+-          SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL,
+-          "Differential",
+-          channelFunc == SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL);
+-    }
+-  });
+-
+-  if (hvac->getChannelFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT &&
+-      !hvac->parameterFlags.SubfunctionHidden) {
+-    hvac->generateKey(key, "subfnc");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Room thermostat function",
+-        [&]() {
+-          sender->selectOption(SUPLA_HVAC_SUBFUNCTION_HEAT,
+-                               "Heat",
+-                               hvac->isHeatingSubfunction());
+-          sender->selectOption(SUPLA_HVAC_SUBFUNCTION_COOL,
+-                               "Cool",
+-                               hvac->isCoolingSubfunction());
+-        },
+-        hvac->parameterFlags.SubfunctionReadonly);
+-  }
+-
+-  int hvacCount = 0;
+-  int pumpCount = 0;
+-  int hocsCount = 0;
+-  for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-       ch = ch->next()) {
+-    auto channelType = ch->getChannelType();
+-    if (channelType == SUPLA_CHANNELTYPE_HVAC) {
+-      hvacCount++;
+-    } else if (channelType == SUPLA_CHANNELTYPE_RELAY) {
+-      auto relayFunction = ch->getDefaultFunction();
+-      if (relayFunction == SUPLA_CHANNELFNC_PUMPSWITCH) {
+-        pumpCount++;
+-      } else if (relayFunction == SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH) {
+-        hocsCount++;
+-      }
+-    }
+-  }
+-
+-  if (hvacCount > 1 && !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
+-    hvac->generateKey(key, "master");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Master thermostat",
+-        [&]() {
+-          sender->selectOption(-1, "Not set", !hvac->isMasterThermostatSet());
+-          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-               ch = ch->next()) {
+-            int channelNumber = ch->getChannelNumber();
+-            auto channelType = ch->getChannelType();
+-            if (channelType == SUPLA_CHANNELTYPE_HVAC &&
+-                channelNumber != hvac->getChannelNumber()) {
+-              auto el =
+-                  Supla::Element::getElementByChannelNumber(channelNumber);
+-              auto otherHvac = reinterpret_cast<Supla::Control::HvacBase*>(el);
+-              if (!otherHvac->isMasterThermostatSet()) {
+-                char buf[100] = {};
+-                snprintf(buf, sizeof(buf), "Thermostat #%d", channelNumber);
+-                sender->selectOption(
+-                    channelNumber,
+-                    buf,
+-                    hvac->getMasterThermostatChannelNo() == channelNumber);
+-              }
+-            }
+-          }
+-        },
+-        hvac->parameterFlags.MasterThermostatChannelNoReadonly);
+-  }
+-
+-  auto hvacMode = hvac->getChannel()->getHvacMode();
+-  hvac->generateKey(key, "hvac_mode");
+-  emitSelectField(sender, key, "Mode", [&]() {
+-    if (hvac->isModeSupported(SUPLA_HVAC_MODE_OFF)) {
+-      sender->selectOption(SUPLA_HVAC_MODE_OFF,
+-                           "Off",
+-                           hvacMode == SUPLA_HVAC_MODE_OFF &&
+-                               !hvac->getChannel()->isHvacFlagWeeklySchedule());
+-    }
+-    if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT)) {
+-      sender->selectOption(SUPLA_HVAC_MODE_HEAT,
+-                           "Heat",
+-                           hvacMode == SUPLA_HVAC_MODE_HEAT &&
+-                               !hvac->getChannel()->isHvacFlagWeeklySchedule());
+-    }
+-    if (hvac->isModeSupported(SUPLA_HVAC_MODE_COOL)) {
+-      sender->selectOption(
+-          SUPLA_HVAC_MODE_COOL, "Cool", hvacMode == SUPLA_HVAC_MODE_COOL);
+-    }
+-    if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT_COOL)) {
+-      sender->selectOption(SUPLA_HVAC_MODE_HEAT_COOL,
+-                           "Heat + cool",
+-                           hvacMode == SUPLA_HVAC_MODE_HEAT_COOL &&
+-                               !hvac->getChannel()->isHvacFlagWeeklySchedule());
+-    }
+-    if (hvac->isModeSupported(SUPLA_HVAC_MODE_CMD_TURN_ON)) {
+-      sender->selectOption(SUPLA_HVAC_MODE_CMD_TURN_ON, "Turn on", false);
+-    }
+-    if (hvac->isModeSupported(SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE)) {
+-      sender->selectOption(SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE,
+-                           "Weekly schedule",
+-                           hvac->getChannel()->isHvacFlagWeeklySchedule());
+-    }
+-  });
+-
+-  if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT)) {
+-    hvac->generateKey(key, "t_min");
+-    emitNumberField(sender, key, "Heating temperature setpoint [°C]", [&]() {
+-      return hvac->getTemperatureSetpointHeat();
+-    });
+-  }
+-
+-  if (hvac->isModeSupported(SUPLA_HVAC_MODE_COOL)) {
+-    hvac->generateKey(key, "t_max");
+-    emitNumberField(sender, key, "Cooling temperature setpoint [°C]", [&]() {
+-      return hvac->getTemperatureSetpointCool();
+-    });
+-  }
+-
+-  sender->tag("h2").body("Thermometers configuration");
+-
+-  if (!hvac->parameterFlags.MainThermometerChannelNoHidden) {
+-    hvac->generateKey(key, "t_main");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Main thermometer channel number",
+-        [&]() {
+-          sender->selectOption(
+-              hvac->getChannelNumber(),
+-              "Not set",
+-              hvac->getMainThermometerChannelNo() == hvac->getChannelNumber());
+-          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-               ch = ch->next()) {
+-            int channelNumber = ch->getChannelNumber();
+-            auto channelType = ch->getChannelType();
+-            if (channelType == SUPLA_CHANNELTYPE_THERMOMETER ||
+-                channelType == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
+-              char buf[100] = {};
+-              snprintf(buf, sizeof(buf), "Thermometer #%d", channelNumber);
+-              sender->selectOption(
+-                  channelNumber,
+-                  buf,
+-                  hvac->getMainThermometerChannelNo() == channelNumber);
+-            }
+-          }
+-        },
+-        hvac->parameterFlags.MainThermometerChannelNoReadonly,
+-        hvac->parameterFlags.MainThermometerChannelNoHidden);
+-  }
+-
+-  if (!hvac->parameterFlags.AuxThermometerChannelNoHidden) {
+-    hvac->generateKey(key, "t_aux");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Auxiliary thermometer channel number",
+-        [&]() {
+-          sender->selectOption(
+-              hvac->getChannelNumber(),
+-              "Not set",
+-              hvac->getAuxThermometerChannelNo() == hvac->getChannelNumber());
+-          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-               ch = ch->next()) {
+-            int channelNumber = ch->getChannelNumber();
+-            auto channelType = ch->getChannelType();
+-            if (channelType == SUPLA_CHANNELTYPE_THERMOMETER ||
+-                channelType == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
+-              char buf[100] = {};
+-              snprintf(buf, sizeof(buf), "Thermometer #%d", channelNumber);
+-              sender->selectOption(
+-                  channelNumber,
+-                  buf,
+-                  hvac->getAuxThermometerChannelNo() == channelNumber);
+-            }
+-          }
+-        },
+-        hvac->parameterFlags.AuxThermometerChannelNoReadonly,
+-        hvac->parameterFlags.AuxThermometerChannelNoHidden);
+-  }
+-
+-  if (!hvac->parameterFlags.AuxThermometerTypeHidden) {
+-    hvac->generateKey(key, "t_aux_type");
+-    auto tSecType = hvac->getAuxThermometerType();
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Auxiliary thermometer type",
+-        [&]() {
+-          sender->selectOption(
+-              SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET,
+-              "Not set",
+-              tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET);
+-          sender->selectOption(
+-              SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED,
+-              "Disabled",
+-              tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED);
+-          sender->selectOption(
+-              SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR,
+-              "Floor",
+-              tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR);
+-          sender->selectOption(
+-              SUPLA_HVAC_AUX_THERMOMETER_TYPE_WATER,
+-              "Water",
+-              tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_WATER);
+-          sender->selectOption(
+-              SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_COOLER,
+-              "Generic cooler",
+-              tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_COOLER);
+-          sender->selectOption(
+-              SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_HEATER,
+-              "Generic heater",
+-              tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_HEATER);
+-        },
+-        hvac->parameterFlags.AuxThermometerTypeReadonly,
+-        hvac->parameterFlags.AuxThermometerTypeHidden);
+-  }
+-
+-  if (!hvac->parameterFlags.AuxMinMaxSetpointEnabledHidden) {
+-    hvac->generateKey(key, "aux_ctrl");
+-    char auxChangeFn[48] = {};
+-    char auxOnChange[52] = {};
+-    snprintf(auxChangeFn,
+-             sizeof(auxChangeFn),
+-             "auxSetpointEnabledChange_%d",
+-             hvac->getChannelNumber());
+-    snprintf(auxOnChange, sizeof(auxOnChange), "%s()", auxChangeFn);
+-    emitSwitchField(sender,
+-                    key,
+-                    "Enable auxiliary min. and max. setpoints",
+-                    hvac->isAuxMinMaxSetpointEnabled(),
+-                    hvac->parameterFlags.AuxMinMaxSetpointEnabledReadonly,
+-                    auxOnChange);
+-
+-    sender->send(
+-        "<script>"
+-        "function ");
+-    sender->send(auxChangeFn);
+-    sender->send(
+-        "(){"
+-        "var e=document.getElementById(\"");
+-    sender->send(key);
+-    sender->send(
+-        "\"),"
+-        "c=document.getElementById(\"");
+-    sender->send(auxSettingsKey);
+-    sender->send(
+-        "\"),"
+-        "l=e.checked?\"block\":\"none\";"
+-        "c.style.display=l;}"
+-        "</script>");
+-  }
+-
+-  if (!hvac->parameterFlags.TemperaturesAuxMinSetpointHidden ||
+-      !hvac->parameterFlags.TemperaturesAuxMaxSetpointHidden) {
+-    sender->toggleBox(
+-        auxSettingsKey, hvac->isAuxMinMaxSetpointEnabled(), [&]() {
+-          if (!hvac->parameterFlags.TemperaturesAuxMinSetpointHidden) {
+-            hvac->generateKey(key, "t_aux_min");
+-            emitNumberField(
+-                sender,
+-                key,
+-                "Aux min. temperature setpoint [°C]",
+-                [&]() { return hvac->getTemperatureAuxMinSetpoint(); },
+-                hvac->parameterFlags.TemperaturesAuxMinSetpointReadonly);
+-          }
+-
+-          if (!hvac->parameterFlags.TemperaturesAuxMaxSetpointHidden) {
+-            hvac->generateKey(key, "t_aux_max");
+-            emitNumberField(
+-                sender,
+-                key,
+-                "Aux max. temperature setpoint [°C]",
+-                [&]() { return hvac->getTemperatureAuxMaxSetpoint(); },
+-                hvac->parameterFlags.TemperaturesAuxMaxSetpointReadonly);
+-          }
+-        });
+-  }
+-
+-  if (!hvac->parameterFlags.AntiFreezeAndOverheatProtectionEnabledHidden) {
+-    sender->tag("h2").body("Anti freeze and overheat protection");
+-    hvac->generateKey(key, "anti_freeze");
+-    char antiFreezeChangeFn[48] = {};
+-    char antiFreezeOnChange[52] = {};
+-    snprintf(antiFreezeChangeFn,
+-             sizeof(antiFreezeChangeFn),
+-             "antiFreezeAndHeatProtectionChange_%d",
+-             hvac->getChannelNumber());
+-    snprintf(antiFreezeOnChange,
+-             sizeof(antiFreezeOnChange),
+-             "%s()",
+-             antiFreezeChangeFn);
+-    emitSwitchField(
+-        sender,
+-        key,
+-        "Enable anti-freeze and overheat protection",
+-        hvac->isAntiFreezeAndHeatProtectionEnabled(),
+-        hvac->parameterFlags.AntiFreezeAndOverheatProtectionEnabledReadonly,
+-        antiFreezeOnChange);
+-
+-    sender->send(
+-        "<script>"
+-        "function ");
+-    sender->send(antiFreezeChangeFn);
+-    sender->send(
+-        "(){"
+-        "var e=document.getElementById(\"");
+-    sender->send(key);
+-    sender->send(
+-        "\"),"
+-        "c=document.getElementById(\"");
+-    sender->send(antiFreezeSettingsKey);
+-    sender->send(
+-        "\"),"
+-        "l=e.checked?\"block\":\"none\";"
+-        "c.style.display=l;}"
+-        "</script>");
+-  }
+-
+-  if (!hvac->parameterFlags.TemperaturesFreezeProtectionHidden ||
+-      !hvac->parameterFlags.TemperaturesHeatProtectionHidden) {
+-    sender->toggleBox(
+-        antiFreezeSettingsKey,
+-        hvac->isAntiFreezeAndHeatProtectionEnabled(),
+-        [&]() {
+-          if (!hvac->parameterFlags.TemperaturesFreezeProtectionHidden) {
+-            hvac->generateKey(key, "t_freeze");
+-            emitNumberField(
+-                sender,
+-                key,
+-                "Freeze protection [°C]",
+-                [&]() { return hvac->getTemperatureFreezeProtection(); },
+-                hvac->parameterFlags.TemperaturesFreezeProtectionReadonly);
+-          }
+-
+-          if (!hvac->parameterFlags.TemperaturesHeatProtectionHidden) {
+-            hvac->generateKey(key, "t_heat");
+-            emitNumberField(
+-                sender,
+-                key,
+-                "Overheat protection [°C]",
+-                [&]() { return hvac->getTemperatureHeatProtection(); },
+-                hvac->parameterFlags.TemperaturesHeatProtectionReadonly);
+-          }
+-        });
+-  }
+-
+-  sender->tag("h2").body("Behavior settings");
+-
+-  int countSensors = 0;
+-  int sensorId = 0;
+-  for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-       ch = ch->next()) {
+-    auto channelType = ch->getChannelType();
+-    if (channelType == SUPLA_CHANNELTYPE_BINARYSENSOR) {
+-      countSensors++;
+-      sensorId = ch->getChannelNumber();
+-    }
+-  }
+-  if (countSensors > 0 && !hvac->parameterFlags.BinarySensorChannelNoHidden) {
+-    hvac->generateKey(key, "sensor");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Turn off based on sensor state",
+-        [&]() {
+-          sender->selectOption(
+-              hvac->getChannelNumber(),
+-              "Disabled",
+-              hvac->getBinarySensorChannelNo() == hvac->getChannelNumber());
+-          if (countSensors == 1) {
+-            sender->selectOption(sensorId,
+-                                 "Enabled",
+-                                 hvac->getBinarySensorChannelNo() == sensorId);
+-          } else {
+-            for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-                 ch = ch->next()) {
+-              auto channelType = ch->getChannelType();
+-              if (channelType == SUPLA_CHANNELTYPE_BINARYSENSOR) {
+-                char buf[100] = {};
+-                auto channelNumber = ch->getChannelNumber();
+-                snprintf(buf, sizeof(buf), "Use sensor #%d", channelNumber);
+-                sender->selectOption(
+-                    channelNumber,
+-                    buf,
+-                    hvac->getBinarySensorChannelNo() == channelNumber);
+-              }
+-            }
+-          }
+-        },
+-        hvac->parameterFlags.BinarySensorChannelNoReadonly);
+-  }
+-
+-  if (pumpCount > 0 && !hvac->parameterFlags.PumpSwitchHidden) {
+-    hvac->generateKey(key, "pump");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Pump switch",
+-        [&]() {
+-          sender->selectOption(-1, "Not set", !hvac->isPumpSwitchSet());
+-          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-               ch = ch->next()) {
+-            int channelNumber = ch->getChannelNumber();
+-            auto channelType = ch->getChannelType();
+-            if (channelType == SUPLA_CHANNELTYPE_RELAY) {
+-              auto relayFunction = ch->getDefaultFunction();
+-              if (relayFunction == SUPLA_CHANNELFNC_PUMPSWITCH) {
+-                char buf[100] = {};
+-                snprintf(buf, sizeof(buf), "Pump switch #%d", channelNumber);
+-                sender->selectOption(
+-                    channelNumber,
+-                    buf,
+-                    hvac->getPumpSwitchChannelNo() == channelNumber);
+-              }
+-            }
+-          }
+-        },
+-        hvac->parameterFlags.PumpSwitchReadonly);
+-  }
+-
+-  if (hocsCount > 0 && !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
+-    hvac->generateKey(key, "hocs");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Heat or cold source switch",
+-        [&]() {
+-          sender->selectOption(
+-              -1, "Not set", !hvac->isHeatOrColdSourceSwitchSet());
+-          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
+-               ch = ch->next()) {
+-            int channelNumber = ch->getChannelNumber();
+-            auto channelType = ch->getChannelType();
+-            if (channelType == SUPLA_CHANNELTYPE_RELAY) {
+-              auto relayFunction = ch->getDefaultFunction();
+-              if (relayFunction == SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH) {
+-                char buf[100] = {};
+-                snprintf(buf,
+-                         sizeof(buf),
+-                         "Heat or cold source switch #%d",
+-                         channelNumber);
+-                sender->selectOption(
+-                    channelNumber,
+-                    buf,
+-                    hvac->getHeatOrColdSourceSwitchChannelNo() ==
+-                        channelNumber);
+-              }
+-            }
+-          }
+-        },
+-        hvac->parameterFlags.HeatOrColdSourceSwitchReadonly);
+-  }
+-
+-  if (!hvac->parameterFlags.UsedAlgorithmHidden) {
+-    hvac->generateKey(key, "algorithm");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Algorithm",
+-        [&]() {
+-          if (hvac->isAlgorithmValid(
+-                  SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE)) {
+-            sender->selectOption(
+-                SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE,
+-                "On/Off middle",
+-                hvac->getUsedAlgorithm() ==
+-                    SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
+-          }
+-          if (hvac->isAlgorithmValid(
+-                  SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST)) {
+-            sender->selectOption(
+-                SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST,
+-                "On/Off at most",
+-                hvac->getUsedAlgorithm() ==
+-                    SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST);
+-          }
+-          if (hvac->isAlgorithmValid(SUPLA_HVAC_ALGORITHM_PID)) {
+-            sender->selectOption(
+-                SUPLA_HVAC_ALGORITHM_PID,
+-                "PID",
+-                hvac->getUsedAlgorithm() == SUPLA_HVAC_ALGORITHM_PID);
+-          }
+-        },
+-        hvac->parameterFlags.UsedAlgorithmReadonly);
+-  }
+-
+-  if (!hvac->parameterFlags.TemperaturesHisteresisHidden) {
+-    hvac->generateKey(key, "t_hister");
+-    emitNumberField(
+-        sender,
+-        key,
+-        "Histeresis [°C]",
+-        [&]() { return hvac->getTemperatureHisteresis(); },
+-        hvac->parameterFlags.TemperaturesHisteresisReadonly);
+-  }
+-
+-  if (!hvac->parameterFlags.MinOnTimeSHidden) {
+-    hvac->generateKey(key, "min_on_s");
+-    emitIntField(
+-        sender,
+-        key,
+-        "Minimum ON time before output can be turned off [s]",
+-        [&]() { return hvac->getMinOnTimeS(); },
+-        hvac->parameterFlags.MinOnTimeSReadonly);
+-  }
+-
+-  if (!hvac->parameterFlags.MinOffTimeSHidden) {
+-    hvac->generateKey(key, "min_off_s");
+-    emitIntField(
+-        sender,
+-        key,
+-        "Minimum OFF time before output can be turned on [s]",
+-        [&]() { return hvac->getMinOffTimeS(); },
+-        hvac->parameterFlags.MinOffTimeSReadonly);
+-  }
+-
+-  if (!hvac->parameterFlags.OutputValueOnErrorHidden &&
+-      hvac->isOutputControlledInternally()) {
+-    hvac->generateKey(key, "error_val");
+-    emitSelectField(
+-        sender,
+-        key,
+-        "Output value on error",
+-        [&]() {
+-          sender->selectOption(0, "Off", hvac->getOutputValueOnError() == 0);
+-          sender->selectOption(
+-              100, "Heat", hvac->getOutputValueOnError() == 100);
+-          sender->selectOption(
+-              -100, "Cool", hvac->getOutputValueOnError() == -100);
+-        },
+-        hvac->parameterFlags.OutputValueOnErrorReadonly);
+-  }
+-
+-  if (!hvac->parameterFlags
+-           .TemperatureSetpointChangeSwitchesToManualModeHidden) {
+-    hvac->generateKey(key, "t_chng_keeps");
+-    emitSwitchField(sender,
+-                    key,
+-                    "Temperature setpoint change switches to manual mode",
+-                    hvac->isTemperatureSetpointChangeSwitchesToManualMode(),
+-                    hvac->parameterFlags
+-                        .TemperatureSetpointChangeSwitchesToManualModeReadonly,
+-                    nullptr);
+-  }
+-
+-  /*
+-  sender->tag("h2").body("Temperatures configuration");
+-
+-  hvac->generateKey(key, "t_eco");
+-  emitNumberField(sender, key, "Eco [°C]",
+-                  [&]() { return hvac->getTemperatureEco(); });
+-
+-  hvac->generateKey(key, "t_comfort");
+-  emitNumberField(sender, key, "Comfort [°C]",
+-                  [&]() { return hvac->getTemperatureComfort(); });
+-
+-  hvac->generateKey(key, "t_boost");
+-  emitNumberField(sender, key, "Boost [°C]",
+-                  [&]() { return hvac->getTemperatureBoost(); });
+-
+-  hvac->generateKey(key, "t_below");
+-  emitNumberField(sender, key, "Below alarm [°C]",
+-                  [&]() { return hvac->getTemperatureBelowAlarm(); });
+-
+-  hvac->generateKey(key, "t_above");
+-  emitNumberField(sender, key, "Above alarm [°C]",
+-                  [&]() { return hvac->getTemperatureAboveAlarm(); });
+-  */
 +  (void)sender;
-+#endif
  }  // NOLINT(readability/fn_size)
  
  bool HvacParameters::handleResponse(const char* key, const char* value) {
-diff --git a/lib/supla-device/src/supla/network/html/protocol_parameters.cpp b/lib/supla-device/src/supla/network/html/protocol_parameters.cpp
-index df7de15..52f5686 100644
 --- a/lib/supla-device/src/supla/network/html/protocol_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/protocol_parameters.cpp
-@@ -16,6 +16,7 @@ namespace Supla {
+@@ -16,34 +16,6 @@
  
  namespace Html {
  
-+#ifndef SUPLA_SETTINGS_PAGES
- namespace {
- const char kSecurityScript[] SUPLA_WEB_PROGMEM =
- "<script>"
-@@ -44,6 +45,7 @@ const char kMqttTlsScript[] SUPLA_WEB_PROGMEM =
- "}"
- "</script>";
- }  // namespace
-+#endif
+-namespace {
+-const char kSecurityScript[] SUPLA_WEB_PROGMEM =
+-"<script>"
+-"function securityChange(){"
+-"var e=document.getElementById(\"sec\"),"
+-"c=document.getElementById(\"custom_ca_input\"),"
+-"l=\"1\"==e.value?\"block\":\"none\";"
+-"c.style.display=l;}"
+-"</script>";
+-
+-const char kMqttTlsScript[] SUPLA_WEB_PROGMEM =
+-"<script>"
+-"function mqttTlsChange(){"
+-"var port=document.getElementById(\"mqttport\"),"
+-"mqtt_tls=document.getElementById(\"mqtttls\");"
+-"if(mqtt_tls.value==\"0\")"
+-"{port.value=1883;}else{port.value=8883;}"
+-"mqttVerificationChange();"
+-"}"
+-"function mqttVerificationChange(){"
+-"var mqtt_tls=document.getElementById(\"mqtttls\"),"
+-"mqtt_verify=document.getElementById(\"mqttverify\"),"
+-"mqtt_ca=document.getElementById(\"mqtt_ca_input\");"
+-"mqtt_ca.style.display=mqtt_tls.value==\"1\"&&"
+-"mqtt_verify.value==\"1\"?\"block\":\"none\";"
+-"}"
+-"</script>";
+-}  // namespace
  
  ProtocolParameters::ProtocolParameters(bool addMqttParams,
                                         bool concurrentProtocols)
-@@ -56,6 +58,7 @@ ProtocolParameters::~ProtocolParameters() {
+@@ -56,436 +28,7 @@
  }
  
  void ProtocolParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (cfg) {
-     char buf[512] = {};
-@@ -486,6 +489,9 @@ void ProtocolParameters::send(Supla::WebSender* sender) {
-       }
-     }
-   }
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (cfg) {
+-    char buf[512] = {};
+-    auto sendMqttCA = [&]() {
+-      bool showMqttCA = cfg->isMqttTlsEnabled() &&
+-                        cfg->isMqttBrokerVerificationEnabled();
+-      sender->toggleBox("mqtt_ca_input", showMqttCA, [&]() {
+-        sender->formField([&]() {
+-          sender->labelFor("mqtt_ca", "Broker CA certificate (PEM)");
+-          auto textarea = sender->tag("textarea");
+-          textarea.attr("maxlength", 3999)
+-              .attr("name", "mqtt_ca")
+-              .attr("id", "mqtt_ca")
+-              .attr("placeholder", "Leave empty to use the system CA bundle");
+-
+-          char* bufCert = new char[4001];
+-          memset(bufCert, 0, 4001);
+-          if (cfg->getMqttCA(bufCert, 4001)) {
+-            textarea.body(bufCert);
+-          } else {
+-            textarea.body("");
+-          }
+-          delete[] bufCert;
+-        }, "form-field sensitive");
+-      });
+-    };
+-    if (!concurrent && addMqtt) {
+-      sender->tag("div").attr("class", "box").body([&]() {
+-        sender->formField([&]() {
+-          sender->labelFor("pro", "Protocol");
+-          auto select = sender->selectTag("pro", "pro");
+-          select.attr("onchange", "protocolChanged()").body([&]() {
+-            sender->selectOption(0, "Supla", cfg->isSuplaCommProtocolEnabled());
+-            sender->selectOption(1, "MQTT", cfg->isMqttCommProtocolEnabled());
+-          });
+-        });
+-      });
+-    }
+-
+-    if (concurrent) {
+-      sender->tag("div").attr("class", "box").body([&]() {
+-        sender->tag("h3").body("Supla Settings");
+-        sender->formField([&]() {
+-          sender->labelFor("protocol_supla", "Supla protocol");
+-          auto select = sender->selectTag("protocol_supla", "protocol_supla");
+-          select.attr("onchange", "protocolChanged()").body([&]() {
+-            sender->selectOption(
+-                0, "DISABLED", !cfg->isSuplaCommProtocolEnabled());
+-            sender->selectOption(
+-                1, "ENABLED", cfg->isSuplaCommProtocolEnabled());
+-          });
+-        });
+-        sender->toggleBox("proto_supla", true, [&]() {
+-          // Parameters for Supla protocol
+-          sender->formField([&]() {
+-            sender->labelFor("svr", "Server");
+-            auto input = sender->voidTag("input");
+-            input.attr("maxlength", 64)
+-                .attr("placeholder",
+-                      "Custom server (leave empty for official servers)")
+-                .attr("name", "svr")
+-                .attr("id", "svr");
+-            if (cfg->getSuplaServer(buf)) {
+-              input.attr("value", buf);
+-            }
+-            input.finish();
+-          });
+-
+-          sender->formField([&]() {
+-            sender->labelFor("eml", "E-mail");
+-            auto input = sender->voidTag("input");
+-            input.attr("maxlength", 255).attr("name", "eml").attr("id", "eml");
+-            if (cfg->getEmail(buf)) {
+-              input.attr("value", buf);
+-            }
+-            input.finish();
+-          }, "form-field sensitive");
+-
+-          sender->sendStatic(kSecurityScript, sizeof(kSecurityScript) - 1);
+-
+-          uint8_t securityLevel = 0;
+-          cfg->getUInt8("security_level", &securityLevel);
+-          sender->formField([&]() {
+-            sender->labelFor("sec", "Certificate verification");
+-            auto select = sender->selectTag("sec", "sec");
+-            select.attr("onchange", "securityChange();").body([&]() {
+-              sender->selectOption(0, "Supla CA", securityLevel == 0);
+-              sender->selectOption(1, "Custom CA", securityLevel == 1);
+-              sender->selectOption(2,
+-                                   "Skip certificate verification (INSECURE)",
+-                                   securityLevel == 2);
+-            });
+-          });
+-
+-          sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
+-            sender->formField([&]() {
+-              sender->labelFor(
+-                  "custom_ca",
+-                  "Custom CA (paste here CA certificate in PEM format)");
+-              auto textarea = sender->tag("textarea");
+-              textarea.attr("name", "custom_ca")
+-                  .attr("id", "custom_ca")
+-                  .attr("maxlength", 4000)
+-                  .close();
+-              char* bufCert = new char[4000];
+-              memset(bufCert, 0, 4000);
+-              if (cfg->getCustomCA(bufCert, 4000)) {
+-                textarea.body(bufCert);
+-              } else {
+-                textarea.body("");
+-              }
+-              delete[] bufCert;
+-            });
+-          });
+-        });
+-      });
+-    } else {
+-      sender->tag("div")
+-          .attr("class", "box")
+-          .attr("id", "proto_supla")
+-          .body([&]() {
+-            sender->tag("h3").body("Supla Settings");
+-            // Parameters for Supla protocol
+-            sender->formField([&]() {
+-              sender->labelFor("svr", "Server");
+-              auto input = sender->voidTag("input");
+-              input.attr("maxlength", 64)
+-                  .attr("placeholder",
+-                        "Custom server (leave empty for official servers)")
+-                  .attr("name", "svr")
+-                  .attr("id", "svr");
+-              char buf[512];
+-              if (cfg->getSuplaServer(buf)) {
+-                input.attr("value", buf);
+-              }
+-              input.finish();
+-            });
+-
+-            sender->formField([&]() {
+-              sender->labelFor("eml", "E-mail");
+-              auto input = sender->voidTag("input");
+-              input.attr("maxlength", 255)
+-                  .attr("name", "eml")
+-                  .attr("id", "eml");
+-              char buf[512];
+-              if (cfg->getEmail(buf)) {
+-                input.attr("value", buf);
+-              }
+-              input.finish();
+-            }, "form-field sensitive");
+-
+-            sender->sendStatic(kSecurityScript, sizeof(kSecurityScript) - 1);
+-
+-            uint8_t securityLevel = 0;
+-            cfg->getUInt8("security_level", &securityLevel);
+-            sender->formField([&]() {
+-              sender->labelFor("sec", "Certificate verification");
+-              auto select = sender->selectTag("sec", "sec");
+-              select.attr("onchange", "securityChange();").body([&]() {
+-                sender->selectOption(0, "Supla CA", securityLevel == 0);
+-                sender->selectOption(1, "Custom CA", securityLevel == 1);
+-                sender->selectOption(2,
+-                                     "Skip certificate verification (INSECURE)",
+-                                     securityLevel == 2);
+-              });
+-            });
+-
+-            sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
+-              sender->formField([&]() {
+-                sender->labelFor(
+-                    "custom_ca",
+-                    "Custom CA (paste here CA certificate in PEM format)");
+-                auto textarea = sender->tag("textarea");
+-                textarea.attr("name", "custom_ca")
+-                    .attr("id", "custom_ca")
+-                    .attr("maxlength", 4000)
+-                    .close();
+-                char* bufCert = new char[4000];
+-                memset(bufCert, 0, 4000);
+-                if (cfg->getCustomCA(bufCert, 4000)) {
+-                  textarea.body(bufCert);
+-                } else {
+-                  textarea.body("");
+-                }
+-                delete[] bufCert;
+-              });
+-            });
+-          });
+-    }
+-
+-    if (addMqtt) {
+-      if (concurrent) {
+-        sender->tag("div").attr("class", "box").body([&]() {
+-          sender->tag("h3").body("MQTT Settings");
+-          sender->formField([&]() {
+-            sender->labelFor("protocol_mqtt", "MQTT protocol");
+-            auto select = sender->selectTag("protocol_mqtt", "protocol_mqtt");
+-            select.attr("onchange", "protocolChanged();").body([&]() {
+-              sender->selectOption(
+-                  0, "DISABLED", !cfg->isMqttCommProtocolEnabled());
+-              sender->selectOption(
+-                  1, "ENABLED", cfg->isMqttCommProtocolEnabled());
+-            });
+-          });
+-          sender->tag("div").attr("class", "mqtt").body([&]() {
+-            // Parameters for MQTT protocol
+-            sender->formField([&]() {
+-              sender->labelFor("mqttserver", "Server");
+-              auto input = sender->voidTag("input");
+-              input.attr("maxlength", 64)
+-                  .attr("name", "mqttserver")
+-                  .attr("id", "mqttserver");
+-              if (cfg->getMqttServer(buf)) {
+-                input.attr("value", buf);
+-              }
+-              input.finish();
+-            });
+-
+-            sender->sendStatic(kMqttTlsScript, sizeof(kMqttTlsScript) - 1);
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqtttls", "TLS");
+-              auto select = sender->selectTag("mqtttls", "mqtttls");
+-              select.attr("onchange", "mqttTlsChange();").body([&]() {
+-                sender->selectOption(
+-                    0, "NO (INSECURE)", !cfg->isMqttTlsEnabled());
+-                sender->selectOption(1, "YES", cfg->isMqttTlsEnabled());
+-              });
+-            });
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttverify", "Broker certificate verification");
+-              auto select = sender->selectTag("mqttverify", "mqttverify");
+-              select.attr("onchange", "mqttVerificationChange();").body([&]() {
+-                bool verify = cfg->isMqttBrokerVerificationEnabled();
+-                sender->selectOption(1, "YES", verify);
+-                sender->selectOption(
+-                    0, "NO (INSECURE, LEGACY)", !verify);
+-              });
+-            });
+-
+-            sendMqttCA();
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttport", "Port");
+-              sender->numberInput("mqttport",
+-                                  {
+-                                      .min = 1,
+-                                      .max = 65535,
+-                                      .value = cfg->getMqttServerPort(),
+-                                      .step = 1,
+-                                  });
+-            });
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttauth", "Auth");
+-              auto select = sender->selectTag("mqttauth", "mqttauth");
+-              select.attr("onchange", "mAuthChanged();");
+-              select.body([&]() {
+-                sender->selectOption(0, "NO", !cfg->isMqttAuthEnabled());
+-                sender->selectOption(1, "YES", cfg->isMqttAuthEnabled());
+-              });
+-            });
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttuser", "Username");
+-              auto input = sender->voidTag("input");
+-              input.attr("maxlength", 255)
+-                  .attr("name", "mqttuser")
+-                  .attr("id", "mqttuser");
+-              if (cfg->getMqttUser(buf)) {
+-                input.attr("value", buf);
+-              }
+-              input.finish();
+-            }, "form-field sensitive");
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttpasswd", "Password (required, max 255)");
+-              auto input = sender->voidTag("input");
+-              input.attr("maxlength", 255)
+-                  .attr("type", "password")
+-                  .attr("name", "mqttpasswd")
+-                  .attr("id", "mqttpasswd")
+-                  .finish();
+-            }, "form-field sensitive");
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttprefix", "Topic prefix");
+-              auto input = sender->voidTag("input");
+-              input.attr("maxlength", 48)
+-                  .attr("name", "mqttprefix")
+-                  .attr("id", "mqttprefix");
+-              if (cfg->getMqttPrefix(buf)) {
+-                input.attr("value", buf);
+-              }
+-              input.finish();
+-            });
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttqos", "QoS");
+-              sender->numberInput("mqttqos",
+-                                  {
+-                                      .min = 0,
+-                                      .max = 2,
+-                                      .value = cfg->getMqttQos(),
+-                                      .step = 1,
+-                                  });
+-            });
+-
+-            sender->formField([&]() {
+-              sender->labelFor("mqttretain", "Retain");
+-              auto select = sender->selectTag("mqttretain", "mqttretain");
+-              select.body([&]() {
+-                sender->selectOption(0, "NO", !cfg->isMqttRetainEnabled());
+-                sender->selectOption(1, "YES", cfg->isMqttRetainEnabled());
+-              });
+-            });
+-          });
+-        });
+-      } else {
+-        sender->tag("div").attr("class", "box mqtt").body([&]() {
+-          sender->tag("h3").body("MQTT Settings");
+-          // Parameters for MQTT protocol
+-          sender->formField([&]() {
+-            sender->labelFor("mqttserver", "Server");
+-            auto input = sender->voidTag("input");
+-            input.attr("maxlength", 64)
+-                .attr("name", "mqttserver")
+-                .attr("id", "mqttserver");
+-            if (cfg->getMqttServer(buf)) {
+-              input.attr("value", buf);
+-            }
+-            input.finish();
+-          });
+-
+-          sender->sendStatic(kMqttTlsScript, sizeof(kMqttTlsScript) - 1);
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqtttls", "TLS");
+-            auto select = sender->selectTag("mqtttls", "mqtttls");
+-            select.attr("onchange", "mqttTlsChange();").body([&]() {
+-              sender->selectOption(
+-                  0, "NO (INSECURE)", !cfg->isMqttTlsEnabled());
+-              sender->selectOption(1, "YES", cfg->isMqttTlsEnabled());
+-            });
+-          });
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqttverify", "Broker certificate verification");
+-            auto select = sender->selectTag("mqttverify", "mqttverify");
+-            select.attr("onchange", "mqttVerificationChange();").body([&]() {
+-              bool verify = cfg->isMqttBrokerVerificationEnabled();
+-              sender->selectOption(1, "YES", verify);
+-              sender->selectOption(0, "NO (INSECURE, LEGACY)", !verify);
+-            });
+-          });
+-
+-          sendMqttCA();
+-
+-          sender->numberInput("mqttport",
+-                              {
+-                                  .min = 1,
+-                                  .max = 65535,
+-                                  .value = cfg->getMqttServerPort(),
+-                                  .step = 1,
+-                              });
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqttauth", "Auth");
+-            auto select = sender->selectTag("mqttauth", "mqttauth");
+-            select.attr("onchange", "mAuthChanged();");
+-            select.body([&]() {
+-              sender->selectOption(0, "NO", !cfg->isMqttAuthEnabled());
+-              sender->selectOption(1, "YES", cfg->isMqttAuthEnabled());
+-            });
+-          });
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqttuser", "Username");
+-            auto input = sender->voidTag("input");
+-            input.attr("maxlength", 255)
+-                .attr("name", "mqttuser")
+-                .attr("id", "mqttuser");
+-            if (cfg->getMqttUser(buf)) {
+-              input.attr("value", buf);
+-            }
+-            input.finish();
+-          }, "form-field sensitive");
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqttpasswd", "Password (required, max 255)");
+-            auto input = sender->voidTag("input");
+-            input.attr("maxlength", 255)
+-                .attr("name", "mqttpasswd")
+-                .attr("id", "mqttpasswd")
+-                .finish();
+-          }, "form-field sensitive");
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqttprefix", "Topic prefix");
+-            auto input = sender->voidTag("input");
+-            input.attr("maxlength", 48)
+-                .attr("name", "mqttprefix")
+-                .attr("id", "mqttprefix");
+-            if (cfg->getMqttPrefix(buf)) {
+-              input.attr("value", buf);
+-            }
+-            input.finish();
+-          });
+-
+-          sender->numberInput("mqttqos",
+-                              {
+-                                  .min = 0,
+-                                  .max = 2,
+-                                  .value = cfg->getMqttQos(),
+-                                  .step = 1,
+-                              });
+-
+-          sender->formField([&]() {
+-            sender->labelFor("mqttretain", "Retain");
+-            auto select = sender->selectTag("mqttretain", "mqttretain");
+-            select.body([&]() {
+-              sender->selectOption(0, "NO", !cfg->isMqttRetainEnabled());
+-              sender->selectOption(1, "YES", cfg->isMqttRetainEnabled());
+-            });
+-          });
+-        });
+-      }
+-    }
+-  }
 +  (void)sender;
-+#endif
  }
  
  bool ProtocolParameters::handleResponse(const char* key, const char* value) {
-diff --git a/lib/supla-device/src/supla/network/html/status_led_parameters.cpp b/lib/supla-device/src/supla/network/html/status_led_parameters.cpp
-index e53ba7c..a72fef4 100644
 --- a/lib/supla-device/src/supla/network/html/status_led_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/status_led_parameters.cpp
-@@ -24,6 +24,7 @@ StatusLedParameters::~StatusLedParameters() {
+@@ -24,20 +24,7 @@
  }
  
  void StatusLedParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (cfg) {
-     int8_t value = 0;
-@@ -38,6 +39,9 @@ void StatusLedParameters::send(Supla::WebSender* sender) {
-       });
-     });
-   }
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (cfg) {
+-    int8_t value = 0;
+-    cfg->getInt8(Supla::ConfigTag::StatusLedCfgTag, &value);
+-
+-    const char key[] = "led";
+-    sender->labeledField(key, "Status LED", [&]() {
+-      sender->selectTag(key, key).body([&]() {
+-        sender->selectOption(0, "ON - WHEN CONNECTED", value == 0);
+-        sender->selectOption(1, "OFF - WHEN CONNECTED", value == 1);
+-        sender->selectOption(2, "ALWAYS OFF", value == 2);
+-      });
+-    });
+-  }
 +  (void)sender;
-+#endif
  }
  
  bool StatusLedParameters::handleResponse(const char* key, const char* value) {
-diff --git a/lib/supla-device/src/supla/network/html/wifi_parameters.cpp b/lib/supla-device/src/supla/network/html/wifi_parameters.cpp
-index 7ab7d52..9b6816f 100644
 --- a/lib/supla-device/src/supla/network/html/wifi_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/wifi_parameters.cpp
-@@ -22,6 +22,7 @@ namespace Supla {
+@@ -22,43 +22,6 @@
  namespace Html {
  
  namespace {
-+#ifndef SUPLA_SETTINGS_PAGES
- const char kWifiScanScriptBegin[] SUPLA_WEB_PROGMEM =
- "<script>"
- "var wifiScanHints=Object.create(null);"
-@@ -59,6 +60,7 @@ bool hasFreshWifiScanResults() {
-          cache->getCount() > 0 &&
-          millis() - cache->getTimestampMs() <= WifiScanDefaultMaxAgeMs;
- }
-+#endif
+-const char kWifiScanScriptBegin[] SUPLA_WEB_PROGMEM =
+-"<script>"
+-"var wifiScanHints=Object.create(null);"
+-"var wifiScanHintClasses=Object.create(null);";
+-
+-const char kWifiScanScriptEnd[] SUPLA_WEB_PROGMEM =
+-";function wifiSsidChanged(){"
+-"var e=document.getElementById('sid');"
+-"var h=document.getElementById('wifi_scan_hint');"
+-"if(e==null||h==null){return;}"
+-"if(e.value==''){h.textContent='';h.className='hint';return;}"
+-"if(wifiScanFresh){"
+-"if(wifiScanHints[e.value]){"
+-"h.textContent=wifiScanHints[e.value];"
+-"h.className=wifiScanHintClasses[e.value]||'hint';"
+-"}else{"
+-"h.textContent="
+-"'Warning: this network was not found in the latest Wi-Fi scan';"
+-"h.className='hint warn';"
+-"}"
+-"}else{"
+-"h.textContent='Wi-Fi scan result is not available yet';"
+-"h.className='hint';"
+-"}}"
+-"</script>";
+-
+-constexpr char WifiSsidListId[] = "wifi_ssid_list";
+-constexpr char WifiSsidHintId[] = "wifi_scan_hint";
+-constexpr char WifiSsidChanged[] = "wifiSsidChanged()";
+-
+-bool hasFreshWifiScanResults() {
+-  auto cache = WifiScanResultCache::Instance();
+-  return cache != nullptr &&
+-         cache->hasScan() &&
+-         cache->getCount() > 0 &&
+-         millis() - cache->getTimestampMs() <= WifiScanDefaultMaxAgeMs;
+-}
  
  void formatWifiScanMessage(char *message,
                             size_t messageSize,
-@@ -117,6 +119,7 @@ void formatWifiScanMessage(char *message,
+@@ -117,137 +80,6 @@
    }
  }
  
-+#ifndef SUPLA_SETTINGS_PAGES
- const char *wifiScanHintClass(const char *ssid) {
-   WifiScanResult result = {};
-   auto status = WifiScanResultCache::Instance()->lookup(
-@@ -248,6 +251,7 @@ void sendWifiScanScript(Supla::WebSender *sender) {
-   sender->send(freshScan ? "true" : "false");
-   sender->sendStatic(kWifiScanScriptEnd, sizeof(kWifiScanScriptEnd) - 1);
- }
-+#endif
+-const char *wifiScanHintClass(const char *ssid) {
+-  WifiScanResult result = {};
+-  auto status = WifiScanResultCache::Instance()->lookup(
+-      ssid, &result, millis(), WifiScanDefaultMaxAgeMs);
+-
+-  if (status == WifiScanLookupStatus::NotFound) {
+-    return "hint warn";
+-  }
+-
+-  if (status != WifiScanLookupStatus::Found) {
+-    return "hint";
+-  }
+-
+-  int quality = Supla::rssiToSignalStrength(result.rssi);
+-  if (quality <= 20) {
+-    return "hint error";
+-  }
+-  if (quality <= 35) {
+-    return "hint warn";
+-  }
+-  return "hint";
+-}
+-
+-void sendJsString(Supla::WebSender *sender, const char *text) {
+-  sender->send("'");
+-  if (text != nullptr) {
+-    for (const char *ptr = text; *ptr != '\0'; ptr++) {
+-      switch (*ptr) {
+-        case '\\':
+-          sender->send("\\\\");
+-          break;
+-        case '\'':
+-          sender->send("\\'");
+-          break;
+-        case '\n':
+-          sender->send("\\n");
+-          break;
+-        case '\r':
+-          sender->send("\\r");
+-          break;
+-        case '<':
+-          sender->send("\\x3C");
+-          break;
+-        case '>':
+-          sender->send("\\x3E");
+-          break;
+-        case '&':
+-          sender->send("\\x26");
+-          break;
+-        default:
+-          sender->send(ptr, 1);
+-          break;
+-      }
+-    }
+-  }
+-  sender->send("'");
+-}
+-
+-void sendWifiScanHint(Supla::WebSender *sender, const char *ssid) {
+-  auto hint = sender->tag("div");
+-  hint.attr("class", wifiScanHintClass(ssid));
+-  hint.attr("id", WifiSsidHintId);
+-  hint.body([&]() {
+-    if (ssid != nullptr && ssid[0] != '\0') {
+-      char message[96] = {};
+-      WifiScanResult result = {};
+-      auto status = WifiScanResultCache::Instance()->lookup(
+-          ssid, &result, millis(), WifiScanDefaultMaxAgeMs);
+-      formatWifiScanMessage(message, sizeof(message), ssid, false, status,
+-                            result);
+-      sender->sendSafe(message);
+-    }
+-  });
+-}
+-
+-void sendWifiSsidDatalist(Supla::WebSender *sender) {
+-  if (!hasFreshWifiScanResults()) {
+-    return;
+-  }
+-
+-  auto cache = WifiScanResultCache::Instance();
+-  auto datalist = sender->tag("datalist");
+-  datalist.attr("id", WifiSsidListId);
+-  datalist.body([&]() {
+-    for (uint8_t i = 0; i < cache->getCount(); i++) {
+-      WifiScanResult result = {};
+-      if (!cache->getResult(i, &result)) {
+-        continue;
+-      }
+-
+-      sender->selectOption(result.ssid, result.ssid);
+-    }
+-  });
+-}
+-
+-void sendWifiScanScript(Supla::WebSender *sender) {
+-  sender->sendStatic(kWifiScanScriptBegin, sizeof(kWifiScanScriptBegin) - 1);
+-
+-  bool freshScan = hasFreshWifiScanResults();
+-  auto cache = WifiScanResultCache::Instance();
+-  if (freshScan) {
+-    for (uint8_t i = 0; i < cache->getCount(); i++) {
+-      WifiScanResult result = {};
+-      if (!cache->getResult(i, &result)) {
+-        continue;
+-      }
+-
+-      char message[96] = {};
+-      SUPLA_WEB_SNPRINTF(message,
+-               sizeof(message),
+-               "Found in Wi-Fi scan: RSSI %d dBm, quality %d%%",
+-               static_cast<int>(result.rssi),
+-               Supla::rssiToSignalStrength(result.rssi));
+-
+-      sender->send("wifiScanHints[");
+-      sendJsString(sender, result.ssid);
+-      sender->send("]=");
+-      sendJsString(sender, message);
+-      sender->send(";");
+-      sender->send("wifiScanHintClasses[");
+-      sendJsString(sender, result.ssid);
+-      sender->send("]=");
+-      sendJsString(sender, wifiScanHintClass(result.ssid));
+-      sender->send(";");
+-    }
+-  }
+-
+-  sender->send("var wifiScanFresh=");
+-  sender->send(freshScan ? "true" : "false");
+-  sender->sendStatic(kWifiScanScriptEnd, sizeof(kWifiScanScriptEnd) - 1);
+-}
  
  }  // namespace
  
-@@ -260,6 +264,7 @@ WifiParameters::~WifiParameters() {
+@@ -260,63 +92,7 @@
  }
  
  void WifiParameters::send(Supla::WebSender* sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   auto cfg = Supla::Storage::ConfigInstance();
-   if (cfg) {
-     sender->tag("h3").body("Wi-Fi Settings");
-@@ -317,6 +322,9 @@ void WifiParameters::send(Supla::WebSender* sender) {
- 
-     netifParameters.send(sender);
-   }
-+#else
+-  auto cfg = Supla::Storage::ConfigInstance();
+-  if (cfg) {
+-    sender->tag("h3").body("Wi-Fi Settings");
+-    char buf[256] = {};
+-
+-    if (Supla::Network::GetNetIntfCount() > 1) {
+-      const char wifiEn[] = "wifi_en";  // HTML field
+-      uint8_t wifiDisabled = 0;
+-      cfg->getUInt8(Supla::WifiDisableTag, &wifiDisabled);
+-
+-      sender->labeledField(
+-          wifiEn,
+-          "Enable Wi-Fi",
+-          [&]() {
+-            auto switchLabel = sender->tag("label");
+-            switchLabel.body([&]() {
+-              auto sw = sender->tag("span");
+-              sw.attr("class", "switch");
+-              sw.body([&]() {
+-                sender->checkboxInput(wifiEn, wifiEn, wifiDisabled == 0);
+-
+-                auto slider = sender->tag("span");
+-                slider.attr("class", "slider");
+-                slider.body("");
+-              });
+-            });
+-          },
+-          "form-field right-checkbox");
+-    }
+-
+-    const char key[] = "sid";
+-    sender->labeledField(key, "Network name", [&]() {
+-      auto inputAndHint = sender->tag("div");
+-      inputAndHint.body([&]() {
+-        const char *listId = hasFreshWifiScanResults() ? WifiSsidListId
+-                                                       : nullptr;
+-        if (cfg->getWiFiSSID(buf)) {
+-          sender->textInput(
+-              key, key, buf, -1, listId, WifiSsidChanged, WifiSsidChanged);
+-          sendWifiScanHint(sender, buf);
+-        } else {
+-          sender->textInput(
+-              key, key, nullptr, -1, listId, WifiSsidChanged, WifiSsidChanged);
+-          sendWifiScanHint(sender, nullptr);
+-        }
+-        sendWifiSsidDatalist(sender);
+-        sendWifiScanScript(sender);
+-      });
+-    }, "form-field sensitive");
+-
+-    const char keyPass[] = "wpw";
+-    sender->labeledField(keyPass, "Password", [&]() {
+-      sender->passwordInput(keyPass, keyPass);
+-    }, "form-field sensitive");
+-
+-    netifParameters.send(sender);
+-  }
 +  (void)sender;
-+#endif
  }
  
  bool WifiParameters::handleResponse(const char* key, const char* value) {
-diff --git a/lib/supla-device/src/supla/network/html_generator.cpp b/lib/supla-device/src/supla/network/html_generator.cpp
-index d710eb9..6c41d5c 100644
 --- a/lib/supla-device/src/supla/network/html_generator.cpp
 +++ b/lib/supla-device/src/supla/network/html_generator.cpp
-@@ -28,6 +28,7 @@ const char headerBegin[] SUPLA_WEB_PROGMEM =
+@@ -28,144 +28,6 @@
  // Generated from extras/resources/css_for_cfg_page.css.
  #include "html_generator_styles.inc"
  
-+#ifndef SUPLA_SETTINGS_PAGES
- const char javascript[] SUPLA_WEB_PROGMEM =
-     "<script>"
-     "function protocolChanged(){"
-@@ -166,6 +167,7 @@ const char javascript[] SUPLA_WEB_PROGMEM =
-     "document.getElementById(\"form_content\").style.display=\"block\";"
- 
-     "</script>";
-+#endif
+-const char javascript[] SUPLA_WEB_PROGMEM =
+-    "<script>"
+-    "function protocolChanged(){"
+-    "var e=document.getElementById(\"pro\"),"
+-    "t=document.getElementById(\"proto_supla\"),"
+-    "n=document.getElementsByClassName(\"mqtt\"),"
+-    "show_supla=true,"
+-    "show_mqtt=true;"
+-    "if(e==null){"
+-    "e=document.getElementById(\"protocol_supla\");"
+-    "if(e==null){return false;}"
+-    "show_supla=\"1\"==e.value;"
+-    "e=document.getElementById(\"protocol_mqtt\");"
+-    "show_mqtt=\"1\"==e.value;"
+-    "}else if(e.value==\"1\"){"
+-    "show_supla=false;"
+-    "}else{"
+-    "show_mqtt=false;"
+-    "}"
+-    "for(i=0;i<n.length;i++)"
+-    "n[i].style.display=show_mqtt?\"block\":\"none\";"
+-    "t.style.display=show_supla?\"block\":\"none\";"
+-    "}"
+-
+-    "function mAuthChanged(){"
+-    "var e=document.getElementById(\"mqttauth\"),"
+-    "t=document.getElementById(\"mqttuser\"),"
+-    "n=document.getElementById(\"mqttpasswd\");"
+-    "if(e==null||t==null||n==null){return;}"
+-    "e=\"1\"==e.value?\"flex\":\"none\";"
+-    "t.parentNode.style.display=e,n.parentNode.style.display=e"
+-    "}"
+-
+-    "function saveAndReboot(){"
+-    "var e=document.getElementById(\"cfgform\");"
+-    "e.rbt.value=\"2\",e.submit()"
+-    "}"
+-
+-    "setTimeout(function(){"
+-    "var e=document.getElementById(\"msg\");"
+-    "null!=e&&(e.style.visibility=\"hidden\")"
+-    "},3200);"
+-
+-    "protocolChanged();"
+-    "mAuthChanged();"
+-
+-    "var collapsibleBoxes = document.querySelectorAll('.collapsible h3');"
+-    "for (var i=0;i<collapsibleBoxes.length;i++){"
+-    "collapsibleBoxes[i].addEventListener('click',function(event){"
+-    "this.parentNode.classList.toggle('collapsed');"
+-    "});"
+-    "}"
+-
+-    "function findDeviceInfoSpans(){"
+-    "var spans=document.getElementsByTagName('span'),"
+-    "guidLabel='G'+'UID:',"
+-    "macLabel='M'+'AC:',"
+-    "result=[];"
+-    "for(var i=0;i<spans.length;i++){"
+-    "var text=spans[i].textContent;"
+-    "if(text.indexOf(guidLabel)!=-1||text.indexOf(macLabel)!=-1){"
+-    "result.push(spans[i]);"
+-    "}"
+-    "}"
+-    "return result;"
+-    "}"
+-
+-    "function setDeviceInfoSensitive(hidden){"
+-    "var values=document.querySelectorAll('.device-info-value');"
+-    "for(var i=values.length-1;i>=0;i--){"
+-    "if(!hidden){"
+-    "var parent=values[i].parentNode;"
+-    "while(values[i].firstChild){"
+-    "parent.insertBefore(values[i].firstChild,values[i]);"
+-    "}"
+-    "parent.removeChild(values[i]);"
+-    "parent.normalize();"
+-    "}"
+-    "}"
+-    "if(!hidden){return;}"
+-    "var spans=findDeviceInfoSpans(),"
+-    "guidLabel='G'+'UID: ',"
+-    "macLabel='M'+'AC:';"
+-    "for(var i=0;i<spans.length;i++){"
+-    "var walker=document.createTreeWalker(spans[i],4,null,false),"
+-    "textNodes=[],node;"
+-    "while(node=walker.nextNode()){textNodes.push(node);}"
+-    "for(var j=0;j<textNodes.length;j++){"
+-    "var text=textNodes[j].nodeValue,"
+-    "guidPos=text.indexOf(guidLabel),"
+-    "macPos=text.indexOf(macLabel),"
+-    "pos=guidPos>=0?guidPos:macPos,"
+-    "labelLength=guidPos>=0?guidLabel.length:macLabel.length;"
+-    "if(pos<0){continue;}"
+-    "var range=document.createRange();"
+-    "range.setStart(textNodes[j],pos+labelLength);"
+-    "range.setEnd(textNodes[j],text.length);"
+-    "var value=document.createElement('span');"
+-    "value.className='sensitive device-info-value';"
+-    "range.surroundContents(value);"
+-    "}"
+-    "}"
+-    "}"
+-
+-    "function initPrivacyToggle(){"
+-    "var sensitive=document.querySelectorAll('.sensitive'),"
+-    "deviceInfoSpans=findDeviceInfoSpans();"
+-    "if(!sensitive.length&&!deviceInfoSpans.length){return;}"
+-    "var button=document.createElement('button');"
+-    "button.id='privacy-toggle';"
+-    "button.type='button';"
+-    "button.innerHTML='<svg class=\"icon-eye\" viewBox=\"0 0 24 24\" "
+-    "aria-hidden=\"true\"><path d=\"M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 "
+-    "6S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/></svg>"
+-    "<svg class=\"icon-eye-off\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">"
+-    "<path d=\"M3 3l18 18\"/><path d=\"M10.6 6.2A10.9 10.9 0 0 1 12 6c6.5 "
+-    "0 10 6 10 6a18 18 0 0 1-3.1 3.8\"/><path d=\"M6.6 6.6C3.7 8.5 2 12 "
+-    "2 12s3.5 6 10 6a10.6 10.6 0 0 0 4.1-.8\"/><path d=\"M9.9 9.9A3 3 0 0 0 "
+-    "14.1 14.1\"/></svg>';"
+-    "button.setAttribute('aria-pressed','false');"
+-    "button.title='Hide sensitive data';"
+-    "button.setAttribute('aria-label','Hide sensitive data');"
+-    "button.addEventListener('click',function(){"
+-    "var hidden=document.body.classList.toggle('privacy-mode');"
+-    "setDeviceInfoSensitive(hidden);"
+-    "button.setAttribute('aria-pressed',hidden?'true':'false');"
+-    "button.title=hidden?'Show sensitive data':'Hide sensitive data';"
+-    "button.setAttribute('aria-label',button.title);"
+-    "});"
+-    "document.body.appendChild(button);"
+-    "}"
+-
+-    "initPrivacyToggle();"
+-
+-    "document.getElementById(\"loader\").style.display=\"none\";"
+-    "document.getElementById(\"form_content\").style.display=\"block\";"
+-
+-    "</script>";
  
  const char headerEnd[] SUPLA_WEB_PROGMEM = "</head>";
  
-@@ -618,5 +620,9 @@ void Supla::HtmlGenerator::sendStyle(Supla::WebSender *sender) {
+@@ -618,5 +480,5 @@
  }
  
  void Supla::HtmlGenerator::sendJavascript(Supla::WebSender *sender) {
-+#ifndef SUPLA_SETTINGS_PAGES
-   sender->sendStatic(javascript, sizeof(javascript) - 1);
-+#else
+-  sender->sendStatic(javascript, sizeof(javascript) - 1);
+-}
 +  (void)sender;
-+#endif
- }
++}

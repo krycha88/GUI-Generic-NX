@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "settings_views.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include "../network/flash_web.h"
 #include <supla/network/network.h>
 #include <supla/network/netif_wifi.h>
@@ -307,4 +306,3 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
 
 }
 }
-#endif

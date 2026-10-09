@@ -1,5 +1,4 @@
 #include "settings_pages.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include "settings_views.h"
 #include "settings_fields.h"
 #include "../network/flash_web.h"
@@ -275,4 +274,3 @@ bool SettingsPage::saveGeneral(::ESPWebServer* request) {
 
 }
 }
-#endif

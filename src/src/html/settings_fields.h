@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef SUPLA_SETTINGS_PAGES
 #include <supla/network/esp_web_server.h>
 #include <ctype.h>
 #include <string.h>
@@ -204,4 +203,3 @@ class SettingsFields : public Supla::WebSender {
 
 }
 }
-#endif

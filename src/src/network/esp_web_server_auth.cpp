@@ -2,15 +2,11 @@
 #include "custom_html_element.h"
 
 #include "../html/custom_html_generator.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include "../html/settings_pages.h"
 #include "../html/web_message.h"
-#endif
 
 #include <supla/log_wrapper.h>
-#ifdef SUPLA_SETTINGS_PAGES
 #include <supla/tools.h>
-#endif
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
 #include <SuplaDevice.h>
@@ -29,9 +25,7 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
   srv->on(url, HTTP_GET, [this, element]() {
     if (!checkAuth())
       return;
-#ifdef SUPLA_SETTINGS_PAGES
     if (element->isSettingsPage()) notifyClientConnected();
-#endif
 
     Supla::EspSender sender(getServerPtr());
 
@@ -49,7 +43,6 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
       return;
 
     auto srvPtr = getServerPtr();
-#ifdef SUPLA_SETTINGS_PAGES
     if (element->isSettingsPage()) {
       auto page = static_cast<Supla::Html::SettingsPage*>(element);
       if (!saveSettings(page)) return;
@@ -59,7 +52,6 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
       srvPtr->send(303);
       return;
     }
-#endif
     for (int i = 0; i < srvPtr->args(); i++) {
       element->handleResponse(srvPtr->argName(i).c_str(), srvPtr->arg(i).c_str());
     }
@@ -112,36 +104,17 @@ void EspWebServerAuth::getHandlerAuth() {
   }
 }
 
-#ifndef SUPLA_SETTINGS_PAGES
-void EspWebServerAuth::getBetaHandlerAuth() {
-  if (!instance->checkAuth())
-    return;
-
-  if (instance && instance->htmlGenerator) {
-    Supla::EspSender sender(instance->getServerPtr());
-    instance->notifyClientConnected();
-    instance->htmlGenerator->sendBetaPage(&sender, instance->dataSaved);
-
-    instance->dataSaved = false;
-  }
-}
-#endif
 
 void EspWebServerAuth::postHandlerAuth() {
   if (!instance->checkAuth())
     return;
 
-#ifdef SUPLA_SETTINGS_PAGES
   if (instance->saveSettings(nullptr)) {
-#else
-  if (instance->handlePost()) {
-#endif
     instance->getServerPtr()->sendHeader("Location", "/", true);
     instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
   }
 }
 
-#ifdef SUPLA_SETTINGS_PAGES
 bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
   auto srv = getServerPtr();
   if (srv->args() < 1 || srv->argName(0) != "csrf" ||
@@ -165,19 +138,7 @@ bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
   else dataSaved = true;
   return true;
 }
-#endif
 
-#ifndef SUPLA_SETTINGS_PAGES
-void EspWebServerAuth::postBetaHandlerAuth() {
-  if (!instance->checkAuth())
-    return;
-
-  if (instance->handlePost(true)) {
-    instance->getServerPtr()->sendHeader("Location", "/beta", true);
-    instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
-  }
-}
-#endif
 
 void EspWebServerAuth::getLogoutHandlerAuth() {
   if (!instance->checkAuth())
@@ -236,14 +197,8 @@ void EspWebServerAuth::start() {
 
   auto srv = getServerPtr();
   srv->on("/", HTTP_GET, getHandlerAuth);
-#ifndef SUPLA_SETTINGS_PAGES
-  srv->on("/beta", HTTP_GET, getBetaHandlerAuth);
-#endif
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);
   srv->on("/", HTTP_POST, postHandlerAuth);
-#ifndef SUPLA_SETTINGS_PAGES
-  srv->on("/beta", HTTP_POST, postBetaHandlerAuth);
-#endif
   srv->on("/logout", HTTP_GET, getLogoutHandlerAuth);
   srv->on("/logout", HTTP_POST, postLogoutHandlerAuth);
   srv->on("/favicon.ico", HTTP_GET, getFaviconAuth);

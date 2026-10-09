@@ -75,28 +75,7 @@ CustomCheckboxParameter::~CustomCheckboxParameter() {
 }
 
 void CustomCheckboxParameter::send(Supla::WebSender* sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) {
-    cfg->getUInt8(tag, &checkboxValue);
-    sender->formField(
-        [&]() {
-          sender->labelFor(tag, label);
-          auto wrapper = sender->tag("label");
-          wrapper.body([&]() {
-            auto switchTag = sender->tag("span");
-            switchTag.attr("class", "switch");
-            switchTag.body([&]() {
-              sender->checkboxInput(tag, tag, checkboxValue);
-              sender->tag("span").attr("class", "slider").body("");
-            });
-          });
-        },
-        "form-field right-checkbox");
-  }
-#else
   (void)sender;
-#endif
 }
 
 bool CustomCheckboxParameter::handleResponse(

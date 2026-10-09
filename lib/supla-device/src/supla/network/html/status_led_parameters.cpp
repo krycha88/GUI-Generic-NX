@@ -24,24 +24,7 @@ StatusLedParameters::~StatusLedParameters() {
 }
 
 void StatusLedParameters::send(Supla::WebSender* sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) {
-    int8_t value = 0;
-    cfg->getInt8(Supla::ConfigTag::StatusLedCfgTag, &value);
-
-    const char key[] = "led";
-    sender->labeledField(key, "Status LED", [&]() {
-      sender->selectTag(key, key).body([&]() {
-        sender->selectOption(0, "ON - WHEN CONNECTED", value == 0);
-        sender->selectOption(1, "OFF - WHEN CONNECTED", value == 1);
-        sender->selectOption(2, "ALWAYS OFF", value == 2);
-      });
-    });
-  }
-#else
   (void)sender;
-#endif
 }
 
 bool StatusLedParameters::handleResponse(const char* key, const char* value) {

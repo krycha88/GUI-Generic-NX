@@ -1,6 +1,5 @@
 #pragma once
 
-#ifdef SUPLA_SETTINGS_PAGES
 #include "../network/custom_html_element.h"
 #include <supla/network/esp_web_server.h>
 
@@ -33,4 +32,3 @@ class SettingsPage : public CustomHtmlElement {
 
 }
 }
-#endif

@@ -58,10 +58,8 @@
 #include "src/html/free_memory_display.h"
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include "src/html/settings_pages.h"
 #include "src/html/settings_views.h"
-#endif
 #include "src/html/local_web_server_parameter.h"
 #ifdef SUPLA_I2C_SENSOR_UI
 #include "src/sensor/i2c_sensor_parameter.h"
@@ -124,7 +122,6 @@ void setup() {
   // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
 
-#ifdef SUPLA_SETTINGS_PAGES
   using Supla::Html::SettingsPageKind;
   auto *wifiSettings = new Supla::Html::SettingsWifiParameters;
   auto *protocolSettings = new Supla::Html::SettingsProtocolParameters;
@@ -144,40 +141,13 @@ void setup() {
 #endif
   new Supla::Html::SettingsStatusLedParameters;
   new Supla::Html::SettingsLocalWebServerParameter;
-#else
-  new Supla::Html::WifiParameters;
-#endif
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-#ifdef SUPLA_SETTINGS_PAGES
   auto *ethernetSettings = new Supla::Html::SettingsEthernetParameters;
   new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
-#elif defined(SUPLA_LAN_RMII)
-  new Supla::Html::LanEthernetParameters;
-#else
-  new Supla::Html::EthernetParameters;
-#endif
-#endif
-#ifndef SUPLA_SETTINGS_PAGES
-  new Supla::Html::DeviceNameParameter;
 #endif
 
-#ifndef SUPLA_SETTINGS_PAGES
-  new Supla::Html::ProtocolParameters;
-#endif
 
-#ifndef SUPLA_SETTINGS_PAGES
-  new Supla::Html::DeviceParameter;
-#endif
 
-#ifndef SUPLA_SETTINGS_PAGES
-#ifdef SUPLA_BUTTON
-  new Supla::Html::ButtonMulticlickParameters;
-  new Supla::Html::ButtonHoldTimeParameters;
-#endif
-
-  new Supla::Html::StatusLedParameters;
-  new Supla::Html::LocalWebServerParameter;
-#endif
 
 #ifdef SUPLA_IO_PARAMETERS
   new Supla::Html::IoParameter;

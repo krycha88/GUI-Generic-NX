@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "custom_html_generator.h"
-#ifdef SUPLA_SETTINGS_PAGES
 
 namespace {
 const char settingsJavascript[] SUPLA_WEB_PROGMEM =
@@ -136,4 +135,3 @@ const char settingsJavascript[] SUPLA_WEB_PROGMEM =
 void Supla::CustomHtmlGenerator::sendJavascript(Supla::WebSender* sender) {
   sender->sendStatic(settingsJavascript, sizeof(settingsJavascript) - 1);
 }
-#endif

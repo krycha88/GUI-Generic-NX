@@ -19,38 +19,7 @@ EthernetParameters::EthernetParameters()
 EthernetParameters::~EthernetParameters() {
 }
 void EthernetParameters::send(Supla::WebSender* sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) {
-    const char ethEn[] = "eth_en";    // HTML field
-    uint8_t ethDisabled = 0;
-    cfg->getUInt8(Supla::EthDisableTag, &ethDisabled);
-
-    sender->tag("h3").body("Ethernet Settings");
-    sender->labeledField(
-        ethEn,
-        "Enable Ethernet",
-        [&]() {
-          sender->tag("label").body([&]() {
-            sender->tag("span").attr("class", "switch").body([&]() {
-              auto input = sender->voidTag("input");
-              input.attr("type", "checkbox");
-              input.attr("value", "on");
-              input.attrIf("checked", ethDisabled == 0);
-              input.attr("name", ethEn);
-              input.attr("id", ethEn);
-              input.finish();
-              sender->tag("span").attr("class", "slider").body([]() {});
-            });
-          });
-        },
-        "form-field right-checkbox");
-
-    netifParameters.send(sender);
-  }
-#else
   (void)sender;
-#endif
 }
 
 bool EthernetParameters::handleResponse(const char* key, const char* value) {

@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "settings_views.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include "../network/flash_web.h"
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
@@ -285,4 +284,3 @@ void sendMqttSettings(Supla::WebSender* sender, bool collectOnly) {
 }
 }
 }
-#endif

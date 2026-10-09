@@ -30,7 +30,7 @@ def main():
             "\n\n".join(extract_function(source, signature) for signature in signatures))
         binary = directory / ("host_tests.exe" if os.name == "nt" else "host_tests")
         subprocess.run([args.cxx, "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                        "-DSUPLA_SETTINGS_PAGES", "-DSUPLA_HVAC",
+                        "-DSUPLA_HVAC",
                         "-DARDUINO_ARCH_ESP32", "-DSUPLA_LAN_W5500",
                         "-I", str(TESTS / "stubs"),
                         "-I", str(ROOT), "-I", str(directory),

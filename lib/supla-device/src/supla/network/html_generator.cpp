@@ -28,146 +28,6 @@ const char headerBegin[] SUPLA_WEB_PROGMEM =
 // Generated from extras/resources/css_for_cfg_page.css.
 #include "html_generator_styles.inc"
 
-#ifndef SUPLA_SETTINGS_PAGES
-const char javascript[] SUPLA_WEB_PROGMEM =
-    "<script>"
-    "function protocolChanged(){"
-    "var e=document.getElementById(\"pro\"),"
-    "t=document.getElementById(\"proto_supla\"),"
-    "n=document.getElementsByClassName(\"mqtt\"),"
-    "show_supla=true,"
-    "show_mqtt=true;"
-    "if(e==null){"
-    "e=document.getElementById(\"protocol_supla\");"
-    "if(e==null){return false;}"
-    "show_supla=\"1\"==e.value;"
-    "e=document.getElementById(\"protocol_mqtt\");"
-    "show_mqtt=\"1\"==e.value;"
-    "}else if(e.value==\"1\"){"
-    "show_supla=false;"
-    "}else{"
-    "show_mqtt=false;"
-    "}"
-    "for(i=0;i<n.length;i++)"
-    "n[i].style.display=show_mqtt?\"block\":\"none\";"
-    "t.style.display=show_supla?\"block\":\"none\";"
-    "}"
-
-    "function mAuthChanged(){"
-    "var e=document.getElementById(\"mqttauth\"),"
-    "t=document.getElementById(\"mqttuser\"),"
-    "n=document.getElementById(\"mqttpasswd\");"
-    "if(e==null||t==null||n==null){return;}"
-    "e=\"1\"==e.value?\"flex\":\"none\";"
-    "t.parentNode.style.display=e,n.parentNode.style.display=e"
-    "}"
-
-    "function saveAndReboot(){"
-    "var e=document.getElementById(\"cfgform\");"
-    "e.rbt.value=\"2\",e.submit()"
-    "}"
-
-    "setTimeout(function(){"
-    "var e=document.getElementById(\"msg\");"
-    "null!=e&&(e.style.visibility=\"hidden\")"
-    "},3200);"
-
-    "protocolChanged();"
-    "mAuthChanged();"
-
-    "var collapsibleBoxes = document.querySelectorAll('.collapsible h3');"
-    "for (var i=0;i<collapsibleBoxes.length;i++){"
-    "collapsibleBoxes[i].addEventListener('click',function(event){"
-    "this.parentNode.classList.toggle('collapsed');"
-    "});"
-    "}"
-
-    "function findDeviceInfoSpans(){"
-    "var spans=document.getElementsByTagName('span'),"
-    "guidLabel='G'+'UID:',"
-    "macLabel='M'+'AC:',"
-    "result=[];"
-    "for(var i=0;i<spans.length;i++){"
-    "var text=spans[i].textContent;"
-    "if(text.indexOf(guidLabel)!=-1||text.indexOf(macLabel)!=-1){"
-    "result.push(spans[i]);"
-    "}"
-    "}"
-    "return result;"
-    "}"
-
-    "function setDeviceInfoSensitive(hidden){"
-    "var values=document.querySelectorAll('.device-info-value');"
-    "for(var i=values.length-1;i>=0;i--){"
-    "if(!hidden){"
-    "var parent=values[i].parentNode;"
-    "while(values[i].firstChild){"
-    "parent.insertBefore(values[i].firstChild,values[i]);"
-    "}"
-    "parent.removeChild(values[i]);"
-    "parent.normalize();"
-    "}"
-    "}"
-    "if(!hidden){return;}"
-    "var spans=findDeviceInfoSpans(),"
-    "guidLabel='G'+'UID: ',"
-    "macLabel='M'+'AC:';"
-    "for(var i=0;i<spans.length;i++){"
-    "var walker=document.createTreeWalker(spans[i],4,null,false),"
-    "textNodes=[],node;"
-    "while(node=walker.nextNode()){textNodes.push(node);}"
-    "for(var j=0;j<textNodes.length;j++){"
-    "var text=textNodes[j].nodeValue,"
-    "guidPos=text.indexOf(guidLabel),"
-    "macPos=text.indexOf(macLabel),"
-    "pos=guidPos>=0?guidPos:macPos,"
-    "labelLength=guidPos>=0?guidLabel.length:macLabel.length;"
-    "if(pos<0){continue;}"
-    "var range=document.createRange();"
-    "range.setStart(textNodes[j],pos+labelLength);"
-    "range.setEnd(textNodes[j],text.length);"
-    "var value=document.createElement('span');"
-    "value.className='sensitive device-info-value';"
-    "range.surroundContents(value);"
-    "}"
-    "}"
-    "}"
-
-    "function initPrivacyToggle(){"
-    "var sensitive=document.querySelectorAll('.sensitive'),"
-    "deviceInfoSpans=findDeviceInfoSpans();"
-    "if(!sensitive.length&&!deviceInfoSpans.length){return;}"
-    "var button=document.createElement('button');"
-    "button.id='privacy-toggle';"
-    "button.type='button';"
-    "button.innerHTML='<svg class=\"icon-eye\" viewBox=\"0 0 24 24\" "
-    "aria-hidden=\"true\"><path d=\"M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 "
-    "6S2 12 2 12z\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/></svg>"
-    "<svg class=\"icon-eye-off\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">"
-    "<path d=\"M3 3l18 18\"/><path d=\"M10.6 6.2A10.9 10.9 0 0 1 12 6c6.5 "
-    "0 10 6 10 6a18 18 0 0 1-3.1 3.8\"/><path d=\"M6.6 6.6C3.7 8.5 2 12 "
-    "2 12s3.5 6 10 6a10.6 10.6 0 0 0 4.1-.8\"/><path d=\"M9.9 9.9A3 3 0 0 0 "
-    "14.1 14.1\"/></svg>';"
-    "button.setAttribute('aria-pressed','false');"
-    "button.title='Hide sensitive data';"
-    "button.setAttribute('aria-label','Hide sensitive data');"
-    "button.addEventListener('click',function(){"
-    "var hidden=document.body.classList.toggle('privacy-mode');"
-    "setDeviceInfoSensitive(hidden);"
-    "button.setAttribute('aria-pressed',hidden?'true':'false');"
-    "button.title=hidden?'Show sensitive data':'Hide sensitive data';"
-    "button.setAttribute('aria-label',button.title);"
-    "});"
-    "document.body.appendChild(button);"
-    "}"
-
-    "initPrivacyToggle();"
-
-    "document.getElementById(\"loader\").style.display=\"none\";"
-    "document.getElementById(\"form_content\").style.display=\"block\";"
-
-    "</script>";
-#endif
 
 const char headerEnd[] SUPLA_WEB_PROGMEM = "</head>";
 
@@ -259,220 +119,31 @@ void Supla::HtmlGenerator::sendPage(Supla::WebSender *sender,
 
 void Supla::HtmlGenerator::sendLogsPage(Supla::WebSender *sender,
                                         bool includeSessionLinks) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sendHeaderBegin(sender);
-  sendHeader(sender);
-  sendHeaderEnd(sender);
-  sendBodyBegin(sender);
-  sender->sendStatic(wrapperBegin, sizeof(wrapperBegin) - 1);
-  sendLogo(sender);
-  sender->send("<div id=\"loader\">Loading...</div>");
-  sender->send("<div id=\"form_content\">");
-  sender->send("<div class=\"form\">");
-  sendDeviceInfo(sender);
-  sender->send("</div>");  // .form end
-
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_LOGS) {
-      htmlElement->send(sender);
-    }
-    delay(0);
-  }
-
-  sender->send("<div class=\"form\">");
-  sender->send("<a href=\"/\" class=\"wide-link\">Back</a>");
-  if (includeSessionLinks) {
-    sendSessionLinks(sender);
-  }
-  sender->send("</div>");  // .form end
-  sender->send("</div>");  // .form_content end
-  sender->send("</div>");  // .content end
-  sender->send("</div>");  // .wrapper end
-  sendBodyEnd(sender);
-#else
   (void)sender;
   (void)includeSessionLinks;
-#endif
 }
 
 void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
                                         bool dataSaved,
                                         bool includeSessionLinks) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sendHeaderBegin(sender);
-  sendHeader(sender);
-  sendHeaderEnd(sender);
-  sendBodyBegin(sender);
-  if (dataSaved) {
-    sendDataSaved(sender);
-  }
-  sender->sendStatic(wrapperBegin, sizeof(wrapperBegin) - 1);
-  sendLogo(sender);
-  sender->send("<div id=\"loader\">Loading...</div>");
-  sender->send("<div class=\"form\" id=\"form_content\">");
-  sendDeviceInfo(sender);
-  sendBetaForm(sender);
-  if (includeSessionLinks) {
-    sendSessionLinks(sender);
-  }
-  sender->send("</div>");  // .form end
-  sender->send("</div>");  // .content end
-  sender->send("</div>");  // .wrapper end
-  sendBodyEnd(sender);
-#else
   (void)sender;
   (void)dataSaved;
   (void)includeSessionLinks;
-#endif
 }
 
 void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
                                          bool loginError) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sendHeaderBegin(sender);
-  sendHeader(sender);
-  sendHeaderEnd(sender);
-  sendBodyBegin(sender);
-  sender->sendStatic(wrapperBegin, sizeof(wrapperBegin) - 1);
-  sendLogo(sender);
-  sender->send("<div id=\"loader\">Loading...</div>");
-  sender->send("<div class=\"form\" id=\"form_content\">");
-  sender->send("<h1>");
-  sender->send(Supla::RegisterDevice::getName());
-  sender->send("</h1>");
-  if (loginError) {
-    sender->send(
-        "<div class=\"box\">"
-        "<h3>Login failed</h3>"
-        "<p>Entered password is incorrect. Please try again.</p>"
-        "</div>");
-  }
-  sender->send("<form method=\"post\">");
-  sender->send("<div class=\"box\">");
-#if SUPLA_CSRF_LOGIN_SETUP_PROTECTION
-  sender->sendCsrfField();
-#endif
-  sender->send("<div class=\"form-field\">");
-  sender->send("<label for=\"cfg_pwd\">Password:</label>");
-  sender->send(
-      "<input type=\"password\" name=\"cfg_pwd\" id=\"cfg_pwd\" "
-      "placeholder=\"Password\" "
-      "required>");
-  sender->send("</div>");  // .form-field end
-  sender->send(
-      "<p>Forgot your password? You can change it on Supla Cloud or reset "
-      "the device to factory settings.</p>");
-  sender->send("<button type=\"submit\">Login</button>");
-  sender->send("</div>");  // .box end
-  sender->send("</form>");
-  sender->send("</div>");  // .form end
-  sender->send("</div>");  // .content end
-  sender->send("</div>");  // .wrapper end
-  sendBodyEnd(sender);
-#else
   (void)sender;
   (void)loginError;
-#endif
 }
 
 void Supla::HtmlGenerator::sendSetupPage(
     Supla::WebSender *sender,
     bool changePassword,
     Supla::SetupRequestResult setupResult) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sendHeaderBegin(sender);
-  sendHeader(sender);
-  sendHeaderEnd(sender);
-  sendBodyBegin(sender);
-  sender->sendStatic(wrapperBegin, sizeof(wrapperBegin) - 1);
-  sendLogo(sender);
-  sender->send("<div id=\"loader\">Loading...</div>");
-  sender->send("<div class=\"form\" id=\"form_content\">");
-  sender->send("<h1>");
-  sender->send(Supla::RegisterDevice::getName());
-  sender->send("</h1>");
-  if (setupResult != Supla::SetupRequestResult::OK &&
-      setupResult != Supla::SetupRequestResult::NONE) {
-    sender->send(
-        "<div class=\"box\">"
-        "<h3>Setting new password failed!</h3>");
-    switch (setupResult) {
-      case Supla::SetupRequestResult::INVALID_OLD_PASSWORD: {
-        sender->send("<p>The old password is invalid. Please try again.</p>");
-        break;
-      }
-      case Supla::SetupRequestResult::PASSWORD_MISMATCH: {
-        sender->send(
-            "<p>The new passwords do not match. Please try again.</p>");
-        break;
-      }
-      case Supla::SetupRequestResult::WEAK_PASSWORD: {
-        sender->send("<p>The new password is too weak. Please try again.</p>");
-        break;
-      }
-      case Supla::SetupRequestResult::INVALID_REQUEST: {
-        sender->send("<p>Invalid request. Please try again.</p>");
-        break;
-      }
-      default: {
-        sender->send("<p>Unknown error. Please try again.</p>");
-        break;
-      }
-    }
-    sender->send("</div>");
-  }
-  sender->send("<form action=\"/setup\" method=\"POST\">");
-  sender->send("<div class=\"box\">");
-#if SUPLA_CSRF_LOGIN_SETUP_PROTECTION
-  sender->sendCsrfField();
-#endif
-  if (changePassword) {
-    sender->send("<h3>Change password</h3>");
-    sender->send("<div class=\"form-field\">");
-    sender->send("<label for=\"old_cfg_pwd\">Current password:</label>");
-    sender->send(
-        "<input type=\"password\" name=\"old_cfg_pwd\" id=\"old_cfg_pwd\" "
-        "required>");
-    sender->send("</div>");  // .form-field end
-  } else {
-    sender->send("<h3>Set password</h3>");
-  }
-
-  sender->send("<div class=\"form-field\">");
-  sender->send("<label for=\"cfg_pwd\">New password:</label>");
-  sender->send(
-      "<input type=\"password\" name=\"cfg_pwd\" id=\"cfg_pwd\" "
-      "required>");
-  sender->send("</div>");  // .form-field end
-
-  sender->send("<div class=\"form-field\">");
-  sender->send("<label for=\"confirm_cfg_pwd\">Confirm password:</label>");
-  sender->send(
-      "<input type=\"password\" name=\"confirm_cfg_pwd\" "
-      "id=\"confirm_cfg_pwd\" required>");
-  sender->send("</div>");  // .form-field end
-  sender->send(
-      "<p>Password should be at least 8 characters "
-      "long and contain at least one uppercase [A-Z], one lowercase "
-      "letter [a-z], and one digit [0-9].</p>");
-  if (changePassword) {
-    sender->send("<button type=\"submit\">Change password</button>");
-    sender->send("<a href=\"/\" class=\"wide-link\">Cancel</a>");
-  } else {
-    sender->send("<button type=\"submit\">Create new password</button>");
-  }
-  sender->send("</div>");  // .box end
-  sender->send("</form>");
-  sender->send("</div>");  // .form end
-  sender->send("</div>");  // .content end
-  sender->send("</div>");  // .wrapper end
-  sendBodyEnd(sender);
-#else
   (void)sender;
   (void)changePassword;
   (void)setupResult;
-#endif
 }
 
 void Supla::HtmlGenerator::sendHeaderBegin(Supla::WebSender *sender) {
@@ -517,120 +188,19 @@ void Supla::HtmlGenerator::sendDeviceInfo(Supla::WebSender *sender) {
 }
 
 void Supla::HtmlGenerator::sendForm(Supla::WebSender *sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sender->send("<form id=\"cfgform\" method=\"post\">");
-  sender->send("<div class=\"box\">");
-  sender->sendCsrfField();
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_NETWORK) {
-      htmlElement->send(sender);
-    }
-    delay(0);
-  }
-  sender->send("</div>");
-
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_PROTOCOL) {
-      htmlElement->send(sender);
-    }
-    delay(0);
-  }
-
-  bool boxSend = false;
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_FORM) {
-      if (!boxSend) {
-        sender->send("<div class=\"box\">");
-        sender->send("<h3>Additional Settings</h3>");
-        boxSend = true;
-      }
-      htmlElement->send(sender);
-    }
-    delay(0);
-  }
-  if (boxSend) {
-    sender->send("</div>");
-  }
-
-  sendButtons(sender);
-  sender->send("</form>");
-#else
   (void)sender;
-#endif
 }
 
 void Supla::HtmlGenerator::sendBetaForm(Supla::WebSender *sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sender->send("<form id=\"cfgform\" method=\"post\">");
-  sender->sendCsrfField();
-
-  bool boxSend = false;
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_BETA_FORM) {
-      if (!boxSend) {
-        sender->send("<div class=\"box\">");
-        sender->send("<h3>Additional Settings</h3>");
-        boxSend = true;
-      }
-      htmlElement->send(sender);
-    }
-    delay(0);
-  }
-  if (boxSend) {
-    sender->send("</div>");
-  }
-
-  sendButtons(sender);
-  sender->send("</form>");
-#else
   (void)sender;
-#endif
 }
 
 void Supla::HtmlGenerator::sendButtons(Supla::WebSender *sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  bool securityLogsEnabled = false;
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_BUTTON_BEFORE) {
-      htmlElement->send(sender);
-    }
-    if (htmlElement->section == HTML_SECTION_LOGS) {
-      securityLogsEnabled = true;
-    }
-    delay(0);
-  }
-  sendSubmitButton(sender);
-  if (securityLogsEnabled) {
-    sender->send("<a href=\"/logs\" class=\"wide-link\">Security logs</a>");
-  }
-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
-       htmlElement = htmlElement->next()) {
-    if (htmlElement->section == HTML_SECTION_BUTTON_AFTER) {
-      htmlElement->send(sender);
-    }
-    delay(0);
-  }
-#else
   (void)sender;
-#endif
 }
 
 void Supla::HtmlGenerator::sendSubmitButton(Supla::WebSender *sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sender->send(
-      "<button type=\"submit\">SAVE</button>"
-      "<button type=\"button\" onclick=\"saveAndReboot();\">"
-      "SAVE &amp; RESTART"
-      "</button>"
-      "<input type=\"hidden\" name=\"rbt\" value=\"0\">");
-#else
   (void)sender;
-#endif
 }
 
 void Supla::HtmlGenerator::sendSessionLinks(Supla::WebSender *sender) {
@@ -658,9 +228,5 @@ void Supla::HtmlGenerator::sendStyle(Supla::WebSender *sender) {
 }
 
 void Supla::HtmlGenerator::sendJavascript(Supla::WebSender *sender) {
-#ifndef SUPLA_SETTINGS_PAGES
-  sender->sendStatic(javascript, sizeof(javascript) - 1);
-#else
   (void)sender;
-#endif
 }

@@ -1,13 +1,10 @@
 #include "../network/flash_web.h"
 #include "custom_html_generator.h"
 #include "web_message.h"
-#ifdef SUPLA_SETTINGS_PAGES
 #include "settings_pages.h"
-#endif
 
 namespace Supla {
 
-#ifdef SUPLA_SETTINGS_PAGES
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   Html::SettingsPage::sendGeneral(sender);
   for (auto element = HtmlElement::begin(); element; element = element->next()) {
@@ -21,7 +18,6 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   form.end();
 }
 
-#endif
 
 const char wrapperBegin[] PROGMEM =
     "<div class=\"wrapper\">"
