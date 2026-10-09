@@ -8,11 +8,6 @@
     defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_INA219) || defined(SUPLA_ZIGBEE)
 #define SUPLA_CHANNEL_READINGS_METER
 #endif
-#if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
-    defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || \
-    defined(SUPLA_ACS758) || defined(SUPLA_HVAC) || defined(SUPLA_CHANNEL_READINGS_METER)
-#define SUPLA_CHANNEL_READINGS_DOUBLE
-#endif
 
 namespace Supla {
 
@@ -51,8 +46,7 @@ void sendReadingText(Supla::WebSender *sender, const char *text) {
   sender->tag("div").body([&]() { sender->sendStatic(text, static_cast<size_t>(-1), true); });
 }
 
-#if defined(SUPLA_CHANNEL_READINGS_DOUBLE) || defined(SUPLA_RGBW) || defined(SUPLA_ROLLERSHUTTER)
-void sendReadingValue(Supla::WebSender *sender, const char *name, const char *value, const char *unit) {
+inline void sendReadingValue(Supla::WebSender *sender, const char *name, const char *value, const char *unit) {
   sender->tag("div").body([&]() {
     sender->sendStatic(name, static_cast<size_t>(-1), true);
     sender->sendStatic(PSTR(": "));
@@ -65,29 +59,26 @@ void sendReadingValue(Supla::WebSender *sender, const char *name, const char *va
     sender->sendStatic(unit, static_cast<size_t>(-1), true);
   });
 }
-#endif
 
-#ifdef SUPLA_CHANNEL_READINGS_DOUBLE
-void sendReading(Supla::WebSender *sender, const char *name, double value, const char *unit) {
+inline void sendReading(Supla::WebSender *sender, const char *name, double value, const char *unit) {
   char text[96];
   if (isfinite(value)) {
     int size = SUPLA_WEB_SNPRINTF(text, sizeof(text), "%.3f", value);
-    if (size > 0 && size < static_cast<int>(sizeof(text))) {
-      for (int i = 0; i < 3 && text[size - 1] == '0'; ++i) text[--size] = '\0';
-      if (text[size - 1] == '.') text[--size] = '\0';
+    if (size <= 0 || size >= static_cast<int>(sizeof(text))) {
+      sendReadingValue(sender, name, nullptr, unit);
+      return;
     }
+    for (int i = 0; i < 3 && text[size - 1] == '0'; ++i) text[--size] = '\0';
+    if (text[size - 1] == '.') text[--size] = '\0';
     sendReadingValue(sender, name, text, unit);
   } else sendReadingValue(sender, name, nullptr, unit);
 }
-#endif
 
-#if defined(SUPLA_RGBW) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_HVAC) || defined(SUPLA_ZIGBEE)
-void sendIntegerReading(Supla::WebSender *sender, const char *name, int value, const char *unit) {
+inline void sendIntegerReading(Supla::WebSender *sender, const char *name, int value, const char *unit) {
   char text[12];
   SUPLA_WEB_SNPRINTF(text, sizeof(text), "%d", value);
   sendReadingValue(sender, name, text, unit);
 }
-#endif
 
 #ifdef SUPLA_CHANNEL_READINGS_METER
 void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
