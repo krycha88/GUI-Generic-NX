@@ -57,6 +57,11 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
         });
         sender->toggleBox("proto_supla", true, [&]() {
           // Parameters for Supla protocol
+          sender->voidTag("input")
+              .attr("type", "hidden")
+              .attr("name", "pro")
+              .attr("value", "0")
+              .finish();
           sender->formField([&]() {
             sender->labelFor("svr", "Server");
             auto input = sender->voidTag("input");
