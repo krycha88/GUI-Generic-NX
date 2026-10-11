@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <Zigbee.h>
 #include <string.h>
+#include <supla/log_wrapper.h>
 
 namespace {
 constexpr uint8_t kMaxDevices = ZigbeeInterview::kMaxDevices;
@@ -22,7 +23,8 @@ struct Slot {
   char manufacturer[33];
   char model[33];
   bool queued;
-  bool addressRequested;
+  uint8_t addressAttempts;
+  uint32_t addressRequestedAt;
   uint32_t lastReportRetry;
   uint8_t capabilityCount;
   uint8_t signature;
@@ -514,7 +516,9 @@ void loop(bool ready) {
   bool resolveAddress = false;
   portENTER_CRITICAL(&interviewLock);
   for (uint8_t i = 0; i < slotCount; ++i)
-    if (slots[i].network.state == NetworkState::Saved && !slots[i].addressRequested) {
+    if (slots[i].network.state == NetworkState::Saved &&
+        slots[i].addressAttempts < kMaxAttempts &&
+        (!slots[i].addressAttempts || millis() - slots[i].addressRequestedAt >= kReportRetryIntervalMs)) {
       memcpy(addressIeee, slots[i].network.ieee, sizeof(addressIeee));
       resolveAddress = true;
       break;
@@ -523,9 +527,15 @@ void loop(bool ready) {
   if (resolveAddress && esp_zb_lock_acquire(0)) {
     portENTER_CRITICAL(&interviewLock);
     const int index = findSlot(addressIeee);
-    if (index >= 0) slots[index].addressRequested = true;
+    if (index >= 0) {
+      ++slots[index].addressAttempts;
+      slots[index].addressRequestedAt = millis();
+    }
     portEXIT_CRITICAL(&interviewLock);
     const uint16_t nwk = esp_zb_address_short_by_ieee(addressIeee);
+    SUPLA_LOG_INFO("Zigbee address recovery: IEEE=%02X%02X%02X%02X%02X%02X%02X%02X cached NWK=0x%04X",
+                    addressIeee[7], addressIeee[6], addressIeee[5], addressIeee[4],
+                    addressIeee[3], addressIeee[2], addressIeee[1], addressIeee[0], nwk);
     if (nwk < 0xFFF8) onReport(addressIeee, nwk);
     else {
       esp_zb_zdo_nwk_addr_req_param_t request = {};
@@ -535,6 +545,9 @@ void loop(bool ready) {
           [](esp_zb_zdp_status_t status, esp_zb_zdo_nwk_addr_rsp_t *response, void *) {
             if (status == ESP_ZB_ZDP_STATUS_SUCCESS && response && response->nwk_addr < 0xFFF8)
               ZigbeeInterview::onReport(response->ieee_addr, response->nwk_addr);
+            else
+              SUPLA_LOG_WARNING("Zigbee address recovery response: status=0x%02X valid=%u",
+                                static_cast<unsigned>(status), response && response->nwk_addr < 0xFFF8);
           }, nullptr);
     }
     esp_zb_lock_release();
