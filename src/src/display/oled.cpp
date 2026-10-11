@@ -1046,6 +1046,7 @@ void SuplaOled::initializeDisplay() {
 
   display->setBrightness(oledConfig.brightness);
   timeLastChangeOled = millis();
+  timeLastChangeFrame = timeLastChangeOled;
   display->flipScreenVertically();
   display->setFontTableLookupFunction(&utf8win1250);
   uiInitialized = true;
@@ -1108,17 +1109,17 @@ void SuplaOled::iterateAlways() {
   // automatyczne wyłączanie podświetlenia
   if (currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_NETWORK_DISCONNECTED || currentStatus == STATUS_INITIALIZED ||
       currentStatus == STATUS_REGISTER_IN_PROGRESS) {
-    if (!panelActive && backlightTime != 0 && millis() - timeLastChangeOled > (unsigned long)(backlightTime * 1000) && this->isDisplayEnabled()) {
+    const uint32_t now = millis();
+    if (panelState == PanelState::Browse && backlightTime != 0 && now - timeLastChangeOled >= static_cast<uint32_t>(backlightTime) * 1000 && this->isDisplayEnabled()) {
       this->enableDisplay(false);
     }
 
     // automatyczna zmiana ramek
-    if (!panelActive && screenTime > 0 && getFrameCount() > 1) {
-      ui->enableAutoTransition();
-      ui->setTimePerFrame(screenTime * 1000);
-    }
-    else {
-      ui->disableAutoTransition();
+    ui->disableAutoTransition();
+    if (panelState == PanelState::Browse && this->isDisplayEnabled() && screenTime > 0 && getFrameCount() > 1 &&
+        now - timeLastChangeFrame >= static_cast<uint32_t>(screenTime) * 1000) {
+      ui->nextFrame();
+      timeLastChangeFrame = now;
     }
 
     // aktualizacja UI
@@ -1409,8 +1410,10 @@ void SuplaOled::handleAction(int event, int action) {
     return;
   }
   if (action == OLED_NEXT_FRAME) {
-    if (ui)
+    if (ui) {
       ui->nextFrame();
+      timeLastChangeFrame = millis();
+    }
     return;
   }
 
@@ -1436,6 +1439,7 @@ void SuplaOled::enableDisplay(bool isOn) {
     display->setBrightness(oledConfig.brightness);
     display->displayOn();
     ui->disableAutoTransition();
+    timeLastChangeFrame = millis();
   }
   else {
     display->displayOff();

@@ -188,7 +188,8 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   bool oledON = true;
   bool uiInitialized = false;
 
-  unsigned long timeLastChangeOled = 0;
+  uint32_t timeLastChangeOled = 0;
+  uint32_t timeLastChangeFrame = 0;
 
  public:
   inline uint8_t getFrameCount() {
