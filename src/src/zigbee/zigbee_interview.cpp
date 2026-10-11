@@ -323,6 +323,7 @@ void onReport(const uint8_t ieee[8], uint16_t nwk) {
     const bool changedAddress = slots[index].network.nwk != nwk;
     slots[index].network.nwk = nwk;
     slots[index].network.lastSeen = millis();
+    slots[index].network.transmissionFailed = false;
     if (restored || changedAddress) {
       slots[index].network.state = NetworkState::Rejoined;
       if (index == active && changedAddress) active = -1;
@@ -332,6 +333,14 @@ void onReport(const uint8_t ieee[8], uint16_t nwk) {
       }
     }
   }
+  portEXIT_CRITICAL(&interviewLock);
+}
+
+void onTransmissionFailure(const uint8_t ieee[8]) {
+  if (!ieee) return;
+  portENTER_CRITICAL(&interviewLock);
+  const int index = findSlot(ieee);
+  if (index >= 0) slots[index].network.transmissionFailed = true;
   portEXIT_CRITICAL(&interviewLock);
 }
 

@@ -688,7 +688,6 @@ class ZigbeeLighting : public Supla::Control::LightingPwmBase {
                    nwk, endpoint, cluster, payload[2], payload[1], brightness, sent);
     if (sent) {
       pendingCommands &= ~command;
-      channel.setStateOnline();
       if (!pendingCommands)
         channel.setNewValue(target.red, target.green, target.blue,
                             target.colorBrightness, target.whiteBrightness,
@@ -2324,6 +2323,11 @@ bool sendIasEnrollLocked(uint16_t shortAddress, uint8_t endpoint,
 
 void apsConfirmHandler(esp_zb_apsde_data_confirm_t confirm) {
   if (confirm.dst_addr_mode != ESP_ZB_APS_ADDR_MODE_16_ENDP_PRESENT || confirm.src_endpoint != 1) return;
+  if (confirm.status != 0) {
+    uint8_t ieee[8] = {};
+    if (esp_zb_ieee_address_by_short(confirm.dst_addr.addr_short, ieee) == ESP_OK)
+      ZigbeeInterview::onTransmissionFailure(ieee);
+  }
   const uint8_t headerSize = confirm.asdu && confirm.asdu_length && (confirm.asdu[0] & 0x04) ? 5 : 3;
   const bool hasHeader = confirm.asdu && confirm.asdu_length >= headerSize;
   if (hasHeader && headerSize == 3 && confirm.asdu_length == 3 &&
@@ -3197,7 +3201,7 @@ void loop() {
            records[j].measurementType == MeasurementType::Lighting))
         alwaysPowered = true;
     if (!alwaysPowered) continue;
-    const bool online = device.nwk != 0xFFFF &&
+    const bool online = !device.transmissionFailed && device.nwk != 0xFFFF &&
                         device.state != ZigbeeInterview::NetworkState::Saved &&
                         device.state != ZigbeeInterview::NetworkState::Left;
     for (uint8_t j = 0; j < recordCount; ++j)
