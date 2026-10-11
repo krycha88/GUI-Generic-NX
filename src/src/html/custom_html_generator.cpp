@@ -91,6 +91,9 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
   if (meter.m_count > 0 && (flags & EM_VAR_FREQ))
     sendReading(sender, PSTR("Frequency"), meter.m[0].freq / 100.0, PSTR("Hz"));
   for (int phase = 0; phase < 3; ++phase) {
+    if ((phase == 1 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED)) ||
+        (phase == 2 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)))
+      continue;
     char name[24];
     SUPLA_WEB_SNPRINTF(name, sizeof(name), "Phase L%d", phase + 1);
     sender->tag("strong").body(name);
