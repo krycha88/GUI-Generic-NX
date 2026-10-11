@@ -136,6 +136,9 @@ void setup() {
   new Supla::Html::SettingsPage("/mqtt", SettingsPageKind::Mqtt, protocolSettings);
   new Supla::Html::SettingsPage("/additional", SettingsPageKind::Additional);
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
+#ifdef SUPLA_IO_PARAMETERS
+  new Supla::Html::IoParameter;
+#endif
 #ifdef SUPLA_HVAC
   new Supla::Html::SettingsPage("/hvac", SettingsPageKind::Hvac);
 #endif
@@ -149,9 +152,6 @@ void setup() {
 
 
 
-#ifdef SUPLA_IO_PARAMETERS
-  new Supla::Html::IoParameter;
-#endif
 
 #ifdef SUPLA_I2C_SENSOR_UI
   new Supla::Html::I2CSensorParameter;

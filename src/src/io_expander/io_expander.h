@@ -77,6 +77,8 @@ void load();
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);
+uint8_t *getOutputFlags(uint8_t channel);
+bool saveOutputParameters();
 void setup();
 void connectButtons(ChannelManager &manager);
 #if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)

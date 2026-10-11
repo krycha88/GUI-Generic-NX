@@ -5,6 +5,7 @@
 #include "channel_manager_config.h"
 #include "device_utils.h"
 #include "storage.h"
+#include "output_startup.h"
 #include "resistor_ladder_input.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "output_protection.h"
@@ -726,6 +727,8 @@ void ChannelManager::initRelays() {
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
     relay->getChannel()->setChannelNumber(entry.first);
+    OutputStartup::configure(entry.first, relay);
+    relay->setPreloadStateOnSoftReset(true);
 
     relayEntry.ptr = relay;
 #ifdef SUPLA_OUTPUT_PROTECTION
@@ -759,6 +762,7 @@ void ChannelManager::initLeds() {
         nullptr, compact[0], compact[1], compact[2], compact[3], compact[4]);
     lighting->setStep(1);
     lighting->getChannel()->setChannelNumber(ledConfig.suplaChannel);
+    OutputStartup::configure(ledConfig.suplaChannel, lighting);
     ledConfig.pwm[0] = lighting;
     ledConfig.ptr = lighting;
 #ifdef SUPLA_OUTPUT_PROTECTION

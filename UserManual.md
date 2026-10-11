@@ -431,6 +431,32 @@ previous Zigbee configuration formats.
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**
 page for relay, LED and binary-sensor active-state and pull-up settings.
 
+## Output state after restart
+
+**Startup state** is available in **Relay Parameters** in the existing
+**I/O Parameters** form, with its shared **Save** button, when relay, lighting or GPIO expander
+support is enabled. No separate startup flag is required. Restart after saving.
+Each local relay or PWM lighting
+channel (dimmer, RGB, RGBW, CCT and RGB+CCT) has **OFF**, **ON** and **Restore**.
+The same settings apply to PCF8574/MCP23017 relays and PCA9685 lighting.
+Existing configurations default to **Restore**.
+
+**OFF** disables the output; **ON** enables it, retaining the last nonzero
+lighting brightness, color and white temperature. Without saved active lighting
+settings, **ON** uses white at 20% brightness (RGB-only channels use RGB white). **Restore** restores the saved
+ON/OFF state and lighting settings. SUPLA saves states separately from startup
+configuration, using its existing delayed EEPROM writes and change detection.
+Startup mode occupies existing bits in the channel's output-only `buttonType`
+field or the expander pin's `flags`, without additional records or an `outStart`
+blob. For grouped lighting, the first output record stores the logical channel's
+mode. The GPIO channel type, polarity and pull-up bits remain unchanged.
+A power failure before the delayed write restores the previous saved state;
+the latest changes cannot be guaranteed without power hold-up hardware.
+Local motion/central inputs, output protection, thermostat control and explicit
+Cloud commands continue to control outputs. Restore retains SUPLA's countdown
+and impulse-function safety behavior; forced OFF/ON does not resume a saved
+countdown. Roller shutter motors and thermostat outputs are excluded.
+
 ## Output protection
 
 `SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section

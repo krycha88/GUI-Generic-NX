@@ -4,6 +4,7 @@
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#include "../device/output_startup.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "../device/output_protection.h"
 #endif
@@ -26,6 +27,8 @@ static bool isElectricalGpio(ChannelType type) {
          type == CHANNEL_HVAC;
 }
 
+#endif
+
 static const char *electricalTypeName(ChannelType type) {
   switch (channelBase(type)) {
     case CHANNEL_RELAY: return "Relay";
@@ -40,7 +43,6 @@ static const char *electricalTypeName(ChannelType type) {
     default: return "";
   }
 }
-#endif
 
 IoParameter::IoParameter() : Supla::CustomHtmlElement("/io-parameters", HTML_SECTION_BUTTON_AFTER) {
 }
@@ -50,7 +52,6 @@ void IoParameter::send(Supla::WebSender *sender) {
       .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
 }
 
-#ifdef SUPLA_GPIO_PARAMETERS
 static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -59,6 +60,7 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
       break;
     }
   }
+  if (expectedType == CHANNEL_RELAY) hasType |= OutputStartup::hasOutputs();
   if (!hasType)
     return;
 
@@ -92,6 +94,9 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
         },
         "form-field");
 
+    if (expectedType == CHANNEL_RELAY)
+      OutputStartup::send(sender, channel.suplaChannelNumber);
+
     if (expectedType == CHANNEL_BINARY_SENSOR) {
       snprintf(name, sizeof(name), "gpioPullup%d", channel.gpio);
       sender->labeledField(
@@ -106,9 +111,9 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
     }
     settings.end();
   }
+  if (expectedType == CHANNEL_RELAY) OutputStartup::send(sender);
   box.end();
 }
-#endif
 
 void IoParameter::sendCustom(Supla::WebSender *sender) {
   auto form = sender->tag("form");
@@ -119,8 +124,8 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_BUTTON
   ButtonParameter::send(sender);
 #endif
-#ifdef SUPLA_GPIO_PARAMETERS
   sendElectricalSettings(sender, CHANNEL_RELAY);
+#ifdef SUPLA_GPIO_PARAMETERS
 #ifdef SUPLA_ROLLERSHUTTER
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_UP);
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN);
@@ -140,6 +145,7 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
+  if (OutputStartup::handle(key, value)) return true;
 #ifdef SUPLA_OUTPUT_PROTECTION
   if (OutputProtection::handle(key, value)) return true;
 #endif

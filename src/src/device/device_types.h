@@ -64,6 +64,7 @@ static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flag
 constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;
 constexpr uint8_t CHANNEL_FLAG_NO_PULLUP = 0x80;
+constexpr uint8_t CHANNEL_STARTUP_MASK = 0xC0;  // In buttonType, not in type.
 
 constexpr ChannelType makeChannelType(ChannelType type, uint8_t flags = 0) {
   return static_cast<ChannelType>(static_cast<uint8_t>(type) | flags);
@@ -135,7 +136,7 @@ struct __attribute__((packed)) ChannelConfig {
   int8_t gpio;
   ChannelType type;
   uint8_t group;
-  uint8_t buttonType;
+  uint8_t buttonType;  // Button settings, or startup mode for output channels.
   uint8_t suplaChannelNumber;
 };
 

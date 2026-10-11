@@ -385,6 +385,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         return true;
       }
 
+      if (oldBase != newBase) ch.buttonType &= ~CHANNEL_STARTUP_MASK;
       saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber);
       SUPLA_LOG_DEBUG("[UPDATE] GPIO=%d type=%d group=%d supla=%d", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;

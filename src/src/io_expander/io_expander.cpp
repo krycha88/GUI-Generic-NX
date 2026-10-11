@@ -11,6 +11,7 @@
 #include "../device/device_config.h"
 #include "../device/channel_manager.h"
 #include "../device/storage.h"
+#include "../device/output_startup.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "../device/output_protection.h"
 #endif
@@ -54,6 +55,9 @@ constexpr uint8_t BUTTON_TYPE_MASK = 0x06;
 constexpr uint8_t BUTTON_TYPE_SHIFT = 1;
 constexpr uint8_t BUTTON_FUNCTION_MASK = 0x38;
 constexpr uint8_t BUTTON_FUNCTION_SHIFT = 3;
+static_assert((CHANNEL_STARTUP_MASK &
+               (FLAG_INVERTED | BUTTON_TYPE_MASK | BUTTON_FUNCTION_MASK)) == 0,
+              "Startup bits overlap expander flags");
 
 DeviceConfig devices[MAX_DEVICES] = {};
 PinConfig pins[MAX_PINS] = {};
@@ -409,13 +413,36 @@ const PinConfig *getPinConfig(uint8_t index) {
   return index < pinCount ? &pins[index] : nullptr;
 }
 
+uint8_t *getOutputFlags(uint8_t channel) {
+  for (uint8_t i = 0; i < pinCount; ++i) {
+    auto &pin = pins[i];
+    if (pin.suplaChannel == channel &&
+        (pin.function == PIN_RELAY || pin.function == PIN_RGB_R ||
+         pin.function == PIN_RGB_G || pin.function == PIN_RGB_B ||
+         pin.function == PIN_CCT_WARM || pin.function == PIN_CCT_COLD))
+      return &pin.flags;
+  }
+  return nullptr;
+}
+
+bool saveOutputParameters() {
+  return save();
+}
+
 void setup() {
   for (uint8_t i = 0; i < deviceCount; ++i) {
     const auto &device = devices[i];
     if (device.slot >= MAX_DEVICES) continue;
 #ifdef SUPLA_PCF8574
-    if (device.type == DEVICE_PCF8574)
-      ioDevices[device.slot] = new Supla::Io::PCF8574(device.address);
+    if (device.type == DEVICE_PCF8574) {
+      uint8_t initial = 0xFF;
+      for (uint8_t p = 0; p < pinCount; ++p) {
+        const auto &pin = pins[p];
+        if (pin.deviceSlot == device.slot && pin.function == PIN_RELAY &&
+            !(pin.flags & FLAG_INVERTED)) initial &= ~(1u << pin.pin);
+      }
+      ioDevices[device.slot] = new Supla::Io::PCF8574(device.address, nullptr, initial);
+    }
 #endif
 #ifdef SUPLA_MCP23017
     if (device.type == DEVICE_MCP23017)
@@ -471,6 +498,7 @@ void setup() {
           nullptr, outputs[0], outputs[1], outputs[2], outputs[3], outputs[4]);
       lighting->setStep(1);
       lighting->getChannel()->setChannelNumber(channelConfig->suplaChannel);
+      OutputStartup::configure(channelConfig->suplaChannel, lighting);
 #ifdef SUPLA_OUTPUT_PROTECTION
       OutputProtection::registerOutput(channelConfig->suplaChannel, lighting);
 #endif
@@ -495,6 +523,8 @@ void setup() {
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
     relay->getChannel()->setChannelNumber(pin.suplaChannel);
+    OutputStartup::configure(pin.suplaChannel, relay);
+    relay->setPreloadStateOnSoftReset(true);
 #ifdef SUPLA_OUTPUT_PROTECTION
     OutputProtection::registerOutput(pin.suplaChannel, relay);
 #endif
@@ -813,6 +843,7 @@ bool Parameter::handleResponse(const char *key, const char *value) {
       if (function != PIN_NONE && channel == 0xFF) {
         if (!grouped || cfg->group) invalid = true;
       } else {
+        cfg->flags &= ~CHANNEL_STARTUP_MASK;
         cfg->function = function;
         cfg->suplaChannel = channel;
       }
@@ -830,6 +861,7 @@ bool Parameter::handleResponse(const char *key, const char *value) {
         cfg->function = PIN_NONE;
         const uint8_t channel = group ?
             findChannelForGroup(group, function, cfg) : 0xFF;
+        cfg->flags &= ~CHANNEL_STARTUP_MASK;
         cfg->function = function;
         cfg->suplaChannel = channel;
         if (channel == 0xFF && group) invalid = true;
