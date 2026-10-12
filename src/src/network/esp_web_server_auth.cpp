@@ -104,7 +104,7 @@ void EspWebServerAuth::getHandlerAuth() {
   if (instance && instance->htmlGenerator) {
     Supla::EspSender sender(instance->getServerPtr());
     instance->notifyClientConnected();
-    instance->htmlGenerator->sendPage(&sender, instance->dataSaved, true);
+    instance->htmlGenerator->sendPage(&sender, instance->dataSaved, false);
 
     instance->dataSaved = false;
   }
@@ -116,6 +116,13 @@ void EspWebServerAuth::postHandlerAuth() {
     return;
 
   if (instance->saveSettings(nullptr)) {
+    auto srv = instance->getServerPtr();
+    if (srv->hasArg("rbt") && ::stringToUInt(srv->arg("rbt").c_str()) != 0 &&
+        srv->hasArg("sid") && srv->hasArg("wpw") &&
+        srv->hasArg("svr") && srv->hasArg("eml")) {
+      srv->send(200, "text/html", "<div id=\"msg\">Data saved</div>");
+      return;
+    }
     instance->getServerPtr()->sendHeader("Location", "/", true);
     instance->getServerPtr()->send(303, "text/plain", "Redirecting...");
   }
@@ -147,14 +154,16 @@ bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
 
 
 void EspWebServerAuth::getLogoutHandlerAuth() {
+  auto nativeServer = instance->getServerPtr();
+  if (instance->logoutRequested) {
+    instance->logoutRequested = false;
+    nativeServer->requestAuthentication(BASIC_AUTH, "Login after logout", "Logged out");
+    return;
+  }
   if (!instance->checkAuth())
     return;
-
-  auto nativeServer = instance->getServerPtr();
-
-  nativeServer->sendHeader("WWW-Authenticate", "Basic realm=\"Login Required\"");
-
-  nativeServer->send(401, "text/plain", "Logged out");
+  nativeServer->sendHeader("Location", "/", true);
+  nativeServer->send(303, "text/plain", "Redirecting...");
 }
 
 void EspWebServerAuth::postLogoutHandlerAuth() {
@@ -170,9 +179,9 @@ void EspWebServerAuth::postLogoutHandlerAuth() {
   }
 
   instance->notifyClientConnected(true);
-  nativeServer->sendHeader("WWW-Authenticate", "Basic realm=\"Login Required\"");
-
-  nativeServer->send(401, "text/plain", "Logged out");
+  instance->logoutRequested = true;
+  nativeServer->sendHeader("Location", "/logout", true);
+  nativeServer->send(303, "text/plain", "Redirecting...");
 }
 
 void EspWebServerAuth::getFaviconAuth() {

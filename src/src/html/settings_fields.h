@@ -98,7 +98,8 @@ class SettingsFields : public Supla::WebSender {
             if (fields) fields[i / 8] |= 1u << (i % 8);
           }
         }
-        if (!found && !optional) valid = false;
+        if (!found && !optional &&
+            !(strcmp(name, "custom_ca") == 0 && request->uri() == "/")) valid = false;
       }
     }
     if (!closing) {

@@ -5,6 +5,8 @@
 #include "../network/flash_web.h"
 #include "web_message.h"
 #include "device_parameter.h"
+#include "gpio_parameter.h"
+#include "../sensor/i2c_sensor_parameter.h"
 #include "../network/lan_config.h"
 #include <SuplaDevice.h>
 #include <supla/log_wrapper.h>
@@ -177,12 +179,60 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("<label for=\""));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" style=\"width:160px;display:inline-block;\">"));
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI)
+    bool hasIoParameters = false;
+    const char *linkTitle = "I/O Parameters";
+#ifdef SUPLA_IO_PARAMETERS
+    hasIoParameters = channelBase(selectedType) == CHANNEL_RELAY;
+#ifdef SUPLA_GPIO_PARAMETERS
+    hasIoParameters |= channelBase(selectedType) == CHANNEL_LED ||
+                       channelBase(selectedType) == CHANNEL_STATUS_LED ||
+                       channelBase(selectedType) == CHANNEL_BINARY_SENSOR;
+#ifdef SUPLA_ROLLERSHUTTER
+    hasIoParameters |= channelBase(selectedType) == CHANNEL_ROLLER_SHUTTER_MOTOR_UP ||
+                       channelBase(selectedType) == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN;
+#endif
+#endif
+#endif
+#ifdef SUPLA_HVAC
+    const bool hasHvacParameters = channelBase(selectedType) == CHANNEL_HVAC && suplaCh >= 0 && suplaCh != 0xFF;
+    hasIoParameters |= hasHvacParameters;
+    if (hasHvacParameters) linkTitle = "HVAC";
+#endif
+#ifdef SUPLA_I2C_SENSOR_UI
+    const bool hasI2cParameters = selectedType == CHANNEL_I2C_SCL || selectedType == CHANNEL_I2C_SDA;
+    hasIoParameters |= hasI2cParameters;
+    if (hasI2cParameters) linkTitle = "I2C Sensors";
+#endif
+    if (hasIoParameters) {
+      char href[40];
+#ifdef SUPLA_I2C_SENSOR_UI
+      if (hasI2cParameters)
+        snprintf(href, sizeof(href), "/i2c-sensors");
+      else
+#endif
+#ifdef SUPLA_HVAC
+      if (hasHvacParameters)
+        snprintf(href, sizeof(href), "/hvac?channel=%d", suplaCh);
+      else
+#endif
+      snprintf(href, sizeof(href), "/io-parameters#gpio-%d", g.gpio);
+      Supla::sendFlash(sender, PSTR("<a href=\""));
+      sender->send(href);
+      Supla::sendFlash(sender, PSTR("\" title=\""));
+      sender->send(linkTitle);
+      Supla::sendFlash(sender, PSTR("\">"));
+    }
+#endif
     Supla::sendFlash(sender, g.label);
     if (suplaCh >= 0 && suplaCh != 0xFF) {
       Supla::sendFlash(sender, PSTR(" ["));
       sender->send(suplaCh);
       Supla::sendFlash(sender, PSTR("]"));
     }
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI)
+    if (hasIoParameters) Supla::sendFlash(sender, PSTR("</a>"));
+#endif
     Supla::sendFlash(sender, PSTR("</label>"));
 
     const ::ChannelType selectedBase = channelBase(selectedType);

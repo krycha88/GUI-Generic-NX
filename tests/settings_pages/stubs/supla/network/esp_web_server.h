@@ -19,6 +19,8 @@ class RequestString : public std::string {
 class ESPWebServer {
  public:
   std::vector<std::pair<std::string, std::string>> parameters;
+  std::string path = "/";
+  const std::string& uri() const { return path; }
   int args() const { return static_cast<int>(parameters.size()); }
   const std::string& argName(int index) const { return parameters.at(index).first; }
   const std::string& arg(int index) const { return parameters.at(index).second; }

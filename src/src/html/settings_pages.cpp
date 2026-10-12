@@ -199,6 +199,10 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
 #ifdef SUPLA_HVAC
     if (selected) return static_cast<SettingsHvacParameters*>(selected)->save();
 #endif
+    if (kind == SettingsPageKind::General && element == protocol &&
+        !request->hasArg("custom_ca") && request->hasArg("pro")) {
+      element->handleResponse("pro", request->arg("pro").c_str());
+    }
     element->onProcessingEnd();
   }
   return true;

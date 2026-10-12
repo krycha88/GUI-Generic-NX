@@ -4,6 +4,9 @@
 #include "settings_views.h"
 #if defined(SUPLA_HVAC)
 #include "settings_fields.h"
+#include "gpio_parameter.h"
+#include "../device/device_config.h"
+#include "../device/storage.h"
 #include "../network/flash_web.h"
 #include <supla/channels/channel.h>
 #include <supla/storage/storage.h>
@@ -142,6 +145,22 @@ SettingsHvacParameters::SettingsHvacParameters(Supla::Control::HvacBase* hvac)
 }
 
 bool SettingsHvacParameters::handleResponse(const char* key, const char* value) {
+#ifdef SUPLA_GPIO_PARAMETERS
+  for (uint8_t i = 0; i < ::config.channelCount; ++i) {
+    auto &channel = ::config.channels[i];
+    if (channel.gpio < 0 || channelBase(channel.type) != CHANNEL_HVAC ||
+        channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
+    char name[20];
+    snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
+    if (strcmp(key, name) != 0) continue;
+    uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
+    if (atoi(value) != 0) flags |= CHANNEL_FLAG_INVERTED;
+    else flags &= ~CHANNEL_FLAG_INVERTED;
+    channel.type = makeChannelType(CHANNEL_HVAC, flags);
+    saveChannels();
+    return true;
+  }
+#endif
   if (HvacParameters::handleResponse(key, value)) return true;
   if (!hvacConfig) return false;
   const char* names[] = {"r_lo", "r_hi", "a_lo", "a_hi"};
@@ -257,6 +276,28 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
   if (hvac == nullptr || cfg == nullptr) {
     return;
   }
+
+#ifdef SUPLA_GPIO_PARAMETERS
+  for (uint8_t i = 0; i < ::config.channelCount; ++i) {
+    const auto &channel = ::config.channels[i];
+    if (channel.gpio < 0 || channelBase(channel.type) != CHANNEL_HVAC ||
+        channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
+    auto box = sender->tag("div");
+    box.attr("class", "box").close();
+    sender->tag("h3").body("HVAC thermostat output Parameters");
+    char name[20], title[40];
+    snprintf(title, sizeof(title), "GPIO %d", channel.gpio);
+    sender->tag("h4").body(title);
+    snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
+    sender->labeledField(name, "Active state", [&]() {
+      sender->selectInput(name, name, [&]() {
+        sender->selectOption(0, "Active LOW", !channelIsInverted(channel.type));
+        sender->selectOption(1, "Active HIGH", channelIsInverted(channel.type));
+      });
+    }, "form-field");
+    box.end();
+  }
+#endif
 
   char key[16] = {};
   int32_t channelFunc = hvac->getChannel()->getDefaultFunction();

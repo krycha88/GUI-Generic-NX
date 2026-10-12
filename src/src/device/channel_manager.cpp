@@ -1070,6 +1070,11 @@ void ChannelManager::initI2C() {
 #ifdef SUPLA_BME280
       case I2C_SENSOR_BME280: {
         auto *s = new Supla::Sensor::BME280(desc->address);
+        int32_t altitude = 0;
+        auto storage = Supla::Storage::ConfigInstance();
+        if (storage && storage->getInt32("bme_alt", &altitude) &&
+            altitude >= -500 && altitude <= 9000)
+          s->setAltitude(static_cast<float>(altitude));
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;

@@ -59,7 +59,8 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
 
 void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
   auto form = sender->tag("form");
-  form.attr("method", "POST").attr("action", "/i2c-sensors").close();
+  form.attr("method", "POST").attr("action", "/i2c-sensors").attr("id", "i2c-form").close();
+  sender->tag("style").body("#i2c-form .form-field{border-top:0}");
 
   auto sendSensor = [&](uint8_t idx) {
     const auto &d = i2cSensorList[idx];
@@ -105,6 +106,22 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
         });
       });
     }, "form-field right-checkbox");
+#ifdef SUPLA_BME280
+    if (d.type == I2C_SENSOR_BME280) {
+      char altitude[16] = {};
+      int32_t meters = 0;
+      auto cfg = Supla::Storage::ConfigInstance();
+      if (cfg && cfg->getInt32("bme_alt", &meters))
+        snprintf(altitude, sizeof(altitude), "%ld", static_cast<long>(meters));
+      sender->formField([&]() {
+        sender->labelFor("bme_alt", "BME280 altitude (m)");
+        sender->voidTag("input").attr("type", "number").attr("id", "bme_alt")
+            .attr("name", "bme_alt").attr("min", "-500").attr("max", "9000")
+            .attr("step", "1").attr("value", altitude)
+            .attr("title", "Above sea level; empty = no correction").finish();
+      });
+    }
+#endif
   };
 
 #ifdef SUPLA_OLED
@@ -149,6 +166,25 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_BME280
+  if (strcmp(key, "bme_alt") == 0) {
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (!cfg)
+      return false;
+    if (*value == '\0') {
+      cfg->eraseKey("bme_alt");
+    } else {
+      char *end = nullptr;
+      const long meters = strtol(value, &end, 10);
+      if (end == value || *end != '\0' || meters < -500 || meters > 9000)
+        return false;
+      if (!cfg->setInt32("bme_alt", static_cast<int32_t>(meters)))
+        return false;
+    }
+    cfg->saveWithDelay(5000);
+    return true;
+  }
+#endif
   if (strncmp(key, "i2c_", 4) != 0)
     return false;
 

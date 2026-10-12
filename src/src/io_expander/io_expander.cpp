@@ -8,6 +8,7 @@
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 
 #include "../html/web_message.h"
+#include "../html/gpio_parameter.h"
 #include "../device/device_config.h"
 #include "../device/channel_manager.h"
 #include "../device/storage.h"
@@ -639,7 +640,8 @@ void sendButtonParameters(Supla::WebSender *sender) {
     char key[20], label[48];
     snprintf(label, sizeof(label), "%s 0x%02X P%u", deviceName(device->type),
              device->address, pin.pin);
-    sender->tag("h4").body(label);
+    snprintf(key, sizeof(key), "expander-%u-%u", pin.deviceSlot, pin.pin);
+    sender->tag("h4").attr("id", key).body(label);
     snprintf(key, sizeof(key), "xb%u_%u_t", pin.deviceSlot, pin.pin);
     sender->labeledField(key, "Type", [&]() {
       sender->selectInput(key, key, [&]() {
@@ -766,7 +768,29 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     for (uint8_t pin = 0; pin < count; ++pin) {
       const auto *pinCfg = findPin(slot, pin);
       snprintf(label, sizeof(label), "%s P%u", deviceName(device->type), pin);
-      sender->tag("h4").body(label);
+      sender->tag("h4").body([&]() {
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC)
+        char href[48] = {};
+        const char *linkTitle = "I/O Parameters";
+        if (pinCfg && getOutputFlags(pinCfg->suplaChannel))
+          snprintf(href, sizeof(href), "/io-parameters#startup%u", pinCfg->suplaChannel);
+#ifdef SUPLA_BUTTON
+        else if (pinCfg && pinCfg->function == PIN_BUTTON)
+          snprintf(href, sizeof(href), "/io-parameters#expander-%u-%u", slot, pin);
+#endif
+#ifdef SUPLA_HVAC
+        if (pinCfg && pinCfg->function == PIN_HVAC && pinCfg->suplaChannel != 0xFF) {
+          snprintf(href, sizeof(href), "/hvac?channel=%u", pinCfg->suplaChannel);
+          linkTitle = "HVAC";
+        }
+#endif
+        if (href[0]) {
+          sender->tag("a").attr("href", href).attr("title", linkTitle).body(label);
+          return;
+        }
+#endif
+        sender->send(label);
+      });
       snprintf(key, sizeof(key), "ep%u_%u_f", slot, pin);
       sender->labeledField(key, "Function", [&]() {
         sender->selectInput(key, key, [&]() {

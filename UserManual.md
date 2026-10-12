@@ -1,5 +1,19 @@
 # SuplaDeviceGUI user manual
 
+## BME280 altitude correction
+
+Enable `SUPLA_BME280` to show the
+altitude field in **I2C Sensors**. Enter the sensor installation altitude in
+whole metres above sea level (-500 to 9000), save and restart. The BME280
+pressure reading is then reduced to sea level. Leave the field empty to disable
+correction; zero enables correction at sea level. Existing configurations keep
+uncorrected pressure until an altitude is entered.
+
+The optional value uses one `int32` key (`bme_alt`) in `/supla-dev.cfg`, included
+in configuration backup and restore. Empty values remove the key. Maximum
+additional serialized storage is 22 bytes (one key); no sensor arrays grow.
+A blob offers no saving for this single scalar value.
+
 ## Home page channel readings
 
 The home page always displays the table of configured SuplaDevice channels.
@@ -16,6 +30,23 @@ General purpose measurements require `SUPLA_BH1750`, `SUPLA_ACS758` or
 Wind, rain, weight, distance, impulse counters, valves and containers are excluded.
 
 ## Separate WWW settings pages
+
+GPIO Functions provides direct links from saved GPIO assignments to the
+corresponding GPIO section in I/O Parameters. Links are available for functions
+with electrical settings on that page: relay, LED, status LED, binary sensor,
+HVAC output and roller shutter motor, according to enabled firmware features.
+Save GPIO changes before following a link. No configuration storage is added.
+
+The home page uses an always-visible menu with four visual groups:
+Connectivity (Wi-Fi, Supla and optional Ethernet),
+Hardware (GPIO, I/O, Additional Settings, I2C Sensors, HVAC, OLED and optional I/O Expanders),
+Integrations (MQTT and optional Zigbee), and System (Tools, Change Password, Restart and Logout).
+Only existing feature entries are displayed. The menu uses two columns on
+desktop and one on phones; groups never collapse during navigation.
+Existing forms, URLs, POST actions and configuration names are preserved.
+Forms open at their existing URLs.
+Groups and links are generated directly in C++ using registered page URLs;
+menu grouping does not require JavaScript. No persistent configuration is added.
 
 Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).

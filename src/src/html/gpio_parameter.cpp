@@ -80,9 +80,12 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
       continue;
 
     auto settings = sender->tag("div");
-    settings.attr("class", "gpio-settings").attr("style", "margin:0 -10px;padding:0 10px").close();
+    settings.attr("class", "gpio-settings").attr("style", "margin:0 -10px;padding:0 10px");
 
     char title[40];
+    snprintf(title, sizeof(title), "gpio-%d", channel.gpio);
+    settings.attr("id", title);
+    settings.close();
     snprintf(title, sizeof(title), "GPIO %d", channel.gpio);
     sender->tag("h4").body(title);
 
@@ -141,7 +144,6 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
   sendElectricalSettings(sender, CHANNEL_BINARY_SENSOR);
-  sendElectricalSettings(sender, CHANNEL_HVAC);
 #endif
 
 #ifdef SUPLA_OUTPUT_PROTECTION

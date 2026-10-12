@@ -4,12 +4,24 @@
 #include "settings_pages.h"
 #include <supla/channels/channel.h>
 #include <math.h>
+#include <cstring>
 #if defined(SUPLA_PZEM) || defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766) || \
     defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_INA219) || defined(SUPLA_ZIGBEE)
 #define SUPLA_CHANNEL_READINGS_METER
 #endif
 
 namespace Supla {
+
+namespace {
+void sendMenuLink(Supla::WebSender *sender, const char *url, const char *label) {
+  for (uint8_t i = 0; i < CustomHtmlElement::count(); ++i) {
+    if (strcmp(CustomHtmlElement::elements()[i]->getUrl(), url) == 0) {
+      sender->tag("a").attr("href", url).attr("class", "wide-link").body(label);
+      return;
+    }
+  }
+}
+}
 
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<style>"
@@ -30,15 +42,49 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "}catch(e){}setTimeout(u,2000)}setTimeout(u,2000)})();"
       "</script>"));
   Html::SettingsPage::sendGeneral(sender);
-  for (auto element = HtmlElement::begin(); element; element = element->next()) {
-    if (element->section == HTML_SECTION_BUTTON_BEFORE || element->section == HTML_SECTION_BUTTON_AFTER)
-      element->send(sender);
-  }
+  Supla::sendFlash(sender, PSTR("<style>"
+      "#settings-menu .menu-group{margin:12px 0}"
+      "#settings-menu .menu-group h3{overflow-wrap:anywhere}"
+      "#settings-menu a:focus-visible,#settings-menu button:focus-visible{outline:2px solid currentColor;outline-offset:2px}"
+      "#settings-menu .menu-items{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:12px}"
+      "#settings-menu .menu-items>*{min-width:0;margin:0}"
+      "#settings-menu button,#settings-menu .wide-link{width:100%;min-height:44px;"
+      "box-sizing:border-box;margin:0;white-space:normal;overflow-wrap:anywhere}"
+      "#settings-menu .wide-link{display:flex;align-items:center;justify-content:center;padding:12px}"
+      "@media(max-width:600px){#settings-menu .menu-items{grid-template-columns:1fr}}"
+      "</style><nav id='settings-menu' aria-label='Configuration'>"
+      "<section class='box menu-group' aria-labelledby='heading-connectivity'><h3 id='heading-connectivity'>Connectivity</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/wifi", "Wi-Fi Settings");
+  sendMenuLink(sender, "/supla", "Supla Settings");
+  sendMenuLink(sender, "/ethernet", "Ethernet Settings");
+  Supla::sendFlash(sender, PSTR("</div></section>"
+      "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>Hardware</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/gpio", "GPIO Functions");
+  sendMenuLink(sender, "/io-parameters", "I/O Parameters");
+  sendMenuLink(sender, "/additional", "Additional");
+  sendMenuLink(sender, "/i2c-sensors", "I2C Sensors");
+  sendMenuLink(sender, "/hvac", "HVAC");
+  sendMenuLink(sender, "/oled", "OLED");
+  sendMenuLink(sender, "/expanders", "I/O Expanders");
+  Supla::sendFlash(sender, PSTR("</div></section>"
+      "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/mqtt", "MQTT Settings");
+  sendMenuLink(sender, "/zigbee", "Zigbee");
+  Supla::sendFlash(sender, PSTR("</div></section>"
+      "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>System</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/tools", "Tools");
+  sendMenuLink(sender, "/setup", "Change Password");
   auto form = sender->tag("form");
   form.attr("method", "post").attr("action", "/").close();
   sender->sendCsrfField();
-  Supla::sendFlash(sender, PSTR("<button type=\"submit\" name=\"rbt\" value=\"1\">RESTART</button>"));
+  Supla::sendFlash(sender, PSTR("<button type=\"submit\" name=\"rbt\" value=\"1\">Restart</button>"));
   form.end();
+  auto logout = sender->tag("form");
+  logout.attr("method", "post").attr("action", "/logout").close();
+  sender->sendCsrfField();
+  Supla::sendFlash(sender, PSTR("<button type=\"submit\">Logout</button>"));
+  logout.end();
+  Supla::sendFlash(sender, PSTR("</div></section></nav>"));
 }
 
 namespace {

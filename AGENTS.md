@@ -228,13 +228,14 @@ Avoid duplicate mappings, duplicate handlers and redundant code.
 
 ## New feature requirements
 
-Every new user-visible feature must be protected by a dedicated SUPLA_* compile-time flag.
+Every new user-visible feature must be protected by an appropriate SUPLA_* compile-time flag.
+Small extensions of an existing feature must reuse its existing flag rather than introduce a new one.
 
 Before implementing:
 
 1. Check existing SUPLA_* flags in platform.ini.
 2. Reuse the current feature-flag pattern.
-3. Add a new flag if the feature cannot be mapped to an existing one.
+3. Add a new flag only for an independent feature that cannot be mapped to an existing one.
 
 Requirements:
 
@@ -245,7 +246,10 @@ Requirements:
 
 ## New feature flags
 
-Every new user-visible feature must have its own SUPLA_* compile-time flag.
+Independent new features require their own SUPLA_* compile-time flag.
+Do not add flags for minor settings, corrections, validation, or UI improvements
+within an existing feature. Guard their code, UI, and configuration with the
+existing feature flag. For example, BME280 altitude correction uses SUPLA_BME280.
 
 Naming rules:
 

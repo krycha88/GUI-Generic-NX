@@ -32,6 +32,7 @@ class EspWebServerAuth : public EspWebServer {
 
   char username[32] = "admin";
   char password[64] = "supla";
+  bool logoutRequested = false;
 
   static EspWebServerAuth *instance;
 };
