@@ -16,6 +16,7 @@ struct NetworkDevice {
   uint8_t flags;
   NetworkState state;
   bool transmissionFailed;
+  uint32_t transmissionFailedAt;
 };
 
 constexpr uint8_t kMaxEndpoints = 3;

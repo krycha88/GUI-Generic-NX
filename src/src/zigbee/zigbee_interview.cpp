@@ -340,7 +340,10 @@ void onTransmissionFailure(const uint8_t ieee[8]) {
   if (!ieee) return;
   portENTER_CRITICAL(&interviewLock);
   const int index = findSlot(ieee);
-  if (index >= 0) slots[index].network.transmissionFailed = true;
+  if (index >= 0 && !slots[index].network.transmissionFailed) {
+    slots[index].network.transmissionFailedAt = millis();
+    slots[index].network.transmissionFailed = true;
+  }
   portEXIT_CRITICAL(&interviewLock);
 }
 

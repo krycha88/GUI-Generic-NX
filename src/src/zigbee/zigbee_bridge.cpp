@@ -3201,7 +3201,8 @@ void loop() {
            records[j].measurementType == MeasurementType::Lighting))
         alwaysPowered = true;
     if (!alwaysPowered) continue;
-    const bool online = !device.transmissionFailed && device.nwk != 0xFFFF &&
+    const bool online = (!device.transmissionFailed ||
+                         millis() - device.transmissionFailedAt < kZclReadTimeoutMs) && device.nwk != 0xFFFF &&
                         device.state != ZigbeeInterview::NetworkState::Saved &&
                         device.state != ZigbeeInterview::NetworkState::Left;
     for (uint8_t j = 0; j < recordCount; ++j)
