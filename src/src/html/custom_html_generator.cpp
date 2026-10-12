@@ -2,6 +2,8 @@
 #include "custom_html_generator.h"
 #include "web_message.h"
 #include "settings_pages.h"
+#include "gpio_parameter.h"
+#include "../sensor/i2c_sensor_parameter.h"
 #include <supla/channels/channel.h>
 #include <math.h>
 #include <cstring>
@@ -56,20 +58,37 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "<section class='box menu-group' aria-labelledby='heading-connectivity'><h3 id='heading-connectivity'>Connectivity</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/wifi", "Wi-Fi Settings");
   sendMenuLink(sender, "/supla", "Supla Settings");
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
   sendMenuLink(sender, "/ethernet", "Ethernet Settings");
+#endif
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>Hardware</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/gpio", "GPIO Functions");
+#ifdef SUPLA_IO_PARAMETERS
   sendMenuLink(sender, "/io-parameters", "I/O Parameters");
+#endif
   sendMenuLink(sender, "/additional", "Additional");
+#ifdef SUPLA_I2C_SENSOR_UI
   sendMenuLink(sender, "/i2c-sensors", "I2C Sensors");
+#endif
+#ifdef SUPLA_HVAC
   sendMenuLink(sender, "/hvac", "HVAC");
+#endif
+#ifdef SUPLA_OLED
   sendMenuLink(sender, "/oled", "OLED");
+#endif
+#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   sendMenuLink(sender, "/expanders", "I/O Expanders");
+#endif
+#ifdef SUPLA_HLW8012
+  sendMenuLink(sender, "/calibrate", "Calibrate Energy");
+#endif
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/mqtt", "MQTT Settings");
+#ifdef SUPLA_ZIGBEE
   sendMenuLink(sender, "/zigbee", "Zigbee");
+#endif
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>System</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/tools", "Tools");
