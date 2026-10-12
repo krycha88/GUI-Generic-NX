@@ -1,3 +1,5 @@
+// TODO wsparcie dla ATH10
+
 #include <SuplaDevice.h>
 
 #ifdef SUPLA_ZIGBEE

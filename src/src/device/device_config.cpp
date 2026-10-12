@@ -1,4 +1,7 @@
 #include "device_config.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "virtual_relays.h"
+#endif
 #include "../sensor/i2c_sensor_parameter.h"
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #include "../io_expander/io_expander.h"
@@ -192,6 +195,9 @@ uint8_t getReservedChannelSpan(ChannelType type) {
 }
 
 bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+#ifdef SUPLA_VIRTUAL_RELAY
+  if (VirtualRelays::isChannelUsed(channelNumber)) return true;
+#endif
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
     if (&channel == excluded) continue;
@@ -304,6 +310,10 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   const uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
   if (candidate >= rangeEnd(base))
     return findLowestFreeSuplaChannel(base);
+#ifdef SUPLA_VIRTUAL_RELAY
+  if (VirtualRelays::isChannelUsed(candidate))
+    return findLowestFreeSuplaChannel(base);
+#endif
 
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
   if (Supla::IoExpander::isChannelUsed(candidate))

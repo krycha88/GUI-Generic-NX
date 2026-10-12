@@ -16,7 +16,7 @@ namespace {
 uint8_t *settings(uint8_t channel) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &c = config.channels[i];
-    if (c.suplaChannelNumber != channel) continue;
+    if (c.gpio < 0 || c.suplaChannelNumber != channel) continue;
     const auto type = channelBase(c.type);
     if (type == CHANNEL_RELAY ||
         (type >= CHANNEL_RGB_R && type <= CHANNEL_RGB_B) ||

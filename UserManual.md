@@ -433,6 +433,38 @@ page for relay, LED and binary-sensor active-state and pull-up settings.
 
 ## Output state after restart
 
+`SUPLA_VIRTUAL_RELAY` (requires `SUPLA_RELAY`) enables **Virtual Relays** in
+**I/O Parameters**. Set **Number of virtual relays**, select each channel's
+**Startup state** (**OFF**, **ON**, **Restore**) and press the shared **Save**.
+Changed configuration is applied after an automatic restart. The default is
+**Restore**. Reducing the count removes entries from the end of the list;
+remaining channels retain their numbers.
+
+Virtual relays use the original `Supla::Control::VirtualRelay`, with no GPIO.
+They support SUPLA Cloud ON/OFF and are registered as targets of existing
+Local Control and output conditions when the corresponding flags are enabled.
+Channels are allocated first from `BASE_RELAY` (0-15), then from
+`BASE_SENSOR_COMMON` (97-111), checking other configured and active channels.
+Physical relays retain their limits of 8 on ESP8266 and 16 on ESP32.
+Virtual relays do not occupy `config.channels` or the physical relay map.
+The maximum count follows the two pools and available channels and RAM.
+
+Configuration uses the SUPLA Storage blob `vRelay1`, with one byte per relay:
+5 bits for the index in the two channel pools and 2 bits for Startup state.
+The format version is identified by the key; there is no header or stored count.
+All configurations fit below the 32-byte file threshold and are stored in
+`/supla-dev.cfg`, included in backup/restore. An empty list removes the key.
+Settings are written once at the end of the form; invalid count changes do not
+add any relays. If a storage write fails, editing is disabled until a restart
+reloads the saved configuration.
+No migration from earlier Virtual Relay formats is provided. Disabling the flag
+stops creating virtual objects and hides the section.
+
+**Restore** uses only the standard SUPLA state storage. Adding, removing or
+reordering channels may invalidate or change interpretation of saved states,
+including other channels sharing the state stream. No snapshots or custom
+state restoration are used to bypass this library limitation.
+
 **Startup state** is available in **Relay Parameters** in the existing
 **I/O Parameters** form, with its shared **Save** button, when relay, lighting or GPIO expander
 support is enabled. No separate startup flag is required. Restart after saving.

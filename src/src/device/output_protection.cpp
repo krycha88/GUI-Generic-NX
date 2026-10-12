@@ -22,6 +22,9 @@
 
 #include "device_types.h"
 #include "device_config.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "virtual_relays.h"
+#endif
 #ifdef SUPLA_ZIGBEE
 #include "../zigbee/zigbee_bridge.h"
 #endif
@@ -344,6 +347,12 @@ void targetLabel(uint8_t number, char *label, size_t capacity) {
     snprintf(label, capacity, "Unavailable output [%u]", number);
     return;
   }
+#ifdef SUPLA_VIRTUAL_RELAY
+  if (VirtualRelays::isChannelUsed(number)) {
+    snprintf(label, capacity, "Virtual relay [%u]", number);
+    return;
+  }
+#endif
   const bool relay = channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
   int used = snprintf(label, capacity, "%s", relay ? "Relay" : "RGBCCT");
   int group = -1;

@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.09.10"
+version: "26.10.12"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -182,6 +182,24 @@ CONTROL:
     fr:
       name: Relais
       desc: Paramètres de l´appareil->Relais. Il permet le fonctionnement des relais.
+  SUPLA_VIRTUAL_RELAY:
+    name: Wirtualne przekaźniki
+    desc: 'Parametry I/O: liczba wirtualnych przekaźników bez GPIO i stan startowy OFF/ON/Restore. Sterowanie przez SUPLA Cloud; opcjonalnie lokalne sterowanie i warunkowanie. Wymaga SUPLA_RELAY. Zmiana konfiguracji wymaga restartu; dodanie lub usunięcie kanałów może wpłynąć na Restore.'
+    defOn: false
+    new: true
+    depOpt: [SUPLA_RELAY]
+    en:
+      name: Virtual relays
+      desc: 'I/O Parameters: configure the number of virtual relays without GPIO and startup state OFF/ON/Restore. Supports SUPLA Cloud control and optional local control and conditions. Requires SUPLA_RELAY. Configuration changes require a restart; adding or removing channels may affect Restore.'
+    es:
+      name: Relés virtuales
+      desc: 'Parámetros E/S: configura el número de relés virtuales sin GPIO y el estado inicial OFF/ON/Restore. Control desde SUPLA Cloud y, opcionalmente, control local y condiciones. Requiere SUPLA_RELAY. Los cambios requieren reinicio; añadir o eliminar canales puede afectar a Restore.'
+    de:
+      name: Virtuelle Relais
+      desc: 'E/A-Parameter: Anzahl virtueller Relais ohne GPIO und Startzustand OFF/ON/Restore konfigurieren. Steuerung über SUPLA Cloud sowie optional lokale Steuerung und Bedingungen. Benötigt SUPLA_RELAY. Änderungen erfordern einen Neustart; Hinzufügen oder Entfernen von Kanälen kann Restore beeinflussen.'
+    fr:
+      name: Relais virtuels
+      desc: 'Paramètres E/S : nombre de relais virtuels sans GPIO et état au démarrage OFF/ON/Restore. Commande via SUPLA Cloud et, en option, commande locale et conditions. Nécessite SUPLA_RELAY. Les modifications exigent un redémarrage ; ajouter ou supprimer des canaux peut affecter Restore.'
   SUPLA_OUTPUT_PROTECTION:
     name: Podstawowa ochrona wyjść
     desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'

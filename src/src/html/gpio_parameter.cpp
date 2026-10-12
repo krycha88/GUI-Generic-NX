@@ -5,6 +5,10 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/output_startup.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "../device/virtual_relays.h"
+#include "web_message.h"
+#endif
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "../device/output_protection.h"
 #endif
@@ -55,7 +59,7 @@ void IoParameter::send(Supla::WebSender *sender) {
 static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
-    if (channelBase(config.channels[i].type) == expectedType) {
+    if (config.channels[i].gpio >= 0 && channelBase(config.channels[i].type) == expectedType) {
       hasType = true;
       break;
     }
@@ -72,7 +76,7 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channelBase(channel.type) != expectedType)
+    if (channel.gpio < 0 || channelBase(channel.type) != expectedType)
       continue;
 
     auto settings = sender->tag("div");
@@ -125,6 +129,10 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   ButtonParameter::send(sender);
 #endif
   sendElectricalSettings(sender, CHANNEL_RELAY);
+#ifdef SUPLA_VIRTUAL_RELAY
+  VirtualRelays::send(sender);
+  WebMessage::send(sender);
+#endif
 #ifdef SUPLA_GPIO_PARAMETERS
 #ifdef SUPLA_ROLLERSHUTTER
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_UP);
@@ -145,6 +153,9 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_VIRTUAL_RELAY
+  if (VirtualRelays::handle(key, value)) return true;
+#endif
   if (OutputStartup::handle(key, value)) return true;
 #ifdef SUPLA_OUTPUT_PROTECTION
   if (OutputProtection::handle(key, value)) return true;
@@ -182,6 +193,9 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
+#ifdef SUPLA_VIRTUAL_RELAY
+  VirtualRelays::save();
+#endif
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::save();
 #endif

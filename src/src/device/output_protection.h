@@ -14,6 +14,9 @@ struct Target {
 };
 
 namespace Basic {
+#ifdef SUPLA_VIRTUAL_RELAY
+bool reserveOutputs(uint8_t additional);
+#endif
 void load();
 void bind();
 void registerOutput(uint8_t channel, Supla::ActionHandler *output);

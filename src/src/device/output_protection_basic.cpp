@@ -20,6 +20,9 @@
 #include <supla/storage/storage.h>
 
 #include "device_config.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "virtual_relays.h"
+#endif
 #include "device_types.h"
 #include "../html/web_message.h"
 
@@ -101,6 +104,12 @@ void unbind() {
 }
 
 void outputLabel(uint8_t number, char *label, size_t capacity) {
+#ifdef SUPLA_VIRTUAL_RELAY
+  if (VirtualRelays::isChannelUsed(number)) {
+    snprintf(label, capacity, "Virtual relay [%u]", number);
+    return;
+  }
+#endif
   auto *channel = Supla::Channel::GetByChannelNumber(number);
   const bool relay = channel && channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
   int used = snprintf(label, capacity, "%s", relay ? "Relay" : "RGB/CCT output");
@@ -167,6 +176,19 @@ void load() {
   records = next;
   count = nextCount;
 }
+
+#ifdef SUPLA_VIRTUAL_RELAY
+bool reserveOutputs(uint8_t additional) {
+  const uint16_t required = static_cast<uint16_t>(targetCount) + additional;
+  if (required > SUPLA_CHANNELMAXCOUNT) return false;
+  if (required <= targetCapacity) return true;
+  Target *next = static_cast<Target *>(realloc(targets, required * sizeof(Target)));
+  if (!next) return false;
+  targets = next;
+  targetCapacity = required;
+  return true;
+}
+#endif
 
 void registerOutput(uint8_t channel, Supla::ActionHandler *output) {
   if (Target *target = findTarget(channel)) {

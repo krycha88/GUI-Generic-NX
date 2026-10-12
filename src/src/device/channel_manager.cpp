@@ -6,6 +6,9 @@
 #include "device_utils.h"
 #include "storage.h"
 #include "output_startup.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "virtual_relays.h"
+#endif
 #include "resistor_ladder_input.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "output_protection.h"
@@ -57,6 +60,9 @@ class RelayStatusLed : public Supla::Device::StatusLed {
 // ======================================================================
 
 void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t count) {
+#ifdef SUPLA_VIRTUAL_RELAY
+  VirtualRelays::load();
+#endif
   (void)channels;
   for (uint8_t i = 0; i < count; i++) {
     const auto &c = config.channels[i];
@@ -622,6 +628,9 @@ void ChannelManager::initializeAll() {
 
 #ifdef SUPLA_I2C
   initI2C();
+#endif
+#ifdef SUPLA_VIRTUAL_RELAY
+  VirtualRelays::initialize();
 #endif
 }
 
