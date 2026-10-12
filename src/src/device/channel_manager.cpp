@@ -518,6 +518,10 @@ int16_t ChannelManager::findFirstThermometerChannel() const {
       case I2C_SENSOR_BME280:
         return sensor.suplaChannelNumber;
 #endif
+#ifdef SUPLA_AHT10
+      case I2C_SENSOR_AHT10:
+        return sensor.suplaChannelNumber;
+#endif
       default:
         break;
     }
@@ -1067,6 +1071,13 @@ void ChannelManager::initI2C() {
       continue;
 
     switch (desc->type) {
+#ifdef SUPLA_AHT10
+      case I2C_SENSOR_AHT10: {
+        auto *s = new Supla::Sensor::AHT();
+        s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      } break;
+#endif
+
 #ifdef SUPLA_BME280
       case I2C_SENSOR_BME280: {
         auto *s = new Supla::Sensor::BME280(desc->address);

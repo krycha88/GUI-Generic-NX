@@ -1,5 +1,18 @@
 # SuplaDeviceGUI user manual
 
+## AHT10 temperature and humidity
+
+Enable `-D SUPLA_AHT10`; SuplaDevice uses the `Adafruit AHTX0` library.
+Connect VCC to 3.3 V, GND to ground, and SDA/SCL to GPIOs assigned as
+**I2C SDA** and **I2C SCL** in **GPIO Functions**. Enable **AHT10** in
+**I2C Sensors**, save and restart. One sensor at address `0x38` creates one
+SUPLA temperature and humidity channel, also shown on the home page.
+
+Configuration reuses an existing four-byte I2C record in the `cfg` blob in
+`/supla-dev.cfg`. No keys, serialized bytes or configuration RAM are added;
+the existing blob remains 114 bytes on ESP8266 and 226 bytes on ESP32.
+Existing sensor type values and backup/restore remain compatible.
+
 ## BME280 altitude correction
 
 Enable `SUPLA_BME280` to show the

@@ -41,6 +41,10 @@
 #include <supla/sensor/BME280.h>
 #endif
 
+#ifdef SUPLA_AHT10
+#include <supla/sensor/AHT.h>
+#endif
+
 #ifdef SUPLA_BH1750
 #include <supla/sensor/bh1750.h>
 #endif

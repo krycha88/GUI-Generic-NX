@@ -4,7 +4,7 @@
 #include "../network/custom_html_element.h"
 #include "../device/device_types.h"
 
-#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219)
+#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_AHT10)
 #define SUPLA_I2C_SENSOR_UI
 #endif
 

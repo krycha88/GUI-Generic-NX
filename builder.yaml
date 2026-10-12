@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.12"
+version: "26.10.12.1"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -372,6 +372,22 @@ EXPANDERS:
       name: Capteur DHT22
       desc: Paramètres de l´appareil->1Wire. Il permet le fonctionnement des capteurs DHT22.
 I2C:
+  SUPLA_AHT10:
+    name: AHT10 — temperatura i wilgotność
+    desc: Czujnik temperatury i wilgotności AHT10 przez I2C (adres 0x38). Korzysta z SuplaDevice i biblioteki Adafruit AHTX0. W GPIO Functions przypisz piny I2C SDA i I2C SCL, włącz AHT10 w I2C Sensors, zapisz ustawienia i uruchom urządzenie ponownie. Tworzy jeden kanał temperatury i wilgotności.
+    defOn: false
+    en:
+      name: AHT10 — temperature and humidity
+      desc: AHT10 I2C temperature and humidity sensor (address 0x38). Uses SuplaDevice and the Adafruit AHTX0 library. Assign I2C SDA and I2C SCL in GPIO Functions, enable AHT10 in I2C Sensors, save and restart. Creates one temperature and humidity channel.
+    es:
+      name: AHT10 — temperatura y humedad
+      desc: Sensor I2C AHT10 (dirección 0x38) mediante SuplaDevice y Adafruit AHTX0. Asigna I2C SDA y SCL en GPIO Functions, activa AHT10 en I2C Sensors, guarda y reinicia. Crea un canal de temperatura y humedad.
+    de:
+      name: AHT10 — Temperatur und Luftfeuchtigkeit
+      desc: I2C-Sensor AHT10 (Adresse 0x38) mit SuplaDevice und Adafruit AHTX0. I2C SDA und SCL unter GPIO Functions zuweisen, AHT10 unter I2C Sensors aktivieren, speichern und neu starten. Erstellt einen Temperatur- und Luftfeuchtigkeitskanal.
+    fr:
+      name: AHT10 — température et humidité
+      desc: Capteur I2C AHT10 (adresse 0x38) utilisant SuplaDevice et Adafruit AHTX0. Attribuez I2C SDA et SCL dans GPIO Functions, activez AHT10 dans I2C Sensors, enregistrez et redémarrez. Crée un canal de température et humidité.
   SUPLA_INA219:
     name: INA219 — licznik energii DC
     desc: 'Obsługuje jeden moduł INA219 pod adresem I2C 0x40. Tworzy jeden kanał licznika energii SUPLA: napięcie w V, prąd w A, moc w W oraz energię pobraną i oddaną w kWh. Licznik korzysta z OnePhaseElectricityMeter w SuplaDevice i zachowuje energię w pamięci stanu.'

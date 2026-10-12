@@ -221,7 +221,7 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
         case SUPLA_CHANNELTYPE_THERMOMETER:
           sendReading(sender, PSTR("Temperature"), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
 #endif
-#if defined(SUPLA_DHT22) || defined(SUPLA_BME280) || defined(SUPLA_ZIGBEE)
+#if defined(SUPLA_DHT22) || defined(SUPLA_BME280) || defined(SUPLA_AHT10) || defined(SUPLA_ZIGBEE)
         case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
           sendReading(sender, PSTR("Temperature"), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), PSTR("\xC2\xB0" "C"));
           sendReading(sender, PSTR("Humidity"), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), PSTR("%")); break;
