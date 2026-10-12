@@ -246,8 +246,8 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
   if (calibVoltage > 0)
     sensor->expectedVoltage(calibVoltage);
 
-  if (calibPower > 0 && calibVoltage > 0)
-    sensor->expectedCurrent(calibPower / calibVoltage);
+  if (calibPower > 0 && calibVoltage > 0 && current > 0)
+    sensor->setCurrentMultiplier(sensor->getCurrentMultiplier() * (calibPower / calibVoltage) / current);
 
   // stabilizacja
   start = millis();
