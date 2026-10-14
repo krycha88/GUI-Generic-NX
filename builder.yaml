@@ -654,7 +654,6 @@ INTEGRATIONS:
   SUPLA_MQTT_SETTINGS:
     name: Ustawienia MQTT
     desc: Udostępnia stronę MQTT Settings (/mqtt) i jej link w menu Integrations. Nie zmienia działania skonfigurowanego protokołu MQTT.
-    defOn: true
     en:
       name: MQTT Settings
       desc: Enables the MQTT Settings page (/mqtt) and its link in the Integrations menu. Does not change configured MQTT protocol operation.
