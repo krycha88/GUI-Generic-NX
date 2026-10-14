@@ -11,9 +11,6 @@
 extern ChannelManager cm;
 #endif
 #include "web_message.h"
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-#include "../io_expander/io_expander.h"
-#endif
 
 namespace Supla {
 namespace Html {
@@ -28,19 +25,12 @@ bool ButtonParameter::isAvailable() {
       return true;
     }
   }
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  return Supla::IoExpander::hasButtons();
-#else
   return false;
-#endif
 }
 
 void ButtonParameter::send(Supla::WebSender *sender) {
   bool anyButton = false;
   bool anyNormalButton = false;
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  anyButton = Supla::IoExpander::hasButtons();
-#endif
 
   // Sprawdzamy, czy w konfiguracji są jakieś przyciski
   for (uint8_t i = 0; i < config.channelCount; i++) {
@@ -54,15 +44,6 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   }
 
   if (!anyButton) {
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-    auto box = sender->tag("div");
-    box.attr("class", "box").close();
-    sender->tag("h3").body("Button Parameters");
-    sender->tag("p").body(
-        "No buttons configured. Assign the Button function to a PCF8574 or "
-        "MCP23017 pin on the I/O Expanders page first.");
-    box.end();
-#endif
     return;
   }
 
@@ -195,9 +176,6 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     box.end();
   }
 
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  Supla::IoExpander::sendButtonParameters(sender);
-#endif
 
   sendResistorLadderParameters(sender);
 }
@@ -530,17 +508,10 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
 }
 
 bool ButtonParameter::handleResponse(const char *key, const char *value) {
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  if (Supla::IoExpander::handleButtonParameter(key, value)) return true;
-#endif
   return handleButtonParameterResponse(key, value);
 }
 
 void ButtonParameter::onProcessingEnd() {
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
-  if (!Supla::IoExpander::saveButtonParameters())
-    WebMessage::error("Could not save expander button parameters");
-#endif
 }
 
 }  // namespace Html

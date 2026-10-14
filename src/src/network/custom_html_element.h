@@ -6,14 +6,22 @@
 
 namespace Supla {
 
+class EspWebServer;
+
 class CustomHtmlElement : public HtmlElement {
  public:
+  enum class MenuGroup : uint8_t { None, Connectivity, Hardware, Integrations, System };
+
   explicit CustomHtmlElement(const char *url, HtmlSection section = HTML_SECTION_FORM);
   virtual ~CustomHtmlElement() = default;
 
   virtual void sendCustom(Supla::WebSender *sender) = 0;
   virtual bool customHandleResponse(const char *key, const char *value);
+  virtual bool handlePost(Supla::EspWebServer *) { return false; }
   virtual bool isSettingsPage() const { return false; }
+  virtual MenuGroup getMenuGroup() const { return MenuGroup::None; }
+
+  static void sendMenu(Supla::WebSender *sender, MenuGroup group);
 
   const char *getUrl() const {
     return url_;
@@ -28,7 +36,7 @@ class CustomHtmlElement : public HtmlElement {
   }
 
  private:
-  static constexpr uint8_t MAX_ELEMENTS = 15;
+  static constexpr uint8_t MAX_ELEMENTS = 16;
 
   const char *url_;
 

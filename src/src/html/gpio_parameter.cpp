@@ -64,7 +64,6 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
       break;
     }
   }
-  if (expectedType == CHANNEL_RELAY) hasType |= OutputStartup::hasOutputs();
   if (!hasType)
     return;
 
@@ -118,7 +117,6 @@ static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expecte
     }
     settings.end();
   }
-  if (expectedType == CHANNEL_RELAY) OutputStartup::send(sender);
   box.end();
 }
 
@@ -132,6 +130,7 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   ButtonParameter::send(sender);
 #endif
   sendElectricalSettings(sender, CHANNEL_RELAY);
+  OutputStartup::send(sender);
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::send(sender);
   WebMessage::send(sender);

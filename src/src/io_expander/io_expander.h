@@ -80,6 +80,7 @@ void load();
 bool importJson(const char *json);
 bool sendJson(Supla::WebSender *sender, bool embedded = false);
 bool isJsonRestartPending();
+const char *configuredDeviceName(uint8_t address);
 #if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
 uint8_t hvacCount();
 #endif
@@ -99,7 +100,6 @@ bool attachButtonToTargets(uint8_t group,
 bool hasButtons();
 void sendButtonParameters(Supla::WebSender *sender);
 bool handleButtonParameter(const char *key, const char *value);
-bool saveButtonParameters();
 
 class Parameter : public Supla::CustomHtmlElement {
  public:

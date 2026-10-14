@@ -61,6 +61,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
   sendMenuLink(sender, "/ethernet", "Ethernet Settings");
 #endif
+  CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Connectivity);
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>Hardware</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/gpio", "GPIO Functions");
@@ -86,6 +87,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_HLW8012
   sendMenuLink(sender, "/calibrate", "Calibrate Energy");
 #endif
+  CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/mqtt", "MQTT Settings");
@@ -95,10 +97,12 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_ZIGBEE
   sendMenuLink(sender, "/zigbee", "Zigbee");
 #endif
+  CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Integrations);
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>System</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/tools", "Tools");
   sendMenuLink(sender, "/setup", "Change Password");
+  CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::System);
   auto form = sender->tag("form");
   form.attr("method", "post").attr("action", "/").close();
   sender->sendCsrfField();

@@ -63,6 +63,7 @@
 #include "src/html/free_memory_display.h"
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
+#include "src/html/i2c_diagnostics.h"
 #include "src/html/settings_pages.h"
 #include "src/html/settings_views.h"
 #include "src/html/local_web_server_parameter.h"
@@ -160,6 +161,9 @@ void setup() {
 
 #ifdef SUPLA_I2C_SENSOR_UI
   new Supla::Html::I2CSensorParameter;
+#endif
+#ifdef SUPLA_I2C
+  static Supla::Html::I2cDiagnostics i2cDiagnostics;
 #endif
 #ifdef SUPLA_ULTRASONIC
   new Supla::Html::UltrasonicParameter;

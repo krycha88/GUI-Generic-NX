@@ -9,6 +9,12 @@ CustomHtmlElement::CustomHtmlElement(const char *url, HtmlSection section) : Htm
   registerElement(this);
 }
 
+void CustomHtmlElement::sendMenu(Supla::WebSender *sender, MenuGroup group) {
+  for (uint8_t i = 0; i < registryCount; ++i)
+    if (registry[i]->getMenuGroup() == group)
+      registry[i]->send(sender);
+}
+
 bool CustomHtmlElement::customHandleResponse(const char *key, const char *value) {
   (void)key;
   (void)value;

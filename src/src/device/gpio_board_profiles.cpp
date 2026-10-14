@@ -448,10 +448,27 @@ static const char gpioListText372[] PROGMEM = "16";
 static const char gpioListText373[] PROGMEM = "GPIO16";
 static const char gpioListText374[] PROGMEM = "3";
 static const char gpioListText375[] PROGMEM = "GPIO3";
-const GpioInfo gpioList[] PROGMEM = {{0, gpioListText336, gpioListText337},    {2, gpioListText338, gpioListText339},    {3, gpioListText374, gpioListText375},    {4, gpioListText340, gpioListText341},    {5, gpioListText342, gpioListText343},    {12, gpioListText344, gpioListText345},
-                             {13, gpioListText346, gpioListText347}, {14, gpioListText348, gpioListText349}, {15, gpioListText350, gpioListText351}, {16, gpioListText372, gpioListText373}, {18, gpioListText352, gpioListText353}, {19, gpioListText354, gpioListText355},
+static const char gpioListText376[] PROGMEM = "1";
+static const char gpioListText377[] PROGMEM = "GPIO1";
+static const char gpioListText378[] PROGMEM = "17";
+static const char gpioListText379[] PROGMEM = "GPIO17";
+static const char gpioListText380[] PROGMEM = "34";
+static const char gpioListText381[] PROGMEM = "GPIO34 (input only)";
+static const char gpioListText382[] PROGMEM = "35";
+static const char gpioListText383[] PROGMEM = "GPIO35 (input only)";
+static const char gpioListText384[] PROGMEM = "36";
+static const char gpioListText385[] PROGMEM = "GPIO36 (input only)";
+static const char gpioListText386[] PROGMEM = "37";
+static const char gpioListText387[] PROGMEM = "GPIO37 (input only)";
+static const char gpioListText388[] PROGMEM = "38";
+static const char gpioListText389[] PROGMEM = "GPIO38 (input only)";
+static const char gpioListText390[] PROGMEM = "39";
+static const char gpioListText391[] PROGMEM = "GPIO39 (input only)";
+const GpioInfo gpioList[] PROGMEM = {{0, gpioListText336, gpioListText337},    {1, gpioListText376, gpioListText377},    {2, gpioListText338, gpioListText339},    {3, gpioListText374, gpioListText375},    {4, gpioListText340, gpioListText341},    {5, gpioListText342, gpioListText343},    {12, gpioListText344, gpioListText345},
+                             {13, gpioListText346, gpioListText347}, {14, gpioListText348, gpioListText349}, {15, gpioListText350, gpioListText351}, {16, gpioListText372, gpioListText373}, {17, gpioListText378, gpioListText379}, {18, gpioListText352, gpioListText353}, {19, gpioListText354, gpioListText355},
                              {21, gpioListText356, gpioListText357}, {22, gpioListText358, gpioListText359}, {23, gpioListText360, gpioListText361}, {25, gpioListText362, gpioListText363}, {26, gpioListText364, gpioListText365},
-                             {27, gpioListText366, gpioListText367}, {32, gpioListText368, gpioListText369}, {33, gpioListText370, gpioListText371}
+                             {27, gpioListText366, gpioListText367}, {32, gpioListText368, gpioListText369}, {33, gpioListText370, gpioListText371}, {34, gpioListText380, gpioListText381}, {35, gpioListText382, gpioListText383},
+                             {36, gpioListText384, gpioListText385}, {37, gpioListText386, gpioListText387}, {38, gpioListText388, gpioListText389}, {39, gpioListText390, gpioListText391}
 };
 
 #endif

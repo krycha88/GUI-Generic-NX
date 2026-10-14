@@ -43,6 +43,7 @@ void EspWebServerAuth::addPage(const char *url, Supla::CustomHtmlElement *elemen
       return;
 
     auto srvPtr = getServerPtr();
+    if (element->handlePost(this)) return;
     if (element->isSettingsPage()) {
       auto page = static_cast<Supla::Html::SettingsPage*>(element);
       if (!saveSettings(page)) return;

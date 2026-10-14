@@ -91,7 +91,6 @@ struct ExpanderButton {
 };
 ExpanderButton expanderButtons[MAX_PINS] = {};
 uint8_t expanderButtonCount = 0;
-bool buttonParametersChanged = false;
 bool jsonRestartPending = false;
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
 Supla::Control::LightingPwmBase *lightingByGroup[33][1] = {};
@@ -419,6 +418,13 @@ uint8_t findChannelForGroup(uint8_t group,
 }
 
 }  // namespace
+
+const char *configuredDeviceName(uint8_t address) {
+  for (uint8_t i = 0; i < deviceCount; ++i)
+    if (devices[i].bus == 0 && devices[i].address == address && isDeviceTypeEnabled(devices[i].type))
+      return deviceName(devices[i].type);
+  return nullptr;
+}
 
 #if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
 uint8_t hvacCount() {
@@ -791,19 +797,9 @@ bool handleButtonParameter(const char *key, const char *value) {
     config->flags = (config->flags & ~BUTTON_FUNCTION_MASK) |
                     (input << BUTTON_FUNCTION_SHIFT);
   }
-  buttonParametersChanged = true;
   return true;
 }
 
-bool saveButtonParameters() {
-  if (buttonParametersChanged && !save()) {
-    load();
-    buttonParametersChanged = false;
-    return false;
-  }
-  buttonParametersChanged = false;
-  return true;
-}
 
 Parameter::Parameter() : CustomHtmlElement("/expanders", HTML_SECTION_BUTTON_AFTER) {}
 
@@ -887,7 +883,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
         const char *linkTitle = "I/O Parameters";
 #ifdef SUPLA_BUTTON
         if (pinCfg && pinCfg->function == PIN_BUTTON)
-          snprintf(href, sizeof(href), "/io-parameters#expander-%u-%u", slot, pin);
+          snprintf(href, sizeof(href), "/expanders#expander-%u-%u", slot, pin);
 #endif
 #ifdef SUPLA_HVAC
         if (pinCfg && pinCfg->function == PIN_HVAC && pinCfg->suplaChannel != 0xFF) {
@@ -952,11 +948,16 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     }
     pinsBox.end();
   }
+  sendButtonParameters(sender);
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
 
 bool Parameter::handleResponse(const char *key, const char *value) {
+  if (handleButtonParameter(key, value)) {
+    changed = true;
+    return true;
+  }
   unsigned slot = 0, pin = 0;
   char field = 0;
   if (sscanf(key, "ex%u_%c", &slot, &field) == 2 && slot < MAX_DEVICES) {

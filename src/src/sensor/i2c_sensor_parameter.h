@@ -8,7 +8,7 @@
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
-#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER)
 #define SUPLA_I2C
 #endif
 

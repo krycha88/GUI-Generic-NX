@@ -61,6 +61,16 @@ Forms open at their existing URLs.
 Groups and links are generated directly in C++ using registered page URLs;
 menu grouping does not require JavaScript. No persistent configuration is added.
 
+With the existing `SUPLA_I2C` capability enabled, **Hardware → I2C Diagnostics**
+opens `/i2c-diagnostics` with the running SDA/SCL GPIO assignments and **Scan I2C**.
+Clicking the button probes non-reserved addresses `0x08`–`0x77` on the existing
+primary `Wire` bus, one authenticated, CSRF-protected request per address.
+Normal processing continues between probes; each transaction uses SUPLA's
+existing timer access mutex. JavaScript is required. Results and their count
+exist only in the browser; configured sensors and bus-0 expanders supply names,
+otherwise **Unknown** is shown. Bus errors stop the scan and display an error.
+No GPIO, bus initialization, configuration or periodic scanning is changed.
+
 Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
 ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_RMII` also provide `/ethernet`.
