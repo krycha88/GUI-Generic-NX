@@ -1,4 +1,7 @@
 #include "backup_restore.h"
+#ifdef SUPLA_ULTRASONIC
+#include "../sensor/UltrasonicSensor.h"
+#endif
 
 #ifdef SUPLA_BACKUP
 
@@ -280,6 +283,18 @@ void BackupRestore::download() {
         snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);
         result = sendExistingArchiveFile(nativeServer, path);
       }
+#ifdef SUPLA_ULTRASONIC
+      if (result && Ultrasonic::isConfigured()) {
+        int8_t echoPin;
+        const auto *trigger = Ultrasonic::getGpioConfig(echoPin);
+        if (trigger && trigger->suplaChannelNumber != 0xFF) {
+          constexpr size_t prefixSize = sizeof("/supla/") - 1;
+          char path[prefixSize + SUPLA_CONFIG_MAX_KEY_SIZE] = "/supla/";
+          Supla::Config::generateKey(path + prefixSize, trigger->suplaChannelNumber, "gpm_common");
+          result = sendExistingArchiveFile(nativeServer, path);
+        }
+      }
+#endif
       uint8_t zeros[kBlockSize] = {};
       if (result) {
         nativeServer->sendContent(reinterpret_cast<const char *>(zeros), sizeof(zeros));

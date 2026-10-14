@@ -582,6 +582,23 @@ ENERGY_METER:
       name: Compteur d´énergie CSE7766
       desc: Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie CSE7766.
 OTHER:
+  SUPLA_ULTRASONIC:
+    name: Czujnik ultradźwiękowy HC-SR04 / JSN-SR04T
+    desc: 'Hardware -> Ultrasonic Sensor. Obsługa HC-SR04 i JSN-SR04T w trybie TRIG/ECHO przez kanał KPOP: odległość w cm lub poziom zbiornika w %. Konfiguracja GPIO, zakresu i interwału, mediana 5 próbek oraz dwupunktowa kalibracja poziomu.'
+    defOn: false
+    new: true
+    en:
+      name: HC-SR04 / JSN-SR04T ultrasonic sensor
+      desc: 'Hardware -> Ultrasonic Sensor. Supports HC-SR04 and JSN-SR04T in TRIG/ECHO mode through a KPOP channel: distance in cm or tank level in %. GPIO, range and interval settings, a five-sample median and two-point level calibration.'
+    es:
+      name: Sensor ultrasónico HC-SR04 / JSN-SR04T
+      desc: 'Hardware -> Ultrasonic Sensor. Admite HC-SR04 y JSN-SR04T en modo TRIG/ECHO mediante un canal KPOP: distancia en cm o nivel del tanque en %. Configuración de GPIO, rango e intervalo, mediana de cinco muestras y calibración de nivel en dos puntos.'
+    de:
+      name: HC-SR04 / JSN-SR04T Ultraschallsensor
+      desc: 'Hardware -> Ultrasonic Sensor. Unterstützt HC-SR04 und JSN-SR04T im TRIG/ECHO-Modus über einen KPOP-Kanal: Entfernung in cm oder Tankfüllstand in %. GPIO-, Bereichs- und Intervalleinstellungen, Median aus fünf Messwerten und Zweipunktkalibrierung des Füllstands.'
+    fr:
+      name: Capteur ultrasonique HC-SR04 / JSN-SR04T
+      desc: 'Hardware -> Ultrasonic Sensor. Prend en charge HC-SR04 et JSN-SR04T en mode TRIG/ECHO via un canal KPOP : distance en cm ou niveau du réservoir en %. Configuration GPIO, plage et intervalle, médiane de cinq mesures et étalonnage du niveau en deux points.'
   SUPLA_ZIGBEE:
     name: Zigbee
     desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).

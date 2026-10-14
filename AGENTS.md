@@ -226,6 +226,27 @@ If both paths already exist and are symmetrical:
 
 Avoid duplicate mappings, duplicate handlers and redundant code.
 
+## Channel allocation and shared validation
+
+When implementing a new sensor or feature:
+
+* Check the existing allocation and validation mechanisms in
+  `src/src/device/device_config.h` before adding local channel logic.
+* For GPIO-managed sensors, use `ChannelConfig` as the sole source of GPIO
+  assignments and channel numbers. Do not duplicate them in sensor storage;
+  a runtime snapshot for hardware/ISR use is allowed.
+* Reuse `findFreeSensorChannel()` / `findLowestFreeSuplaChannel()` for allocation
+  and `isSuplaChannelRangeAvailable()` where a conflict check is required.
+  Do not add per-sensor `channelAvailable()` wrappers that repeat local
+  configuration, runtime registry and Zigbee checks.
+* Check fixed channel numbers before creating the runtime object. Do not
+  blindly apply a free-channel checker to an already registered own channel.
+* Saving parameters for an already assigned sensor must not repeat channel
+  allocation or runtime/Zigbee checks performed by the configuration path.
+* Preserve necessary conflict protection: do not assume `setChannelNumber()`
+  rejects collisions; the library may renumber another channel. Keep sensor
+  pin and measurement-range validation where required.
+
 ## New feature requirements
 
 Every new user-visible feature must be protected by an appropriate SUPLA_* compile-time flag.
@@ -278,6 +299,13 @@ Feature enabled:
 - full feature availability
 
 Prefer compile-time exclusion (#ifdef SUPLA_*) over runtime checks.
+
+When the same combination of feature flags guards multiple places, define one
+derived capability flag, such as `SUPLA_GPIO_CONFIG_LINKS`, and use `#ifdef` on
+that flag at each site. Maintain the constituent feature list in one location:
+locally for one translation unit, or in an existing shared configuration header
+when several files need it. A derived flag is internal; do not add a separate
+build option or builder entry for it.
 
 ## Configuration Page Layout
 

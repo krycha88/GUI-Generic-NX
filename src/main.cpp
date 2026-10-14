@@ -49,6 +49,9 @@
 #include "src/device/storage.h"
 #include "src/device/device_utils.h"
 #include "src/device/channel_manager.h"
+#ifdef SUPLA_ULTRASONIC
+#include "src/sensor/UltrasonicSensor.h"
+#endif
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
 #endif
@@ -157,6 +160,9 @@ void setup() {
 
 #ifdef SUPLA_I2C_SENSOR_UI
   new Supla::Html::I2CSensorParameter;
+#endif
+#ifdef SUPLA_ULTRASONIC
+  new Supla::Html::UltrasonicParameter;
 #endif
 
 #if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)

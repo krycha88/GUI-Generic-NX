@@ -57,9 +57,16 @@ enum ChannelType : uint8_t
   CHANNEL_ACS758_AC,
   CHANNEL_BL0939_TX,
   CHANNEL_BL0939_RX,
+#ifdef SUPLA_ULTRASONIC
+  CHANNEL_ULTRASONIC_TRIG,
+  CHANNEL_ULTRASONIC_ECHO,
+#endif
 };
 
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
+#ifdef SUPLA_ULTRASONIC
+static_assert(CHANNEL_ULTRASONIC_ECHO <= 0x3F, "Channel type bits overlap channel flags");
+#endif
 
 constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;

@@ -7,6 +7,9 @@
 #include "device_parameter.h"
 #include "gpio_parameter.h"
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_ULTRASONIC
+#include "../sensor/UltrasonicSensor.h"
+#endif
 #include "../network/lan_config.h"
 #include <SuplaDevice.h>
 #include <supla/log_wrapper.h>
@@ -15,6 +18,10 @@
 #endif
 
 #include <supla/device/register_device.h>
+
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC)
+#define SUPLA_GPIO_CONFIG_LINKS
+#endif
 
 namespace Supla {
 namespace Html {
@@ -179,7 +186,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("<label for=\""));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" style=\"width:160px;display:inline-block;\">"));
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI)
+#ifdef SUPLA_GPIO_CONFIG_LINKS
     bool hasIoParameters = false;
     const char *linkTitle = "I/O Parameters";
 #ifdef SUPLA_IO_PARAMETERS
@@ -204,8 +211,19 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     hasIoParameters |= hasI2cParameters;
     if (hasI2cParameters) linkTitle = "I2C Sensors";
 #endif
+#ifdef SUPLA_ULTRASONIC
+    const bool hasUltrasonicParameters = selectedType == CHANNEL_ULTRASONIC_TRIG ||
+                                        selectedType == CHANNEL_ULTRASONIC_ECHO;
+    hasIoParameters |= hasUltrasonicParameters;
+    if (hasUltrasonicParameters) linkTitle = "Ultrasonic";
+#endif
     if (hasIoParameters) {
       char href[40];
+#ifdef SUPLA_ULTRASONIC
+      if (hasUltrasonicParameters)
+        snprintf(href, sizeof(href), "/ultrasonic");
+      else
+#endif
 #ifdef SUPLA_I2C_SENSOR_UI
       if (hasI2cParameters)
         snprintf(href, sizeof(href), "/i2c-sensors");
@@ -230,7 +248,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       sender->send(suplaCh);
       Supla::sendFlash(sender, PSTR("]"));
     }
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI)
+#ifdef SUPLA_GPIO_CONFIG_LINKS
     if (hasIoParameters) Supla::sendFlash(sender, PSTR("</a>"));
 #endif
     Supla::sendFlash(sender, PSTR("</label>"));
@@ -251,6 +269,11 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 #ifdef SUPLA_ACS758
       if ((f.type == CHANNEL_ACS758_DC || f.type == CHANNEL_ACS758_AC) &&
           !Supla::Sensor::ACS758::isAdcPin(g.gpio))
+        continue;
+#endif
+#ifdef SUPLA_ULTRASONIC
+      if ((f.type == CHANNEL_ULTRASONIC_TRIG && !Ultrasonic::validPin(g.gpio, true)) ||
+          (f.type == CHANNEL_ULTRASONIC_ECHO && !Ultrasonic::validPin(g.gpio, false)))
         continue;
 #endif
       if (f.type == selectedBase)
@@ -341,6 +364,13 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_ULTRASONIC
+  if ((channelBase(funcType) == CHANNEL_ULTRASONIC_TRIG && !Ultrasonic::validPin(gpio, true)) ||
+      (channelBase(funcType) == CHANNEL_ULTRASONIC_ECHO && !Ultrasonic::validPin(gpio, false))) {
+    WebMessage::error("Invalid ultrasonic GPIO");
+    return true;
+  }
+#endif
 #ifdef SUPLA_ACS758
   if ((channelBase(funcType) == CHANNEL_ACS758_DC || channelBase(funcType) == CHANNEL_ACS758_AC) &&
       !Supla::Sensor::ACS758::isAdcPin(gpio)) {
@@ -415,7 +445,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, newFunc.base);
       }
       else {
-        if (!oldFunc.name || oldFunc.base != newFunc.base
+        if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF
 #ifdef SUPLA_CSE7761
             || ((channelBase(oldType) == CHANNEL_CSE7761_RX ||
                  channelBase(newFunc.type) == CHANNEL_CSE7761_RX) &&

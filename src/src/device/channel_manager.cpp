@@ -1,4 +1,7 @@
 #include "channel_manager.h"
+#ifdef SUPLA_ULTRASONIC
+#include "../sensor/UltrasonicSensor.h"
+#endif
 #include "../io_expander/io_expander.h"
 #include "../display/oled.h"
 #include "../sensor/i2c_sensor_parameter.h"
@@ -635,6 +638,9 @@ void ChannelManager::initializeAll() {
 #endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::initialize();
+#endif
+#ifdef SUPLA_ULTRASONIC
+  Ultrasonic::begin();
 #endif
 }
 

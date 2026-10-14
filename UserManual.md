@@ -760,3 +760,55 @@ HA endpoints declaring On/Off (0x0006), Level Control (0x0008) and Color Control
 With `SUPLA_ZIGBEE`, metering diagnostics are requested automatically once after each completed interview for the first described HA endpoint declaring 0x0B04 or 0x0702. Only declared metering clusters are queried. Open Network and interview (or Zigbee details for a saved channel) and use **Read metering diagnostics** to repeat the read manually. This performs a one-time read of voltage, current, power, energy, units and scaling attributes for declared 0x0B04/0x0702 clusters. Results appear in **ZCL attribute diagnostics (raw)** and Copy diagnostics, including saved channels. Only the most recently selected IEEE/endpoint and request are retained in RAM; another request replaces the results. Numeric, Boolean, enum and string attributes are supported; strings retain at most 32 raw bytes with truncation indicated. Compound types are not decoded. Values are unscaled, signed values show raw bits, and energy counters retain 48 bits. FF means no valid response captured; FE means SDK submission failed; FD means the cluster was not declared and its read was skipped; other nonzero statuses are ZCL read errors. SDK acceptance does not prove delivery. Diagnostic reads alone create no channels or persistent keys.
 
 With `SUPLA_ZIGBEE`, **Add Relay / Socket — EPx** opens the existing configuration wizard. For an endpoint declaring 0x0B04 or 0x0702, **Additional channel (optional)** defaults to **Electricity meter**; choose **None** to add only Relay. One Save stores both mappings together, and Cancel stores neither. Restart to activate the channels. For a previously saved Relay, use **Configure Relay / Socket — EPx** in its Zigbee details to add the missing meter. Standard ZCL 0x0B04 voltage/current/active power and 0x0702 delivered energy update the SUPLA meter through the existing receiver. An initial one-time diagnostic read is followed by incoming reports, without periodic Zigbee polling; manual diagnostic reads also update the meter. Device multipliers/divisors are used when available. Missing scales use provisional V, mA, W and 0.01 kWh, requiring verification against the device; an explicitly non-kWh energy unit is not published as kWh. No energy is calculated from power. Each meter adds one existing 12-byte mapping, no separate keys or scaling configuration. Raw readings remain available in Copy diagnostics.
+## Ultrasonic Sensor
+
+Enable `SUPLA_ULTRASONIC` in `platformio.ini` to configure one HC-SR04 or
+JSN-SR04T in TRIG/ECHO mode through **Hardware → Ultrasonic Sensor**. The feature
+uses one existing SUPLA general-purpose measurement (KPOP) channel; Distance
+reports centimetres and Tank Level reports percent. UART mode is not supported.
+
+The default measurement settings are HC-SR04, Distance, minimum 2 cm, maximum
+400 cm and interval 1000 ms. Assign **Ultrasonic TRIG** and **Ultrasonic ECHO**
+in **GPIO Functions**, then click the assigned pin label to open the sensor
+configuration and enable it. GPIO5/4 are suggested pins; select pins available
+on your board. LAN pins, unavailable pins, ESP8266 flash pins and GPIO16 as ECHO
+are rejected. TRIG must support output; ECHO must support interrupts.
+
+The HC-SR04 profile accepts 2–400 cm; the JSN-SR04T profile accepts 20–600 cm.
+Set the configured range for your actual sensor revision and installation.
+The interval accepts 1–65535 ms, with a fixed minimum 60 ms between triggers.
+Timeout (40 ms), median size (five valid samples) and trigger timing are internal
+constants. Initial publication requires five valid measurements. After a missing
+echo, timeout or out-of-range measurement, KPOP receives `NAN` and shows an
+unavailable value; the last valid distance stays in RAM. Five new valid samples
+are required before publication resumes.
+
+Tank Level reveals a separate calibration section in the same form. Enter D0
+for the empty tank and D100 for the full tank, with D0 > D100 and both points
+inside the valid measurement range. The sensor calculates
+`100 * (D0 - distance) / (D0 - D100)` and limits the valid result to 0–100%.
+There is one Save button. Restart after saving; changing Distance/Tank Level
+resets the local KPOP conversion settings so the new unit can take effect.
+Previously customized SUPLA Cloud settings may require resetting to defaults
+in Cloud as well.
+
+Saving creates the versioned `us_v4` settings blob: 9 bytes for Distance or
+13 bytes for Tank Level (27/31 bytes including KeyValue framing) in
+`/supla-dev.cfg`. One byte stores Enabled; Disabled preserves the parameters
+but prevents sensor creation after restart. Unused calibration fields are
+omitted. Disabled sensors can be configured before assigning GPIOs; enabled
+sensors require a valid TRIG/ECHO pair. Native KPOP also uses a 53-byte `gpm_common` blob
+and a configuration-change flag. GPIO Functions is the sole source of pins and
+the channel number. Restart after changing GPIO or the channel before creating
+a backup. Backup includes the existing KPOP blob for the configured TRIG channel;
+restore accepts its original `/supla/` path. Measurements never save configuration
+to flash, and saving unchanged sensor settings performs no write.
+GPIO assignments use the existing GPIO configuration and are edited only in
+GPIO Functions. Previous ultrasonic configuration formats are not supported.
+
+Both ESP8266 and ESP32 use an interrupt to timestamp ECHO edges and a
+nonblocking state machine to generate TRIG and enforce timeout. The main loop
+must continue running: its cadence determines the actual TRIG high duration
+(at least 10 microseconds). Verify timing, Wi-Fi, GUI and OTA operation on the
+physical board under load. The ECHO signal must be electrically compatible
+with the ESP GPIO input voltage.

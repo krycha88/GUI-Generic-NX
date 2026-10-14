@@ -46,6 +46,10 @@ static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
+#ifdef SUPLA_ULTRASONIC
+static const char gpioFunctionsUltrasonicTrig[] PROGMEM = "Ultrasonic TRIG";
+static const char gpioFunctionsUltrasonicEcho[] PROGMEM = "Ultrasonic ECHO";
+#endif
 #ifdef SUPLA_ACS758
 static const char gpioFunctionsAcs758Dc[] PROGMEM = "ACS758 DC";
 static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
@@ -150,6 +154,10 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_ACS758
     {gpioFunctionsAcs758Dc, CHANNEL_ACS758_DC, BASE_KPOP, false, false},
     {gpioFunctionsAcs758Ac, CHANNEL_ACS758_AC, BASE_KPOP, false, false},
+#endif
+#ifdef SUPLA_ULTRASONIC
+    {gpioFunctionsUltrasonicTrig, CHANNEL_ULTRASONIC_TRIG, BASE_KPOP, false, false},
+    {gpioFunctionsUltrasonicEcho, CHANNEL_ULTRASONIC_ECHO, BASE_NONE, false, false},
 #endif
 
 #ifdef SUPLA_CSE7761

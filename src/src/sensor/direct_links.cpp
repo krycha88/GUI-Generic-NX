@@ -10,6 +10,7 @@
 #include "../network/custom_html_element.h"
 #include "../network/flash_web.h"
 #include "../html/web_message.h"
+#include "../device/device_config.h"
 #include <supla/channel_element.h>
 #include <supla/log_wrapper.h>
 #include <supla/network/network.h>
@@ -593,7 +594,7 @@ void setupDirectLinks() {
                    i + 1, s.enabled, s.url[0] ? 1 : 0, s.type, s.interval);
     if (!s.enabled || !s.url[0]) continue;
     Runtime &r = slots[i];
-    if (Supla::Channel::GetByChannelNumber(FirstChannel + i)) { r.status = "Channel number conflict"; continue; }
+    if (!isSuplaChannelRangeAvailable(FirstChannel + i, 1)) { r.status = "Channel number conflict"; continue; }
     if (!manager) manager = new Manager;
     if (!manager) { r.status = "Insufficient RAM"; continue; }
     r.type = static_cast<Type>(s.type);
