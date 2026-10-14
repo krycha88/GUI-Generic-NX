@@ -475,7 +475,138 @@ previous Zigbee configuration formats.
 `SUPLA_LIMIT_SWITCH` is enabled. It provides the **GPIO Electrical Parameters**
 page for relay, LED and binary-sensor active-state and pull-up settings.
 
+## GPIO expander capacity
+
+ESP8266 and ESP32 builds with expander support allow up to **5 expanders** and
+**68 configured expander pins in total** by default. The limits are defined
+centrally in `src/src/io_expander/io_expander.h`; no numeric limit flags or
+`SUPLA_EXTENDED_IO` are required in `platformio.ini`.
+
+An expander support flag such as `SUPLA_MCP23017` is still required. These
+capacities do not add drivers, another I2C bus, or additional
+SUPLA channel numbers. Existing channel allocation limits still apply.
+
+Pin records and relay/button bindings use checked, configuration-sized heap
+allocations instead of arrays reserved for the maximum pin count. Five small
+device slots remain fixed. Empty configurations allocate no pin or binding
+arrays. Loading and saving use a temporary buffer sized to the actual blob
+(3-426 bytes), released afterwards; no maximum-size buffer is kept on the
+stack or in static RAM. Pin capacity grows only during configuration edits,
+not during regular operation. Saving expander changes schedules a restart;
+after loading, pin capacity matches the saved count. Binding arrays are sized
+once during setup. Insufficient memory rejects the configuration edit/load
+or prevents expander setup, as applicable.
+
+The expander blob remains version 1 with the same key and backup path. Only
+configured records are stored; older BASE and extended-capacity backups retain
+the same binary format. Full boneIO support remains a separate feature.
+
+## Expander JSON in Template Import
+
+Expander support automatically adds **Current Expander JSON** in **Tools** when
+an expander is configured. Copy it into the existing **Template Import** field
+to change the expander configuration. No separate profile or JSON feature flag
+is used. Configure I2C SDA/SCL on the GPIO page first.
+
+The format is `{"EXPANDERS":[...]}`. Each expander requires `slot` (0-4),
+`type` (`PCF8574`, `PCF8575`, `MCP23017` or `PCA9685`, enabled in this firmware),
+`address` (for example `"0x20"`) and `pins`. The import replaces the entire
+expander list; `{"EXPANDERS":[]}` clears it. The same object may include
+`NAME` and `GPIO`. All included sections are parsed and validated before saving.
+Without GPIO, the existing GPIO configuration is retained. Without NAME, the
+existing name is retained. Current Template exports GPIO and EXPANDERS together.
+
+Example, using illustrative pin assignments rather than a boneIO hardware map:
+
+```json
+{"EXPANDERS":[{"slot":0,"type":"MCP23017","address":"0x20","pins":[
+  {"pin":0,"function":"relay","group":1,"active_level":"LOW","startup":"off"},
+  {"pin":1,"function":"button","group":1,"active_level":"HIGH","button_type":0,"button_function":0},
+  {"pin":2,"function":"binary","active_level":"HIGH"}
+]}]}
+```
+
+Pins require `pin`, `function`, and either `active_level` (`LOW` or `HIGH`) or
+the existing raw `flags` byte. The old JSON field `inverted` is not accepted.
+For outputs, LOW means active low and HIGH means active high. Outputs
+also require `startup` (`off`, `on`, `restore`) or `flags`; no board-specific
+polarity or startup state is guessed. `group` defaults to 0 and links buttons
+to outputs as in the existing UI. Roller and PWM outputs require a nonzero
+group and a complete pair/component set. Functions are `relay`, `button`,
+`binary`, `roller_up`, `roller_down`, `rgb_r`, `rgb_g`, `rgb_b`, `cct_warm`,
+`cct_cold`, and `hvac`, subject to existing firmware capabilities.
+Button type uses the existing values 0-3; button function uses the existing
+three-bit field 0-7 (0: relay control, 4: roller UP, 5: roller DOWN).
+Export uses `flags` to preserve every bit of the existing configuration.
+Friendly fields, if provided alongside `flags`, override their corresponding
+bits independently of JSON field order.
+
+`channel` is optional for new pins. Import first uses the existing allocator
+and preferred ranges, then additional free SUPLA numbers when necessary;
+HVAC remains restricted to its existing range. GPIO, sensors, runtime channels
+and Zigbee reservations are checked. Existing pins retain their channel numbers;
+changing an existing grouped output's group is rejected. Existing unchanged
+pins retain their original order even when export groups them by expander.
+Adding, removing or changing channel types can still invalidate the library's
+saved state stream, just as ordinary hardware configuration changes do.
+
+Input is limited to 8192 data bytes excluding whitespace outside strings,
+32768 total formatted bytes, 5 expanders and 68 pins. Addresses must be
+unique within each bus, and pins within each expander. Symbolic names such
+as `P10`, new sensor definitions and device-profile
+objects are not accepted. Keys and enum strings use the unescaped spelling
+shown above. All records are validated before saving; invalid JSON does not
+replace the stored expander configuration.
+
+Expander JSON does not require a schema version. NAME/GPIO/EXPANDERS is supported
+without additional sections. GPIO must have the platform's complete slot count
+and use supported existing template mappings. The combined path rejects PWM
+template IDs, resistor ladders, BTNADC and LAN settings before writing;
+configure these through their existing separate paths. Existing I2C sensor
+configuration is preserved; changing its configured SDA/SCL is rejected.
+Recognized existing GPIO channels retain their numbers and settings.
+
+JSON import uses the existing `ioExpanders` blob
+through ConfigInstance, just like manual expander configuration. It does not
+create a temporary file or provide an atomic replacement guarantee.
+Changes take effect after restart. Template imports and backup restore are
+blocked during the pending restart. Other configuration pages remain available.
+Existing backup paths remain unchanged. Combined import writes the existing
+expander blob, then the GPIO blob and optional name. A storage failure or power
+loss may leave a partially written configuration; rollback is not guaranteed.
+Invalid or unsupported input is rejected before any write. Full boneIO support
+and a transaction for the complete TAR restore remain separate stages.
+
 ## Output state after restart
+
+### PCF8575 and a second I2C bus
+
+`SUPLA_PCF8575` enables the 16-pin PCF8575 adapter; it requires the existing
+`SUPLA_I2C` configuration support. No additional library dependency is needed.
+The adapter uses SuplaDevice `Supla::Io::Base`, so existing relay, button and
+binary sensor classes continue to handle channels.
+
+On ESP32 variants whose Arduino core exposes `Wire1`, set the GPIO I2C SDA/SCL
+group number to **1** for the first bus and **2** for the second. Select
+**I2C bus** on the expander page, or add `"bus":0` / `"bus":1` to its JSON
+record. Omitted bus means 0. GPIO template IDs are 608/640 for first SCL/SDA
+and 609/641 for second SCL/SDA. ESP8266 and ESP32 variants without Wire1
+reject bus 1. The two buses must use distinct SDA/SCL pins. Sensor and OLED
+configuration continues to use the first bus; this extension selects buses
+for expanders only.
+
+Examples for classic ESP32: `examples/boneio_24_gpio_expanders.json` and
+`examples/boneio_32_gpio_expanders.json` include local I2C GPIO and all relay,
+button and binary-input mappings. `examples/boneio_32_rollers_gpio_expanders.json`
+provides the 16-roller variant. OLED and additional sensors are not included.
+
+The existing blob path and key are unchanged. New saves use blob version 2:
+`3 + 4 * devices + 6 * pins` bytes, 13 B for one device/one pin and up to
+431 B for 5 devices/68 pins. Version 1 remains readable with bus 0; loading
+does not rewrite it. Older firmware cannot read a version 2 blob. Device
+metadata grows by 5 B at maximum; runtime allocates one PCF8575 object per
+configured PCF8575. Wire1 buffers are allocated by the Arduino core when the
+second bus starts, only if a configured expander needs it.
 
 `SUPLA_VIRTUAL_RELAY` (requires `SUPLA_RELAY`) enables **Virtual Relays** in
 **I/O Parameters**. Set **Number of virtual relays**, select each channel's

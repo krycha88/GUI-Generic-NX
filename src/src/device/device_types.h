@@ -1,6 +1,23 @@
 #pragma once
 #include <Arduino.h>
 
+#if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#define SUPLA_IO_EXPANDER
+#endif
+#ifdef ARDUINO_ARCH_ESP32
+#include <soc/soc_caps.h>
+#include <esp_idf_version.h>
+#if defined(SUPLA_IO_EXPANDER)
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
+#if SOC_I2C_NUM > 1
+#define SUPLA_SECOND_I2C
+#endif
+#elif (defined(SOC_HP_I2C_NUM) && SOC_HP_I2C_NUM > 1) || (!defined(SOC_HP_I2C_NUM) && SOC_I2C_NUM > 1)
+#define SUPLA_SECOND_I2C
+#endif
+#endif
+#endif
+
 // ===================== ENUMY =====================
 enum ChannelType : uint8_t
 {

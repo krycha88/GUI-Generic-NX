@@ -69,7 +69,7 @@ static bool hasChannelCapacity(::ChannelType type) {
   if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_RESISTOR_LADDER)
     return count < MAX_BUTTON_CHANNELS;
   if (type == CHANNEL_HVAC)
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
     return count + Supla::IoExpander::hvacCount() < MAX_HVAC_CHANNELS;
 #else
     return count < MAX_HVAC_CHANNELS;
@@ -332,6 +332,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     for (uint8_t i = 0; i < config.channelCount; i++) {
       auto& ch = config.channels[i];
       if (ch.gpio == gpio) {
+        if ((ch.type == CHANNEL_I2C_SDA || ch.type == CHANNEL_I2C_SCL) && number > 2) {
+          WebMessage::error("I2C group must be 1 or 2");
+          return true;
+        }
         const uint8_t oldGroup = ch.group;
         const uint8_t oldChannel = ch.suplaChannelNumber;
         ch.group = number;

@@ -32,7 +32,7 @@
 #include "channel_manager.h"
 extern ChannelManager cm;
 #endif
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
 #include "../html/web_message.h"
@@ -143,7 +143,7 @@ Supla::Control::Button *findButton(uint8_t channel) {
 #ifdef SUPLA_BUTTON
   if (auto *button = cm.getButtonByChannelNumber(channel)) return button;
 #endif
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   return Supla::IoExpander::getButtonByChannelNumber(channel);
 #else
   (void)channel;

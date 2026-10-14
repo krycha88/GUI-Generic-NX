@@ -320,6 +320,23 @@ EXPANDERS:
     fr:
       name: MCP23017
       desc: Ajoute la page I/O Expanders et la prise en charge de 16 entrées ou sorties numériques de l'extenseur MCP23017.
+  SUPLA_PCF8575:
+    name: PCF8575
+    desc: 'Dodaje stronę I/O Expanders i obsługę 16 cyfrowych wejść lub wyjść PCF8575. Umożliwia wybór magistrali ekspandera; druga magistrala jest dostępna na ESP32 z obsługą Wire1.'
+    defOn: false
+    new: true
+    en:
+      name: PCF8575
+      desc: 'Adds the I/O Expanders page and support for 16 digital PCF8575 inputs or outputs. Supports expander bus selection; a second bus is available on ESP32 with Wire1 support.'
+    es:
+      name: PCF8575
+      desc: 'Añade la página I/O Expanders y 16 entradas o salidas digitales PCF8575. El segundo bus está disponible en ESP32 con soporte Wire1.'
+    de:
+      name: PCF8575
+      desc: 'Fügt die Seite I/O Expanders und 16 digitale PCF8575-Ein- oder Ausgänge hinzu. Der zweite Bus ist auf ESP32 mit Wire1-Unterstützung verfügbar.'
+    fr:
+      name: PCF8575
+      desc: 'Ajoute la page I/O Expanders et 16 entrées ou sorties numériques PCF8575. Le second bus est disponible sur ESP32 avec prise en charge de Wire1.'
   SUPLA_PCF8574:
     name: PCF8574/A
     desc: Dodaje stronę I/O Expanders i obsługę 8 cyfrowych wejść lub wyjść ekspandera PCF8574/A.

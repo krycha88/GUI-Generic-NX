@@ -69,7 +69,7 @@
 #ifdef SUPLA_I2C_SENSOR_UI
 #include "src/sensor/i2c_sensor_parameter.h"
 #endif
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
 #include <Wire.h>
 #include "src/io_expander/io_expander.h"
 #endif
@@ -110,7 +110,7 @@ DeviceUtils::ImprovSerial improvSerial;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   Supla::IoExpander::load();
 #endif
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
@@ -165,7 +165,7 @@ void setup() {
   new Supla::Html::UltrasonicParameter;
 #endif
 
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   new Supla::IoExpander::Parameter;
 #endif
 
@@ -196,7 +196,7 @@ void setup() {
   Supla::Lan::loadRuntime();
 #endif
   cm.processAllChannels(config.channels, config.channelCount);
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   if (cm.sdaPin >= 0 && cm.sclPin >= 0)
     Wire.begin(cm.sdaPin, cm.sclPin);
   Supla::IoExpander::setup();
@@ -205,7 +205,7 @@ void setup() {
 #ifdef SUPLA_ZIGBEE
   ZigbeeBridge::begin();
 #endif
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   Supla::IoExpander::connectButtons(cm);
 #endif
 #ifdef SUPLA_DIRECT_LINKS

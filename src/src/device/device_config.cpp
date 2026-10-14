@@ -3,7 +3,7 @@
 #include "virtual_relays.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
 
@@ -124,8 +124,13 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_I2C
+#ifdef SUPLA_SECOND_I2C
+    {gpioFunctionsText14, CHANNEL_I2C_SCL, BASE_NONE, true, false},
+    {gpioFunctionsText15, CHANNEL_I2C_SDA, BASE_NONE, true, false},
+#else
     {gpioFunctionsText14, CHANNEL_I2C_SCL, BASE_NONE, false, false},
     {gpioFunctionsText15, CHANNEL_I2C_SDA, BASE_NONE, false, false},
+#endif
 #endif
 
 #ifdef SUPLA_RGBW
@@ -224,7 +229,7 @@ bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *e
          sensor.pressureChannelNumber == channelNumber))
       return true;
   }
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::isChannelUsed(channelNumber)) return true;
 #endif
   return false;
@@ -301,6 +306,23 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   return freeInRange(base, rangeEnd(base), 1);
 }
 
+#ifdef SUPLA_IO_EXPANDER
+uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved) {
+  if (!reserved || base == BASE_NONE || !rangeEnd(base)) return 0xFF;
+  const uint8_t preferred = findLowestFreeSuplaChannel(base);
+  if (preferred != 0xFF && !(reserved[preferred / 8] & (1u << (preferred % 8)))) return preferred;
+  const auto findFree = [&](uint16_t begin, uint16_t end) -> uint8_t {
+    for (uint16_t channel = begin; channel < end; ++channel)
+      if (!(reserved[channel / 8] & (1u << (channel % 8))) &&
+          isSuplaChannelRangeAvailable(channel, 1)) return channel;
+    return 0xFF;
+  };
+  const uint8_t channel = findFree(base, rangeEnd(base));
+  if (channel != 0xFF || base == BASE_THERMOSTAT) return channel;
+  return findFree(0, SUPLA_CHANNELMAXCOUNT);
+}
+#endif
+
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
@@ -323,7 +345,7 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
     return findLowestFreeSuplaChannel(base);
 #endif
 
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::isChannelUsed(candidate))
     return findLowestFreeSuplaChannel(base);
 #endif

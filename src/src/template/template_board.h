@@ -20,6 +20,9 @@ class TemplateParameter {
   static void configureDefaultLadder(int gpio);
   static bool sendTemplateJson(Supla::WebSender *sender);
   static void applyTemplateToChannels(const char *board);
+#ifdef SUPLA_IO_EXPANDER
+  static bool prepareGpioImport(const uint16_t *values, uint8_t count, const ConfigData &previous);
+#endif
   static int convertOldToNew(int oldId);
   static void send(Supla::WebSender *sender);
   static bool handleResponse(const char *key, const char *value);

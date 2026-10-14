@@ -7,6 +7,7 @@
 #include "../device/storage.h"
 #include "../html/web_message.h"
 #include "../network/lan_config.h"
+#include "../io_expander/io_expander.h"
 
 #include <Arduino.h>
 #include <SuplaDevice.h>
@@ -17,6 +18,16 @@
 namespace Supla {
 namespace Html {
 namespace {
+bool containsExpanderField(const char *board) {
+  if (!board) return false;
+  for (const char *field = strstr(board, "\"EXPANDERS\""); field;
+       field = strstr(field + 11, "\"EXPANDERS\"")) {
+    const char *value = field + 11;
+    value += strspn(value, " \t\r\n");
+    if (*value == ':') return true;
+  }
+  return false;
+}
 #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_ESP32C3_DEV)
 constexpr uint8_t kGpioSlots = 22;
 #elif defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ARDUINO_ESP32C5_DEV)
@@ -197,11 +208,15 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
       return getFunctionByType(CHANNEL_DHT22);
 
     case NewI2CSCL:
+#ifdef SUPLA_SECOND_I2C
     case NewI2CSCL2:
+#endif
       return getFunctionByType(CHANNEL_I2C_SCL);
 
     case NewI2CSDA:
+#ifdef SUPLA_SECOND_I2C
     case NewI2CSDA2:
+#endif
       return getFunctionByType(CHANNEL_I2C_SDA);
 
     case NewHLW8012CF:
@@ -269,9 +284,9 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_DHT22:
       return NewSI7021;
     case CHANNEL_I2C_SCL:
-      return NewI2CSCL;
+      return channel.group == 2 ? NewI2CSCL2 : NewI2CSCL;
     case CHANNEL_I2C_SDA:
-      return NewI2CSDA;
+      return channel.group == 2 ? NewI2CSDA2 : NewI2CSDA;
     case CHANNEL_POWER_CF:
       return NewHLW8012CF;
     case CHANNEL_POWER_CF1:
@@ -408,12 +423,16 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
   Supla::Lan::sendTemplate(sender);
 #endif
+#ifdef SUPLA_IO_EXPANDER
+  Supla::IoExpander::sendJson(sender, true);
+#endif
   sender->send("}");
 
   return unsupported;
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
+  if (id == NewI2CSCL2 || id == NewI2CSDA2) return 2;
   if (id >= NewRelay1 && id <= NewRelay8)
     return id - NewRelay1 + 1;
 
@@ -442,7 +461,81 @@ int TemplateParameter::getFunctionIndexFromEnum(int id) {
   return 1;
 }
 
+#ifdef SUPLA_IO_EXPANDER
+bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
+                                          const ConfigData &previous) {
+  if (count != kGpioSlots) return false;
+  for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
+  config.channelCount = 0;
+  for (uint8_t slot = 0; slot < count; ++slot) {
+    const int id = values[slot];
+    if (id == NewNone || id == NewUsers) continue;
+    const int gpio = getGPIO(slot);
+    bool available = false;
+    for (size_t i = 0; i < gpioListSize; ++i)
+      if (getGpioInfo(i).gpio == gpio) available = true;
+    const auto function = mapTemplateToFunction(id);
+    if (!available || lanPinFunction(gpio) || !function.name ||
+        function.type == CHANNEL_BUTTON_RESISTOR_LADDER || config.channelCount >= MAX_CHANNELS)
+      return false;
+    auto &channel = config.channels[config.channelCount];
+    channel = {static_cast<int8_t>(gpio), function.type,
+               static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0};
+    const ChannelConfig *old = nullptr;
+    for (uint8_t i = 0; i < previous.channelCount; ++i)
+      if (previous.channels[i].gpio == gpio && previous.channels[i].type == channel.type &&
+          previous.channels[i].group == channel.group) old = &previous.channels[i];
+    if (old) channel = *old;
+    else if (function.grouped)
+      channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base);
+    else
+      channel.suplaChannelNumber = getReservedChannelSpan(function.type) > 1 ?
+          findFreeSensorChannel(function.base, getReservedChannelSpan(function.type)) :
+          findLowestFreeSuplaChannel(function.base);
+    if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return false;
+    ++config.channelCount;
+  }
+  for (uint8_t i = 0; i < previous.channelCount; ++i) {
+    const auto type = previous.channels[i].type;
+    if (type != CHANNEL_I2C_SDA && type != CHANNEL_I2C_SCL) continue;
+    if (previous.i2cSensorCount && getChannelGpio(type, previous.channels[i].group) != previous.channels[i].gpio)
+      return false;
+  }
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &a = config.channels[i];
+    const auto fa = getFunctionByType(a.type);
+    if (fa.base == BASE_NONE) continue;
+    const uint16_t end = static_cast<uint16_t>(a.suplaChannelNumber) + getReservedChannelSpan(a.type);
+    if (end > SUPLA_CHANNELMAXCOUNT) return false;
+    for (uint8_t j = 0; j < i; ++j) {
+      const auto &b = config.channels[j];
+      const auto fb = getFunctionByType(b.type);
+      if (fb.base == BASE_NONE) continue;
+      const uint16_t otherEnd = static_cast<uint16_t>(b.suplaChannelNumber) + getReservedChannelSpan(b.type);
+      if (a.suplaChannelNumber >= otherEnd || b.suplaChannelNumber >= end) continue;
+      if (!(fa.grouped && fb.grouped && fa.base == fb.base && a.group && a.group == b.group &&
+            a.suplaChannelNumber == b.suplaChannelNumber)) return false;
+    }
+  }
+  return true;
+}
+#endif
+
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+#ifdef SUPLA_IO_EXPANDER
+  if (Supla::IoExpander::isJsonRestartPending()) {
+    WebMessage::error("Configuration restart pending");
+    return;
+  }
+#endif
+  if (containsExpanderField(board)) {
+#ifdef SUPLA_IO_EXPANDER
+    Supla::IoExpander::importJson(board);
+#else
+    WebMessage::error("GPIO expander support is not enabled in this firmware");
+#endif
+    return;
+  }
   // -------- FIND GPIO ARRAY --------
   const char *gpioStart = strstr(board, "\"GPIO\":[");
   if (!gpioStart) {
@@ -961,7 +1054,11 @@ int TemplateParameter::convertOldToNew(int oldId) {
 void TemplateParameter::send(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+#ifdef SUPLA_IO_EXPANDER
+  Supla::sendFlash(sender, PSTR("<h3>Template Import: GPIO or EXPANDERS JSON</h3>"));
+#else
   Supla::sendFlash(sender, PSTR("<h3>Template Import</h3>"));
+#endif
 
   Supla::sendFlash(sender, PSTR("<p style='margin:4px 0 8px 0;'>Templates list: "
       "<a href=\"https://templates.blakadder.com/\" "
@@ -985,6 +1082,30 @@ void TemplateParameter::send(Supla::WebSender *sender) {
     sender->tag("div").attr("class", "info")
         .body("Some configured channels are not supported by the Tasmota template format");
   }
+#ifdef SUPLA_IO_EXPANDER
+  if (!Supla::IoExpander::getPinConfig(0)) {
+    Supla::sendFlash(sender, PSTR("<h3>Expander JSON example</h3>"
+        "<p>You can include EXPANDERS with NAME and GPIO in one JSON. "
+        "Replace the example address, pin and active level with your hardware settings.</p>"
+        "<textarea rows='6' readonly style='width:100%;font-family:monospace;'>"
+        "{\"EXPANDERS\":[{\"slot\":0,\"type\":\""));
+#ifdef SUPLA_MCP23017
+    sender->send("MCP23017");
+#elif defined(SUPLA_PCF8574)
+    sender->send("PCF8574");
+#elif defined(SUPLA_PCF8575)
+    sender->send("PCF8575");
+#else
+    sender->send("PCA9685");
+#endif
+#if defined(SUPLA_MCP23017) || defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575)
+    Supla::sendFlash(sender, PSTR("\",\"address\":\"0x20\",\"pins\":["
+        "{\"pin\":0,\"function\":\"relay\",\"group\":1,\"active_level\":\"HIGH\",\"startup\":\"off\"}]}]}</textarea>"));
+#else
+    Supla::sendFlash(sender, PSTR("\",\"address\":\"0x40\",\"pins\":[]}]}</textarea>"));
+#endif
+  }
+#endif
   Supla::sendFlash(sender, PSTR("<button type='submit'>Apply template</button></div></form>"));
 
 }
@@ -992,10 +1113,12 @@ bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)
     return false;
 
-  if (!value || strlen(value) == 0)
+  if (!value || strlen(value) == 0) {
+    WebMessage::error("Template JSON was not received or is empty");
     return true;
+  }
 
-  SUPLA_LOG_DEBUG("[TEMPLATE] Applying channels template:\n%s", value);
+  SUPLA_LOG_INFO("[TEMPLATE] Received %u JSON bytes", static_cast<unsigned>(strlen(value)));
 
   applyTemplateToChannels(value);
 

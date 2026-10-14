@@ -23,7 +23,7 @@ uint8_t *settings(uint8_t channel) {
         type == CHANNEL_CCT_WARM || type == CHANNEL_CCT_COLD)
       return &c.buttonType;
   }
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   return Supla::IoExpander::getOutputFlags(channel);
 #else
   return nullptr;
@@ -59,6 +59,9 @@ void send(Supla::WebSender *sender, uint8_t channel) {
 void send(Supla::WebSender *sender) {
   for (uint8_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
     if (!settings(channel)) continue;
+#ifdef SUPLA_IO_EXPANDER
+    if (Supla::IoExpander::getOutputFlags(channel)) continue;
+#endif
     bool localRelay = false;
     for (uint8_t i = 0; i < config.channelCount; ++i)
       if (config.channels[i].suplaChannelNumber == channel &&
@@ -89,7 +92,7 @@ bool handle(const char *key, const char *value) {
   const uint8_t encoded = mode == On ? CHANNEL_STARTUP_MASK : mode == Off ? 0x40 : 0;
   const uint8_t updated = (*flags & ~CHANNEL_STARTUP_MASK) | encoded;
   if (*flags == updated) return true;
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   const uint8_t previous = *flags;
 #endif
   *flags = updated;
@@ -98,7 +101,7 @@ bool handle(const char *key, const char *value) {
     saveChannels();
     return true;
   }
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   if (!Supla::IoExpander::saveOutputParameters()) {
     *flags = previous;
     WebMessage::error("Startup settings save failed");

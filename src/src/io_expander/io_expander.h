@@ -1,16 +1,18 @@
 #pragma once
 
 #include <supla/io/io_pin.h>
+#include "../device/device_types.h"
 
 namespace DeviceIo {
 Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int device = -1);
 }
 
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
 
 #include "../network/custom_html_element.h"
 
 #include <stdint.h>
+#include <stddef.h>
 
 class ChannelManager;
 
@@ -26,6 +28,7 @@ enum DeviceType : uint8_t {
   DEVICE_PCF8574,
   DEVICE_MCP23017,
   DEVICE_PCA9685,
+  DEVICE_PCF8575,
 };
 
 enum PinFunction : uint8_t {
@@ -52,6 +55,7 @@ struct __attribute__((packed)) DeviceConfig {
   uint8_t slot;
   DeviceType type;
   uint8_t address;
+  uint8_t bus;
 };
 
 struct __attribute__((packed)) PinConfig {
@@ -65,15 +69,18 @@ struct __attribute__((packed)) PinConfig {
 
 constexpr uint8_t FLAG_INVERTED = 0x01;
 
-constexpr uint8_t MAX_DEVICES = 4;
-#ifdef ARDUINO_ARCH_ESP8266
-constexpr uint8_t MAX_PINS = 16;
-#else
-constexpr uint8_t MAX_PINS = 32;
-#endif
+constexpr uint8_t MAX_DEVICES = 5;
+constexpr uint8_t MAX_PINS = 68;
+
+constexpr size_t CONFIG_BUFFER_SIZE = 3 + MAX_DEVICES * sizeof(DeviceConfig) + MAX_PINS * sizeof(PinConfig);
+static_assert(sizeof(DeviceConfig) == 4 && sizeof(PinConfig) == 6, "Expander blob record size changed");
+static_assert(MAX_DEVICES < 255 && MAX_PINS < 255, "Expander counts must fit uint8_t loops");
 
 void load();
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017))
+bool importJson(const char *json);
+bool sendJson(Supla::WebSender *sender, bool embedded = false);
+bool isJsonRestartPending();
+#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);

@@ -51,6 +51,7 @@ void WebMessage::send(Supla::WebSender *sender) {
     return;
 
   Supla::sendFlash(sender, PSTR("<script>"
+      "document.addEventListener('DOMContentLoaded',function(){"
       "var el=document.getElementById('saveMsg');"
       "if(!el){"
       "el=document.createElement('div');"
@@ -119,7 +120,7 @@ void WebMessage::send(Supla::WebSender *sender) {
         "x.onerror=function(){setTimeout(retry,2000)};x.send()};setTimeout(retry,7000);"));
   }
 
-  Supla::sendFlash(sender, PSTR("</script>"));
+  Supla::sendFlash(sender, PSTR("});</script>"));
 
   count = 0;
   waitForRestart = false;

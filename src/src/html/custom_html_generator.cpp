@@ -80,7 +80,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_OLED
   sendMenuLink(sender, "/oled", "OLED");
 #endif
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
   sendMenuLink(sender, "/expanders", "I/O Expanders");
 #endif
 #ifdef SUPLA_HLW8012

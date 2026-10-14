@@ -7,6 +7,7 @@
 
 #include "../html/web_message.h"
 #include "../network/flash_web.h"
+#include "../io_expander/io_expander.h"
 
 #include <LittleFS.h>
 #include <SuplaDevice.h>
@@ -319,6 +320,12 @@ void BackupRestore::upload() {
       uploadAuthorized = server->checkAuth();
       uploadStarted = false;
       uploadFailed = !uploadAuthorized || !hasArchiveExtension(input.filename.c_str());
+#ifdef SUPLA_IO_EXPANDER
+      if (Supla::IoExpander::isJsonRestartPending()) {
+        WebMessage::error("Configuration restart pending");
+        uploadFailed = true;
+      }
+#endif
       if (uploadFailed || !LittleFS.begin()) {
         uploadFailed = true;
         break;

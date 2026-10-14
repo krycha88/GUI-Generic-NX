@@ -446,7 +446,9 @@ static const char gpioListText370[] PROGMEM = "33";
 static const char gpioListText371[] PROGMEM = "GPIO33";
 static const char gpioListText372[] PROGMEM = "16";
 static const char gpioListText373[] PROGMEM = "GPIO16";
-const GpioInfo gpioList[] PROGMEM = {{0, gpioListText336, gpioListText337},    {2, gpioListText338, gpioListText339},    {4, gpioListText340, gpioListText341},    {5, gpioListText342, gpioListText343},    {12, gpioListText344, gpioListText345},
+static const char gpioListText374[] PROGMEM = "3";
+static const char gpioListText375[] PROGMEM = "GPIO3";
+const GpioInfo gpioList[] PROGMEM = {{0, gpioListText336, gpioListText337},    {2, gpioListText338, gpioListText339},    {3, gpioListText374, gpioListText375},    {4, gpioListText340, gpioListText341},    {5, gpioListText342, gpioListText343},    {12, gpioListText344, gpioListText345},
                              {13, gpioListText346, gpioListText347}, {14, gpioListText348, gpioListText349}, {15, gpioListText350, gpioListText351}, {16, gpioListText372, gpioListText373}, {18, gpioListText352, gpioListText353}, {19, gpioListText354, gpioListText355},
                              {21, gpioListText356, gpioListText357}, {22, gpioListText358, gpioListText359}, {23, gpioListText360, gpioListText361}, {25, gpioListText362, gpioListText363}, {26, gpioListText364, gpioListText365},
                              {27, gpioListText366, gpioListText367}, {32, gpioListText368, gpioListText369}, {33, gpioListText370, gpioListText371}

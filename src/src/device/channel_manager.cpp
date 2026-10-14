@@ -173,11 +173,11 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_I2C
       case CHANNEL_I2C_SCL:
-        sclPin = c.gpio;
+        if (c.group == 1) sclPin = c.gpio;
         break;
 
       case CHANNEL_I2C_SDA:
-        sdaPin = c.gpio;
+        if (c.group == 1) sdaPin = c.gpio;
         break;
 #endif
 
@@ -924,7 +924,7 @@ void ChannelManager::initButtons() {
         rgbGroup->attach(button);
 
 #endif  // SUPLA_RGBW
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
+#ifdef SUPLA_IO_EXPANDER
     Supla::IoExpander::attachButtonToTargets(
         buttonConfig.index, buttonConfig.function, button, actionTrigger);
 #endif
@@ -956,7 +956,7 @@ void ChannelManager::initRollers() {
 
 #ifdef SUPLA_HVAC
 void ChannelManager::initHvacs() {
-#if defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017)
+#if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017)
   for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
     const auto *pin = Supla::IoExpander::getPinConfig(i);
     if (!pin) break;
@@ -1052,7 +1052,7 @@ void ChannelManager::initI2C() {
   if (sdaPin < 0 || sclPin < 0)
     return;
 
-#if !defined(SUPLA_PCF8574) && !defined(SUPLA_MCP23017) && !defined(SUPLA_PCA9685)
+#ifndef SUPLA_IO_EXPANDER
   Wire.begin(sdaPin, sclPin);
 #endif
 
