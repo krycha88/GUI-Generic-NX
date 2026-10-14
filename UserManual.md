@@ -53,13 +53,18 @@ Save GPIO changes before following a link. No configuration storage is added.
 The home page uses an always-visible menu with four visual groups:
 Connectivity (Wi-Fi, Supla and optional Ethernet),
 Hardware (GPIO, I/O, Additional Settings, I2C Sensors, HVAC, OLED and optional I/O Expanders),
-Integrations (MQTT and optional Zigbee), and System (Tools, Change Password, Restart and Logout).
+Integrations (optional MQTT and Zigbee), and System (Tools, Change Password, Restart and Logout).
 Only existing feature entries are displayed. The menu uses two columns on
 desktop and one on phones; groups never collapse during navigation.
 Existing forms, URLs, POST actions and configuration names are preserved.
 Forms open at their existing URLs.
 Groups and links are generated directly in C++ using registered page URLs;
 menu grouping does not require JavaScript. No persistent configuration is added.
+
+The builder's **Integrations** section groups `SUPLA_MQTT_SETTINGS` and
+`SUPLA_ZIGBEE`. `SUPLA_MQTT_SETTINGS` enables **MQTT Settings** at `/mqtt`
+and its menu link (enabled by default). Without this flag, the MQTT settings
+page and form are excluded; existing MQTT protocol operation is unchanged.
 
 With the existing `SUPLA_I2C` capability enabled, **Hardware → I2C Diagnostics**
 opens `/i2c-diagnostics` with the running SDA/SCL GPIO assignments and **Scan I2C**.

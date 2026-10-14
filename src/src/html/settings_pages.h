@@ -7,7 +7,11 @@ namespace Supla {
 namespace Html {
 
 enum class SettingsPageKind {
-  General, Wifi, Supla, Mqtt, Additional, Hvac, Gpio,
+  General, Wifi, Supla,
+#ifdef SUPLA_MQTT_SETTINGS
+  Mqtt,
+#endif
+  Additional, Hvac, Gpio,
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
   Ethernet,
 #endif

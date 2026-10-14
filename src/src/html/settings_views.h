@@ -45,7 +45,6 @@ class SettingsProtocolParameters : public ProtocolParameters {
 };
 
 void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly = false);
-void sendMqttSettings(Supla::WebSender* sender, bool collectOnly = false);
 
 class SettingsStatusLedParameters : public StatusLedParameters {
  public:

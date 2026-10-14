@@ -90,7 +90,6 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/mqtt", "MQTT Settings");
 #ifdef SUPLA_DIRECT_LINKS
   sendMenuLink(sender, "/direct-links", "Direct Links");
 #endif

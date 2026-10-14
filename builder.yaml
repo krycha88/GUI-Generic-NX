@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.12.1"
+version: "26.10.14"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -616,25 +616,6 @@ OTHER:
     fr:
       name: Capteur ultrasonique HC-SR04 / JSN-SR04T
       desc: 'Hardware -> Ultrasonic Sensor. Prend en charge HC-SR04 et JSN-SR04T en mode TRIG/ECHO via un canal KPOP : distance en cm ou niveau du réservoir en %. Configuration GPIO, plage et intervalle, médiane de cinq mesures et étalonnage du niveau en deux points.'
-  SUPLA_ZIGBEE:
-    name: Zigbee
-    desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).
-    soc:
-      only: [esp32c6]
-    partitions: [zigbee_zczr_4mb, zigbee_zczr_8mb_ota]
-    defOn: false
-    en:
-      name: Zigbee
-      desc: Zigbee coordinator on ESP32-C6 (built-in 802.15.4 radio). Requires the Zigbee 4MB (no OTA) or Zigbee 8MB (with OTA) flash layout.
-    es:
-      name: Zigbee
-      desc: Coordinador Zigbee en ESP32-C6 (radio 802.15.4 integrada). Requiere la memoria Zigbee 4MB (sin OTA) o Zigbee 8MB (con OTA).
-    de:
-      name: Zigbee
-      desc: Zigbee-Koordinator auf ESP32-C6 (integriertes 802.15.4-Funkmodul). Erfordert den Speicher Zigbee 4MB (ohne OTA) oder Zigbee 8MB (mit OTA).
-    fr:
-      name: Zigbee
-      desc: Coordinateur Zigbee sur ESP32-C6 (radio 802.15.4 intégrée). Nécessite la mémoire Zigbee 4MB (sans OTA) ou Zigbee 8MB (avec OTA).
   SUPLA_RGBW:
     name: Taśmy LED PWM (Dimmer/RGB/CCT)
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'
@@ -669,6 +650,42 @@ OTHER:
     fr:
       name: Liens directs
       desc: Paramètres de l'appareil -> Liens directs. Permet de récupérer périodiquement des données de mesure à partir d'adresses HTTP et HTTPS.
+INTEGRATIONS:
+  SUPLA_MQTT_SETTINGS:
+    name: Ustawienia MQTT
+    desc: Udostępnia stronę MQTT Settings (/mqtt) i jej link w menu Integrations. Nie zmienia działania skonfigurowanego protokołu MQTT.
+    defOn: true
+    en:
+      name: MQTT Settings
+      desc: Enables the MQTT Settings page (/mqtt) and its link in the Integrations menu. Does not change configured MQTT protocol operation.
+    es:
+      name: Configuración MQTT
+      desc: Habilita la página MQTT Settings (/mqtt) y su enlace en el menú Integrations. No cambia el funcionamiento del protocolo MQTT configurado.
+    de:
+      name: MQTT-Einstellungen
+      desc: Aktiviert die Seite MQTT Settings (/mqtt) und ihren Link im Menü Integrations. Der konfigurierte MQTT-Protokollbetrieb bleibt unverändert.
+    fr:
+      name: Paramètres MQTT
+      desc: Active la page MQTT Settings (/mqtt) et son lien dans le menu Integrations. Ne modifie pas le fonctionnement du protocole MQTT configuré.
+  SUPLA_ZIGBEE:
+    name: Zigbee
+    desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).
+    soc:
+      only: [esp32c6]
+    partitions: [zigbee_zczr_4mb, zigbee_zczr_8mb_ota]
+    defOn: false
+    en:
+      name: Zigbee
+      desc: Zigbee coordinator on ESP32-C6 (built-in 802.15.4 radio). Requires the Zigbee 4MB (no OTA) or Zigbee 8MB (with OTA) flash layout.
+    es:
+      name: Zigbee
+      desc: Coordinador Zigbee en ESP32-C6 (radio 802.15.4 integrada). Requiere la memoria Zigbee 4MB (sin OTA) o Zigbee 8MB (con OTA).
+    de:
+      name: Zigbee
+      desc: Zigbee-Koordinator auf ESP32-C6 (integriertes 802.15.4-Funkmodul). Erfordert den Speicher Zigbee 4MB (ohne OTA) oder Zigbee 8MB (mit OTA).
+    fr:
+      name: Zigbee
+      desc: Coordinateur Zigbee sur ESP32-C6 (radio 802.15.4 intégrée). Nécessite la mémoire Zigbee 4MB (sans OTA) ou Zigbee 8MB (avec OTA).
 LAN:
   SUPLA_LAN_W5500:
     name: W5500 (SPI)
@@ -756,6 +773,12 @@ SECTIONS:
     es: Otro
     de: Andere
     fr: Autre
+  INTEGRATIONS:
+    pl: Integracje
+    en: Integrations
+    es: Integraciones
+    de: Integrationen
+    fr: Intégrations
   LAN:
     pl: LAN / Ethernet
     en: LAN / Ethernet
