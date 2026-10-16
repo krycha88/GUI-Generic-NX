@@ -12,6 +12,28 @@
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 
+void IRAM_ATTR Supla::Sensor::UltrasonicSensor::onEcho(void *arg) {
+  auto *sensor = static_cast<UltrasonicSensor *>(arg);
+#ifdef ARDUINO_ARCH_ESP32
+  portENTER_CRITICAL_ISR(&sensor->mux);
+  const bool high = gpio_get_level(static_cast<gpio_num_t>(sensor->echoPin));
+#else
+  const bool high = digitalRead(sensor->echoPin);
+#endif
+  const uint32_t now = micros();
+  if (sensor->capture == Capture::Rise && high) {
+    sensor->echoStart = now;
+    sensor->capture = Capture::Fall;
+  } else if (sensor->capture == Capture::Fall && !high) {
+    sensor->echoWidth = now - sensor->echoStart;
+    sensor->echoEnd = now;
+    sensor->capture = Capture::Done;
+  }
+#ifdef ARDUINO_ARCH_ESP32
+  portEXIT_CRITICAL_ISR(&sensor->mux);
+#endif
+}
+
 namespace Ultrasonic {
 namespace {
 struct __attribute__((packed)) StoredSettings {

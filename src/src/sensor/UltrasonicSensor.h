@@ -162,27 +162,7 @@ class UltrasonicSensor : public GeneralPurposeMeasurement {
   enum class Capture : uint8_t { Idle, Rise, Fall, Done };
   static constexpr uint32_t timeoutUs = 40000;
 
-  static void IRAM_ATTR onEcho(void *arg) {
-    auto *sensor = static_cast<UltrasonicSensor *>(arg);
-#ifdef ARDUINO_ARCH_ESP32
-    portENTER_CRITICAL_ISR(&sensor->mux);
-    const bool high = gpio_get_level(static_cast<gpio_num_t>(sensor->echoPin));
-#else
-    const bool high = digitalRead(sensor->echoPin);
-#endif
-    const uint32_t now = micros();
-    if (sensor->capture == Capture::Rise && high) {
-      sensor->echoStart = now;
-      sensor->capture = Capture::Fall;
-    } else if (sensor->capture == Capture::Fall && !high) {
-      sensor->echoWidth = now - sensor->echoStart;
-      sensor->echoEnd = now;
-      sensor->capture = Capture::Done;
-    }
-#ifdef ARDUINO_ARCH_ESP32
-    portEXIT_CRITICAL_ISR(&sensor->mux);
-#endif
-  }
+  static void onEcho(void *arg);
 
   void lock() {
 #ifdef ARDUINO_ARCH_ESP32
