@@ -113,9 +113,6 @@ DeviceUtils::ImprovSerial improvSerial;
 void setup() {
   Serial.begin(115200);
   Supla::Storage::Init();
-#ifdef SUPLA_IO_EXPANDER
-  Supla::IoExpander::load();
-#endif
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
 
 #if defined(SUPLA_HLW8012) || defined(SUPLA_PZEM) || defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B) || defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_INA219)
@@ -196,6 +193,10 @@ void setup() {
     Supla::Html::TemplateParameter::applyTemplateToChannels("{\"GPIO\":[0,0,544]}");
 #endif
   }
+
+#ifdef SUPLA_IO_EXPANDER
+  Supla::IoExpander::load();
+#endif
 
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::load();
