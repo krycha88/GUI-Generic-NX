@@ -558,6 +558,9 @@ class ZigbeeLighting : public Supla::Control::LightingPwmBase {
   void onInit() override {
     LightingPwmBase::onInit();
     target = requested;
+    whiteMode = target.whiteBrightness != 0;
+    pendingCommands = (target.colorBrightness || target.whiteBrightness)
+                          ? ColorCommand | LevelCommand | OnOffCommand : OnOffCommand;
     previousChannelFunction = channel.getDefaultFunction();
     armed = true;
     channel.setStateOffline();
@@ -616,7 +619,7 @@ class ZigbeeLighting : public Supla::Control::LightingPwmBase {
     }
     if (nwk == 0xFFFF || !esp_zb_lock_acquire(0)) return;
     static uint8_t sequence = 0;
-    uint8_t payload[9] = {0x01, sequence++};
+    uint8_t payload[11] = {0x01, sequence++};
     uint16_t cluster = 0x0006;
     uint8_t length = 3;
     const bool white = whiteMode;
@@ -681,6 +684,11 @@ class ZigbeeLighting : public Supla::Control::LightingPwmBase {
           return;
         }
       }
+    }
+    if (command == ColorCommand && brightness) {
+      // Override ExecuteIfOff so the selected RGB/CCT mode is set before ON.
+      payload[length++] = 0x01;
+      payload[length++] = 0x01;
     }
     const bool sent = sendZclLocked(nwk, endpoint, cluster, payload, length);
     SUPLA_LOG_INFO("Zigbee Light TX: t=%lu ms CH=%u NWK=0x%04X EP=%u cluster=0x%04X cmd=0x%02X seq=%u brightness=%u accepted=%u",
