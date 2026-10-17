@@ -39,11 +39,18 @@ extern ChannelManager cm;
 
 OledConfigBlob oledConfig;
 
+namespace {
+bool isOledScreenHidden(int screen) {
+  return screen >= 0 && screen < OLED_MAX_FRAMES && (oledConfig.hiddenScreens & (1U << screen));
+}
+}
+
 OLEDDisplay* SuplaOled::display = nullptr;
 OLEDDisplayUi* SuplaOled::ui = nullptr;
 SuplaOled* SuplaOled::instance = nullptr;
 FrameCallback SuplaOled::frames[MAX_FRAMES] = {nullptr};
 oledStruct SuplaOled::oled[MAX_FRAMES] = {};
+uint8_t SuplaOled::screenChannels[OLED_MAX_FRAMES] = {};
 uint8_t SuplaOled::frameCount = 0;
 uint8_t SuplaOled::oledType = 0;
 
@@ -272,7 +279,8 @@ void SuplaOled::displayUiGeneral(
   }
 
   const uint8_t frame = state->currentFrame;
-  const char* name = (frame < OLED_MAX_FRAMES && oled[frame].hasName) ? oledConfig.text[frame] : "";
+  const uint8_t screen = oled[frame].screenIndex;
+  const char* name = (screen < OLED_MAX_FRAMES && oled[frame].hasName) ? oledConfig.text[screen] : "";
   const int16_t width = display->getWidth();
   const int16_t height = display->getHeight();
   const uint8_t* font = ArialMT_Win1250_Plain_24;
@@ -297,7 +305,7 @@ void SuplaOled::displayUiGeneral(
   display->drawString(blockX + iconSpace + textWidth / 2, blockY + (blockHeight - fontHeight) / 2, full);
   if (name[0] != '\0') {
     display->setFont(ArialMT_Win1250_Plain_10);
-    display->drawString(x + width / 2, blockY - 13, name);
+    display->drawString(x + width / 2, y + (height >= 64 ? 12 : 4), name);
   }
 }
 
@@ -806,54 +814,23 @@ SuplaOled::SuplaOled(int8_t sdaPin, int8_t sclPin) : Supla::Element(), sda(sdaPi
   oledType = 0;
 }
 
-void SuplaOled::onInit() {
-  if (sda == -1 || scl == -1) {
-    SUPLA_LOG_WARNING("SDA/SCL not defined, OLED disabled");
-    return;
-  }
+uint8_t SuplaOled::getAvailableScreenCount() {
+  if (ui && instance)
+    return instance->getScreenCount();
+  collectFrames();
+  return (frameCount > OLED_MAX_FRAMES) ? OLED_MAX_FRAMES : frameCount;
+}
 
-  SUPLA_LOG_DEBUG("Using SDA pin: %d", sda);
-  SUPLA_LOG_DEBUG("Using SCL pin: %d", scl);
+int SuplaOled::getScreenChannel(uint8_t screen) {
+  return screen < OLED_MAX_FRAMES ? screenChannels[screen] : -1;
+}
 
-  // Wybór magistrali I2C
-  HW_I2C i2cBus = I2C_ONE;
-
-  switch (oledConfig.type) {
-    case OLED_SSD1306_0_96:
-      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
-      oledType = OLED_SSD1306_0_96;
-      break;
-    case OLED_SH1106_1_3:
-      display = new SH1106Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
-      oledType = OLED_SH1106_1_3;
-      break;
-    case OLED_SSD1306_0_66:
-      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_64_48, i2cBus);
-      oledType = OLED_SSD1306_0_66;
-      break;
-    default:
-      SUPLA_LOG_ERROR("Unsupported OLED type");
-      return;
-  }
-
-  SUPLA_LOG_INFO("OLED: %s", (oledType == OLED_SH1106_1_3) ? "SH1106 1.3\"" : "SSD1306");
-
-  // Dodanie zegara
-  SuplaDevice.addClock(new Supla::Clock);
-
-  // Overlays
-  overlays[0] = {msOverlay};
-
-  ui = new OLEDDisplayUi(display);
-
-  ui->setFrames(frames, frameCount);
-
-  // Add overlays
-  ui->setOverlays(overlays, overlaysCount);
-
+void SuplaOled::collectFrames() {
+  frameCount = 0;
+  for (uint8_t i = 0; i < MAX_FRAMES; ++i)
+    oled[i] = {};
   uint8_t nrRelay = 0;
 
-  uint8_t thermostatFrames = 0;
   for (uint8_t pass = 0; pass < 2; ++pass) {
     for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
       if (auto channel = element->getChannel()) {
@@ -881,29 +858,11 @@ void SuplaOled::onInit() {
         }
         // --- tryb tylko sensory ---
         else {
-          const auto type = channel->getChannelType();
-          if (thermostatFrames != 0 && type != SUPLA_CHANNELTYPE_THERMOMETER &&
-              type != SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR && type != SUPLA_CHANNELTYPE_HUMIDITYSENSOR &&
-              type != SUPLA_CHANNELTYPE_PRESSURESENSOR)
-            continue;
-          bool temperatureOnHvac = false;
-#ifdef SUPLA_HVAC
-          for (uint8_t i = 0; i < thermostatFrames; ++i) {
-            const auto hvac = oled[i].hvac;
-            if (hvac && (channel->getChannelNumber() == hvac->getMainThermometerChannelNo() ||
-                         channel->getChannelNumber() == hvac->getAuxThermometerChannelNo())) {
-              temperatureOnHvac = true;
-              break;
-            }
-          }
-#endif
           uint8_t idx = frameCount;
           if (idx >= MAX_FRAMES)
             break;
           switch (channel->getChannelType()) {
             case SUPLA_CHANNELTYPE_THERMOMETER:
-              if (temperatureOnHvac)
-                break;
               frames[idx] = SuplaOled::displayTemperature;
               oled[idx].channelSensor = channel->getChannelNumber();
               oled[idx].channel = channel;
@@ -912,13 +871,11 @@ void SuplaOled::onInit() {
               break;
 
             case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
-              if (!temperatureOnHvac) {
-                frames[idx] = SuplaOled::displayTemperature;
-                oled[idx].channelSensor = channel->getChannelNumber();
-                oled[idx].channel = channel;
-                oled[idx].hasName = idx < OLED_MAX_FRAMES;
-                frameCount++;
-              }
+              frames[idx] = SuplaOled::displayTemperature;
+              oled[idx].channelSensor = channel->getChannelNumber();
+              oled[idx].channel = channel;
+              oled[idx].hasName = idx < OLED_MAX_FRAMES;
+              frameCount++;
 
               idx = frameCount;
 
@@ -1014,11 +971,73 @@ void SuplaOled::onInit() {
         }
       }
     }
-    if (pass == 0)
-      thermostatFrames = frameCount;
   }
 
+  for (uint8_t i = 0; i < frameCount; ++i) {
+    oled[i].screenIndex = i;
+    if (i < OLED_MAX_FRAMES)
+      screenChannels[i] = oled[i].channelSensor;
+  }
+}
+
+void SuplaOled::onInit() {
+  if (sda == -1 || scl == -1) {
+    SUPLA_LOG_WARNING("SDA/SCL not defined, OLED disabled");
+    return;
+  }
+
+  SUPLA_LOG_DEBUG("Using SDA pin: %d", sda);
+  SUPLA_LOG_DEBUG("Using SCL pin: %d", scl);
+
+  // Wybór magistrali I2C
+  HW_I2C i2cBus = I2C_ONE;
+
+  switch (oledConfig.type) {
+    case OLED_SSD1306_0_96:
+      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
+      oledType = OLED_SSD1306_0_96;
+      break;
+    case OLED_SH1106_1_3:
+      display = new SH1106Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
+      oledType = OLED_SH1106_1_3;
+      break;
+    case OLED_SSD1306_0_66:
+      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_64_48, i2cBus);
+      oledType = OLED_SSD1306_0_66;
+      break;
+    default:
+      SUPLA_LOG_ERROR("Unsupported OLED type");
+      return;
+  }
+
+  SUPLA_LOG_INFO("OLED: %s", (oledType == OLED_SH1106_1_3) ? "SH1106 1.3\"" : "SSD1306");
+
+  // Dodanie zegara
+  SuplaDevice.addClock(new Supla::Clock);
+
+  // Overlays
+  overlays[0] = {msOverlay};
+
+  ui = new OLEDDisplayUi(display);
+
+  ui->setFrames(frames, frameCount);
+
+  // Add overlays
+  ui->setOverlays(overlays, overlaysCount);
+
+  collectFrames();
+
   screenCount = (frameCount > OLED_MAX_FRAMES) ? OLED_MAX_FRAMES : frameCount;
+  uint8_t visibleCount = 0;
+  for (uint8_t i = 0; i < frameCount; ++i) {
+    if (isOledScreenHidden(oled[i].screenIndex))
+      continue;
+    frames[visibleCount] = frames[i];
+    oled[visibleCount] = oled[i];
+    ++visibleCount;
+  }
+  frameCount = visibleCount;
+
 
   bindThermostatButtons();
 
@@ -1487,28 +1506,51 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
   auto screens = sender->tag("div");
   screens.attr("class", "box").close();
-  //const auto oled = SuplaOled::getInstance();
-  //if (oled && oled->getScreenCount() != 0) {
-    //const uint8_t screenCount = oled->getScreenCount();
+  const uint8_t screenCount = SuplaOled::getAvailableScreenCount();
+  if (screenCount != 0) {
     sender->tag("h3").body("OLED Screens");
-    for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
+    for (uint8_t i = 0; i < screenCount; i++) {
+      const uint8_t slot = i;
       char name[32];
-      snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), i);
+      snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), slot);
       char label[32];
-      snprintf_P(label, sizeof(label), PSTR("Screen %u"), i + 1);
+      snprintf_P(label, sizeof(label), PSTR("Screen %u - Channel #%d"), i + 1, SuplaOled::getScreenChannel(i));
       sender->labeledField(name, label, [&]() {
         char text[TEXT_BUF_SIZE] = {};
-        strlcpy(text, oledConfig.text[i], sizeof(text));
+        strlcpy(text, oledConfig.text[slot], sizeof(text));
         sender->textInput(name, name, text);
+        char visibleName[24];
+        snprintf(visibleName, sizeof(visibleName), "oled_show_%u", slot);
+        sender->selectInput(visibleName, visibleName, [&]() {
+          sender->selectOption(1, "Show", !isOledScreenHidden(slot));
+          sender->selectOption(0, "Hide", isOledScreenHidden(slot));
+        });
       });
     }
-  //}
+  }
   screens.end();
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
 
 bool OledParameter::handleResponse(const char* key, const char* value) {
+  if (strncmp(key, "oled_show_", 10) == 0) {
+    char* end = nullptr;
+    const long screen = strtol(key + 10, &end, 10);
+    if (end == key + 10 || *end != '\0' || screen < 0 || screen >= OLED_MAX_FRAMES ||
+        (strcmp(value, "0") != 0 && strcmp(value, "1") != 0))
+      return false;
+    const uint8_t mask = 1U << screen;
+    const bool hidden = strcmp(value, "0") == 0;
+    if (hidden != isOledScreenHidden(screen)) {
+      if (hidden)
+        oledConfig.hiddenScreens |= mask;
+      else
+        oledConfig.hiddenScreens &= ~mask;
+    }
+    saveOLEDConfig();
+    return true;
+  }
   if (strcmp(key, "oled_type") == 0) {
     const auto type = static_cast<uint8_t>(atoi(value));
     if (oledConfig.type != type) {
@@ -1575,6 +1617,7 @@ void OledParameter::saveOLEDConfig() {
   blob.brightness = oledConfig.brightness;
   blob.backlightTime = oledConfig.backlightTime;
   blob.screenTime = oledConfig.screenTime;
+  blob.hiddenScreens = oledConfig.hiddenScreens;
 
   for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
     strlcpy(blob.text[i], oledConfig.text[i], sizeof(blob.text[i]));
@@ -1600,6 +1643,7 @@ void OledParameter::loadOLEDConfig() {
   oledConfig.brightness = blob.brightness;
   oledConfig.backlightTime = blob.backlightTime;
   oledConfig.screenTime = blob.screenTime;
+  oledConfig.hiddenScreens = blob.hiddenScreens;
 
   for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
     strlcpy(oledConfig.text[i], blob.text[i], sizeof(oledConfig.text[i]));
@@ -1609,6 +1653,7 @@ void OledParameter::loadOLEDConfig() {
 }
 
 void OledParameter::initOledConfig() {
+  oledConfig.hiddenScreens = 0;
   oledConfig.type = OLED_SH1106_1_3;
   oledConfig.brightness = OLED_DEFAULT_BRIGHTNESS;
   oledConfig.backlightTime = OLED_DEFAULT_BACKLIGHT;

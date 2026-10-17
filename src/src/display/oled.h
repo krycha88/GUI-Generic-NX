@@ -59,8 +59,9 @@ struct __attribute__((packed)) OledConfigBlob {
   uint16_t backlightTime;
   uint16_t screenTime;
   char text[OLED_MAX_FRAMES][OLED_TEXT_SIZE];
+  uint8_t hiddenScreens;
 };
-static_assert(sizeof(OledConfigBlob) == 262, "Unexpected OledConfigBlob size");
+static_assert(sizeof(OledConfigBlob) == 263, "Unexpected OledConfigBlob size");
 
 struct oledStruct {
   Supla::Channel* channel;
@@ -71,6 +72,7 @@ struct oledStruct {
   bool forSecondaryValue = false;
   uint8_t nrRelay = 0;
   bool hasName = false;
+  uint8_t screenIndex = 0;
 };
 
 extern OledConfigBlob oledConfig;
@@ -89,6 +91,8 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   static SuplaOled* getInstance() {
     return instance;
   }
+  static uint8_t getAvailableScreenCount();
+  static int getScreenChannel(uint8_t screen);
   uint8_t getScreenCount() const {
     return screenCount;
   }
@@ -128,8 +132,10 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   static OLEDDisplay* display;
   static OLEDDisplayUi* ui;
 
+  static void collectFrames();
   static FrameCallback frames[MAX_FRAMES];
   static oledStruct oled[MAX_FRAMES];
+  static uint8_t screenChannels[OLED_MAX_FRAMES];
 
   static uint8_t frameCount;
   static uint8_t oledType;

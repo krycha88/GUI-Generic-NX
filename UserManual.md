@@ -114,6 +114,34 @@ checks the selected patches and refuses incompatible library states.
 Firmware already running on the device changes only after rebuilding and
 uploading the restored version; no configuration format migration is needed.
 
+## OLED channel visibility
+
+With `SUPLA_OLED`, open **OLED > OLED Screens** in the device web
+configuration. Only screens created for configured sensors and thermostats
+are listed, up to eight configurable positions, even without an OLED configured
+or connected. Hidden screens remain listed
+so they can be enabled again. Each screen groups its description
+with a **Show / Hide** selector. Click **Save**, wait at least five seconds
+for storage, and restart the device. Temperature and humidity screens from
+one sensor can be hidden independently. Measurements and SUPLA reporting
+continue. Descriptions and visibility are assigned to screen positions, not
+sensor channels. After adding or removing sensors or HVAC, or changing their
+order, check the channel labels in this page and manually correct descriptions
+and Show / Hide settings. Settings can apply to a different reading until corrected.
+Thermostats coexist with all supported sensor screens, including Tank Level;
+their thermometer channels also retain independent temperature screens.
+Any screens beyond the eight configurable positions remain visible.
+
+All screens are visible by default. Visibility uses a one-byte bitmap in
+`oledConfig` (263 bytes total, previously 262 without screen selection settings).
+There are no additional configuration keys. The bitmap adds one byte of RAM;
+the positional index adds one byte per runtime frame. Both one configured screen
+and eight screens use the same single blob, reusing existing fixed description
+storage. A variable-length encoding would not reduce the one-byte bitmap.
+Backup and restore use the existing `/supla/oledConfig` path. There is no
+migration: settings saved in incompatible previous OLED formats must be
+configured again.
+
 ## OLED HVAC schedule selection
 
 With `SUPLA_OLED`, `SUPLA_HVAC` and `SUPLA_BUTTON`, the OLED panel menu
@@ -958,3 +986,12 @@ must continue running: its cadence determines the actual TRIG high duration
 (at least 10 microseconds). Verify timing, Wi-Fi, GUI and OTA operation on the
 physical board under load. The ECHO signal must be electrically compatible
 with the ESP GPIO input voltage.
+
+# Configuration button gesture (SUPLA_BUTTON)
+
+In Additional Settings, select 10 clicks (default) or a 5-second hold to enter
+configuration mode, then save and restart. This applies to buttons with config
+mode enabled, except OLED panel buttons. OLED panel buttons, including resistor
+ladder buttons, retain their navigation gestures and enter configuration mode
+only through the OLED menu. Hold OK for 1 second to open the menu. For other
+buttons, the hold option also changes the normal hold timing to 5 seconds.

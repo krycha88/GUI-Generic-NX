@@ -13,6 +13,20 @@
 #include "virtual_relays.h"
 #endif
 #include "resistor_ladder_input.h"
+#ifdef SUPLA_BUTTON
+#include <supla/storage/config.h>
+
+namespace {
+void configureConfigGesture(Supla::Control::Button *button) {
+  auto cfg = Supla::Storage::ConfigInstance();
+  uint8_t hold = 0;
+  if (!cfg || button->isCentral() || !cfg->getUInt8("cfg_hold", &hold) || hold != 1)
+    return;
+  button->configureAsConfigButton(&SuplaDevice);
+  button->repeatOnHoldEvery(0);
+}
+}
+#endif
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "output_protection.h"
 #endif
@@ -270,6 +284,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
         panelButtons[function - BUTTON_FUNCTION_PANEL_MINUS] = btn;
       }
 #endif
+      if (useConfigMode && !panelButton)
+        configureConfigGesture(btn);
       auto *at = new Supla::Control::ActionTrigger();
       at->getChannel()->setChannelNumber(channel);
       const uint8_t group = buttonConfig.group >= 1 && buttonConfig.group <= MAX_CONTROL_GROUPS ? buttonConfig.group : c.group;
@@ -321,6 +337,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   }
 #endif
 
+  if (useConfigMode && !panelButton)
+    configureConfigGesture(btn);
   auto *at = new Supla::Control::ActionTrigger();
   at->getChannel()->setChannelNumber(c.suplaChannelNumber);
 

@@ -12,6 +12,7 @@
 #ifdef SUPLA_BUTTON
 #include <supla/network/html/button_multiclick_parameters.h>
 #include <supla/network/html/button_hold_time_parameters.h>
+#include "src/html/config_gesture_settings.h"
 #endif
 #include <supla/network/esp_wifi.h>
 #include "src/network/lan_config.h"
@@ -154,6 +155,7 @@ void setup() {
 #ifdef SUPLA_BUTTON
   new Supla::Html::SettingsButtonMulticlickParameters;
   new Supla::Html::SettingsButtonHoldTimeParameters;
+  new Supla::Html::ConfigGestureSettings;
 #endif
   new Supla::Html::SettingsStatusLedParameters;
   new Supla::Html::SettingsLocalWebServerParameter;
