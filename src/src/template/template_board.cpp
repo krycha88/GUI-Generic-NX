@@ -181,7 +181,19 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewSwitch5n:
     case NewSwitch6n:
     case NewSwitch7n:
+      return getFunctionByType(CHANNEL_BUTTON_NOPULLUP);
+
+    case NewButton1i:
+    case NewButton2i:
+    case NewButton3i:
+    case NewButton4i:
       return getFunctionByType(CHANNEL_BUTTON_INVERTED);
+
+    case NewButton1in:
+    case NewButton2in:
+    case NewButton3in:
+    case NewButton4in:
+      return getFunctionByType(CHANNEL_BUTTON_INVERTED_NOPULLUP);
 
     case NewLed1:
     case NewLed2:
@@ -274,7 +286,13 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_RELAY:
       return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;
     case CHANNEL_BUTTON:
-      return inverted ? (group <= 4 ? NewButton1n + group - 1 : NewNone) : (group <= 8 ? NewButton1 + group - 1 : NewNone);
+      if (!inverted && channelUsesPullup(channel.type))
+        return group <= 8 ? NewButton1 + group - 1 : NewNone;
+      if (group > 4)
+        return NewNone;
+      if (!inverted)
+        return NewButton1n + group - 1;
+      return (channelUsesPullup(channel.type) ? NewButton1i : NewButton1in) + group - 1;
     case CHANNEL_LED:
       return group <= 4 ? (inverted ? NewLed1i : NewLed1) + group - 1 : NewNone;
     case CHANNEL_STATUS_LED:
@@ -354,13 +372,20 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
 }
 
 void TemplateParameter::configureDefaultLadder(int gpio) {
+#ifdef ARDUINO_ARCH_ESP32
+  // 12-bit ADC
+  static constexpr uint16_t kValues[] = {1200, 2400, 3200};
+  static constexpr uint16_t kTolerance = 120;
+#else
   static constexpr uint16_t kValues[] = {300, 600, 800};
+  static constexpr uint16_t kTolerance = 30;
+#endif
   setLadderButtonCount(gpio, sizeof(kValues) / sizeof(kValues[0]));
   for (uint8_t button = 0; button < sizeof(kValues) / sizeof(kValues[0]); ++button) {
     // Tasmota rule actions are intentionally not translated by the ladder model.
     auto config = getLadderButtonConfig(gpio, button + 1);
     config.targetValue = kValues[button];
-    config.tolerance = 30;
+    config.tolerance = kTolerance;
     config.type = 0;
     config.function = BUTTON_FUNCTION_LEGACY;
     setLadderButtonConfig(gpio, button + 1, config);
@@ -444,6 +469,12 @@ int TemplateParameter::getFunctionIndexFromEnum(int id) {
 
   if (id >= NewButton1n && id <= NewButton4n)
     return id - NewButton1n + 1;
+
+  if (id >= NewButton1i && id <= NewButton4i)
+    return id - NewButton1i + 1;
+
+  if (id >= NewButton1in && id <= NewButton4in)
+    return id - NewButton1in + 1;
 
   if (id >= NewSwitch1 && id <= NewSwitch8)
     return id - NewSwitch1 + 1;
