@@ -43,6 +43,9 @@ void configureConfigGesture(Supla::Control::Button *button) {
 #endif
 
 #include <HardwareSerial.h>
+#ifdef SUPLA_ADC
+#include "../sensor/AdcPin.h"
+#endif
 #ifdef SUPLA_ACS758
 #include "../sensor/ACS758.h"
 #endif
@@ -174,6 +177,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
           auto *sensor = new Supla::Sensor::ACS758(c.gpio, channelBase(c.type) == CHANNEL_ACS758_AC);
           sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
         }
+        break;
+#endif
+
+#ifdef SUPLA_ADC
+      case CHANNEL_ADC:
+        Adc::begin(c);
         break;
 #endif
 

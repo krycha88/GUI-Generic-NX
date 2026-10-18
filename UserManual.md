@@ -878,6 +878,42 @@ three meters on one RX/TX pair. Set the three meter addresses to 0x01,
 templates use the same PZEM pin codes for both modes; importing a template
 selects 1F by default. Select 3F manually in GPIO Functions if needed.
 
+### Universal ADC input (KPOP)
+
+Enable `SUPLA_ADC` in `platformio.ini`, select **ADC Pin** under GPIO Functions,
+then follow the GPIO link to **I/O Parameters**. Each input uses a general purpose
+measurement channel from the shared KPOP pool (including its existing common
+sensor fallback). Unit and display precision remain configurable in SUPLA Cloud.
+
+Measurement and Calibration sections share the existing Save button. The default
+is an arithmetic mean of 8 samples spread over 1000 ms, with raw ADC values
+published unchanged. Sampling intervals accept 100–3600000 ms and 1–64 samples.
+Set ADC1/Value1 and ADC2/Value2 for linear scaling; ADC1 must differ from ADC2.
+Negative and fractional values, reversed scaling and optional clamping are supported.
+**Get ADC** fetches the latest averaged reading into the selected calibration
+point (rounded to an integer), without saving. Readings refresh through the
+existing channel readings request. Save validates all ADC fields; restart the
+device to apply measurement settings.
+
+ESP8266 supports A0 only. Check the board's physical voltage limit and divider;
+raw values do not represent volts. ESP32 uses SDK pin mapping for the actual chip
+and accepts ADC1 inputs only, avoiding ADC2/Wi-Fi conflicts. GPIO assignments are
+shared with other functions, including ACS758 and resistor ladder buttons.
+Arduino `analogRead()` can return zero on an ESP32 acquisition error; that API
+does not distinguish such a failure from a valid zero reading.
+
+Calibration is stored only for configured inputs, in one versioned `adcCfg1`
+blob: 2 header bytes plus 19 bytes per input, including a
+one-byte link to `ChannelConfig::group`. GPIO and SUPLA channel numbers are not
+duplicated. The existing storage backend keeps one input in `/supla-dev.cfg`
+and larger blobs in `/supla/adcCfg1`; both paths are covered by backup/restore.
+JSON templates use GPIO
+function 12000 and an optional `ADC` array of records:
+`[gpio, ADC1, ADC2, Value1, Value2, intervalMs, samples, clamp0or1]`.
+Removing an ADC assignment removes its record; removing all inputs removes the key.
+
+### ACS758
+
 `SUPLA_ACS758` enables the ACS758 50 A bidirectional module (40 mV/A at
 5 V). Enable the flag and the `robtillaart/ACS712@0.4.1` dependency in
 `platformio.ini`. Select **ACS758 DC** or **ACS758 AC RMS** in GPIO Functions.

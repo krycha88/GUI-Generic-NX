@@ -277,6 +277,9 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, kBackupConfigFile) &&
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
+#ifdef SUPLA_ADC
+                    sendExistingArchiveFile(nativeServer, "/supla/adcCfg1") &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&

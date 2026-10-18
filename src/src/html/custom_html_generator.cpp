@@ -246,7 +246,7 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280)
         case SUPLA_CHANNELTYPE_PRESSURESENSOR: sendReading(sender, PSTR("Pressure"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("hPa")); break;
 #endif
-#if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_ULTRASONIC)
+#if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC)
         case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
           sendReading(sender, PSTR("Value"), channel->getValueDouble(), PSTR("")); break;
 #endif

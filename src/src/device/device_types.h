@@ -81,7 +81,14 @@ enum ChannelType : uint8_t
   CHANNEL_ULTRASONIC_TRIG,
   CHANNEL_ULTRASONIC_ECHO,
 #endif
+#ifdef SUPLA_ADC
+  CHANNEL_ADC = CHANNEL_BL0939_RX + 3,
+#endif
 };
+
+#ifdef SUPLA_ADC
+static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
+#endif
 
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 #ifdef SUPLA_ULTRASONIC

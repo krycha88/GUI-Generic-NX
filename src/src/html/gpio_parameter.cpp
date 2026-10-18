@@ -7,6 +7,10 @@
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#ifdef SUPLA_ADC
+#include "../sensor/AdcPin.h"
+#include "web_message.h"
+#endif
 #include "../device/output_startup.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "../device/virtual_relays.h"
@@ -23,7 +27,7 @@ namespace Supla {
 namespace Html {
 
 #ifdef SUPLA_GPIO_PARAMETERS
-static bool isElectricalGpio(ChannelType type) {
+static bool isElectricalGpio(::ChannelType type) {
   type = channelBase(type);
 #ifdef SUPLA_ROLLERSHUTTER
   if (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
@@ -36,7 +40,7 @@ static bool isElectricalGpio(ChannelType type) {
 
 #endif
 
-static const char *electricalTypeName(ChannelType type) {
+static const char *electricalTypeName(::ChannelType type) {
   switch (channelBase(type)) {
     case CHANNEL_RELAY: return "Relay";
     case CHANNEL_LED: return "LED";
@@ -59,7 +63,7 @@ void IoParameter::send(Supla::WebSender *sender) {
       .attr("onclick", "location.href='/io-parameters'").body("I/O Parameters");
 }
 
-static void sendElectricalSettings(Supla::WebSender *sender, ChannelType expectedType) {
+static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     if (config.channels[i].gpio >= 0 && channelBase(config.channels[i].type) == expectedType) {
@@ -152,11 +156,18 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   OutputProtection::send(sender);
 #endif
 
+#ifdef SUPLA_ADC
+  Adc::send(sender);
+  WebMessage::send(sender);
+#endif
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_ADC
+  if (Adc::handle(key, value)) return true;
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::handle(key, value)) return true;
 #endif
@@ -177,7 +188,7 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
   const int gpio = atoi(key + (isLevel ? 9 : 10));
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &channel = config.channels[i];
-    const ChannelType type = channelBase(channel.type);
+    const ::ChannelType type = channelBase(channel.type);
     if (channel.gpio != gpio || !isElectricalGpio(channel.type) || (isPullup && type != CHANNEL_BINARY_SENSOR))
       continue;
 
@@ -197,6 +208,9 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
+#ifdef SUPLA_ADC
+  Adc::finish();
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::save();
 #endif

@@ -177,6 +177,7 @@ enum FunctionNew
   NewBL0939Rx = 8128,
   NewADE7953_IRQ = 3456,
   NewButtonResistorLadder = 4704,
+  NewAdcPin = 12000,
   NewTemperatureAnalog = 4736,
   NewEthPOWER = 5536,
   NewEthMDC = 5568,
