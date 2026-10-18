@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.14"
+version: "26.10.18"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -544,14 +544,6 @@ ENERGY_METER:
       name: Compteur d'énergie PZEM
       desc: 'Prend en charge un PZEM-004T v3 en monophasé ou trois modules sur une paire RX/TX en triphasé. Sélectionner le mode pour les deux broches dans GPIO Functions. L’importation d’un modèle Tasmota sélectionne le monophasé.'
       alertOn: '<p><strong>Mode triphasé :</strong></p><ol><li>Connecter chaque module séparément et lui attribuer les adresses <code>0x01</code>, <code>0x02</code> et <code>0x03</code>.</li><li>Utiliser l’exemple <code>PZEMChangeAddress</code> de la bibliothèque <code>PZEM-004T-v30</code>.</li><li>Après avoir connecté les modules, sélectionner <code>PZEM TX/RX 3F</code> dans l’interface.</li></ol><p>L’interface ne peut pas modifier les adresses des modules.</p>'
-  SUPLA_ADC:
-    name: Pomiar analogowy
-    new: true
-    desc: 'Włącza pomiar z wejścia ADC jako kanał pomiaru ogólnego SUPLA. Przypisz funkcję ADC Pin w GPIO Parameters, a następnie ustaw interwał, liczbę próbek i dwa punkty kalibracji w I/O Parameters. Każdy punkt łączy surowy odczyt ADC ze znaną wartością wyjściową. Wynik jest przeliczany liniowo; opcjonalnie można ograniczyć go do wartości punktów kalibracji. ESP8266 używa A0, a ESP32 wejść ADC1.'
-    defOn: false
-    en:
-      name: Analog measurement
-      desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
   SUPLA_ACS758:
     name: ACS758 — pomiar prądu DC / AC RMS
     desc: 'Obsługuje dwukierunkowy moduł ACS758 50 A (40 mV/A przy 5 V). W GPIO Functions wybierz ACS758 DC albo ACS758 AC RMS. ESP8266 używa A0, ESP32 pinów ADC1. Wynik w amperach trafia do kanału KPOP SUPLA, z korekcją skali i zera w SUPLA Cloud. DC zachowuje kierunek prądu, AC mierzy RMS składowej zmiennej.'
@@ -606,6 +598,17 @@ ENERGY_METER:
     fr:
       name: Compteur d´énergie CSE7766
       desc: Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie CSE7766.
+ANALOG:
+  SUPLA_ADC:
+    name: Pomiar analogowy
+    new: true
+    desc: 'Włącza pomiar z wejścia ADC jako kanał pomiaru ogólnego SUPLA. Przypisz funkcję ADC Pin w GPIO Parameters, a następnie ustaw interwał, liczbę próbek i dwa punkty kalibracji w I/O Parameters. Każdy punkt łączy surowy odczyt ADC ze znaną wartością wyjściową. Wynik jest przeliczany liniowo; opcjonalnie można ograniczyć go do wartości punktów kalibracji. ESP8266 używa A0, a ESP32 wejść ADC1.'
+    alertOn: 'Przypisz ADC Pin w GPIO Parameters i skonfiguruj dwa punkty kalibracji w I/O Parameters.'
+    defOn: false
+    en:
+      name: Analog measurement
+      desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
+      alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
   SUPLA_ULTRASONIC:
     name: Czujnik ultradźwiękowy HC-SR04 / JSN-SR04T
@@ -774,6 +777,12 @@ SECTIONS:
     es: I2C
     de: I2C
     fr: I2C
+  ANALOG:
+    pl: Pomiar analogowy
+    en: Analog measurement
+    es: Medición analógica
+    de: Analoge Messung
+    fr: Mesure analogique
   OTHER:
     pl: Inne
     en: Other
