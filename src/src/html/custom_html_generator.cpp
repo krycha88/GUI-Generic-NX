@@ -91,7 +91,9 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   sendMenuLink(sender, "/calibrate", "Calibrate Energy");
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
-  Supla::sendFlash(sender, PSTR("</div></section>"
+  Supla::sendFlash(sender, PSTR("</div></section>"));
+#if defined(SUPLA_MQTT_SETTINGS) || defined(SUPLA_DIRECT_LINKS) || defined(SUPLA_ZIGBEE)
+  Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
 #ifdef SUPLA_DIRECT_LINKS
   sendMenuLink(sender, "/direct-links", "Direct Links");
@@ -100,7 +102,9 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   sendMenuLink(sender, "/zigbee", "Zigbee");
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Integrations);
-  Supla::sendFlash(sender, PSTR("</div></section>"
+  Supla::sendFlash(sender, PSTR("</div></section>"));
+#endif
+  Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>System</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/tools", "Tools");
   sendMenuLink(sender, "/setup", "Change Password");

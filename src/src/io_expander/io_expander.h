@@ -83,7 +83,7 @@ void load();
 bool importJson(const char *json);
 bool sendJson(Supla::WebSender *sender, bool embedded = false);
 bool isJsonRestartPending();
-const char *configuredDeviceName(uint8_t address);
+const char *configuredDeviceName(uint8_t address, uint8_t bus = 0);
 #if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
 uint8_t hvacCount();
 #endif
@@ -92,7 +92,7 @@ uint8_t *getOutputFlags(uint8_t channel);
 bool saveOutputParameters();
 void setup();
 void connectButtons(ChannelManager &manager);
-#if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)
+#if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_OLED)
 Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);
 #endif
 bool isChannelUsed(uint8_t channel);
@@ -100,6 +100,8 @@ bool attachButtonToTargets(uint8_t group,
                            uint8_t function,
                            Supla::Control::Button *button,
                            Supla::Control::ActionTrigger *actionTrigger);
+uint8_t getButtonFunction(uint8_t channel);
+bool setButtonFunction(uint8_t channel, uint8_t function);
 bool hasButtons();
 void sendButtonParameters(Supla::WebSender *sender);
 bool handleButtonParameter(const char *key, const char *value);

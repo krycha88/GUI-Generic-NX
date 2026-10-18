@@ -410,6 +410,10 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
           input = maxValue;
         if (ladderField == LADDER_FUNCTION && !isButtonFunctionValid(input))
           return true;
+        if (ladderField == LADDER_FUNCTION) {
+          if (button == 0 || button > getLadderButtonCount(gpio)) return true;
+          return setButtonFunctionByChannel(config.channels[i].suplaChannelNumber + button - 1, input);
+        }
         if (ladderField == LADDER_COUNT)
           setLadderButtonCount(gpio, input);
         else {
@@ -422,8 +426,6 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
             buttonConfig.type = (buttonConfig.type & BUTTON_CONFIG_DISABLED) | input;
           if (ladderField == LADDER_GROUP)
             buttonConfig.group = input;
-          if (ladderField == LADDER_FUNCTION)
-            buttonConfig.function = input;
           if (ladderField == LADDER_CONFIG) {
             if (input)
               buttonConfig.type &= BUTTON_TYPE_MASK;
@@ -446,9 +448,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
       auto &channel = config.channels[i];
       if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
                                    channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
-        channel.buttonType = (channel.buttonType & ~BUTTON_FUNCTION_MASK) | (function << BUTTON_FUNCTION_SHIFT);
-        saveChannels();
-        break;
+        return setButtonFunctionByChannel(channel.suplaChannelNumber, function);
       }
     }
     return true;

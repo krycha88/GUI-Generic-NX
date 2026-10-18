@@ -48,6 +48,8 @@ enum _OLED
 };
 
 constexpr size_t OLED_TEXT_SIZE = 32;
+constexpr uint8_t OLED_OVERVIEW = 0x01;
+constexpr uint8_t OLED_BUS_2 = 0x02;
 
 namespace {
 constexpr char kOledConfigKey[] = "oledConfig";
@@ -60,8 +62,9 @@ struct __attribute__((packed)) OledConfigBlob {
   uint16_t screenTime;
   char text[OLED_MAX_FRAMES][OLED_TEXT_SIZE];
   uint8_t hiddenScreens;
+  uint8_t channelView;
 };
-static_assert(sizeof(OledConfigBlob) == 263, "Unexpected OledConfigBlob size");
+static_assert(sizeof(OledConfigBlob) == 264, "Unexpected OledConfigBlob size");
 
 struct oledStruct {
   Supla::Channel* channel;
@@ -73,6 +76,8 @@ struct oledStruct {
   uint8_t nrRelay = 0;
   bool hasName = false;
   uint8_t screenIndex = 0;
+  uint8_t gridType = 0;
+  uint8_t gridOffset = 0;
 };
 
 extern OledConfigBlob oledConfig;
@@ -133,6 +138,8 @@ class SuplaOled : public Supla::Element, public Supla::ActionHandler {
   static OLEDDisplayUi* ui;
 
   static void collectFrames();
+  static void displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
+  static void displayNetworkInfo(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y);
   static FrameCallback frames[MAX_FRAMES];
   static oledStruct oled[MAX_FRAMES];
   static uint8_t screenChannels[OLED_MAX_FRAMES];

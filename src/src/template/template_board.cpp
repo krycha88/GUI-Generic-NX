@@ -1077,7 +1077,11 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "name=\"applyTemplateToChannels\" "
       "rows=\"6\" "
       "style=\"width:100%; font-family:monospace;\" "
+#ifdef SUPLA_IO_EXPANDER
+      "placeholder='Example: {\"NAME\":\"Device\",\"GPIO\":[...],\"EXPANDERS\":[...]}'>"));
+#else
       "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
+#endif
 
   Supla::sendFlash(sender, PSTR("</textarea>"));
   Supla::sendFlash(sender, PSTR("<h3>Current Template</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
@@ -1087,30 +1091,6 @@ void TemplateParameter::send(Supla::WebSender *sender) {
     sender->tag("div").attr("class", "info")
         .body("Some configured channels are not supported by the Tasmota template format");
   }
-#ifdef SUPLA_IO_EXPANDER
-  if (!Supla::IoExpander::getPinConfig(0)) {
-    Supla::sendFlash(sender, PSTR("<h3>Expander JSON example</h3>"
-        "<p>You can include EXPANDERS with NAME and GPIO in one JSON. "
-        "Replace the example address, pin and active level with your hardware settings.</p>"
-        "<textarea rows='6' readonly style='width:100%;font-family:monospace;'>"
-        "{\"EXPANDERS\":[{\"slot\":0,\"type\":\""));
-#ifdef SUPLA_MCP23017
-    sender->send("MCP23017");
-#elif defined(SUPLA_PCF8574)
-    sender->send("PCF8574");
-#elif defined(SUPLA_PCF8575)
-    sender->send("PCF8575");
-#else
-    sender->send("PCA9685");
-#endif
-#if defined(SUPLA_MCP23017) || defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575)
-    Supla::sendFlash(sender, PSTR("\",\"address\":\"0x20\",\"pins\":["
-        "{\"pin\":0,\"function\":\"relay\",\"group\":1,\"active_level\":\"HIGH\",\"startup\":\"off\"}]}]}</textarea>"));
-#else
-    Supla::sendFlash(sender, PSTR("\",\"address\":\"0x40\",\"pins\":[]}]}</textarea>"));
-#endif
-  }
-#endif
   Supla::sendFlash(sender, PSTR("<button type='submit'>Apply template</button></div></form>"));
 
 }

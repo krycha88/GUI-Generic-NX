@@ -29,7 +29,7 @@ class ConfigGestureSettings : public Supla::HtmlElement {
       });
     });
 #ifdef SUPLA_OLED
-    sender->send("<p>Applies to buttons with config mode enabled, except OLED panel buttons. For OLED panel buttons, enter configuration mode from the OLED menu. Save and restart to apply.</p>");
+    sender->send("<p>Applies to buttons with config mode enabled. OLED panel buttons on expanders also support the 10-click gesture. For other OLED panel buttons, enter configuration mode from the OLED menu. Save and restart to apply.</p>");
 #endif
   }
 

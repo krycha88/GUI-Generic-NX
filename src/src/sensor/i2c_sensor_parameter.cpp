@@ -36,7 +36,7 @@ const I2CSensorDesc i2cSensorList[] = {
 #endif
 
 #ifdef SUPLA_OLED
-    {I2C_OLED, 0xFF, "OLED", BASE_NONE, BASE_NONE},
+    {I2C_OLED, 0x3C, "OLED", BASE_NONE, BASE_NONE},
 #endif
 };
 
@@ -90,7 +90,7 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     char label[96];
 
     if (suplaCh == 0xFF) {
-      snprintf(label, sizeof(label), "%s", d.label);
+      snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
     }
     else if (suplaCh >= 0) {
       snprintf(label, sizeof(label), "%s (0x%02X) [%d]", d.label, d.address, suplaCh);

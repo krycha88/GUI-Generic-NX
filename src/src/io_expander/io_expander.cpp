@@ -26,6 +26,7 @@
 #include <SuplaDevice.h>
 #include <Wire.h>
 #include <supla/actions.h>
+#include <supla/storage/config_tags.h>
 #include <supla/control/action_trigger.h>
 #include <supla/control/button.h>
 #include <supla/control/relay.h>
@@ -67,6 +68,22 @@ constexpr uint8_t BUTTON_TYPE_MASK = 0x06;
 constexpr uint8_t BUTTON_TYPE_SHIFT = 1;
 constexpr uint8_t BUTTON_FUNCTION_MASK = 0x38;
 constexpr uint8_t BUTTON_FUNCTION_SHIFT = 3;
+constexpr uint8_t BUTTON_CONFIG_FLAG = 0x40;
+uint8_t decodeButtonFunction(uint8_t flags) {
+  uint8_t function = (flags & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
+#ifdef SUPLA_OLED
+  if (flags & 0x80) function |= 8;
+#endif
+  return function;
+}
+
+uint8_t encodeButtonFunction(uint8_t flags, uint8_t function) {
+#ifdef SUPLA_OLED
+  flags = (flags & ~0x80) | ((function & 8) ? 0x80 : 0);
+#endif
+  return (flags & ~BUTTON_FUNCTION_MASK) | ((function & 7) << BUTTON_FUNCTION_SHIFT);
+}
+
 static_assert((CHANNEL_STARTUP_MASK &
                (FLAG_INVERTED | BUTTON_TYPE_MASK | BUTTON_FUNCTION_MASK)) == 0,
               "Startup bits overlap expander flags");
@@ -422,9 +439,9 @@ uint8_t findChannelForGroup(uint8_t group,
 
 }  // namespace
 
-const char *configuredDeviceName(uint8_t address) {
+const char *configuredDeviceName(uint8_t address, uint8_t bus) {
   for (uint8_t i = 0; i < deviceCount; ++i)
-    if (devices[i].bus == 0 && devices[i].address == address && isDeviceTypeEnabled(devices[i].type))
+    if (devices[i].bus == bus && devices[i].address == address && isDeviceTypeEnabled(devices[i].type))
       return deviceName(devices[i].type);
   return nullptr;
 }
@@ -644,16 +661,43 @@ void setup() {
     auto *io = pin.deviceSlot < MAX_DEVICES ? ioDevices[pin.deviceSlot] : nullptr;
     if (!io) continue;
     if (pin.function == PIN_BUTTON) {
-      auto *button = new Supla::Control::Button(io, pin.pin, true, !(pin.flags & FLAG_INVERTED));
+      auto *button = new Supla::Control::Button(io, pin.pin, true, pin.flags & FLAG_INVERTED);
       button->setButtonType(static_cast<Supla::Control::Button::ButtonType>(
           (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT));
       button->setHoldTime(400);
       button->setMulticlickTime(350);
+      button->dontUseOnLoadConfig();
+      auto cfg = Supla::Storage::ConfigInstance();
+      if (pin.flags & BUTTON_CONFIG_FLAG) {
+        uint8_t hold = 0;
+        if (!button->isCentral()) {
+          if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
+            button->setHoldTime(5000);
+            button->addAction(Supla::ENTER_CONFIG_MODE,
+                              &SuplaDevice, Supla::ON_HOLD, true);
+            button->repeatOnHoldEvery(0);
+          } else {
+            button->addAction(Supla::ENTER_CONFIG_MODE,
+                              &SuplaDevice, Supla::ON_CLICK_10, true);
+          }
+          button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
+                            &SuplaDevice, Supla::ON_CLICK_1, true);
+          button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
+                            &SuplaDevice, Supla::ON_LONG_CLICK_1, true);
+        }
+      }
+      if (cfg) {
+        uint32_t timing = 0;
+        if (cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &timing))
+          button->setMulticlickTime(constrain(timing, 200u, 10000u), button->isBistable());
+        if (cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
+          button->setHoldTime(constrain(timing, 200u, 10000u));
+      }
       auto *trigger = new Supla::Control::ActionTrigger;
       trigger->getChannel()->setChannelNumber(pin.suplaChannel);
       trigger->attach(button);
       const uint8_t buttonFunction =
-          (pin.flags & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
+          decodeButtonFunction(pin.flags);
       attachButtonToTargets(pin.group, buttonFunction,
                             button, trigger);
       if (expanderButtonCount < MAX_PINS)
@@ -672,6 +716,9 @@ bool attachButtonToTargets(uint8_t group,
                            Supla::Control::ActionTrigger *actionTrigger) {
 #ifndef SUPLA_ROLLERSHUTTER
   (void)function;
+#endif
+#ifdef SUPLA_OLED
+  if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) return false;
 #endif
   if (!group || group > 32 || !button || !actionTrigger) return false;
   bool attached = false;
@@ -710,16 +757,21 @@ bool attachButtonToTargets(uint8_t group,
 
 void connectButtons(ChannelManager &manager) {
 #ifdef SUPLA_BUTTON
-  for (uint8_t i = 0; i < expanderButtonCount; ++i)
+  for (uint8_t i = 0; i < expanderButtonCount; ++i) {
+#ifdef SUPLA_OLED
+    if (expanderButtons[i].function >= BUTTON_FUNCTION_PANEL_MINUS &&
+        expanderButtons[i].function <= BUTTON_FUNCTION_PANEL_OK) continue;
+#endif
     manager.attachButtonToTargets(
         expanderButtons[i].group, expanderButtons[i].function,
         expanderButtons[i].button, expanderButtons[i].actionTrigger);
+  }
 #else
   (void)manager;
 #endif
 }
 
-#if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)
+#if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_OLED)
 Supla::Control::Button *getButtonByChannelNumber(uint8_t channel) {
   for (uint8_t i = 0; i < expanderButtonCount; ++i)
     if (expanderButtons[i].actionTrigger->getChannel()->getChannelNumber() == channel)
@@ -728,10 +780,74 @@ Supla::Control::Button *getButtonByChannelNumber(uint8_t channel) {
 }
 #endif
 
+uint8_t getButtonFunction(uint8_t channel) {
+  for (uint8_t i = 0; i < pinCount; ++i)
+    if (pins[i].function == PIN_BUTTON && pins[i].suplaChannel == channel)
+      return decodeButtonFunction(pins[i].flags);
+  return BUTTON_FUNCTION_LEGACY;
+}
+
+bool setButtonFunction(uint8_t channel, uint8_t function) {
+  for (uint8_t i = 0; i < pinCount; ++i) {
+    if (pins[i].function != PIN_BUTTON || pins[i].suplaChannel != channel) continue;
+    pins[i].flags = encodeButtonFunction(pins[i].flags, function);
+    return save();
+  }
+  return false;
+}
 bool hasButtons() {
   for (uint8_t i = 0; i < pinCount; ++i)
     if (pins[i].function == PIN_BUTTON) return true;
   return false;
+}
+
+static void sendButtonPinParameters(Supla::WebSender *sender, const PinConfig &pin) {
+  char key[20];
+  snprintf(key, sizeof(key), "xb%u_%u_t", pin.deviceSlot, pin.pin);
+  sender->labeledField(key, "Type", [&]() {
+    sender->selectInput(key, key, [&]() {
+      const uint8_t selected =
+          (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT;
+      sender->selectOption(0, "Monostable", selected == 0);
+      sender->selectOption(1, "Bistable", selected == 1);
+      sender->selectOption(2, "Motion sensor", selected == 2);
+    });
+  }, "form-field button-settings-field");
+  snprintf(key, sizeof(key), "xb%u_%u_c", pin.deviceSlot, pin.pin);
+  sender->labeledField(key, "Config mode", [&]() {
+    sender->selectInput(key, key, [&]() {
+      sender->selectOption(1, "Enabled", pin.flags & BUTTON_CONFIG_FLAG);
+      sender->selectOption(0, "Disabled", !(pin.flags & BUTTON_CONFIG_FLAG));
+    });
+  }, "form-field button-settings-field");
+  snprintf(key, sizeof(key), "xb%u_%u_f", pin.deviceSlot, pin.pin);
+#if defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_OLED)
+  sender->labeledField(key, "Function", [&]() {
+    sender->selectInput(key, key, [&]() {
+      const uint8_t selected =
+          decodeButtonFunction(pin.flags);
+      sender->selectOption(BUTTON_FUNCTION_LEGACY,
+                           "Lighting group actions",
+                           selected == BUTTON_FUNCTION_LEGACY);
+#ifdef SUPLA_ROLLERSHUTTER
+      sender->selectOption(BUTTON_FUNCTION_ROLLER_UP,
+                           "Roller shutter: Up",
+                           selected == BUTTON_FUNCTION_ROLLER_UP);
+      sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN,
+                           "Roller shutter: Down",
+                           selected == BUTTON_FUNCTION_ROLLER_DOWN);
+#endif
+#ifdef SUPLA_OLED
+      sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "OLED: Minus", selected == BUTTON_FUNCTION_PANEL_MINUS);
+      sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "OLED: Plus", selected == BUTTON_FUNCTION_PANEL_PLUS);
+      sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "OLED: Menu / OK", selected == BUTTON_FUNCTION_PANEL_OK);
+#endif
+    });
+  }, "form-field button-settings-field");
+#else
+  sender->voidTag("input").attr("type", "hidden").attr("name", key)
+      .attr("value", BUTTON_FUNCTION_LEGACY);
+#endif
 }
 
 void sendButtonParameters(Supla::WebSender *sender) {
@@ -752,34 +868,7 @@ void sendButtonParameters(Supla::WebSender *sender) {
              device->address, pin.pin);
     snprintf(key, sizeof(key), "expander-%u-%u", pin.deviceSlot, pin.pin);
     sender->tag("h4").attr("id", key).body(label);
-    snprintf(key, sizeof(key), "xb%u_%u_t", pin.deviceSlot, pin.pin);
-    sender->labeledField(key, "Type", [&]() {
-      sender->selectInput(key, key, [&]() {
-        const uint8_t selected =
-            (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT;
-        sender->selectOption(0, "Monostable", selected == 0);
-        sender->selectOption(1, "Bistable", selected == 1);
-        sender->selectOption(2, "Motion sensor", selected == 2);
-      });
-    }, "form-field button-settings-field");
-    snprintf(key, sizeof(key), "xb%u_%u_f", pin.deviceSlot, pin.pin);
-    sender->labeledField(key, "Function", [&]() {
-      sender->selectInput(key, key, [&]() {
-        const uint8_t selected =
-            (pin.flags & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
-        sender->selectOption(BUTTON_FUNCTION_LEGACY,
-                             "Lighting group actions",
-                             selected == BUTTON_FUNCTION_LEGACY);
-#ifdef SUPLA_ROLLERSHUTTER
-        sender->selectOption(BUTTON_FUNCTION_ROLLER_UP,
-                             "Roller shutter: Up",
-                             selected == BUTTON_FUNCTION_ROLLER_UP);
-        sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN,
-                             "Roller shutter: Down",
-                             selected == BUTTON_FUNCTION_ROLLER_DOWN);
-#endif
-      });
-    }, "form-field button-settings-field");
+    sendButtonPinParameters(sender, pin);
     buttonSettings.end();
   }
   box.end();
@@ -797,8 +886,10 @@ bool handleButtonParameter(const char *key, const char *value) {
     config->flags = (config->flags & ~BUTTON_TYPE_MASK) |
                     (input << BUTTON_TYPE_SHIFT);
   } else if (field == 'f' && isButtonFunctionValid(input)) {
-    config->flags = (config->flags & ~BUTTON_FUNCTION_MASK) |
-                    (input << BUTTON_FUNCTION_SHIFT);
+    return setButtonFunctionByChannel(config->suplaChannel, input);
+  } else if (field == 'c' && input <= 1) {
+    config->flags = (config->flags & ~BUTTON_CONFIG_FLAG) |
+                    (input ? BUTTON_CONFIG_FLAG : 0);
   }
   return true;
 }
@@ -870,12 +961,12 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
   for (uint8_t slot = 0; slot < MAX_DEVICES; ++slot) {
     const auto *device = findDevice(slot);
     if (!device) continue;
-    auto pinsBox = sender->tag("div");
+    auto pinsBox = sender->tag("details");
     pinsBox.attr("class", "box").close();
     char key[16], label[32];
     snprintf(label, sizeof(label), "Expander %u — %s 0x%02X", slot + 1,
              deviceName(device->type), device->address);
-    sender->tag("h3").body(label);
+    sender->tag("summary").attr("style", "cursor:pointer;font-weight:bold").body(label);
     const uint8_t count = device->type == DEVICE_PCF8574 ? 8 : 16;
     for (uint8_t pin = 0; pin < count; ++pin) {
       const auto *pinCfg = findPin(slot, pin);
@@ -884,10 +975,6 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
 #if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC)
         char href[48] = {};
         const char *linkTitle = "I/O Parameters";
-#ifdef SUPLA_BUTTON
-        if (pinCfg && pinCfg->function == PIN_BUTTON)
-          snprintf(href, sizeof(href), "/expanders#expander-%u-%u", slot, pin);
-#endif
 #ifdef SUPLA_HVAC
         if (pinCfg && pinCfg->function == PIN_HVAC && pinCfg->suplaChannel != 0xFF) {
           snprintf(href, sizeof(href), "/hvac?channel=%u", pinCfg->suplaChannel);
@@ -937,6 +1024,9 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
           sender->checkboxInput(key, key, pinCfg->flags & FLAG_INVERTED, "1");
         });
       }
+      if (pinCfg && pinCfg->function == PIN_BUTTON) {
+        sendButtonPinParameters(sender, *pinCfg);
+      }
       if (pinCfg && getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
         snprintf(key, sizeof(key), "ep%u_%u_s", slot, pin);
         const auto mode = OutputStartup::get(pinCfg->suplaChannel);
@@ -951,7 +1041,6 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     }
     pinsBox.end();
   }
-  sendButtonParameters(sender);
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
 }
@@ -1210,11 +1299,15 @@ struct ImportConfig {
 bool parsePin(JsonReader &reader, PinConfig &pin) {
   uint16_t mask = 0;
   bool activeLow = false;
+  bool configButton = false;
   uint8_t startup = 0, buttonType = 0, buttonFunction = 0;
   pin.suplaChannel = 255;
   if (!reader.object([&](const char *key) {
     uint32_t number;
     char text[20];
+    if (!strcmp(key, "config_button")) {
+      return reader.mark(mask, 9) && reader.boolean(configButton);
+    }
     if (!strcmp(key, "function")) {
       if (!reader.mark(mask, 1) || !reader.string(text, sizeof(text))) return false;
       for (uint8_t function = PIN_RELAY; function <= PIN_HVAC; ++function) {
@@ -1243,8 +1336,13 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
         !strcmp(key, "button_type") ? 7 : !strcmp(key, "button_function") ? 8 : -1;
     if (bit < 0) return reader.fail("Unknown expander pin field");
     if (!reader.mark(mask, bit) || !reader.number(number)) return false;
+#ifdef SUPLA_OLED
+    constexpr uint8_t maxButtonFunction = BUTTON_FUNCTION_PANEL_OK;
+#else
+    constexpr uint8_t maxButtonFunction = 7;
+#endif
     const uint32_t limit = bit == 0 ? 15 : bit == 2 ? MAX_CONTROL_GROUPS :
-        bit == 3 ? SUPLA_CHANNELMAXCOUNT - 1 : bit == 7 ? 3 : bit == 8 ? 7 : 255;
+        bit == 3 ? SUPLA_CHANNELMAXCOUNT - 1 : bit == 7 ? 3 : bit == 8 ? maxButtonFunction : 255;
     if (number > limit) return reader.fail("Expander pin value exceeds its limit");
     switch (bit) {
       case 0: pin.pin = number; break;
@@ -1265,8 +1363,12 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
   }
   if ((mask & ((1u << 7) | (1u << 8))) && pin.function != PIN_BUTTON)
     return reader.fail("Button parameters require a button pin");
+  if ((mask & (1u << 9)) && pin.function != PIN_BUTTON)
+    return reader.fail("Config button requires a button pin");
+  if (mask & (1u << 9))
+    pin.flags = (pin.flags & ~BUTTON_CONFIG_FLAG) | (configButton ? BUTTON_CONFIG_FLAG : 0);
   if (mask & (1u << 7)) pin.flags = (pin.flags & ~BUTTON_TYPE_MASK) | (buttonType << BUTTON_TYPE_SHIFT);
-  if (mask & (1u << 8)) pin.flags = (pin.flags & ~BUTTON_FUNCTION_MASK) | (buttonFunction << BUTTON_FUNCTION_SHIFT);
+  if (mask & (1u << 8)) pin.flags = encodeButtonFunction(pin.flags, buttonFunction);
   if ((pin.function == PIN_RELAY || isPwmFunction(pin.function)) && !(mask & ((1u << 4) | (1u << 6))))
     return reader.fail("Output needs explicit startup state or flags");
   return true;

@@ -2,8 +2,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "storage.h"
+#include <supla-common/proto.h>
 #include "../sensor/i2c_sensor_parameter.h"
 #include "device_config.h"
+#include "../io_expander/io_expander.h"
 
 ConfigData config;
 
@@ -162,11 +164,92 @@ bool isButtonFunctionValid(int32_t value) {
          (value >= BUTTON_FUNCTION_PANEL_MINUS && value <= BUTTON_FUNCTION_PANEL_OK);
 }
 
+namespace {
+bool isNativeButton(ChannelType type) {
+  return type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED ||
+         type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP;
+}
+
+#ifdef SUPLA_BUTTON
+ChannelConfig *findButtonByChannel(uint8_t number) {
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    auto &channel = config.channels[i];
+    if (isNativeButton(channel.type) && channel.suplaChannelNumber == number)
+      return &channel;
+    if (channel.type == CHANNEL_BUTTON_RESISTOR_LADDER &&
+        number >= channel.suplaChannelNumber &&
+        number - channel.suplaChannelNumber < getLadderButtonCount(channel.gpio))
+      return &channel;
+  }
+  return nullptr;
+}
+#endif
+
+bool writeButtonFunctionByChannel(uint8_t number, uint8_t function) {
+#ifdef SUPLA_BUTTON
+  if (auto channel = findButtonByChannel(number)) {
+    if (channel->type != CHANNEL_BUTTON_RESISTOR_LADDER)
+      return setButtonFunction(channel->gpio, function);
+    const uint8_t button = number - channel->suplaChannelNumber + 1;
+    auto value = getLadderButtonConfig(channel->gpio, button);
+    value.function = function;
+    return setLadderButtonConfig(channel->gpio, button, value);
+  }
+#endif
+#ifdef SUPLA_IO_EXPANDER
+  return Supla::IoExpander::setButtonFunction(number, function);
+#else
+  return false;
+#endif
+}
+}
+
+uint8_t getButtonFunctionByChannel(uint8_t number) {
+#ifdef SUPLA_BUTTON
+  if (auto channel = findButtonByChannel(number)) {
+    if (channel->type != CHANNEL_BUTTON_RESISTOR_LADDER)
+      return getButtonFunction(channel->gpio);
+    return getLadderButtonConfig(channel->gpio, number - channel->suplaChannelNumber + 1).function;
+  }
+#endif
+#ifdef SUPLA_IO_EXPANDER
+  return Supla::IoExpander::getButtonFunction(number);
+#else
+  return BUTTON_FUNCTION_LEGACY;
+#endif
+}
+
+bool setButtonFunctionByChannel(uint8_t number, uint8_t function) {
+  if (!isButtonFunctionValid(function) || (number != 255 && number >= SUPLA_CHANNELMAXCOUNT)) return false;
+#ifdef SUPLA_OLED
+  if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
+    for (uint16_t current = 0; current < SUPLA_CHANNELMAXCOUNT; ++current) {
+      if (current != number && getButtonFunctionByChannel(current) == function &&
+          !writeButtonFunctionByChannel(current, BUTTON_FUNCTION_LEGACY)) return false;
+    }
+    if (number == 255) return true;
+  }
+#endif
+  return number != 255 && writeButtonFunctionByChannel(number, function);
+}
+
+bool setButtonFunction(int gpio, uint8_t function) {
+  if (!isButtonFunctionValid(function)) return false;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    auto &channel = config.channels[i];
+    if (channel.gpio == gpio && isNativeButton(channel.type)) {
+      channel.buttonType = (channel.buttonType & ~BUTTON_FUNCTION_MASK) | (function << BUTTON_FUNCTION_SHIFT);
+      saveChannels();
+      return true;
+    }
+  }
+  return false;
+}
+
 ButtonFunction getButtonFunction(int gpio) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto &channel = config.channels[i];
-    if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
-                                 channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
+    if (channel.gpio == gpio && isNativeButton(channel.type)) {
       const uint8_t value = (channel.buttonType & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
       return isButtonFunctionValid(value) ? static_cast<ButtonFunction>(value) : BUTTON_FUNCTION_LEGACY;
     }

@@ -78,11 +78,16 @@ With the existing `SUPLA_I2C` capability enabled, **Hardware → I2C Diagnostics
 opens `/i2c-diagnostics` with the running SDA/SCL GPIO assignments and **Scan I2C**.
 Clicking the button probes non-reserved addresses `0x08`–`0x77` on the existing
 primary `Wire` bus, one authenticated, CSRF-protected request per address.
+With `SUPLA_SECOND_I2C`, one click scans both configured buses in sequence.
+Results and device counts are shown separately for **I2C 1** and **I2C 2**.
+Only buses with configured SDA/SCL pins are scanned. I2C 2 uses `Wire1`
+and is initialized from its existing GPIO assignments if needed.
 Normal processing continues between probes; each transaction uses SUPLA's
 existing timer access mutex. JavaScript is required. Results and their count
-exist only in the browser; configured sensors and bus-0 expanders supply names,
+exist only in the browser; configured sensors on I2C 1 and expanders on the
+scanned bus supply names,
 otherwise **Unknown** is shown. Bus errors stop the scan and display an error.
-No GPIO, bus initialization, configuration or periodic scanning is changed.
+No GPIO assignments, persistent configuration or periodic scanning is changed.
 
 Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
@@ -122,14 +127,53 @@ checks the selected patches and refuses incompatible library states.
 Firmware already running on the device changes only after rebuilding and
 uploading the restored version; no configuration format migration is needed.
 
+With `SUPLA_OLED` and `SUPLA_SECOND_I2C`, **OLED > OLED General > I2C bus**
+selects I2C 1 (default) or I2C 2. Configure that bus's SDA/SCL in GPIO Functions,
+save OLED settings, wait one second and restart. For boneIO v0.6, select
+I2C 2 with SDA GPIO17 and SCL GPIO33, and SH1106 1.3 display type.
+The selected bus works independently of whether I2C 1 is configured.
+The bus selection uses bit 1 of the existing channel-view byte; the overview
+setting uses bit 0. The existing OLED blob stores this selection without another key or migration.
+The existing `/supla/oledConfig` backup/restore path remains unchanged.
+
+**OLED General** provides **OLED Minus**, **OLED Plus** and **OLED Menu / OK**
+button selectors. Each selected button also wakes the display and resets the
+backlight timeout. OLED ignores panel actions in configuration mode. These edit the same per-button functions shown in
+**I/O Parameters**, including resistor ladders, or in **I/O Expanders**.
+There is no second copy of the assignments in the OLED blob. Selecting None
+clears that function; selecting another button releases existing assignments
+of the same function. A button has one panel function, so use distinct buttons
+for Minus, Plus and Menu / OK. As with other button changes, save and restart.
+Menu / OK uses a 1-second hold; Minus/Plus repeat while held.
+Expander JSON accepts button_function 6 (Minus), 7 (Plus), and 8 (Menu / OK)
+with `SUPLA_OLED`. Export preserves the function in flags, using bits 3?5 and
+bit 7 for the high function bit; bit 6 remains configuration-mode access.
+Existing functions 0?7 retain their encoding. No new keys or larger records are
+introduced: OLED remains 264 bytes, native button and variable-length ladder
+records retain their existing sizes, and each expander pin remains 6 bytes.
+Existing backup/restore paths cover all three storage models.
+
 ## OLED channel visibility
 
 With `SUPLA_OLED`, open **OLED > OLED Screens** in the device web
-configuration. Only screens created for configured sensors and thermostats
-are listed, up to eight configurable positions, even without an OLED configured
+configuration. **Channel view** selects **Detailed** (the existing view,
+default) or **Overview**. Overview starts with a **SUPLA** network page showing
+the IP address of the first ready network interface and its Wi-Fi/LAN label,
+followed by separate output and input grids. Page-indicator dots are hidden
+on the network page and the OUT/IN grids to prevent overlap;
+filled cells mean active. Relay labels use expander device groups when assigned;
+input labels follow runtime input order, including button and binary channels.
+The boneIO PP configuration therefore shows IN1?IN35 followed by its enclosure
+button. Output cells follow runtime order, which can differ from group order.
+The 128x64 displays show 32 cells per page; the 64x48 display shows 12.
+The existing eight configurable positions limit the number of grid pages;
+configured measurement and thermostat screens follow the grids within the
+existing total frame limit. Grid pages omit the usual overlays for readability.
+Button states use cached runtime readings and do not add I2C polling.
+Screens created for configured channels are listed, up to eight configurable positions, even without an OLED configured
 or connected. Hidden screens remain listed
 so they can be enabled again. Each screen groups its description
-with a **Show / Hide** selector. Click **Save**, wait at least five seconds
+with a **Show / Hide** selector. Click **Save**, wait at least one second
 for storage, and restart the device. Temperature and humidity screens from
 one sensor can be hidden independently. Measurements and SUPLA reporting
 continue. Descriptions and visibility are assigned to screen positions, not
@@ -141,14 +185,17 @@ their thermometer channels also retain independent temperature screens.
 Any screens beyond the eight configurable positions remain visible.
 
 All screens are visible by default. Visibility uses a one-byte bitmap in
-`oledConfig` (263 bytes total, previously 262 without screen selection settings).
-There are no additional configuration keys. The bitmap adds one byte of RAM;
+`oledConfig` (264 bytes total, including the channel-view setting).
+There are no additional configuration keys. The channel-view setting adds one byte of RAM;
+the grid type and offset add two bytes per runtime frame. The bitmap adds one byte of RAM;
 the positional index adds one byte per runtime frame. Both one configured screen
 and eight screens use the same single blob, reusing existing fixed description
 storage. A variable-length encoding would not reduce the one-byte bitmap.
-Backup and restore use the existing `/supla/oledConfig` path. There is no
-migration: settings saved in incompatible previous OLED formats must be
-configured again.
+Backup and restore use the existing `/supla/oledConfig` path. Only the current
+264-byte blob is accepted; older formats must be configured again.
+One screen and the maximum
+screen count still use one existing blob. Appending one byte avoids another key
+and preserves the existing description layout.
 
 ## OLED HVAC schedule selection
 
@@ -588,6 +635,18 @@ group and a complete pair/component set. Functions are `relay`, `button`,
 `cct_cold`, and `hvac`, subject to existing firmware capabilities.
 Button type uses the existing values 0-3; button function uses the existing
 three-bit field 0-7 (0: relay control, 4: roller UP, 5: roller DOWN).
+For expander buttons, `config_button: true` enables configuration-mode access.
+The I/O page provides the same **Config mode: Enabled/Disabled** choice as
+native buttons. The gesture (10 clicks or hold) and hold/multiclick timing
+follow the global settings in **Additional**, including `cfg_hold`.
+Output-group control remains available. A single click leaves configuration
+mode and restarts the device; these gestures never request a factory reset.
+Central-control buttons do not
+receive configuration gestures.
+The setting reuses the existing expander configuration under `SUPLA_IO_EXPANDER`;
+no additional build flag or configuration key is needed. Export preserves this
+setting in bit `0x40` of `flags` for button pins.
+
 Export uses `flags` to preserve every bit of the existing configuration.
 Friendly fields, if provided alongside `flags`, override their corresponding
 bits independently of JSON field order.

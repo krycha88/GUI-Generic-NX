@@ -53,9 +53,9 @@ void ImprovSerial::begin() {
   memcpy(connectingSsid, ssid, sizeof(connectingSsid));
   wifi.setSsid(ssid);
   wifi.setPassword(password);
-  connectionStarted = false;
+  connectionStarted = true;
   provisioningStartedMs = millis();
-  connectStartAtMs = provisioningStartedMs + ConnectStartDelayMs;
+  connectStartAtMs = 0;
   state = Provisioning;
 }
 

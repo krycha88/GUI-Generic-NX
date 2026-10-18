@@ -52,6 +52,9 @@ struct __attribute__((packed)) LadderButtonConfig {
 };
 
 ButtonFunction getButtonFunction(int gpio);
+bool setButtonFunction(int gpio, uint8_t function);
+uint8_t getButtonFunctionByChannel(uint8_t channel);
+bool setButtonFunctionByChannel(uint8_t channel, uint8_t function);
 bool isButtonFunctionValid(int32_t value);
 uint8_t getLadderButtonCount(int gpio);
 LadderButtonConfig getLadderButtonConfig(int gpio, uint8_t button);

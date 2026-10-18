@@ -4,6 +4,7 @@
 #ifdef SUPLA_OLED
 #include "oled.h"
 #include "../device/storage.h"
+#include "../io_expander/io_expander.h"
 
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
@@ -20,10 +21,9 @@
 #endif
 
 #include <supla/actions.h>
+#include <supla/network/network.h>
 #include <supla/events.h>
-#ifdef SUPLA_BUTTON
 #include <supla/control/button.h>
-#endif
 
 #include <SuplaDevice.h>
 #include <supla/log_wrapper.h>
@@ -43,6 +43,30 @@ extern ChannelManager cm;
 OledConfigBlob oledConfig;
 
 namespace {
+Supla::Control::Button* gridButton(uint8_t channel) {
+#ifdef SUPLA_BUTTON
+  if (auto button = cm.getButtonByChannelNumber(channel)) return button;
+#endif
+#ifdef SUPLA_IO_EXPANDER
+  return Supla::IoExpander::getButtonByChannelNumber(channel);
+#else
+  return nullptr;
+#endif
+}
+
+uint8_t oledPanelChannel(uint8_t function) {
+  for (uint16_t number = 0; number < SUPLA_CHANNELMAXCOUNT; ++number)
+    if (gridButton(number) && getButtonFunctionByChannel(number) == function) return number;
+  return 255;
+}
+
+bool gridChannel(Supla::Channel* channel, bool inputs) {
+  if (!inputs) return channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
+  return channel->getChannelType() == SUPLA_CHANNELTYPE_SENSORNO ||
+      (channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER &&
+       gridButton(channel->getChannelNumber()));
+}
+
 bool isOledScreenHidden(int screen) {
   return screen >= 0 && screen < OLED_MAX_FRAMES && (oledConfig.hiddenScreens & (1U << screen));
 }
@@ -160,6 +184,7 @@ void SuplaOled::displayUiSignal(OLEDDisplay* display) {
 }
 
 void SuplaOled::msOverlay(OLEDDisplay* display, OLEDDisplayUiState* state) {
+  if (state->currentFrame < frameCount && oled[state->currentFrame].gridType) return;
   displayUiSuplaClock(display);
   displayUiSignal(display);
   displayRelay(display, state);
@@ -801,8 +826,18 @@ void SuplaOled::bindThermostatButtons() {
   }
 
   for (uint8_t index = 0; index < 3; ++index) {
-    if (!panelBound[index])
-      bindPanelButton(static_cast<ButtonFunction>(BUTTON_FUNCTION_PANEL_MINUS + index), cm.panelButtons[index]);
+    if (panelBound[index]) continue;
+    const auto function = static_cast<ButtonFunction>(BUTTON_FUNCTION_PANEL_MINUS + index);
+    auto button = gridButton(oledPanelChannel(function));
+    if (!button) button = cm.panelButtons[index];
+    if (button) {
+      button->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
+      if (button->getMaxMulticlickValue() < 10)
+        button->setMulticlickTime(0);
+      button->setHoldTime(function == BUTTON_FUNCTION_PANEL_OK ? 1000 : 500);
+      button->repeatOnHoldEvery(function == BUTTON_FUNCTION_PANEL_OK ? 0 : 200);
+      bindPanelButton(function, button);
+    }
   }
 #endif
 }
@@ -825,14 +860,117 @@ uint8_t SuplaOled::getAvailableScreenCount() {
 }
 
 int SuplaOled::getScreenChannel(uint8_t screen) {
-  return screen < OLED_MAX_FRAMES ? screenChannels[screen] : -1;
+  if (screen >= OLED_MAX_FRAMES) return -1;
+  if (screenChannels[screen] == 255) return -1;
+  if (screenChannels[screen] == 254) return -2;
+  if (screenChannels[screen] == 253) return -3;
+  return screenChannels[screen];
+}
+
+void SuplaOled::displayNetworkInfo(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  state->isIndicatorDrawn = false;
+  display->setColor(WHITE);
+  display->setTextAlignment(TEXT_ALIGN_CENTER);
+  display->setFont(ArialMT_Win1250_Plain_16);
+  display->drawString(x + display->getWidth() / 2, y + 2, "SUPLA");
+  display->setFont(ArialMT_Win1250_Plain_10);
+  const char* interface = "Offline";
+  char address[17] = "No IP";
+  for (auto network = Supla::Network::FirstInstance(); network; network = Supla::Network::NextInstance(network)) {
+    if (!network->isReady() || !network->getIP()) continue;
+    const IPAddress ip(network->getIP());
+    snprintf(address, sizeof(address), display->getWidth() > 64 ? "%u.%u.%u.%u" : "%u.%u.\n%u.%u",
+             ip[0], ip[1], ip[2], ip[3]);
+    interface = network->getIntfType() == Supla::Network::IntfType::Ethernet ? "LAN" : "Wi-Fi";
+    break;
+  }
+  display->drawString(x + display->getWidth() / 2, y + 18, interface);
+  display->drawString(x + display->getWidth() / 2, y + 28, address);
+}
+
+void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
+  state->isIndicatorDrawn = false;
+  const auto &frame = oled[state->currentFrame];
+  const bool inputs = frame.gridType == 2;
+  const uint8_t columns = display->getWidth() >= 128 ? 8 : 4;
+  const uint8_t rows = display->getHeight() >= 64 ? 4 : 3;
+  const uint8_t capacity = columns * rows;
+  const int cellWidth = display->getWidth() / columns;
+  const int cellHeight = (display->getHeight() - 12) / rows;
+  display->setFont(ArialMT_Win1250_Plain_10);
+  display->setTextAlignment(TEXT_ALIGN_LEFT);
+  display->setColor(WHITE);
+  char text[24];
+  snprintf(text, sizeof(text), "%s / %u", inputs ? "IN" : "OUT",
+           frame.gridOffset / capacity + 1);
+  const char* title = frame.screenIndex < OLED_MAX_FRAMES ? oledConfig.text[frame.screenIndex] : "";
+  display->drawString(x, y, title[0] ? title : text);
+  uint16_t index = 0;
+  for (auto element = Supla::Element::begin(); element; element = element->next()) {
+    auto channel = element->getChannel();
+    if (!channel || !gridChannel(channel, inputs)) continue;
+    const uint16_t number = ++index;
+    if (number <= frame.gridOffset || number > frame.gridOffset + capacity) continue;
+    const uint8_t cell = number - frame.gridOffset - 1;
+    bool active = channel->getValueBool();
+    if (inputs && channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER) {
+      const auto buttonState = gridButton(channel->getChannelNumber())->getLastState();
+      active = buttonState == Supla::Control::PRESSED || buttonState == Supla::Control::TO_PRESSED;
+    }
+    const int left = x + (cell % columns) * cellWidth;
+    const int top = y + 12 + (cell / columns) * cellHeight;
+    display->setColor(WHITE);
+    if (active) display->fillRect(left, top, cellWidth - 1, cellHeight - 1);
+    else display->drawRect(left, top, cellWidth - 1, cellHeight - 1);
+    display->setColor(active ? BLACK : WHITE);
+    uint16_t label = number;
+#ifdef SUPLA_IO_EXPANDER
+    if (!inputs) {
+      for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+        const auto pin = Supla::IoExpander::getPinConfig(i);
+        if (!pin) break;
+        if (pin->function == Supla::IoExpander::PIN_RELAY &&
+            pin->suplaChannel == channel->getChannelNumber() && pin->group) {
+          label = pin->group;
+          break;
+        }
+      }
+    }
+#endif
+    snprintf(text, sizeof(text), "%u", label);
+    display->drawString(left + 1, top - 1, text);
+  }
+  display->setColor(WHITE);
 }
 
 void SuplaOled::collectFrames() {
   frameCount = 0;
   for (uint8_t i = 0; i < MAX_FRAMES; ++i)
     oled[i] = {};
+#ifdef SUPLA_HVAC
   uint8_t nrRelay = 0;
+#endif
+  if ((oledConfig.channelView & OLED_OVERVIEW) != 0) {
+    frames[frameCount] = displayNetworkInfo;
+    oled[frameCount].gridType = 3;
+    oled[frameCount].channelSensor = 253;
+    ++frameCount;
+    const uint8_t capacity = oledType == OLED_SSD1306_0_66 ? 12 : 32;
+    for (uint8_t type = 1; type <= 2; ++type) {
+      uint16_t count = 0;
+      for (auto element = Supla::Element::begin(); element; element = element->next()) {
+        auto channel = element->getChannel();
+        if (channel && gridChannel(channel, type == 2)) ++count;
+      }
+      for (uint16_t offset = 0; offset < count && frameCount < OLED_MAX_FRAMES; offset += capacity) {
+        frames[frameCount] = displayChannelGrid;
+        oled[frameCount].gridType = type;
+        oled[frameCount].gridOffset = offset;
+        oled[frameCount].channelSensor = type == 1 ? 255 : 254;
+        ++frameCount;
+      }
+    }
+  }
 
   for (uint8_t pass = 0; pass < 2; ++pass) {
     for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
@@ -994,18 +1132,25 @@ void SuplaOled::onInit() {
 
   // Wybór magistrali I2C
   HW_I2C i2cBus = I2C_ONE;
+  long i2cFrequency = 700000;
+#ifdef SUPLA_SECOND_I2C
+  if (oledConfig.channelView & OLED_BUS_2) {
+    i2cBus = I2C_TWO;
+    i2cFrequency = 100000;
+  }
+#endif
 
   switch (oledConfig.type) {
     case OLED_SSD1306_0_96:
-      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
+      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus, i2cFrequency);
       oledType = OLED_SSD1306_0_96;
       break;
     case OLED_SH1106_1_3:
-      display = new SH1106Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus);
+      display = new SH1106Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus, i2cFrequency);
       oledType = OLED_SH1106_1_3;
       break;
     case OLED_SSD1306_0_66:
-      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_64_48, i2cBus);
+      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_64_48, i2cBus, i2cFrequency);
       oledType = OLED_SSD1306_0_66;
       break;
     default:
@@ -1043,6 +1188,7 @@ void SuplaOled::onInit() {
 
 
   bindThermostatButtons();
+
 
   // Brak kanałów → pusty ekran
   if (frameCount == 0) {
@@ -1098,12 +1244,20 @@ void SuplaOled::iterateAlways() {
   // tryb konfiguracji
   int currentStatus = SuplaDevice.getCurrentStatus();
   if (!uiInitialized) {
-    if (currentStatus != STATUS_REGISTERED_AND_READY)
+    if (currentStatus != STATUS_REGISTERED_AND_READY && currentStatus != STATUS_NETWORK_DISCONNECTED)
       return;
 
     initializeDisplay();
     if (!uiInitialized)
       return;
+  }
+
+  if (currentStatus == STATUS_NETWORK_DISCONNECTED) {
+    panelState = PanelState::Browse;
+    panelActive = false;
+    if (!isDisplayEnabled()) enableDisplay(true);
+    displayUiSuplaStatus(display);
+    return;
   }
 
   if (currentStatus == STATUS_CONFIG_MODE) {
@@ -1129,7 +1283,7 @@ void SuplaOled::iterateAlways() {
   int screenTime = oledConfig.screenTime;        // w sekundach
 
   // automatyczne wyłączanie podświetlenia
-  if (currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_NETWORK_DISCONNECTED || currentStatus == STATUS_INITIALIZED ||
+  if (currentStatus == STATUS_REGISTERED_AND_READY || currentStatus == STATUS_INITIALIZED ||
       currentStatus == STATUS_REGISTER_IN_PROGRESS) {
     const uint32_t now = millis();
     if (panelState == PanelState::Browse && backlightTime != 0 && now - timeLastChangeOled >= static_cast<uint32_t>(backlightTime) * 1000 && this->isDisplayEnabled()) {
@@ -1190,7 +1344,12 @@ void SuplaOled::handlePanelAction(int event, int action) {
     return;
   panelActive = true;
   panelLastInput = now;
+  const bool wasDisplayEnabled = isDisplayEnabled();
   enableDisplay(true);
+  if (!wasDisplayEnabled) {
+    timeLastChangeFrame = now;
+    return;
+  }
 
   if (action == OLED_PANEL_OK_LONG) {
     ui->switchToFrame(ui->getUiState()->currentFrame);
@@ -1498,6 +1657,55 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     });
   });
 
+#ifdef SUPLA_SECOND_I2C
+  sender->labeledField("oled_i2c_bus", "I2C bus", [&]() {
+    sender->selectInput("oled_i2c_bus", "oled_i2c_bus", [&]() {
+      sender->selectOption(0, "I2C 1", !(oledConfig.channelView & OLED_BUS_2));
+      sender->selectOption(1, "I2C 2", oledConfig.channelView & OLED_BUS_2);
+    });
+  });
+#endif
+
+  const char* buttonKeys[] = {"oled_panel_minus", "oled_panel_plus", "oled_panel_ok"};
+  const char* buttonLabels[] = {"OLED Minus", "OLED Plus", "OLED Menu / OK"};
+  for (uint8_t role = 0; role < 3; ++role) {
+    const uint8_t selected = oledPanelChannel(BUTTON_FUNCTION_PANEL_MINUS + role);
+    sender->labeledField(buttonKeys[role], buttonLabels[role], [&]() {
+      sender->selectInput(buttonKeys[role], buttonKeys[role], [&]() {
+        sender->selectOption(255, "None", selected == 255);
+        for (uint16_t number = 0; number < SUPLA_CHANNELMAXCOUNT; ++number) {
+          if (!gridButton(number)) continue;
+          char label[64];
+          snprintf(label, sizeof(label), "Button - Channel #%u", number);
+#ifdef SUPLA_BUTTON
+          for (uint8_t i = 0; i < config.channelCount; ++i) {
+            const auto &channel = config.channels[i];
+            if (channel.type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+              const uint8_t count = getLadderButtonCount(channel.gpio);
+              if (number >= channel.suplaChannelNumber && number < channel.suplaChannelNumber + count)
+                snprintf(label, sizeof(label), "GPIO %d / button %u - Channel #%u", channel.gpio,
+                         number - channel.suplaChannelNumber + 1, number);
+            } else if (channel.suplaChannelNumber == number) {
+              snprintf(label, sizeof(label), "GPIO %d - Channel #%u", channel.gpio, number);
+            }
+          }
+#endif
+#ifdef SUPLA_IO_EXPANDER
+          for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+            const auto pin = Supla::IoExpander::getPinConfig(i);
+            if (!pin) break;
+            if (pin->function == Supla::IoExpander::PIN_BUTTON && pin->suplaChannel == number)
+              snprintf(label, sizeof(label), "Expander %u / P%u - Channel #%u",
+                       pin->deviceSlot + 1, pin->pin, number);
+          }
+#endif
+          sender->selectOption(number, label, selected == number);
+        }
+      });
+    });
+
+  }
+
   sender->labeledField("oled_backlight", "Backlight time (s)", [&]() {
     sender->numberInput("oled_backlight", {0, 65535, oledConfig.backlightTime, 1});
   });
@@ -1509,15 +1717,25 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
   auto screens = sender->tag("div");
   screens.attr("class", "box").close();
+  sender->tag("h3").body("OLED Screens");
+  sender->labeledField("oled_channel_view", "Channel view", [&]() {
+    sender->selectInput("oled_channel_view", "oled_channel_view", [&]() {
+      sender->selectOption(0, "Detailed", (oledConfig.channelView & OLED_OVERVIEW) == 0);
+      sender->selectOption(1, "Overview", (oledConfig.channelView & OLED_OVERVIEW) != 0);
+    });
+  });
   const uint8_t screenCount = SuplaOled::getAvailableScreenCount();
   if (screenCount != 0) {
-    sender->tag("h3").body("OLED Screens");
     for (uint8_t i = 0; i < screenCount; i++) {
       const uint8_t slot = i;
       char name[32];
       snprintf_P(name, sizeof(name), PSTR("oled_text_%u"), slot);
       char label[32];
       snprintf_P(label, sizeof(label), PSTR("Screen %u - Channel #%d"), i + 1, SuplaOled::getScreenChannel(i));
+      if (SuplaOled::getScreenChannel(i) < 0)
+        snprintf(label, sizeof(label), "Screen %u - %s", i + 1,
+                 SuplaOled::getScreenChannel(i) == -3 ? "Network" :
+                 (SuplaOled::getScreenChannel(i) == -1 ? "Outputs" : "Inputs"));
       sender->labeledField(name, label, [&]() {
         char text[TEXT_BUF_SIZE] = {};
         strlcpy(text, oledConfig.text[slot], sizeof(text));
@@ -1537,6 +1755,39 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 }
 
 bool OledParameter::handleResponse(const char* key, const char* value) {
+  const char* panelKeys[] = {"oled_panel_minus", "oled_panel_plus", "oled_panel_ok"};
+  for (uint8_t role = 0; role < 3; ++role) {
+    if (strcmp(key, panelKeys[role]) != 0) continue;
+    char* end = nullptr;
+    const long number = strtol(value, &end, 10);
+    if (end == value || *end || number < 0 || number > 255 ||
+        (number != 255 && (number >= SUPLA_CHANNELMAXCOUNT || !gridButton(number)))) return false;
+    return setButtonFunctionByChannel(number, BUTTON_FUNCTION_PANEL_MINUS + role);
+  }
+
+#ifdef SUPLA_SECOND_I2C
+  if (strcmp(key, "oled_i2c_bus") == 0) {
+    if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0) return false;
+    const uint8_t group = value[0] == '1' ? 2 : 1;
+    if (getChannelGpio(CHANNEL_I2C_SDA, group) == 255 ||
+        getChannelGpio(CHANNEL_I2C_SCL, group) == 255) {
+      return false;
+    }
+    oledConfig.channelView = (oledConfig.channelView & ~OLED_BUS_2) |
+                            (group == 2 ? OLED_BUS_2 : 0);
+    saveOLEDConfig();
+    return true;
+  }
+#endif
+
+  if (strcmp(key, "oled_channel_view") == 0) {
+    if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0) return false;
+    oledConfig.channelView = (oledConfig.channelView & ~OLED_OVERVIEW) |
+                            (value[0] == '1' ? OLED_OVERVIEW : 0);
+    saveOLEDConfig();
+    return true;
+  }
+
   if (strncmp(key, "oled_show_", 10) == 0) {
     char* end = nullptr;
     const long screen = strtol(key + 10, &end, 10);
@@ -1621,6 +1872,7 @@ void OledParameter::saveOLEDConfig() {
   blob.backlightTime = oledConfig.backlightTime;
   blob.screenTime = oledConfig.screenTime;
   blob.hiddenScreens = oledConfig.hiddenScreens;
+  blob.channelView = oledConfig.channelView;
 
   for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
     strlcpy(blob.text[i], oledConfig.text[i], sizeof(blob.text[i]));
@@ -1628,7 +1880,7 @@ void OledParameter::saveOLEDConfig() {
 
   cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob));
 
-  cfg->saveWithDelay(5000);
+  cfg->saveWithDelay(500);
 }
 
 void OledParameter::loadOLEDConfig() {
@@ -1638,7 +1890,9 @@ void OledParameter::loadOLEDConfig() {
 
   OledConfigBlob blob{};
 
-  if (!cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&blob), sizeof(blob))) {
+  const int storedSize = cfg->getBlobSize(kOledConfigKey);
+  if (storedSize != sizeof(blob) ||
+      !cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&blob), sizeof(blob))) {
     return;
   }
 
@@ -1647,6 +1901,7 @@ void OledParameter::loadOLEDConfig() {
   oledConfig.backlightTime = blob.backlightTime;
   oledConfig.screenTime = blob.screenTime;
   oledConfig.hiddenScreens = blob.hiddenScreens;
+  oledConfig.channelView = blob.channelView & (OLED_OVERVIEW | OLED_BUS_2);
 
   for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
     strlcpy(oledConfig.text[i], blob.text[i], sizeof(oledConfig.text[i]));
@@ -1657,6 +1912,7 @@ void OledParameter::loadOLEDConfig() {
 
 void OledParameter::initOledConfig() {
   oledConfig.hiddenScreens = 0;
+  oledConfig.channelView = 0;
   oledConfig.type = OLED_SH1106_1_3;
   oledConfig.brightness = OLED_DEFAULT_BRIGHTNESS;
   oledConfig.backlightTime = OLED_DEFAULT_BACKLIGHT;

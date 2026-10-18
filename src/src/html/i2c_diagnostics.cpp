@@ -29,27 +29,62 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
   box.attr("class", "box").close();
   sender->tag("h3").body("I2C Diagnostics");
   char pins[48];
+#ifdef SUPLA_SECOND_I2C
+  snprintf(pins, sizeof(pins), "I2C 1 — SDA: GPIO %d, SCL: GPIO %d", cm.sdaPin, cm.sclPin);
+#else
   snprintf(pins, sizeof(pins), "SDA: GPIO %d, SCL: GPIO %d", cm.sdaPin, cm.sclPin);
+#endif
   sender->tag("p").body(pins);
+#ifdef SUPLA_SECOND_I2C
+  const uint8_t secondSda = getChannelGpio(CHANNEL_I2C_SDA, 2);
+  const uint8_t secondScl = getChannelGpio(CHANNEL_I2C_SCL, 2);
+  if (secondSda != 255 && secondScl != 255) {
+    snprintf(pins, sizeof(pins), "I2C 2 — SDA: GPIO %u, SCL: GPIO %u", secondSda, secondScl);
+    sender->tag("p").body(pins);
+  }
+#endif
   auto form = sender->tag("form");
-  form.attr("id", "i2c-scan").attr("method", "post").attr("action", getUrl()).close();
+  form.attr("id", "i2c-scan").attr("method", "post").attr("action", getUrl());
+  form.attr("data-primary", cm.sdaPin >= 0 && cm.sclPin >= 0 ? "1" : "0");
+#ifdef SUPLA_SECOND_I2C
+  form.attr("data-secondary", secondSda != 255 && secondScl != 255 ? "1" : "0");
+#endif
+  form.close();
   sender->sendCsrfField();
+#ifdef SUPLA_SECOND_I2C
+  const bool scanUnavailable = (cm.sdaPin < 0 || cm.sclPin < 0) &&
+      (secondSda == 255 || secondScl == 255);
+#else
+  const bool scanUnavailable = cm.sdaPin < 0 || cm.sclPin < 0;
+#endif
   sender->tag("button").attr("type", "submit")
-      .attrIf("disabled", cm.sdaPin < 0 || cm.sclPin < 0).body("Scan I2C");
+      .attrIf("disabled", scanUnavailable).body("Scan I2C");
   form.end();
   sender->sendStatic(PSTR("<div id='i2c-result' hidden>"
-      "<p>Detected devices: <span id='i2c-count'>0</span></p><div id='i2c-addresses'></div></div>"
+      "<div id='i2c-addresses'></div></div>"
       "<p id='i2c-error' hidden>I2C scan failed.</p><script>"
       "document.getElementById('i2c-scan').onsubmit=async function(e){e.preventDefault();"
-      "let b=this.querySelector('button'),n=document.getElementById('i2c-count'),"
-      "d=document.getElementById('i2c-addresses'),err=document.getElementById('i2c-error'),c=0,"
-      "f=new URLSearchParams(new FormData(this));"
-      "b.disabled=true;err.hidden=true;d.innerHTML='';n.textContent='0';"
+      "let b=this.querySelector('button'),"
+      "d=document.getElementById('i2c-addresses'),err=document.getElementById('i2c-error'),"
+      "f=new URLSearchParams(new FormData(this)),buses=[];"
+      "if(this.dataset.primary==='1')buses.push(0);"
+      "if(this.dataset.secondary==='1')buses.push(1);"
+      "b.disabled=true;err.hidden=true;d.innerHTML='';"
       "document.getElementById('i2c-result').hidden=false;"
+      "try{for(let bus of buses){"
+      "let h=document.createElement('h4'),v=document.createElement('div');"
+      "v.style.cssText='margin:12px 0;padding:12px;border:1px solid #888;border-radius:6px';"
+      "h.textContent='I2C '+(bus+1);v.append(h);d.append(v);"
+      "let count=document.createElement('p'),found=0;count.textContent='Scanning...';v.append(count);"
+      "if(bus===1)f.set('i2c_bus','1');else f.delete('i2c_bus');"
       "try{for(let a=8;a<120;a++){f.set('i2c_scan',a);"
       "let r=await fetch(this.action,{method:'POST',body:f});"
-      "if(!r.ok||(r.headers.get('Content-Type')||'').indexOf('text/html')!==0)throw Error();"
-      "let t=await r.text();if(t){d.insertAdjacentHTML('beforeend',t);n.textContent=++c}}"
+      "if(!r.ok)throw Error('HTTP '+r.status+': '+(await r.text()));"
+      "if((r.headers.get('Content-Type')||'').indexOf('text/html')!==0)throw Error('Unexpected response');"
+      "let t=await r.text();if(t){v.insertAdjacentHTML('beforeend',t);"
+      "count.textContent='Detected devices: '+(++found)}}"
+      "count.textContent=found?'Scan complete. Detected devices: '+found:'Scan complete. No devices found.';"
+      "}catch(e){count.textContent='Scan failed. Detected before error: '+found+'. '+e.message;}}"
       "}catch(e){err.hidden=false}finally{b.disabled=false}};</script>"));
   box.end();
 }
@@ -57,33 +92,63 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
 bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
   auto srv = server->getServerPtr();
   const unsigned int address = ::stringToUInt(srv->arg("i2c_scan").c_str());
-  if (srv->args() != 2 || srv->argName(0) != "csrf" ||
+  uint8_t bus = 0;
+  unsigned int expectedArgs = 2;
+#ifdef SUPLA_SECOND_I2C
+  if (srv->hasArg("i2c_bus")) {
+    if (srv->arg("i2c_bus") != "0" && srv->arg("i2c_bus") != "1") {
+      srv->send(400, "text/plain", "Invalid I2C bus");
+      return true;
+    }
+    bus = srv->arg("i2c_bus") == "1" ? 1 : 0;
+    ++expectedArgs;
+  }
+#endif
+  if (srv->args() != expectedArgs || srv->argName(0) != "csrf" ||
       !server->isCsrfTokenValid(srv->arg(0).c_str()) || address < 0x08 || address > 0x77) {
     srv->send(400, "text/plain", "Invalid scan request");
     return true;
   }
-  if (cm.sdaPin < 0 || cm.sclPin < 0) {
+  int sda = cm.sdaPin, scl = cm.sclPin;
+  TwoWire *wire = &Wire;
+#ifdef SUPLA_SECOND_I2C
+  if (bus == 1) {
+    sda = getChannelGpio(CHANNEL_I2C_SDA, 2);
+    scl = getChannelGpio(CHANNEL_I2C_SCL, 2);
+    wire = &Wire1;
+  }
+#endif
+  if (sda < 0 || scl < 0 || sda == 255 || scl == 255) {
     srv->send(503, "text/plain", "I2C is not configured");
     return true;
   }
   uint8_t result;
   {
     Supla::AutoLock lock(SuplaDevice.getTimerAccessMutex());
-    Wire.beginTransmission(static_cast<uint8_t>(address));
-    result = Wire.endTransmission();
+#ifdef SUPLA_SECOND_I2C
+    if (bus == 1 && !wire->begin(sda, scl)) {
+      srv->send(503, "text/plain", "I2C 2 is unavailable");
+      return true;
+    }
+#endif
+    wire->beginTransmission(static_cast<uint8_t>(address));
+    result = wire->endTransmission();
   }
   if (result != 0 && result != 2) {
-    srv->send(503, "text/plain", "I2C scan failed");
+    char error[80];
+    snprintf(error, sizeof(error), "I2C %u, address 0x%02X: transmission error %u",
+             bus + 1, address, result);
+    srv->send(503, "text/plain", error);
     return true;
   }
   Supla::EspSender sender(srv);
   if (result != 0) return true;
   const char *name = nullptr;
 #ifdef SUPLA_IO_EXPANDER
-  name = Supla::IoExpander::configuredDeviceName(address);
+  name = Supla::IoExpander::configuredDeviceName(address, bus);
 #endif
 #ifdef SUPLA_I2C_SENSOR_UI
-  for (uint8_t i = 0; !name && i < MAX_I2C_SENSORS; ++i) {
+  for (uint8_t i = 0; bus == 0 && !name && i < MAX_I2C_SENSORS; ++i) {
     if (!config.i2cSensors[i].enabled) continue;
     for (uint8_t j = 0; j < i2cSensorListCount; ++j) {
       if (config.i2cSensors[i].type == i2cSensorList[j].type && address == i2cSensorList[j].address) {

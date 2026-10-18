@@ -21,12 +21,20 @@
 
 namespace {
 void configureConfigGesture(Supla::Control::Button *button) {
+  button->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
   auto cfg = Supla::Storage::ConfigInstance();
   uint8_t hold = 0;
-  if (!cfg || button->isCentral() || !cfg->getUInt8("cfg_hold", &hold) || hold != 1)
+  if (button->isCentral())
     return;
-  button->configureAsConfigButton(&SuplaDevice);
-  button->repeatOnHoldEvery(0);
+  if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
+    button->setHoldTime(5000);
+    button->addAction(Supla::ENTER_CONFIG_MODE, &SuplaDevice, Supla::ON_HOLD, true);
+    button->repeatOnHoldEvery(0);
+  } else {
+    button->addAction(Supla::ENTER_CONFIG_MODE, &SuplaDevice, Supla::ON_CLICK_10, true);
+  }
+  button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET, &SuplaDevice, Supla::ON_CLICK_1, true);
+  button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET, &SuplaDevice, Supla::ON_LONG_CLICK_1, true);
 }
 }
 #endif
@@ -1070,11 +1078,8 @@ void ChannelManager::initHlw8012() {
 
 #ifdef SUPLA_I2C
 void ChannelManager::initI2C() {
-  if (sdaPin < 0 || sclPin < 0)
-    return;
-
 #ifndef SUPLA_IO_EXPANDER
-  Wire.begin(sdaPin, sclPin);
+  if (sdaPin >= 0 && sclPin >= 0) Wire.begin(sdaPin, sclPin);
 #endif
 
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -1083,6 +1088,13 @@ void ChannelManager::initI2C() {
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;
+    if (sdaPin < 0 || sclPin < 0) {
+#ifdef SUPLA_OLED
+      if (cfg.type != I2C_OLED) continue;
+#else
+      continue;
+#endif
+    }
 
     const I2CSensorDesc *desc = nullptr;
 
@@ -1149,9 +1161,17 @@ void ChannelManager::initI2C() {
 #endif
 
 #ifdef SUPLA_OLED
-      case I2C_OLED:
-        new SuplaOled(sdaPin, sclPin);
+      case I2C_OLED: {
+        uint8_t group = 1;
+#ifdef SUPLA_SECOND_I2C
+        if (oledConfig.channelView & OLED_BUS_2) group = 2;
+#endif
+        const uint8_t oledSda = getChannelGpio(CHANNEL_I2C_SDA, group);
+        const uint8_t oledScl = getChannelGpio(CHANNEL_I2C_SCL, group);
+        if (oledSda != 255 && oledScl != 255)
+          new SuplaOled(oledSda, oledScl);
         break;
+      }
 #endif
       case I2C_SENSOR_NONE:
         break;
