@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "i2c_sensor_parameter.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"

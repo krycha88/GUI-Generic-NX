@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "gpio_board_profiles.h"
 
 #if defined(ARDUINO_ESP8266_GENERIC)

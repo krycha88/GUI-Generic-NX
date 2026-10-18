@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #ifndef SUPLA_GUI_ZIGBEE_SUBDEVICE_H
 #define SUPLA_GUI_ZIGBEE_SUBDEVICE_H
 

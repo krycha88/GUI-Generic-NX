@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #ifdef SUPLA_BL0939
 #include "BL0939.h"
 #include <math.h>

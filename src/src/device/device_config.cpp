@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "device_config.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"

@@ -33,6 +33,27 @@ intentionally strict to keep context, token usage, and the change set small.
 * Do not add comments, documentation, tests, or logging unless needed for the
   requested behavior or explicitly requested.
 
+## Copyright and licensing
+
+* Add SPDX copyright and license headers to every new project-authored source
+  file. The project's default license is `GPL-3.0-or-later`; see `LICENSING.md`.
+  For new C/C++ files, use the actual author and applicable year, for example:
+
+  ```cpp
+  // SPDX-FileCopyrightText: 2026 krycha88
+  // SPDX-License-Identifier: GPL-3.0-or-later
+  ```
+
+* Use the file format's valid comment syntax (`#` for Python or shell scripts).
+  Preserve shebangs and encoding declarations. For formats without comments,
+  such as JSON, use an adjacent `.license` file or scoped REUSE annotations.
+* Preserve existing copyright holders, years and license grants. Do not
+  replace them with the example above or guess authorship, dates or licenses.
+  Third-party code, copied fragments, fonts and icons retain their own terms.
+* Do not edit third-party libraries or generated files just to add the project
+  header. If provenance is unresolved, record the exception in
+  `THIRD_PARTY_NOTICES.md` instead of asserting a new license over it.
+
 ## Embedded requirements
 
 * Never use `delay()` or blocking `while` loops.
@@ -232,8 +253,12 @@ When implementing a new sensor or feature:
 
 * Check the existing allocation and validation mechanisms in
   `src/src/device/device_config.h` before adding local channel logic.
-* For GPIO-managed sensors, use `ChannelConfig` as the sole source of GPIO
-  assignments and channel numbers. Do not duplicate them in sensor storage;
+* Add new GPIO assignments and functions through the existing GPIO Parameters
+  mechanism, reusing its validation and saving path. Do not create separate
+  pin configuration fields on feature pages or new persistent pin storage
+  in feature-specific structures, keys or blobs.
+* For all GPIO-managed features, use `ChannelConfig` as the sole source of GPIO
+  assignments and channel numbers. Do not duplicate them in feature storage;
   a runtime snapshot for hardware/ISR use is allowed.
 * Reuse `findFreeSensorChannel()` / `findLowestFreeSuplaChannel()` for allocation
   and `isSuplaChannelRangeAvailable()` where a conflict check is required.

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "channel_manager.h"
 #ifdef SUPLA_ULTRASONIC
 #include "../sensor/UltrasonicSensor.h"

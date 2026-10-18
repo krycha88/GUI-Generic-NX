@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "../network/flash_web.h"
 #include "custom_html_generator.h"
 #include "web_message.h"

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "improv_serial.h"
 
 #ifdef SUPLA_IMPROV_SERIAL

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 // https://github.com/esphome/esphome/blob/dev/esphome/components/improv_serial/improv_serial_component.cpp
 #ifdef SUPLA_IMPROV_SERIAL

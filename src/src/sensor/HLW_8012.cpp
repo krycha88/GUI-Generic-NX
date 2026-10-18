@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: krycha88
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 #include "../network/flash_web.h"
 /*
   Copyright (C) krycha88

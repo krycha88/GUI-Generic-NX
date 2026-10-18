@@ -1,5 +1,13 @@
 # SuplaDeviceGUI user manual
 
+## License
+
+Project-authored code in this revision is licensed under **GPL-3.0-or-later**.
+Third-party libraries and embedded assets retain their applicable terms.
+See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
+release requirements and outstanding provenance questions.
+
 ## AHT10 temperature and humidity
 
 Enable `-D SUPLA_AHT10`; SuplaDevice uses the `Adafruit AHTX0` library.

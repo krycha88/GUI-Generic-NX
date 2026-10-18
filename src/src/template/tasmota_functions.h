@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 
 //https://github.com/arendst/Tasmota/blob/development/tasmota/include/tasmota_template.h

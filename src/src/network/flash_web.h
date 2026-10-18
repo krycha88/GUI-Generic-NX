@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #pragma once
 #include <Arduino.h>
 #include <supla/network/web_sender.h>

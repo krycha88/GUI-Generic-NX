@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #include "lan_rmii.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)

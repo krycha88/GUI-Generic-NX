@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 #ifdef SUPLA_CSE7761
 #include "CSE_7761.h"
 #include <math.h>
