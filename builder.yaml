@@ -546,6 +546,7 @@ ENERGY_METER:
       alertOn: '<p><strong>Mode triphasé :</strong></p><ol><li>Connecter chaque module séparément et lui attribuer les adresses <code>0x01</code>, <code>0x02</code> et <code>0x03</code>.</li><li>Utiliser l’exemple <code>PZEMChangeAddress</code> de la bibliothèque <code>PZEM-004T-v30</code>.</li><li>Après avoir connecté les modules, sélectionner <code>PZEM TX/RX 3F</code> dans l’interface.</li></ol><p>L’interface ne peut pas modifier les adresses des modules.</p>'
   SUPLA_ADC:
     name: Pomiar analogowy
+    new: true
     desc: 'Włącza pomiar z wejścia ADC jako kanał pomiaru ogólnego SUPLA. Przypisz funkcję ADC Pin w GPIO Parameters, a następnie ustaw interwał, liczbę próbek i dwa punkty kalibracji w I/O Parameters. Każdy punkt łączy surowy odczyt ADC ze znaną wartością wyjściową. Wynik jest przeliczany liniowo; opcjonalnie można ograniczyć go do wartości punktów kalibracji. ESP8266 używa A0, a ESP32 wejść ADC1.'
     defOn: false
     en:
