@@ -13,8 +13,8 @@ jobs:
           - ESP32
 
     steps:
-      #- name: Checkout repo
-      #  uses: actions/checkout@v4
+      - name: Checkout repo
+        uses: actions/checkout@v4
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -34,3 +34,26 @@ jobs:
 
       - name: Build status
         run: echo "✅ Build for ${{ matrix.env }} finished successfully!"
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Publish source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="ci-sources-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          archive="SuplaDeviceGUI-${tag}.zip"
+          git archive --format=zip --prefix=SuplaDeviceGUI/ --output="$archive" "$GITHUB_SHA"
+          gh release create "$tag" "$archive" \
+            --target "$GITHUB_SHA" \
+            --title "SuplaDeviceGUI sources ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Source snapshot for commit ${GITHUB_SHA}. Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
+            --latest=false
