@@ -1055,7 +1055,9 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools'>"));
+  Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools' onsubmit='"
+      "try{var t=this.elements.applyTemplateToChannels;t.value=JSON.stringify(JSON.parse(t.value));}"
+      "catch(e){alert(\"Invalid template JSON: \"+e.message);return false;}'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
 #ifdef SUPLA_IO_EXPANDER
   Supla::sendFlash(sender, PSTR("<h3>Template Import: GPIO or EXPANDERS JSON</h3>"));
