@@ -49,11 +49,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="ci-sources-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          version=$(sed -nE "s/.*BUILD_VERSION='\"([^\"]+)\"'.*/\1/p" platformio.ini | head -n 1)
+          if [ -z "$version" ]; then
+            echo "BUILD_VERSION was not found in platformio.ini"
+            exit 1
+          fi
+          tag="ci-sources-${version}"
           archive="SuplaDeviceGUI-${tag}.zip"
           git archive --format=zip --prefix=SuplaDeviceGUI/ --output="$archive" "$GITHUB_SHA"
           gh release create "$tag" "$archive" \
             --target "$GITHUB_SHA" \
-            --title "SuplaDeviceGUI sources ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --title "SuplaDeviceGUI sources ${version}" \
             --notes "Source snapshot for commit ${GITHUB_SHA}. Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             --latest=false
