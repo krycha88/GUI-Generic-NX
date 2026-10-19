@@ -5,7 +5,7 @@ export only EEPROM user configuration (A) and calibration (C), through typed
 records. Runtime (B), Stage2 (D), raw EEPROM and preambles are excluded. Storage
 locations below describe the current code, not the proposed migrated layout.
 
-Source audit of the current SuplaDeviceGUI application and the SUPLA storage,
+Source audit of the current GUI-Generic-NX application and the SUPLA storage,
 protocol and component implementations it uses. This is a source inventory, not
 a dump of a connected device. Optional rows exist only when the corresponding
 feature is built, instantiated and configured. Unused library examples and other

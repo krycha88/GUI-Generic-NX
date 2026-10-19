@@ -101,7 +101,7 @@ Do not duplicate those settings into the new A/C blob.
 Use an uncompressed streaming `.tar` container with regular files only:
 
 ```text
-SuplaDeviceGUI-backup.tar
+GUI-Generic-NX-backup.tar
   metadata.json
   littlefs/supla-dev.cfg
   littlefs/supla-dev.cfg.bak
@@ -133,7 +133,7 @@ Illustrative `metadata.json` (no actual payload files implied):
 
 ```json
 {
-  "format": "SuplaDeviceGUI-backup",
+  "format": "GUI-Generic-NX-backup",
   "archiveVersion": 2,
   "configurationVersion": 2,
   "recordSchemaVersion": 1,

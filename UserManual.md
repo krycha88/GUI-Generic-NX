@@ -1,4 +1,4 @@
-# SuplaDeviceGUI user manual
+# GUI-Generic-NX user manual
 
 ## License
 
@@ -405,7 +405,7 @@ converted preview. Use dedicated SUPLA channels for temperature and humidity;
 pressure requires a dedicated Zigbee profile and is unavailable in this wizard.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
-`SuplaDevice_ESP32C6_ZIGBEE_4MB` environment. It creates SUPLA temperature/humidity
+`GUI-Generic-NX_ESP32C6_ZIGBEE_4MB` environment. It creates SUPLA temperature/humidity
 channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cluster
 are added as SUPLA ActionTrigger channels after interview and restart.
 Single, double and hold presses map to the corresponding SUPLA actions;

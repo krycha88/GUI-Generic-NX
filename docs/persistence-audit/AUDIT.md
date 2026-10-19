@@ -1,4 +1,4 @@
-﻿# Persistence audit — SuplaDeviceGUI
+﻿# Persistence audit — GUI-Generic-NX
 
 Date: 2026-09-15. Goal: assess reducing `Supla::LittleFsConfig configSupla(2048)` to 1024 without losing configuration. No firmware changes, builds, uploads, or configuration deletions were performed.
 

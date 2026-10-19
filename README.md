@@ -1,8 +1,8 @@
-# SuplaDeviceGUI
+# GUI-Generic-NX
 
 Oprogramowanie dla urządzeń ESP8266 i ESP32 współpracujących z SUPLA, z panelem WWW do konfiguracji połączenia, GPIO i funkcji urządzenia. Projekt korzysta z frameworka Arduino i PlatformIO.
 
-[Instrukcja użytkownika](UserManual.md) · [Wydania i źródła](https://github.com/krycha88/SuplaDeviceGUI/releases) · [Build CI](https://github.com/krycha88/SuplaDeviceGUI/actions/workflows/build-only.yml) · [Zgłaszanie problemów](https://github.com/krycha88/SuplaDeviceGUI/issues)
+[Instrukcja użytkownika](UserManual.md) · [Wydania i źródła](https://github.com/krycha88/GUI-Generic-NX/releases) · [Build CI](https://github.com/krycha88/GUI-Generic-NX/actions/workflows/build-only.yml) · [Zgłaszanie problemów](https://github.com/krycha88/GUI-Generic-NX/issues)
 
 ## Możliwości
 
@@ -24,8 +24,8 @@ Potrzebujesz Git oraz PlatformIO Core lub rozszerzenia PlatformIO IDE do Visual 
 Pobierz repozytorium i otwórz jego katalog jako projekt PlatformIO:
 
 ```sh
-git clone https://github.com/krycha88/SuplaDeviceGUI.git
-cd SuplaDeviceGUI
+git clone https://github.com/krycha88/GUI-Generic-NX.git
+cd GUI-Generic-NX
 ```
 
 Przy instalacji PlatformIO Core przez Python możesz użyć:
@@ -42,14 +42,14 @@ Konfiguracja kompilacji znajduje się w [platformio.ini](platformio.ini). Podsta
 
 | Środowisko | Konfiguracja płytki w projekcie |
 | --- | --- |
-| `SuplaDevice_ESP8266` | `esp8285`, układ pamięci `eagle.flash.4m1m.ld` |
-| `SuplaDevice_ESP32` | `esp32dev`, partycje `partitions/min_spiffs_4mb.csv` |
-| `SuplaDevice_ESP32C3` | `esp32-c3-devkitm-1` |
-| `SuplaDevice_ESP32C5` | `esp32-c5-devkitc-1` |
-| `SuplaDevice_ESP32S2` | `esp32-s2-saola-1` |
-| `SuplaDevice_ESP32S3` | `esp32-s3-devkitc-1` |
-| `SuplaDevice_ESP32C6_ZIGBEE_4MB` | ESP32-C6, wariant Zigbee z pamięcią 4 MB |
-| `SuplaDevice_ESP32C6_ZIGBEE_8MB_OTA` | ESP32-C6, wariant Zigbee z pamięcią 8 MB i aktualizacją OTA |
+| `GUI-Generic-NX_ESP8266` | `esp8285`, układ pamięci `eagle.flash.4m1m.ld` |
+| `GUI-Generic-NX_ESP32` | `esp32dev`, partycje `partitions/min_spiffs_4mb.csv` |
+| `GUI-Generic-NX_ESP32C3` | `esp32-c3-devkitm-1` |
+| `GUI-Generic-NX_ESP32C5` | `esp32-c5-devkitc-1` |
+| `GUI-Generic-NX_ESP32S2` | `esp32-s2-saola-1` |
+| `GUI-Generic-NX_ESP32S3` | `esp32-s3-devkitc-1` |
+| `GUI-Generic-NX_ESP32C6_ZIGBEE_4MB` | ESP32-C6, wariant Zigbee z pamięcią 4 MB |
+| `GUI-Generic-NX_ESP32C6_ZIGBEE_8MB_OTA` | ESP32-C6, wariant Zigbee z pamięcią 8 MB i aktualizacją OTA |
 
 Przed kompilacją sprawdź zgodność płytki, rozmiaru flash i układu partycji ze swoim urządzeniem. Sama nazwa rodziny ESP nie wystarcza do wyboru właściwego obrazu.
 
@@ -73,16 +73,16 @@ Uruchom polecenie dla wybranego środowiska w katalogu projektu.
 ESP8266:
 
 ```sh
-pio run -e SuplaDevice_ESP8266
+pio run -e GUI-Generic-NX_ESP8266
 ```
 
 ESP32:
 
 ```sh
-pio run -e SuplaDevice_ESP32
+pio run -e GUI-Generic-NX_ESP32
 ```
 
-Dla pozostałych wariantów podaj dokładną nazwę środowiska z `platformio.ini`. Polecenie `pio run` bez `-e` korzysta z `default_envs`, obecnie `SuplaDevice_ESP8266`.
+Dla pozostałych wariantów podaj dokładną nazwę środowiska z `platformio.ini`. Polecenie `pio run` bez `-e` korzysta z `default_envs`, obecnie `GUI-Generic-NX_ESP8266`.
 
 Wynikowy obraz aplikacji znajduje się w:
 
@@ -97,7 +97,7 @@ Przy pierwszej kompilacji PlatformIO pobiera wymagane narzędzia i pakiety, wię
 Po podłączeniu zgodnego urządzenia przez USB możesz skompilować i wgrać firmware poleceniem, na przykład dla ESP32:
 
 ```sh
-pio run -e SuplaDevice_ESP32 -t upload
+pio run -e GUI-Generic-NX_ESP32 -t upload
 ```
 
 W razie potrzeby wskaż port przez `--upload-port COM5` lub odpowiednią nazwę portu w swoim systemie. Sposób wejścia w tryb programowania zależy od płytki.
@@ -106,15 +106,15 @@ Po uruchomieniu urządzenia skonfiguruj połączenie sieciowe i SUPLA, a następ
 
 ## Automatyczny build i Releases
 
-Workflow [Build SuplaDeviceGUI CI](.github/workflows/build-only.yml) uruchamia się ręcznie w zakładce **Actions** przez **Run workflow**. Buduje środowiska `SuplaDevice_ESP8266` oraz `SuplaDevice_ESP32`.
+Workflow [Build GUI-Generic-NX CI](.github/workflows/build-only.yml) uruchamia się ręcznie w zakładce **Actions** przez **Run workflow**. Buduje środowiska `GUI-Generic-NX_ESP8266` oraz `GUI-Generic-NX_ESP32`.
 
-Po poprawnym zakończeniu obu kompilacji tworzy wydanie w [Releases](https://github.com/krycha88/SuplaDeviceGUI/releases) z archiwum ZIP źródeł z kompilowanego commita. Tag ma format `ci-sources-<numer uruchomienia>-<numer próby>`, a opis zawiera identyfikator commita i link do przebiegu CI.
+Po poprawnym zakończeniu obu kompilacji tworzy wydanie w [Releases](https://github.com/krycha88/GUI-Generic-NX/releases) z archiwum ZIP źródeł z kompilowanego commita. Tag ma format `ci-sources-<numer uruchomienia>-<numer próby>`, a opis zawiera identyfikator commita i link do przebiegu CI.
 
 Ten workflow publikuje kopię źródeł; obecnie nie dołącza plików firmware do wydania.
 
 ## Zgłaszanie problemów
 
-W [zgłoszeniu](https://github.com/krycha88/SuplaDeviceGUI/issues) podaj model płytki, wielkość flash, nazwę środowiska, wersję lub commit projektu oraz włączone flagi `SUPLA_*`. Przy błędzie kompilacji dołącz polecenie i komunikat błędu. Usuń hasła i inne dane dostępowe przed publikacją konfiguracji lub logów.
+W [zgłoszeniu](https://github.com/krycha88/GUI-Generic-NX/issues) podaj model płytki, wielkość flash, nazwę środowiska, wersję lub commit projektu oraz włączone flagi `SUPLA_*`. Przy błędzie kompilacji dołącz polecenie i komunikat błędu. Usuń hasła i inne dane dostępowe przed publikacją konfiguracji lub logów.
 
 ## Licencja
 

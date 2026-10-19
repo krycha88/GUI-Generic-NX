@@ -4,5 +4,5 @@
 # PlatformIO
 .pio/
 /managed_components
-*.SuplaDevice_ESP32_SINGLE_CORE
+*.GUI-Generic-NX_ESP32_SINGLE_CORE
 /analiz

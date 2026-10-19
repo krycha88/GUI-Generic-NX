@@ -13,9 +13,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - environment: SuplaDevice_ESP32C6_ZIGBEE_4MB
+          - environment: GUI-Generic-NX_ESP32C6_ZIGBEE_4MB
             artifact: ESP32C6-ZIGBEE-4MB
-          - environment: SuplaDevice_ESP32C6_ZIGBEE_8MB_OTA
+          - environment: GUI-Generic-NX_ESP32C6_ZIGBEE_8MB_OTA
             artifact: ESP32C6-ZIGBEE-8MB-OTA
 
     steps:
@@ -56,7 +56,7 @@ jobs:
       - name: Create merged firmware binary
         run: |
           mkdir -p release
-          if [ "${{ matrix.environment }}" = "SuplaDevice_ESP32C6_ZIGBEE_8MB_OTA" ]; then
+          if [ "${{ matrix.environment }}" = "GUI-Generic-NX_ESP32C6_ZIGBEE_8MB_OTA" ]; then
             flash_size=8MB
           else
             flash_size=4MB
@@ -90,7 +90,7 @@ jobs:
       - name: Checkout firmware repository
         uses: actions/checkout@v4
         with:
-          repository: krycha88/SuplaDeviceGUI-Firmware
+          repository: krycha88/GUI-Generic-NX-Firmware
           token: ${{ secrets.FIRMWARE_REPO_TOKEN }}
           path: firmware-repository
 

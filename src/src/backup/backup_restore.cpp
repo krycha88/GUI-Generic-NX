@@ -268,7 +268,7 @@ void BackupRestore::download() {
     if (!LittleFS.exists(kConfigFile)) {
       WebMessage::error("Backup open failed");
     } else {
-      nativeServer->sendHeader("Content-Disposition", "attachment; filename=SuplaDeviceGUI-backup.tar");
+      nativeServer->sendHeader("Content-Disposition", "attachment; filename=GUI-Generic-NX-backup.tar");
       nativeServer->setContentLength(CONTENT_LENGTH_UNKNOWN);
       nativeServer->send(200, "application/x-tar", "");
       bool result = sendExistingArchiveFile(nativeServer, "/custom_ca.pem") &&
