@@ -324,7 +324,21 @@ void Supla::Protocol::EspMqtt::onInit() {
 #endif
       }
     } else {
+#if defined(CONFIG_ESP_TLS_INSECURE) && CONFIG_ESP_TLS_INSECURE && \
+    defined(CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY) &&           \
+    CONFIG_ESP_TLS_SKIP_SERVER_CERT_VERIFY
       SUPLA_LOG_WARNING("MQTT: broker certificate verification is disabled");
+#else
+      // ESP-TLS in the Arduino core is built without insecure mode.
+      SUPLA_LOG_ERROR(
+          "MQTT: TLS without certificate verification is not supported");
+      sdc->addLastStateLog(
+          "MQTT: TLS without certificate verification is not supported");
+      enabled = false;
+      error = true;
+      connectionError = ConnectionError::CERTIFICATE_ERROR;
+      return;
+#endif
     }
   } else {
     mqttCfg.broker.address.transport = MQTT_TRANSPORT_OVER_TCP;

@@ -75,7 +75,9 @@ and **MQTT Settings** at `/mqtt` with its menu link (enabled by default).
 The device connects to the configured broker over TCP or TLS, publishes
 channel states, accepts commands and sends Home Assistant discovery. MQTT can
 run together with SUPLA; its connection state is shown in LAST STATE on the
-home page. TLS without a custom CA uses the ESP certificate bundle. On ESP8266
+home page. TLS without a custom CA uses the ESP certificate bundle. TLS with
+broker certificate verification set to NO is not supported by the ESP32
+Arduino core; the device reports it in LAST STATE and does not connect. On ESP8266
 the flag has no effect yet. Without this flag, the MQTT page and protocol are
 excluded.
 
