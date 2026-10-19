@@ -204,7 +204,7 @@ void CSE_7761::publishSample() {
     if (!meters[i]) continue;
     meters[i]->acceptSample(voltage,
         coefficients.current(i, sample[1 + i]) * currentScale[i],
-        fabs(coefficients.power(i, sample[3 + i])) * powerScale[i],
+        coefficients.power(i, sample[3 + i]) * powerScale[i],
         elapsed <= 2000 ? elapsed : 0);
   }
 }
