@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.18"
+version: "26.10.19"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -663,20 +663,22 @@ OTHER:
       desc: Paramètres de l'appareil -> Liens directs. Permet de récupérer périodiquement des données de mesure à partir d'adresses HTTP et HTTPS.
 INTEGRATIONS:
   SUPLA_MQTT_SETTINGS:
-    name: Ustawienia MQTT
-    desc: Udostępnia stronę MQTT Settings (/mqtt) i jej link w menu Integrations. Nie zmienia działania skonfigurowanego protokołu MQTT.
+    name: Protokół MQTT
+    desc: Połączenie z brokerem MQTT (TCP albo TLS), publikacja stanów kanałów, sterowanie i Home Assistant discovery. Konfiguracja na stronie MQTT Settings (/mqtt) w menu Integrations. Może działać razem z SUPLA. Tylko ESP32.
+    soc:
+      only: [esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3]
     en:
-      name: MQTT Settings
-      desc: Enables the MQTT Settings page (/mqtt) and its link in the Integrations menu. Does not change configured MQTT protocol operation.
+      name: MQTT protocol
+      desc: Connects to an MQTT broker (TCP or TLS), publishes channel states, accepts commands and provides Home Assistant discovery. Configured on the MQTT Settings page (/mqtt) in the Integrations menu. Can run together with SUPLA. ESP32 only.
     es:
-      name: Configuración MQTT
-      desc: Habilita la página MQTT Settings (/mqtt) y su enlace en el menú Integrations. No cambia el funcionamiento del protocolo MQTT configurado.
+      name: Protocolo MQTT
+      desc: Conexión con un broker MQTT (TCP o TLS), publicación de estados de canales, control y Home Assistant discovery. Se configura en la página MQTT Settings (/mqtt) del menú Integrations. Puede funcionar junto con SUPLA. Solo ESP32.
     de:
-      name: MQTT-Einstellungen
-      desc: Aktiviert die Seite MQTT Settings (/mqtt) und ihren Link im Menü Integrations. Der konfigurierte MQTT-Protokollbetrieb bleibt unverändert.
+      name: MQTT-Protokoll
+      desc: Verbindung zu einem MQTT-Broker (TCP oder TLS), Veröffentlichung der Kanalzustände, Steuerung und Home Assistant Discovery. Konfiguration auf der Seite MQTT Settings (/mqtt) im Menü Integrations. Kann zusammen mit SUPLA laufen. Nur ESP32.
     fr:
-      name: Paramètres MQTT
-      desc: Active la page MQTT Settings (/mqtt) et son lien dans le menu Integrations. Ne modifie pas le fonctionnement du protocole MQTT configuré.
+      name: Protocole MQTT
+      desc: Connexion à un broker MQTT (TCP ou TLS), publication de l’état des canaux, commande et Home Assistant discovery. Configuration sur la page MQTT Settings (/mqtt) du menu Integrations. Peut fonctionner avec SUPLA. ESP32 uniquement.
   SUPLA_ZIGBEE:
     name: Zigbee
     desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).

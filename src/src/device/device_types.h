@@ -24,6 +24,10 @@
 #define SUPLA_I2C
 #endif
 
+#if defined(SUPLA_MQTT_SETTINGS) && defined(ARDUINO_ARCH_ESP32)
+#define SUPLA_MQTT
+#endif
+
 #ifdef ARDUINO_ARCH_ESP32
 #include <soc/soc_caps.h>
 #include <esp_idf_version.h>

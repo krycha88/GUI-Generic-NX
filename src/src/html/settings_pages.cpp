@@ -55,7 +55,7 @@ bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlEle
 #endif
     case SettingsPageKind::Gpio: return element == gpio;
     case SettingsPageKind::Supla:
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
     case SettingsPageKind::Mqtt:
 #endif
       return element == protocol;
@@ -80,7 +80,7 @@ bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlEle
 void renderElement(SettingsPageKind kind, Supla::HtmlElement* element, Supla::WebSender* sender, bool collectOnly = false) {
   if (kind == SettingsPageKind::Supla || (kind == SettingsPageKind::General && element == protocol))
     sendSuplaSettings(sender, collectOnly);
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
   else if (kind == SettingsPageKind::Mqtt) MqttSettingsPage::sendSettings(sender, collectOnly);
 #endif
   else element->send(sender);
@@ -225,7 +225,7 @@ SettingsPage::SettingsPage(const char* url, SettingsPageKind kind, Supla::HtmlEl
     wifi = element;
     deviceName = secondary;
   } else if (kind == SettingsPageKind::Supla
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
              || kind == SettingsPageKind::Mqtt
 #endif
   ) {
@@ -249,7 +249,7 @@ void SettingsPage::send(Supla::WebSender* sender) {
       case SettingsPageKind::Ethernet: Supla::sendFlash(sender, PSTR("Ethernet Settings")); break;
 #endif
       case SettingsPageKind::Supla: Supla::sendFlash(sender, PSTR("Supla Settings")); break;
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
       case SettingsPageKind::Mqtt: break;
 #endif
       case SettingsPageKind::Additional: Supla::sendFlash(sender, PSTR("Additional Settings")); break;

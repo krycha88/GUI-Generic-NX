@@ -11,7 +11,7 @@ namespace Html {
 
 enum class SettingsPageKind {
   General, Wifi, Supla,
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
   Mqtt,
 #endif
   Additional, Hvac, Gpio,
