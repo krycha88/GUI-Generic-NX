@@ -70,9 +70,16 @@ Groups and links are generated directly in C++ using registered page URLs;
 menu grouping does not require JavaScript. No persistent configuration is added.
 
 The builder's **Integrations** section groups `SUPLA_MQTT_SETTINGS` and
-`SUPLA_ZIGBEE`. `SUPLA_MQTT_SETTINGS` enables **MQTT Settings** at `/mqtt`
-and its menu link (enabled by default). Without this flag, the MQTT settings
-page and form are excluded; existing MQTT protocol operation is unchanged.
+`SUPLA_ZIGBEE`. On ESP32, `SUPLA_MQTT_SETTINGS` enables the MQTT protocol
+and **MQTT Settings** at `/mqtt` with its menu link (enabled by default).
+The device connects to the configured broker over TCP or TLS, publishes
+channel states, accepts commands and sends Home Assistant discovery. MQTT can
+run together with SUPLA; its connection state is shown in LAST STATE on the
+home page. TLS without a custom CA uses the ESP certificate bundle. TLS with
+broker certificate verification set to NO is not supported by the ESP32
+Arduino core; the device reports it in LAST STATE and does not connect. On ESP8266
+the flag has no effect yet. Without this flag, the MQTT page and protocol are
+excluded.
 
 With the existing `SUPLA_I2C` capability enabled, **Hardware → I2C Diagnostics**
 opens `/i2c-diagnostics` with the running SDA/SCL GPIO assignments and **Scan I2C**.

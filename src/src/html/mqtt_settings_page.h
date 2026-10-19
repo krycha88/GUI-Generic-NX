@@ -3,7 +3,9 @@
 
 #pragma once
 
-#ifdef SUPLA_MQTT_SETTINGS
+#include "../device/device_types.h"
+
+#ifdef SUPLA_MQTT
 #include "settings_pages.h"
 
 namespace Supla {

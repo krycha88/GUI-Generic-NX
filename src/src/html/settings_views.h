@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../device/device_types.h"
 #include <supla/network/html/wifi_parameters.h>
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
@@ -45,6 +46,13 @@ void sendEthernetNetworkAddress(Supla::WebSender* sender);
 class SettingsProtocolParameters : public ProtocolParameters {
  public:
   void send(Supla::WebSender*) override {}
+#ifdef SUPLA_MQTT
+  bool handleResponse(const char* key, const char* value) override;
+  void onProcessingEnd() override;
+
+ private:
+  bool suplaSelected = false;
+#endif
 };
 
 void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly = false);
