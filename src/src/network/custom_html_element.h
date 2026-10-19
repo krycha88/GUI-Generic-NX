@@ -6,6 +6,7 @@
 #include <supla/network/web_sender.h>
 #include <supla/network/html_element.h>
 #include <stdint.h>
+#include "../device/device_types.h"
 
 namespace Supla {
 
@@ -39,7 +40,44 @@ class CustomHtmlElement : public HtmlElement {
   }
 
  private:
-  static constexpr uint8_t MAX_ELEMENTS = 16;
+  static constexpr uint8_t MAX_ELEMENTS = 6
+#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+      + 1
+#endif
+#ifdef SUPLA_MQTT_SETTINGS
+      + 1
+#endif
+#ifdef SUPLA_IO_PARAMETERS
+      + 1
+#endif
+#ifdef SUPLA_HVAC
+      + 1
+#endif
+#ifdef SUPLA_I2C_SENSOR_UI
+      + 1
+#endif
+#ifdef SUPLA_I2C
+      + 1
+#endif
+#ifdef SUPLA_ULTRASONIC
+      + 1
+#endif
+#ifdef SUPLA_IO_EXPANDER
+      + 1
+#endif
+#ifdef SUPLA_OLED
+      + 1
+#endif
+#ifdef SUPLA_ZIGBEE
+      + 1
+#endif
+#ifdef SUPLA_DIRECT_LINKS
+      + 1
+#endif
+#ifdef SUPLA_HLW8012
+      + 1
+#endif
+      ;
 
   const char *url_;
 

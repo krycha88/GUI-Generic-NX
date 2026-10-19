@@ -3,13 +3,7 @@
 
 #pragma once
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER)
-#define SUPLA_GPIO_PARAMETERS
-#endif
-
-#if defined(SUPLA_GPIO_PARAMETERS) || defined(SUPLA_BUTTON) || defined(SUPLA_OUTPUT_PROTECTION) || defined(SUPLA_RGBW) || defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685) || defined(SUPLA_ADC)
-#define SUPLA_IO_PARAMETERS
-#endif
+#include "../device/device_types.h"
 
 #ifdef SUPLA_IO_PARAMETERS
 
