@@ -197,6 +197,140 @@ One screen and the maximum
 screen count still use one existing blob. Appending one byte avoids another key
 and preserves the existing description layout.
 
+## TFT ILI9341 2.8 SPI (ESP32)
+
+`SUPLA_OLED` enables OLED and `SUPLA_TFT_ILI9341` independently enables TFT.
+Either flag enables the shared configuration, channel data and panel buttons;
+TFT does not require `SUPLA_OLED` or the OLED driver libraries. The
+`SuplaDevice_ESP32` environment enables TFT and declares Adafruit ILI9341 1.6.2
+(with Adafruit GFX and BusIO). Touch libraries are ignored. Other environments
+do not enable TFT or declare its dependencies. When disabling TFT in this
+environment, remove its flag and its ILI9341 dependency together.
+
+In **GPIO Parameters**, assign **SPI MOSI**, **SPI SCK**, **TFT CS**, **TFT DC**,
+**TFT RST** and optionally **TFT BL** to unused output pins. Leave BL unassigned
+to keep it unmanaged. Save the GPIO configuration. Open **OLED** (or **TFT**
+when only TFT is enabled), select **ILI9341 2.8 SPI**, and set rotation to
+0, 1, 2 or 3 for 0, 90, 180 or 270 degrees. Save, wait five seconds, and
+restart. TFT does not need an OLED entry in I2C Sensors.
+Only one display backend is active; selecting an OLED restores the I2C path.
+The selection lists only compiled backends. Existing stored settings and the
+`/oled` URL are preserved. If the saved display type is disabled in a new build,
+select an available type, save and restart. A fresh TFT-only configuration
+defaults to ILI9341; OLED-only and combined builds keep the existing OLED default.
+
+Example wiring for an ESP32 DevKit with these GPIOs unused:
+
+| ILI9341 signal | ESP32 GPIO |
+| --- | --- |
+| MOSI / SDI | 23 |
+| SCK / CLK | 18 |
+| CS | 5 |
+| DC | 27 |
+| RST | 26 |
+| BL control (optional) | 25 |
+| GND | GND |
+
+Use 3.3 V logic and power the module according to its board specification.
+BL is an active-high PWM control: use a suitable driver if the module exposes
+the bare backlight LED rather than a logic input. MISO and touch are unused.
+Pins must support output, be distinct, and not be assigned to other configured
+GPIO functions. Classic ESP32 flash GPIOs 6–11 are rejected. Avoid pins reserved
+by your board, flash or PSRAM. Invalid assignments disable TFT at startup.
+
+The display shows two configured channel readings at a time, with the same channel
+values, units, names, visibility settings, Polish fonts and button menu.
+Values use the existing formatting, with a smaller font for long readings.
+Screen time advances by two positions; Screen Selection can select any position.
+No sensor acquisition or conversion is duplicated. There are no touch controls,
+charts or frame animations. Two readings may belong to the same sensor (for
+example temperature and humidity). OLED and TFT each own their rendering,
+value formatting, button bindings and menu state. `display_common` shares SUPLA
+channel data, configuration and button-assignment lookup. OLED overview pages
+are collected by the OLED module; TFT keeps its own two-field presentation.
+TFT uses dark bordered tiles and colored geometric icons selected from the
+channel type. Temperature/humidity screens of a combined sensor get separate
+icons; general-purpose measurements use a neutral indicator. The thermostat
+icon turns orange while active and grey otherwise. Icons are cached separately
+from text updates. Long labels and values are shortened with an ellipsis inside
+the tile; the menu highlights the selected entry without changing its controls.
+The TFT renderer uses one 1,200-byte monochrome
+scratch area for a single field and a 640-byte stack scanline. It keeps no full
+TFT framebuffer. Changed fields are transferred in four logical scanlines per
+iteration without clearing the screen first. Identical fields are skipped.
+Driver startup occurs during initialization and includes the library's reset
+and power-up waits; ongoing refresh is split across iterations.
+
+GPIO assignments use the existing `cfg` storage: five entries plus an optional
+sixth for BL, with no SUPLA channel allocation or increase in blob size.
+MOSI/SCK are bus assignments, not separate copies for each SPI device; CS/DC/RST/BL
+are exclusive controls. LAN-reserved pins remain unavailable: sharing TFT's
+Arduino SPI bus with the W5500 driver's SPI host is not supported here.
+The two-byte `tftConfig` blob stores only its version (1) and rotation.
+Earlier development formats are not supported; they were never released.
+GPIO assignments are read exclusively from `ChannelConfig`.
+No new keys are added; the existing 264-byte
+`oledConfig` remains unchanged. Backup/restore includes `/supla/cfg`,
+`/supla/oledConfig` and `/supla/tftConfig`. SUPLA template IDs 60000 through
+60005 preserve the six GPIO roles on export/import; these are project extensions.
+No TFT RAM or configuration is introduced on ESP8266.
+Firmware size and hardware behavior require a successful build and device test.
+
+### ESP32-2432S028 / CYD2USB: GPIO examples
+
+The supplied board photo shows an ESP32-2432S028 with both micro-USB and
+USB-C connectors. This matches the CYD2USB layout. The LCD controller cannot
+be identified conclusively from the rear photo: dual-USB boards are documented
+with ST7789, so do not assume that this is the ILI9341 version.
+See the [CYD2USB example project](https://github.com/r4jrk/cyd2usb-tft-etouch-sample)
+and [board variants](https://github.com/kthxbyte/platformio-esp32-2432s028).
+
+The following are GPIO reference examples, not a working ST7789 display preset.
+The current firmware only provides the ILI9341 renderer and requires a TFT RST
+GPIO. The CYD mapping uses board reset instead of a separate LCD reset GPIO
+(`TFT_RST = -1`). Supporting that wiring requires allowing an unassigned TFT
+RST; an ST7789 panel also requires its own supported driver initialization.
+Selecting ILI9341 or assigning a spare pin as RST does not resolve these gaps.
+
+The standard CYD display wiring is:
+
+| GPIO Parameters function | ESP32 GPIO | Note |
+| --- | --- | --- |
+| SPI MOSI | 13 | LCD data |
+| SPI SCK | 14 | LCD clock |
+| TFT CS | 15 | LCD chip select |
+| TFT DC | 2 | LCD data/command |
+| TFT BL | 21 | Backlight, active high |
+| TFT RST | Unassigned | Reset connected to board reset; currently unsupported |
+
+These are existing PCB connections; no external LCD wiring is needed.
+LCD MISO is GPIO12 and is unused by this renderer. Touch uses separate signals
+and is not supported by this feature. GPIO21 is already the backlight control;
+do not use it as I2C SDA. For a sensor on CN1, GPIO27 can be SDA and GPIO22 SCL.
+Check the [CYD pin reference](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/PINS.md)
+and [LCD reset configuration](https://github.com/witnessmenow/ESP32-Cheap-Yellow-Display/blob/main/DisplayConfig/User_Setup.h)
+against the actual board revision.
+
+Example 1: display GPIO assignments only, using the existing template format:
+
+```json
+{"NAME":"CYD2USB GPIO","GPIO":[0,0,60003,0,0,0,0,0,0,60000,60001,60002,0,0,0,0,0,60005,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}
+```
+
+Example 2: the same assignments plus I2C SCL on GPIO22 and SDA on GPIO27:
+
+```json
+{"NAME":"CYD2USB GPIO + I2C","GPIO":[0,0,60003,0,0,0,0,0,0,60000,60001,60002,0,0,0,0,0,60005,608,0,0,0,0,640,0,0,0,0,0,0,0,0,0,0,0,0]}
+```
+
+Both arrays contain 36 template slots for the classic ESP32. Slot indices are
+not GPIO numbers; the examples follow `TemplateParameter::getGPIO()`.
+Functions 60000/60001/60002/60003/60005 mean MOSI/SCK/CS/DC/BL respectively;
+608/640 mean I2C SCL/SDA. TFT functions require `SUPLA_TFT_ILI9341`, and the
+second example also requires `SUPLA_I2C`. Template import replaces GPIO
+assignments and does not select the LCD driver, rotation or sensor type.
+The examples omit touch, SD, audio and RGB LED assignments.
+
 ## OLED HVAC schedule selection
 
 With `SUPLA_OLED`, `SUPLA_HVAC` and `SUPLA_BUTTON`, the OLED panel menu

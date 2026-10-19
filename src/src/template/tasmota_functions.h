@@ -181,5 +181,11 @@ enum FunctionNew
   NewEthPOWER = 5536,
   NewEthMDC = 5568,
   NewEthMDIO = 5600,
+  SuplaSpiMosi = 60000,
+  SuplaSpiSck,
+  SuplaTftCs,
+  SuplaTftDc,
+  SuplaTftRst,
+  SuplaTftBl,
   NewUsers = 1
 };

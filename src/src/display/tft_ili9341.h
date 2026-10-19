@@ -1,0 +1,87 @@
+// SPDX-FileCopyrightText: 2026 krycha88
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#ifdef SUPLA_TFT_ILI9341
+#ifndef ARDUINO_ARCH_ESP32
+#error SUPLA_TFT_ILI9341 requires ESP32
+#endif
+#include "display_common.h"
+class Adafruit_ILI9341;
+
+constexpr uint8_t TFT_ILI9341_2_8 = 4;
+
+class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
+ public:
+  void onInit() override;
+  void iterateAlways() override;
+  void handleAction(int event, int action) override;
+  static void sendOption(Supla::WebSender* sender);
+  static void sendConfig(Supla::WebSender* sender);
+  static bool handleConfig(const char* key, const char* value);
+  static void loadConfig();
+  static bool validGpio(ChannelType type, int pin);
+  static bool gpioRoleAvailable(ChannelType type, int pin);
+
+ private:
+  void bindButtons();
+  void handlePanelAction(int event, int action);
+  void getPanelText(const char*& title, const char*& value, const char*& hint) const;
+  static void getTempString(double value, char* buf, size_t len);
+  void power(bool on);
+  void drawRow();
+  void drawPanel();
+  void drawScreen(const oledStruct& screen);
+  void drawTile(uint8_t mode);
+  void drawIcon(const oledStruct& screen, bool active = true);
+  void drawText(int16_t y, const char* text, const uint8_t* font, int16_t left = 4, int16_t available = -1);
+  int16_t textWidth(const char* text, const uint8_t* font);
+  void queueRow();
+  bool flush();
+  Adafruit_ILI9341* tft = nullptr;
+  int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
+  oledStruct screens[MAX_FRAMES] = {};
+  enum class PanelState : uint8_t
+  {
+    Browse,
+    ConfirmOff,
+    Menu,
+    Screens,
+#ifdef SUPLA_HVAC
+    Mode,
+    Schedule
+#endif
+  };
+  PanelState panelState = PanelState::Browse;
+  bool panelActive = false;
+  bool panelConfirm = false;
+  bool panelError = false;
+  uint8_t panelSelection = 0;
+  uint8_t panelMode = 0;
+  uint32_t panelLastInput = 0;
+  uint32_t panelLastDraw = 0;
+#ifdef SUPLA_HVAC
+  Supla::Control::HvacBase* panelHvac = nullptr;
+#endif
+  uint8_t count = 0;
+  uint8_t currentFrame = 0;
+  uint8_t firstFrame = 0;
+  uint8_t row = 0;
+  uint8_t pendingRow = 0;
+  uint16_t width = 120;
+  uint16_t height = 80;
+  uint8_t scratch[1200] = {};
+  uint32_t hashes[2] = {};
+  uint32_t iconKeys[2] = {};
+  uint8_t rowModes[2] = {255, 255};
+  bool iconValid[2] = {};
+  bool valid[2] = {};
+  uint16_t scanLine = 0;
+  bool pending = false;
+  bool enabled = true;
+  uint32_t lastDraw = 0;
+  uint32_t lastInput = 0;
+  uint32_t lastFrame = 0;
+};
+#endif

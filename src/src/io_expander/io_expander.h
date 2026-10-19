@@ -92,8 +92,9 @@ uint8_t *getOutputFlags(uint8_t channel);
 bool saveOutputParameters();
 void setup();
 void connectButtons(ChannelManager &manager);
-#if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_OLED)
+#if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_DISPLAY)
 Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);
+bool usesConfigHold(Supla::Control::Button *button);
 #endif
 bool isChannelUsed(uint8_t channel);
 bool attachButtonToTargets(uint8_t group,

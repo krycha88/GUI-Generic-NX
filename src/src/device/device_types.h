@@ -4,6 +4,10 @@
 #pragma once
 #include <Arduino.h>
 
+#if defined(SUPLA_OLED) || defined(SUPLA_TFT_ILI9341)
+#define SUPLA_DISPLAY
+#endif
+
 #if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #define SUPLA_IO_EXPANDER
 #endif
@@ -81,9 +85,20 @@ enum ChannelType : uint8_t
   CHANNEL_ULTRASONIC_TRIG,
   CHANNEL_ULTRASONIC_ECHO,
 #endif
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_SPI_MOSI = 43,
+  CHANNEL_SPI_SCK,
+  CHANNEL_TFT_CS,
+  CHANNEL_TFT_DC,
+  CHANNEL_TFT_RST,
+  CHANNEL_TFT_BL,
+#endif
 };
 
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
+#ifdef SUPLA_TFT_ILI9341
+static_assert(CHANNEL_TFT_BL <= 0x3F, "TFT GPIO type overlaps channel flags");
+#endif
 #ifdef SUPLA_ULTRASONIC
 static_assert(CHANNEL_ULTRASONIC_ECHO <= 0x3F, "Channel type bits overlap channel flags");
 #endif

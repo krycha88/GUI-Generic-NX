@@ -9,6 +9,9 @@
 #include "web_message.h"
 #include "device_parameter.h"
 #include "gpio_parameter.h"
+#ifdef SUPLA_TFT_ILI9341
+#include "../display/tft_ili9341.h"
+#endif
 #include "../sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_ULTRASONIC
 #include "../sensor/UltrasonicSensor.h"
@@ -269,6 +272,10 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       const auto f = getGpioFunction(k);
       if (f.type != channelBase(f.type))
         continue;
+#ifdef SUPLA_TFT_ILI9341
+      if (!TftIli9341::validGpio(f.type, g.gpio))
+        continue;
+#endif
 #ifdef SUPLA_ACS758
       if ((f.type == CHANNEL_ACS758_DC || f.type == CHANNEL_ACS758_AC) &&
           !Supla::Sensor::ACS758::isAdcPin(g.gpio))
@@ -371,6 +378,16 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_TFT_ILI9341
+  if (!TftIli9341::validGpio(funcType, gpio)) {
+    WebMessage::error("Invalid TFT/SPI GPIO");
+    return true;
+  }
+  if (!TftIli9341::gpioRoleAvailable(funcType, gpio)) {
+    WebMessage::error("TFT/SPI function is already assigned to another GPIO");
+    return true;
+  }
+#endif
 #ifdef SUPLA_ULTRASONIC
   if ((channelBase(funcType) == CHANNEL_ULTRASONIC_TRIG && !Ultrasonic::validPin(gpio, true)) ||
       (channelBase(funcType) == CHANNEL_ULTRASONIC_ECHO && !Ultrasonic::validPin(gpio, false))) {

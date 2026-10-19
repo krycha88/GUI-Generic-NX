@@ -6,7 +6,12 @@
 #include "../sensor/UltrasonicSensor.h"
 #endif
 #include "../io_expander/io_expander.h"
+#ifdef SUPLA_OLED
 #include "../display/oled.h"
+#endif
+#ifdef SUPLA_TFT_ILI9341
+#include "../display/tft_ili9341.h"
+#endif
 #include "../sensor/i2c_sensor_parameter.h"
 #include "channel_manager_config.h"
 #include "device_utils.h"
@@ -284,7 +289,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       else if (function == BUTTON_FUNCTION_HVAC_MODE) {
         btn->setHoldTime(1000);
       }
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
       if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
         btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
         btn->setMulticlickTime(0);
@@ -335,7 +340,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
     btn->setHoldTime(1000);
   }
 
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
     btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
     btn->setMulticlickTime(0);
@@ -671,6 +676,10 @@ void ChannelManager::initializeAll() {
 #ifdef SUPLA_ULTRASONIC
   Ultrasonic::begin();
 #endif
+#ifdef SUPLA_TFT_ILI9341
+  if (oledConfig.type == TFT_ILI9341_2_8)
+    new TftIli9341;
+#endif
 }
 
 #ifdef SUPLA_CSE7761
@@ -891,7 +900,7 @@ void ChannelManager::initButtons() {
     auto *actionTrigger = buttonConfig.at;
 
     if (buttonConfig.dedicated) {
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
       if (buttonConfig.function >= BUTTON_FUNCTION_PANEL_MINUS && buttonConfig.function <= BUTTON_FUNCTION_PANEL_OK)
         actionTrigger->attach(button);
 #endif
@@ -1162,6 +1171,10 @@ void ChannelManager::initI2C() {
 
 #ifdef SUPLA_OLED
       case I2C_OLED: {
+#ifdef SUPLA_TFT_ILI9341
+        if (oledConfig.type == TFT_ILI9341_2_8)
+          break;
+#endif
         uint8_t group = 1;
 #ifdef SUPLA_SECOND_I2C
         if (oledConfig.channelView & OLED_BUS_2) group = 2;

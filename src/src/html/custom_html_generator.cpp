@@ -81,8 +81,12 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_HVAC
   sendMenuLink(sender, "/hvac", "HVAC");
 #endif
+#ifdef SUPLA_DISPLAY
 #ifdef SUPLA_OLED
   sendMenuLink(sender, "/oled", "OLED");
+#else
+  sendMenuLink(sender, "/oled", "TFT");
+#endif
 #endif
 #ifdef SUPLA_IO_EXPANDER
   sendMenuLink(sender, "/expanders", "I/O Expanders");

@@ -8,6 +8,9 @@
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
+#ifdef SUPLA_TFT_ILI9341
+#include "../display/tft_ili9341.h"
+#endif
 #include "../html/web_message.h"
 #include "../network/lan_config.h"
 #include "../io_expander/io_expander.h"
@@ -139,6 +142,14 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 
 GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
   switch (id) {
+#ifdef SUPLA_TFT_ILI9341
+    case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
+    case SuplaSpiSck: return getFunctionByType(CHANNEL_SPI_SCK);
+    case SuplaTftCs: return getFunctionByType(CHANNEL_TFT_CS);
+    case SuplaTftDc: return getFunctionByType(CHANNEL_TFT_DC);
+    case SuplaTftRst: return getFunctionByType(CHANNEL_TFT_RST);
+    case SuplaTftBl: return getFunctionByType(CHANNEL_TFT_BL);
+#endif
     case NewRelay1:
     case NewRelay2:
     case NewRelay3:
@@ -283,9 +294,17 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
 int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const uint8_t group = channel.group ? channel.group : 1;
-  const ChannelType type = channelBase(channel.type);
+  const auto type = channelBase(channel.type);
   const bool inverted = channelIsInverted(channel.type);
   switch (type) {
+#ifdef SUPLA_TFT_ILI9341
+    case CHANNEL_SPI_MOSI: return SuplaSpiMosi;
+    case CHANNEL_SPI_SCK: return SuplaSpiSck;
+    case CHANNEL_TFT_CS: return SuplaTftCs;
+    case CHANNEL_TFT_DC: return SuplaTftDc;
+    case CHANNEL_TFT_RST: return SuplaTftRst;
+    case CHANNEL_TFT_BL: return SuplaTftBl;
+#endif
     case CHANNEL_RELAY:
       return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;
     case CHANNEL_BUTTON:
@@ -509,6 +528,10 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     for (size_t i = 0; i < gpioListSize; ++i)
       if (getGpioInfo(i).gpio == gpio) available = true;
     const auto function = mapTemplateToFunction(id);
+#ifdef SUPLA_TFT_ILI9341
+    if (!TftIli9341::validGpio(function.type, gpio) ||
+        !TftIli9341::gpioRoleAvailable(function.type, gpio)) return false;
+#endif
     if (!available || lanPinFunction(gpio) || !function.name ||
         function.type == CHANNEL_BUTTON_RESISTOR_LADDER || config.channelCount >= MAX_CHANNELS)
       return false;
@@ -812,6 +835,10 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       else if (gpioAvailable) {
         func = mapTemplateToFunction(gpioJSON);
       }
+#ifdef SUPLA_TFT_ILI9341
+      if (!TftIli9341::validGpio(func.type, gpio) || !TftIli9341::gpioRoleAvailable(func.type, gpio))
+        func = {};
+#endif
 
       if (!func.name) {
         SUPLA_LOG_WARNING("[TPL] Unsupported GPIO JSON=%d (slot=%u, GPIO=%d)", gpioJSON, static_cast<unsigned>(index), gpio);

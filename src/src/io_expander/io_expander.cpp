@@ -71,14 +71,14 @@ constexpr uint8_t BUTTON_FUNCTION_SHIFT = 3;
 constexpr uint8_t BUTTON_CONFIG_FLAG = 0x40;
 uint8_t decodeButtonFunction(uint8_t flags) {
   uint8_t function = (flags & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   if (flags & 0x80) function |= 8;
 #endif
   return function;
 }
 
 uint8_t encodeButtonFunction(uint8_t flags, uint8_t function) {
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   flags = (flags & ~0x80) | ((function & 8) ? 0x80 : 0);
 #endif
   return (flags & ~BUTTON_FUNCTION_MASK) | ((function & 7) << BUTTON_FUNCTION_SHIFT);
@@ -668,10 +668,12 @@ void setup() {
       button->setMulticlickTime(350);
       button->dontUseOnLoadConfig();
       auto cfg = Supla::Storage::ConfigInstance();
+      bool configHold = false;
       if (pin.flags & BUTTON_CONFIG_FLAG) {
         uint8_t hold = 0;
         if (!button->isCentral()) {
           if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
+            configHold = true;
             button->setHoldTime(5000);
             button->addAction(Supla::ENTER_CONFIG_MODE,
                               &SuplaDevice, Supla::ON_HOLD, true);
@@ -690,7 +692,7 @@ void setup() {
         uint32_t timing = 0;
         if (cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &timing))
           button->setMulticlickTime(constrain(timing, 200u, 10000u), button->isBistable());
-        if (cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
+        if (!configHold && cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
           button->setHoldTime(constrain(timing, 200u, 10000u));
       }
       auto *trigger = new Supla::Control::ActionTrigger;
@@ -717,7 +719,7 @@ bool attachButtonToTargets(uint8_t group,
 #ifndef SUPLA_ROLLERSHUTTER
   (void)function;
 #endif
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) return false;
 #endif
   if (!group || group > 32 || !button || !actionTrigger) return false;
@@ -758,7 +760,7 @@ bool attachButtonToTargets(uint8_t group,
 void connectButtons(ChannelManager &manager) {
 #ifdef SUPLA_BUTTON
   for (uint8_t i = 0; i < expanderButtonCount; ++i) {
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
     if (expanderButtons[i].function >= BUTTON_FUNCTION_PANEL_MINUS &&
         expanderButtons[i].function <= BUTTON_FUNCTION_PANEL_OK) continue;
 #endif
@@ -771,12 +773,25 @@ void connectButtons(ChannelManager &manager) {
 #endif
 }
 
-#if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_OLED)
+#if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_DISPLAY)
 Supla::Control::Button *getButtonByChannelNumber(uint8_t channel) {
   for (uint8_t i = 0; i < expanderButtonCount; ++i)
     if (expanderButtons[i].actionTrigger->getChannel()->getChannelNumber() == channel)
       return expanderButtons[i].button;
   return nullptr;
+}
+
+bool usesConfigHold(Supla::Control::Button *button) {
+  if (!button || button->isCentral()) return false;
+  auto cfg = Supla::Storage::ConfigInstance();
+  uint8_t hold = 0;
+  if (!cfg || !cfg->getUInt8("cfg_hold", &hold) || hold != 1) return false;
+  for (uint8_t i = 0; i < pinCount; ++i) {
+    if (pins[i].function == PIN_BUTTON && (pins[i].flags & BUTTON_CONFIG_FLAG) &&
+        getButtonByChannelNumber(pins[i].suplaChannel) == button)
+      return true;
+  }
+  return false;
 }
 #endif
 
@@ -821,7 +836,7 @@ static void sendButtonPinParameters(Supla::WebSender *sender, const PinConfig &p
     });
   }, "form-field button-settings-field");
   snprintf(key, sizeof(key), "xb%u_%u_f", pin.deviceSlot, pin.pin);
-#if defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_OLED)
+#if defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_DISPLAY)
   sender->labeledField(key, "Function", [&]() {
     sender->selectInput(key, key, [&]() {
       const uint8_t selected =
@@ -837,10 +852,10 @@ static void sendButtonPinParameters(Supla::WebSender *sender, const PinConfig &p
                            "Roller shutter: Down",
                            selected == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
-#ifdef SUPLA_OLED
-      sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "OLED: Minus", selected == BUTTON_FUNCTION_PANEL_MINUS);
-      sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "OLED: Plus", selected == BUTTON_FUNCTION_PANEL_PLUS);
-      sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "OLED: Menu / OK", selected == BUTTON_FUNCTION_PANEL_OK);
+#ifdef SUPLA_DISPLAY
+      sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Display: Minus", selected == BUTTON_FUNCTION_PANEL_MINUS);
+      sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Display: Plus", selected == BUTTON_FUNCTION_PANEL_PLUS);
+      sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Display: Menu / OK", selected == BUTTON_FUNCTION_PANEL_OK);
 #endif
     });
   }, "form-field button-settings-field");
@@ -1336,7 +1351,7 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
         !strcmp(key, "button_type") ? 7 : !strcmp(key, "button_function") ? 8 : -1;
     if (bit < 0) return reader.fail("Unknown expander pin field");
     if (!reader.mark(mask, bit) || !reader.number(number)) return false;
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
     constexpr uint8_t maxButtonFunction = BUTTON_FUNCTION_PANEL_OK;
 #else
     constexpr uint8_t maxButtonFunction = 7;

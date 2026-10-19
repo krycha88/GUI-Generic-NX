@@ -221,7 +221,7 @@ uint8_t getButtonFunctionByChannel(uint8_t number) {
 
 bool setButtonFunctionByChannel(uint8_t number, uint8_t function) {
   if (!isButtonFunctionValid(function) || (number != 255 && number >= SUPLA_CHANNELMAXCOUNT)) return false;
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
     for (uint16_t current = 0; current < SUPLA_CHANNELMAXCOUNT; ++current) {
       if (current != number && getButtonFunctionByChannel(current) == function &&

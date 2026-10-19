@@ -7,6 +7,9 @@
 #include "../device/gpio_board_profiles.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#if defined(SUPLA_DISPLAY) || defined(SUPLA_ROLLERSHUTTER)
+#define SUPLA_BUTTON_FUNCTIONS
+#endif
 #ifdef SUPLA_BUTTON
 #include "../device/channel_manager.h"
 #include <supla/storage/config_tags.h>
@@ -17,6 +20,18 @@ extern ChannelManager cm;
 
 namespace Supla {
 namespace Html {
+
+#ifdef SUPLA_DISPLAY
+#ifdef SUPLA_OLED
+constexpr char kPanelMinus[] = "OLED: Minus";
+constexpr char kPanelPlus[] = "OLED: Plus";
+constexpr char kPanelOk[] = "OLED: Menu / OK (hold 1s: menu)";
+#else
+constexpr char kPanelMinus[] = "TFT: Minus";
+constexpr char kPanelPlus[] = "TFT: Plus";
+constexpr char kPanelOk[] = "TFT: Menu / OK (hold 1s: menu)";
+#endif
+#endif
 
 static void sendResistorLadderParameters(Supla::WebSender *sender);
 
@@ -50,7 +65,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
     return;
   }
 
-#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+#ifdef SUPLA_BUTTON_FUNCTIONS
   constexpr bool showButtonFunctions = true;
 #endif
 
@@ -131,7 +146,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
             "form-field button-settings-field");
 
 #ifdef SUPLA_BUTTON
-#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+#ifdef SUPLA_BUTTON_FUNCTIONS
         if (showButtonFunctions) {
           snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
           sender->labeledField(
@@ -144,10 +159,10 @@ void ButtonParameter::send(Supla::WebSender *sender) {
                   sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, "Roller shutter: Up", selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
                   sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, "Roller shutter: Down", selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
-#ifdef SUPLA_OLED
-                  sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "OLED: Minus", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
-                  sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "OLED: Plus", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
-                  sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "OLED: Menu / OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+#ifdef SUPLA_DISPLAY
+                  sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, kPanelMinus, selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+                  sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, kPanelPlus, selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+                  sender->selectOption(BUTTON_FUNCTION_PANEL_OK, kPanelOk, selectedFunction == BUTTON_FUNCTION_PANEL_OK);
 #endif
                 });
               },
@@ -156,7 +171,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 #endif
         const auto selectedFunction = getButtonFunction(g.gpio);
         bool panelButton = false;
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
         panelButton = selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
 #endif
         if (!panelButton) {
@@ -195,7 +210,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
   if (!anyResistorLadder)
     return;
 
-#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+#ifdef SUPLA_BUTTON_FUNCTIONS
   constexpr bool showButtonFunctions = true;
 #endif
 
@@ -279,7 +294,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
           },
           "form-field button-settings-field");
 #ifdef SUPLA_BUTTON
-#if defined(SUPLA_OLED) || defined(SUPLA_ROLLERSHUTTER)
+#ifdef SUPLA_BUTTON_FUNCTIONS
       if (showButtonFunctions) {
         snprintf(name, sizeof(name), "ladderFunc%d_%u", ch.gpio, button);
         snprintf(labelBuf, sizeof(labelBuf), "%s button %u function", gpioLabel, button);
@@ -293,10 +308,10 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
                 sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, "Roller shutter: Up", selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
                 sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, "Roller shutter: Down", selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
-#ifdef SUPLA_OLED
-                sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "OLED: Minus", selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
-                sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "OLED: Plus", selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
-                sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "OLED: Menu / OK (hold 1s: menu)", selectedFunction == BUTTON_FUNCTION_PANEL_OK);
+#ifdef SUPLA_DISPLAY
+                sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, kPanelMinus, selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
+                sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, kPanelPlus, selectedFunction == BUTTON_FUNCTION_PANEL_PLUS);
+                sender->selectOption(BUTTON_FUNCTION_PANEL_OK, kPanelOk, selectedFunction == BUTTON_FUNCTION_PANEL_OK);
 #endif
               });
             },
@@ -305,7 +320,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 #endif
       const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
       bool panelButton = false;
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
       panelButton = selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
 #endif
       if (!panelButton) {

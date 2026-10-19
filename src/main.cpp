@@ -82,8 +82,8 @@
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
 #endif
-#ifdef SUPLA_OLED
-#include "src/display/oled.h"
+#ifdef SUPLA_DISPLAY
+#include "src/display/display_common.h"
 #endif
 #include "src/network/esp_web_server_auth.h"
 #ifdef SUPLA_IMPROV_SERIAL
@@ -178,7 +178,7 @@ void setup() {
   new Supla::IoExpander::Parameter;
 #endif
 
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   new Supla::Html::OledParameter;
 #endif
 

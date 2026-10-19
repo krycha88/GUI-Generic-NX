@@ -4,6 +4,7 @@
 #pragma once
 
 #ifdef SUPLA_BUTTON
+#include "../device/device_types.h"
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/storage.h>
@@ -28,8 +29,8 @@ class ConfigGestureSettings : public Supla::HtmlElement {
         sender->selectOption(1, "Hold for 5 seconds", hold == 1);
       });
     });
-#ifdef SUPLA_OLED
-    sender->send("<p>Applies to buttons with config mode enabled. OLED panel buttons on expanders also support the 10-click gesture. For other OLED panel buttons, enter configuration mode from the OLED menu. Save and restart to apply.</p>");
+#ifdef SUPLA_DISPLAY
+    sender->send("<p>Applies to buttons with config mode enabled. Display panel buttons on expanders also support the 10-click gesture. For other display panel buttons, enter configuration mode from the display menu. Save and restart to apply.</p>");
 #endif
   }
 

@@ -24,6 +24,14 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = "None";
+#ifdef SUPLA_TFT_ILI9341
+static const char gpioSpiMosi[] PROGMEM = "SPI MOSI";
+static const char gpioSpiSck[] PROGMEM = "SPI SCK";
+static const char gpioTftCs[] PROGMEM = "TFT CS";
+static const char gpioTftDc[] PROGMEM = "TFT DC";
+static const char gpioTftRst[] PROGMEM = "TFT RST";
+static const char gpioTftBl[] PROGMEM = "TFT BL";
+#endif
 static const char gpioFunctionsText1[] PROGMEM = "Relay";
 static const char gpioFunctionsText3[] PROGMEM = "Button";
 static const char gpioFunctionsText36[] PROGMEM = "Button, resistor ladder";
@@ -87,6 +95,14 @@ constexpr bool cse7761HardwareUart = true;
 #endif
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
+#ifdef SUPLA_TFT_ILI9341
+    {gpioSpiMosi, CHANNEL_SPI_MOSI, BASE_NONE, false, false},
+    {gpioSpiSck, CHANNEL_SPI_SCK, BASE_NONE, false, false},
+    {gpioTftCs, CHANNEL_TFT_CS, BASE_NONE, false, false},
+    {gpioTftDc, CHANNEL_TFT_DC, BASE_NONE, false, false},
+    {gpioTftRst, CHANNEL_TFT_RST, BASE_NONE, false, false},
+    {gpioTftBl, CHANNEL_TFT_BL, BASE_NONE, false, false},
+#endif
 
 #ifdef SUPLA_RELAY
     {gpioFunctionsText1, CHANNEL_RELAY, BASE_RELAY, true, false},

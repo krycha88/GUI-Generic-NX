@@ -31,6 +31,7 @@ material they describe. In particular:
   GPL-2.0-or-later grants. These grants allow GPLv3 use and remain intact.
 - Copied code and embedded assets retain their original terms even when
   located outside `lib/`. The font and icon arrays in `src/src/display/oled.h`
+  and `src/src/display/display_common.cpp`
   are not assumed to become GPL-licensed through this default declaration.
 - See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for component versions,
   notice locations and unresolved provenance questions.
@@ -65,9 +66,9 @@ and applicable year, for example:
 Keep existing authors and license notices when modifying a file. Do not paste
 this header over third-party code or assets. Project-authored C/C++ sources
 carry SPDX headers; files with earlier GPL-2.0-or-later grants retain that
-identifier and their original notices. The mixed code/font/icon file
-`src/src/display/oled.h` is excluded from this header pass pending clarification
-of asset provenance. This repository does not claim complete REUSE annotation
+identifier and their original notices. The mixed code/font/icon files
+`src/src/display/oled.h` and `src/src/display/display_common.cpp` are excluded
+from this header pass pending clarification of asset provenance. This repository does not claim complete REUSE annotation
 coverage. New-file annotation rules are recorded in `AGENTS.md`.
 
 ## Distributing firmware

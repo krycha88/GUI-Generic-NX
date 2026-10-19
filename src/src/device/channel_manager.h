@@ -23,7 +23,7 @@ class ChannelManager {
 
 #ifdef SUPLA_BUTTON
   etl::flat_map<uint8_t, ButtonEntry, MAX_BUTTON_CHANNELS> buttons;
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
   Supla::Control::Button *panelButtons[3] = {};
 #endif
 #endif

@@ -56,11 +56,12 @@ project ownership.
 
 ## Items requiring provenance or license clarification
 
-- **OLED font and icon data:** `src/src/display/oled.h` embeds
-  `ArialMT_Win1250_Plain_10`, `_16`, `_24` and measurement icons without a
-  separate origin/license notice for these arrays. The names alone do not
+- **Display font and icon data:** `src/src/display/display_common.cpp` embeds
+  `ArialMT_Win1250_Plain_10`, `_16`, `_24`; `src/src/display/oled.h` embeds
+  measurement icons. These arrays lack a separate origin/license notice.
+  The names alone do not
   establish font redistribution rights. Record their actual source, author
-  and applicable permissions before publishing an affected OLED firmware.
+  and applicable permissions before publishing an affected display firmware.
   The ThingPulse driver's MIT notice does not by itself establish permission
   for independently supplied or generated font data. No new GPL grant is
   asserted over these assets by the project-level declaration.
