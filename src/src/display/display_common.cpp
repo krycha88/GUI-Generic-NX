@@ -531,7 +531,7 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 #endif
 
 #ifdef SUPLA_TFT_ILI9341
-  if (strcmp(key, "tft_rotation") == 0)
+  if (strcmp(key, "tft_rotation") == 0 || strcmp(key, "tft_layout") == 0)
     return TftIli9341::handleConfig(key, value);
 #endif
   if (strncmp(key, "oled_show_", 10) == 0) {

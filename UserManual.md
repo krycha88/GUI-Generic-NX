@@ -217,6 +217,11 @@ and preserves the existing description layout.
 
 ## TFT ILI9341 2.8 SPI (ESP32)
 
+In TFT General, Layout selects one large tile, two tiles stacked vertically,
+or four tiles in a 2 x 2 grid (default). Layout changes apply after saving,
+once the current display transfer finishes. Orientation changes require a restart.
+Navigation follows the selected page size; HVAC and menus keep their own layout.
+
 TFT also displays relay states (ON/OFF) and binary input states (ACTIVE/INACTIVE).
 State screens follow measurement screens within the existing ten-screen limit;
 their icons change with the reported channel state. This does not add relay control.
