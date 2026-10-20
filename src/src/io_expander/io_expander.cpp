@@ -1171,10 +1171,10 @@ bool Parameter::handleResponse(const char *key, const char *value) {
     else cfg->flags &= ~FLAG_INVERTED;
   }
   else if (field == 's') {
+    if (getOutputFlags(cfg->suplaChannel) != &cfg->flags) return true;
     char *end = nullptr;
     const long mode = strtol(value, &end, 10);
-    if (end == value || *end || mode < OutputStartup::Restore || mode > OutputStartup::On ||
-        getOutputFlags(cfg->suplaChannel) != &cfg->flags) {
+    if (end == value || *end || mode < OutputStartup::Restore || mode > OutputStartup::On) {
       invalid = true;
     } else {
       const uint8_t encoded = mode == OutputStartup::On ? CHANNEL_STARTUP_MASK :
