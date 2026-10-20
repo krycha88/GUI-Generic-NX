@@ -32,8 +32,13 @@
 #define SUPLA_I2C
 #endif
 
-#if defined(SUPLA_MQTT_SETTINGS) && defined(ARDUINO_ARCH_ESP32)
+#if defined(SUPLA_MQTT_SETTINGS) && (defined(ARDUINO_ARCH_ESP32) || defined(ARDUINO_ARCH_ESP8266))
 #define SUPLA_MQTT
+#endif
+
+// ESP8266 runs SUPLA or MQTT, never both at once
+#if defined(SUPLA_MQTT) && defined(ARDUINO_ARCH_ESP8266)
+#define SUPLA_MQTT_SINGLE_PROTOCOL
 #endif
 
 #ifdef ARDUINO_ARCH_ESP32

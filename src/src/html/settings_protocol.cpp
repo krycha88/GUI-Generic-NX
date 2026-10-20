@@ -28,11 +28,25 @@ const char kSecurityScript[] SUPLA_WEB_PROGMEM =
 bool SettingsProtocolParameters::handleResponse(const char* key, const char* value) {
   if (strcmp(key, "pro") == 0) {
     auto cfg = Supla::Storage::ConfigInstance();
-    if (cfg && !suplaSelected) cfg->setSuplaCommProtocolEnabled(true);
+    if (cfg && !suplaSelected) {
+      cfg->setSuplaCommProtocolEnabled(true);
+#ifdef SUPLA_MQTT_SINGLE_PROTOCOL
+      cfg->setMqttCommProtocolEnabled(false);
+#endif
+    }
     return true;
   }
   if (strcmp(key, "protocol_supla") == 0) suplaSelected = true;
-  return ProtocolParameters::handleResponse(key, value);
+  bool handled = ProtocolParameters::handleResponse(key, value);
+#ifdef SUPLA_MQTT_SINGLE_PROTOCOL
+  // Enabling one protocol disables the other
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg && strcmp(value, "1") == 0) {
+    if (strcmp(key, "protocol_supla") == 0) cfg->setMqttCommProtocolEnabled(false);
+    if (strcmp(key, "protocol_mqtt") == 0) cfg->setSuplaCommProtocolEnabled(false);
+  }
+#endif
+  return handled;
 }
 
 void SettingsProtocolParameters::onProcessingEnd() {
@@ -56,6 +70,11 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
             sender->selectOption(
                 1, "ENABLED", cfg->isSuplaCommProtocolEnabled());
           });
+#ifdef SUPLA_MQTT_SINGLE_PROTOCOL
+          sender->tag("div").attr("class", "hint").body([&]() {
+            Supla::sendFlash(sender, PSTR("ESP8266 runs one protocol at a time: enabling SUPLA disables MQTT."));
+          });
+#endif
         });
         sender->toggleBox("proto_supla", true, [&]() {
           // Parameters for Supla protocol

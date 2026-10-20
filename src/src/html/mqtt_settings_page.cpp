@@ -52,7 +52,11 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
           textarea.attr("maxlength", 3999)
               .attr("name", "mqtt_ca")
               .attr("id", "mqtt_ca")
+#ifdef ARDUINO_ARCH_ESP8266
+              .attr("placeholder", "Required when verification is enabled");
+#else
               .attr("placeholder", "Leave empty to use the system CA bundle");
+#endif
 
           if (collectOnly) {
             textarea.body("");
@@ -79,6 +83,11 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
               sender->selectOption(
                   1, "ENABLED", cfg->isMqttCommProtocolEnabled());
             });
+#ifdef SUPLA_MQTT_SINGLE_PROTOCOL
+            sender->tag("div").attr("class", "hint").body([&]() {
+              Supla::sendFlash(sender, PSTR("ESP8266 runs one protocol at a time: enabling MQTT disables SUPLA."));
+            });
+#endif
           });
           sender->tag("div").attr("class", "mqtt").body([&]() {
             // Parameters for MQTT protocol

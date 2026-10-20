@@ -3,7 +3,7 @@
 
 #include "mqtt_transport.h"
 
-#ifdef SUPLA_MQTT
+#if defined(SUPLA_MQTT) && defined(ARDUINO_ARCH_ESP32)
 #include <errno.h>
 
 #include <SuplaDevice.h>
@@ -502,4 +502,4 @@ void Supla::Protocol::EspMqtt::unsubscribeImp(const char *topic) {
   mutex->lock();
 }
 
-#endif  // SUPLA_MQTT
+#endif  // SUPLA_MQTT && ARDUINO_ARCH_ESP32
