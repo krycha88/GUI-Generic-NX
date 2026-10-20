@@ -16,6 +16,7 @@ Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int device = -1);
 
 #include <stdint.h>
 #include <stddef.h>
+#include <memory>
 
 class ChannelManager;
 
@@ -116,6 +117,7 @@ class Parameter : public Supla::CustomHtmlElement {
   void onProcessingEnd() override;
 
  private:
+  std::unique_ptr<uint8_t[]> previous;
   bool changed = false;
   bool invalid = false;
 };

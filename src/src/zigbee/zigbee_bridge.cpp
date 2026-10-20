@@ -3237,13 +3237,20 @@ void loop() {
     const uint8_t source = record.profileId < profileCount ? profiles[record.profileId].binaryDp
                               : definition ? definition->binaryDp : 0;
     if (source != kIasZoneSource) continue;
-    ZigbeeInterview::Info info = {};
-    if (!ZigbeeInterview::get(record.ieee, &info) || info.nwk >= 0xFFF8 ||
-        !isReady() || !esp_zb_lock_acquire(0)) continue;
+    uint16_t nwk = 0xFFFF;
+    for (uint8_t j = 0; j < ZigbeeInterview::deviceCount(); ++j) {
+      ZigbeeInterview::NetworkDevice device = {};
+      if (ZigbeeInterview::getNetworkDevice(j, &device) &&
+          memcmp(device.ieee, record.ieee, 8) == 0 &&
+          device.state != ZigbeeInterview::NetworkState::Saved &&
+          device.state != ZigbeeInterview::NetworkState::Left)
+        nwk = device.nwk;
+    }
+    if (!nwk || nwk >= 0xFFF8 || !isReady() || !esp_zb_lock_acquire(0)) continue;
     static uint8_t sequence = 0;
     uint8_t read[] = {0x00, sequence++, 0x00, 0x02, 0x00};
     binaryInitialReadSent[i] = true;
-    if (!sendZclLocked(info.nwk, record.endpoint, 0x0500, read, sizeof(read)))
+    if (!sendZclLocked(nwk, record.endpoint, 0x0500, read, sizeof(read)))
       SUPLA_LOG_WARNING("Zigbee initial IAS status read failed: EP=%u", record.endpoint);
     esp_zb_lock_release();
     break;

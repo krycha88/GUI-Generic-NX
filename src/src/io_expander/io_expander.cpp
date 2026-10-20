@@ -1064,6 +1064,21 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool Parameter::handleResponse(const char *key, const char *value) {
+  if (strncmp(key, "ex", 2) && strncmp(key, "ep", 2) && strncmp(key, "xb", 2)) return false;
+  if (!previous && !invalid) {
+    const size_t size = 2 + sizeof(devices) + pinCount * sizeof(PinConfig);
+    previous.reset(new (std::nothrow) uint8_t[size]);
+    if (!previous) {
+      invalid = true;
+      WebMessage::error("Insufficient memory; expander configuration unchanged");
+    } else {
+      previous[0] = deviceCount;
+      previous[1] = pinCount;
+      memcpy(previous.get() + 2, devices, sizeof(devices));
+      if (pinCount) memcpy(previous.get() + 2 + sizeof(devices), pins, pinCount * sizeof(PinConfig));
+    }
+  }
+  if (!previous) return true;
   if (handleButtonParameter(key, value)) {
     changed = true;
     return true;
@@ -1197,16 +1212,22 @@ void Parameter::onProcessingEnd() {
 
     if (error) {
       WebMessage::error(error);
-      load();
     } else if (save()) {
       WebMessage::success(
           "Expander configuration saved. Rebooting...", true, "/expanders");
       SuplaDevice.scheduleSoftRestart(5000);
     } else {
-      WebMessage::error("Could not save expander configuration");
-      load();
+      error = "Could not save expander configuration";
+      WebMessage::error(error);
+    }
+    if (error && previous) {
+      deviceCount = previous[0];
+      pinCount = previous[1];
+      memcpy(devices, previous.get() + 2, sizeof(devices));
+      if (pinCount) memcpy(pins, previous.get() + 2 + sizeof(devices), pinCount * sizeof(PinConfig));
     }
   }
+  previous.reset();
   changed = false;
   invalid = false;
 }
