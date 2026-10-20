@@ -3,59 +3,20 @@
 
 #pragma once
 
-#ifdef SUPLA_ULTRASONIC
+#include "distance_sensor_parameter.h"
 
-#include <Arduino.h>
+#ifdef SUPLA_ULTRASONIC
 #include <supla/sensor/general_purpose_measurement.h>
 #ifdef ARDUINO_ARCH_ESP32
 #include <driver/gpio.h>
 #endif
-#include <math.h>
-#include <stddef.h>
-#include "../device/device_types.h"
-#include "../network/custom_html_element.h"
 
 namespace Ultrasonic {
-
-struct __attribute__((packed)) Settings {
-  uint8_t model = 0;
-  uint8_t mode = 0;
-  uint16_t minDistance = 200;
-  uint16_t maxDistance = 40000;
-  uint16_t intervalMs = 1000;
-  uint16_t tankEmpty = 40000;
-  uint16_t tankFull = 200;
-};
-
-static_assert(sizeof(Settings) == 12, "Invalid ultrasonic settings size");
-
-inline size_t settingsSize(const Settings &s) {
-  return s.mode ? sizeof(Settings) : offsetof(Settings, tankEmpty);
-}
-
-inline bool validSettings(const Settings &s) {
-  const uint16_t lower = s.model == 1 ? 2000 : 200;
-  const uint16_t upper = s.model == 1 ? 60000 : 40000;
-  return s.model <= 1 && s.mode <= 1 && s.intervalMs > 0 &&
-         s.minDistance >= 200 && s.minDistance < s.maxDistance && s.maxDistance >= lower &&
-         s.maxDistance <= upper && (!s.mode ||
-         (s.tankEmpty > s.tankFull && s.tankFull >= s.minDistance && s.tankFull >= lower &&
-          s.tankEmpty <= s.maxDistance));
-}
-
 enum class Status : uint8_t { Warming, Valid, NoEcho, Timeout, OutOfRange, InvalidConfig };
-
-constexpr const char *configKey = "us_v4";
-void load();
-const Settings &getSettings();
 const ChannelConfig *getGpioConfig(int8_t &echoPin);
-bool isConfigured();
 bool validPin(int pin, bool output);
 bool pinsAvailable(int8_t trigPin, int8_t echoPin);
-bool save(Settings settings, bool enabled);
 void begin();
-
-
 }
 
 namespace Supla {
@@ -96,12 +57,7 @@ class UltrasonicSensor : public GeneralPurposeMeasurement {
 
   double getValue() override {
     if (status != Ultrasonic::Status::Valid) return NAN;
-    if (!settings.mode) return lastDistance;
-    const double percent = 100.0 * (settings.tankEmpty - lastDistance * 100.0) /
-                           (settings.tankEmpty - settings.tankFull);
-    if (percent < 0.0) return 0.0;
-    if (percent > 100.0) return 100.0;
-    return percent;
+    return Ultrasonic::distanceValue(lastDistance, settings);
   }
 
   void iterateAlways() override {
@@ -239,27 +195,6 @@ class UltrasonicSensor : public GeneralPurposeMeasurement {
 #ifdef ARDUINO_ARCH_ESP32
   portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
 #endif
-};
-
-}
-}
-
-namespace Supla {
-namespace Html {
-
-class UltrasonicParameter : public Supla::CustomHtmlElement {
- public:
-  UltrasonicParameter();
-  void send(Supla::WebSender *sender) override;
-  void sendCustom(Supla::WebSender *sender) override;
-  bool handleResponse(const char *key, const char *value) override;
-  void onProcessingEnd() override;
-
- private:
-  Ultrasonic::Settings pending;
-  uint16_t fields = 0;
-  bool enabled = false;
-  bool invalid = false;
 };
 
 }

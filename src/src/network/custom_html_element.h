@@ -62,6 +62,9 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_ULTRASONIC
       + 1
 #endif
+#ifdef SUPLA_VL53L0X
+      + 1
+#endif
 #ifdef SUPLA_IO_EXPANDER
       + 1
 #endif

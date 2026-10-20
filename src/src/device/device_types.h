@@ -4,6 +4,10 @@
 #pragma once
 #include <Arduino.h>
 
+#if defined(SUPLA_ULTRASONIC) || defined(SUPLA_VL53L0X)
+#define SUPLA_DISTANCE_SENSOR
+#endif
+
 #if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #define SUPLA_IO_EXPANDER
 #endif
@@ -16,7 +20,7 @@
 #define SUPLA_IO_PARAMETERS
 #endif
 
-#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_AHT10)
+#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_AHT10) || defined(SUPLA_VL53L0X)
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
@@ -180,6 +184,7 @@ enum I2CSensorType : uint8_t
   I2C_OLED,
   I2C_SENSOR_INA219,
   I2C_SENSOR_AHT10,
+  I2C_SENSOR_VL53L0X,
 };
 
 // ===================== STRUKTURY =====================

@@ -53,8 +53,8 @@
 #include "src/device/storage.h"
 #include "src/device/device_utils.h"
 #include "src/device/channel_manager.h"
-#ifdef SUPLA_ULTRASONIC
-#include "src/sensor/UltrasonicSensor.h"
+#ifdef SUPLA_DISTANCE_SENSOR
+#include "src/sensor/distance_sensor_parameter.h"
 #endif
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
@@ -172,6 +172,9 @@ void setup() {
 #endif
 #ifdef SUPLA_ULTRASONIC
   new Supla::Html::UltrasonicParameter;
+#endif
+#ifdef SUPLA_VL53L0X
+  new Supla::Html::UltrasonicParameter(true);
 #endif
 
 #ifdef SUPLA_IO_EXPANDER

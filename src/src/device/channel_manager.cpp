@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#ifdef SUPLA_VL53L0X
+#include "../sensor/Vl53l0xSensor.h"
+#endif
 #ifdef SUPLA_ULTRASONIC
 #include "../sensor/UltrasonicSensor.h"
 #endif
@@ -1119,6 +1122,14 @@ void ChannelManager::initI2C() {
       continue;
 
     switch (desc->type) {
+#ifdef SUPLA_VL53L0X
+      case I2C_SENSOR_VL53L0X: {
+        if (cfg.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+            Supla::Channel::GetByChannelNumber(cfg.suplaChannelNumber)) break;
+        auto *s = new Supla::Sensor::Vl53l0x();
+        s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      } break;
+#endif
 #ifdef SUPLA_AHT10
       case I2C_SENSOR_AHT10: {
         auto *s = new Supla::Sensor::AHT();

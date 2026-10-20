@@ -32,11 +32,18 @@ namespace Html {
 class I2CSensorParameter : public Supla::CustomHtmlElement {
  public:
   I2CSensorParameter();
+  static bool setSensorEnabled(I2CSensorType type, bool enabled);
 
   bool isTypeEnabledInConfig(I2CSensorType t);
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
+#ifdef SUPLA_VL53L0X
+  void onProcessingEnd() override;
+
+ private:
+  int8_t pendingVlEnabled = -1;
+#endif
 };
 
 }  // namespace Html

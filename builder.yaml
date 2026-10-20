@@ -610,6 +610,23 @@ ANALOG:
       desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
       alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
+  SUPLA_VL53L0X:
+    name: VL53L0X — odległość i poziom zbiornika
+    desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'
+    defOn: false
+    new: true
+    en:
+      name: VL53L0X — distance and tank level
+      desc: 'I2C distance sensor at address 0x29. Assign SDA/SCL and enable VL53L0X in I2C Sensors. The separate VL53L0X page provides range, interval and KPOP function settings: distance in cm or tank level in % with D0/D100 calibration.'
+    es:
+      name: VL53L0X — distancia y nivel del tanque
+      desc: 'Sensor de distancia I2C en la dirección 0x29. Asigna SDA/SCL y activa VL53L0X en I2C Sensors. La página VL53L0X permite configurar el rango, el intervalo y la función KPOP: distancia en cm o nivel del tanque en % con calibración D0/D100.'
+    de:
+      name: VL53L0X — Entfernung und Tankfüllstand
+      desc: 'I2C-Abstandssensor an Adresse 0x29. SDA/SCL zuweisen und VL53L0X unter I2C Sensors aktivieren. Die separate VL53L0X-Seite bietet Bereich, Messintervall und KPOP-Funktion: Entfernung in cm oder Tankfüllstand in % mit D0/D100-Kalibrierung.'
+    fr:
+      name: VL53L0X — distance et niveau du réservoir
+      desc: 'Capteur de distance I2C à l’adresse 0x29. Attribuez SDA/SCL et activez VL53L0X dans I2C Sensors. La page VL53L0X permet de configurer la plage, l’intervalle et la fonction KPOP : distance en cm ou niveau du réservoir en % avec étalonnage D0/D100.'
   SUPLA_ULTRASONIC:
     name: Czujnik ultradźwiękowy HC-SR04 / JSN-SR04T
     desc: 'Hardware -> Ultrasonic Sensor. Obsługa HC-SR04 i JSN-SR04T w trybie TRIG/ECHO przez kanał KPOP: odległość w cm lub poziom zbiornika w %. Konfiguracja GPIO, zakresu i interwału, mediana 5 próbek oraz dwupunktowa kalibracja poziomu.'

@@ -6,3 +6,4 @@
 /managed_components
 *.GUI-Generic-NX_ESP32_SINGLE_CORE
 /analiz
+/.cache
