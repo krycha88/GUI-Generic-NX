@@ -28,8 +28,8 @@ jobs:
         run: |
           echo "Building firmware for ${{ matrix.env }}..."
           case "${{ matrix.env }}" in
-            ESP8266) pio run -e GUI-Generic-NX_ESP8266 ;;
-            ESP32)   pio run -e GUI-Generic-NX_ESP32 ;;
+            ESP8266) pio run -e GUI-Generic-NX-ESP8266 ;;
+            ESP32)   pio run -e GUI-Generic-NX-ESP32 ;;
           esac
 
       - name: Build status
