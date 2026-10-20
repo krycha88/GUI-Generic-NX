@@ -6,7 +6,7 @@
 
 #include "../device/device_types.h"
 
-#ifdef SUPLA_MQTT
+#if defined(SUPLA_MQTT) && defined(ARDUINO_ARCH_ESP32)
 #include <mqtt_client.h>
 #include <supla/protocol/mqtt.h>
 
@@ -53,5 +53,5 @@ class EspMqtt : public Mqtt {
 }  // namespace Protocol
 }  // namespace Supla
 
-#endif  // SUPLA_MQTT
+#endif  // SUPLA_MQTT && ARDUINO_ARCH_ESP32
 #endif  // SRC_NETWORK_MQTT_TRANSPORT_H_

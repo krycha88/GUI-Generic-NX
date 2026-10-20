@@ -70,16 +70,27 @@ Groups and links are generated directly in C++ using registered page URLs;
 menu grouping does not require JavaScript. No persistent configuration is added.
 
 The builder's **Integrations** section groups `SUPLA_MQTT_SETTINGS` and
-`SUPLA_ZIGBEE`. On ESP32, `SUPLA_MQTT_SETTINGS` enables the MQTT protocol
+`SUPLA_ZIGBEE`. `SUPLA_MQTT_SETTINGS` enables the MQTT protocol
 and **MQTT Settings** at `/mqtt` with its menu link (enabled by default).
 The device connects to the configured broker over TCP or TLS, publishes
-channel states, accepts commands and sends Home Assistant discovery. MQTT can
-run together with SUPLA; its connection state is shown in LAST STATE on the
-home page. TLS without a custom CA uses the ESP certificate bundle. TLS with
-broker certificate verification set to NO is not supported by the ESP32
-Arduino core; the device reports it in LAST STATE and does not connect. On ESP8266
-the flag has no effect yet. Without this flag, the MQTT page and protocol are
-excluded.
+channel states, accepts commands and sends Home Assistant discovery. The
+connection state is shown in LAST STATE on the home page.
+
+On ESP32 MQTT can run together with SUPLA. TLS without a custom CA uses the
+ESP certificate bundle. TLS with broker certificate verification set to NO is
+not supported by the ESP32 Arduino core; the device reports it in LAST STATE
+and does not connect.
+
+On ESP8266 only one protocol runs at a time: enabling MQTT on `/mqtt` disables
+SUPLA and enabling SUPLA on `/supla` disables MQTT. QoS 2 is sent as QoS 1.
+MQTT adds about 39 kB of flash and 6 kB of RAM on ESP8266.
+TLS needs about 16 kB of free memory; with many other options enabled there may
+not be enough, and LAST STATE then shows "MQTT: not enough memory for TLS".
+There is no certificate bundle, so TLS with verification needs the broker CA
+pasted on `/mqtt`, and the broker has to be set by a host name that is in its
+certificate (an IP address is not matched). Verification set to NO works.
+
+Without this flag, the MQTT page and protocol are excluded.
 
 With the existing `SUPLA_I2C` capability enabled, **Hardware → I2C Diagnostics**
 opens `/i2c-diagnostics` with the running SDA/SCL GPIO assignments and **Scan I2C**.

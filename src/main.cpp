@@ -71,6 +71,7 @@
 #include "src/html/settings_pages.h"
 #include "src/html/mqtt_settings_page.h"
 #include "src/network/mqtt_transport.h"
+#include "src/network/arduino_mqtt.h"
 #include "src/html/settings_views.h"
 #include "src/html/local_web_server_parameter.h"
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -144,7 +145,11 @@ void setup() {
   new Supla::Html::SettingsPage("/supla", SettingsPageKind::Supla, protocolSettings);
 #ifdef SUPLA_MQTT
   new Supla::Html::MqttSettingsPage(protocolSettings);
+#ifdef ARDUINO_ARCH_ESP32
   new Supla::Protocol::EspMqtt(&SuplaDevice);
+#else
+  new Supla::Protocol::ArduinoMqtt(&SuplaDevice);
+#endif
 #endif
   new Supla::Html::SettingsPage("/additional", SettingsPageKind::Additional);
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
