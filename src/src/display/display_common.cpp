@@ -422,11 +422,10 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
   });
   sender->labeledField("oled_brightness", "Brightness", [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
-  general.end();
-
 #ifdef SUPLA_TFT_ILI9341
   TftIli9341::sendConfig(sender);
 #endif
+  general.end();
 
   auto screens = sender->tag("div");
   screens.attr("class", "box").close();

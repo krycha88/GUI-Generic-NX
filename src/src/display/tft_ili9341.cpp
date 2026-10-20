@@ -506,8 +506,7 @@ void TftIli9341::sendOption(Supla::WebSender* sender) {
 
 void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto spi = sender->tag("fieldset");
-  spi.attr("id", "tft_spi").close();
-  sender->tag("legend").body("TFT General");
+  spi.attr("id", "tft_spi").attr("style", "border:0;padding:0;margin:0").close();
   sender->labeledField("tft_rotation", "Orientation", [&]() {
     sender->selectInput("tft_rotation", "tft_rotation", [&]() {
       sender->selectOption(0, "0° - Portrait", tftConfig.rotation == 0);
