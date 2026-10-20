@@ -31,6 +31,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   static void getTempString(double value, char* buf, size_t len);
   void power(bool on);
   void drawRow();
+  void collectScreens();
   uint8_t pageSize(uint8_t frame) const;
   void changePage(int direction);
   void drawPanel();
@@ -68,6 +69,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   Supla::Control::HvacBase* panelHvac = nullptr;
 #endif
   uint8_t count = 0;
+  uint8_t hiddenScreens = 0;
   uint8_t currentFrame = 0;
   uint8_t firstFrame = 0;
   uint8_t row = 0;

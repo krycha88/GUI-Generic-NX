@@ -103,12 +103,7 @@ bool TftIli9341::validGpio(ChannelType type, int pin) {
   return false;
 }
 
-void TftIli9341::onInit() {
-  tilesPerPage = configuredTiles();
-  if (!readTftPins(pins)) {
-    SUPLA_LOG_ERROR("TFT: invalid, duplicate or occupied GPIO");
-    return;
-  }
+void TftIli9341::collectScreens() {
   count = DisplayCommon::collectScreens(screens);
   uint8_t visible = 0;
   for (uint8_t i = 0; i < count; i++) {
@@ -116,6 +111,16 @@ void TftIli9341::onInit() {
       screens[visible++] = screens[i];
   }
   count = visible;
+  hiddenScreens = oledConfig.hiddenScreens;
+}
+
+void TftIli9341::onInit() {
+  tilesPerPage = configuredTiles();
+  if (!readTftPins(pins)) {
+    SUPLA_LOG_ERROR("TFT: invalid, duplicate or occupied GPIO");
+    return;
+  }
+  collectScreens();
   tft = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
   SPI.begin(pins[1], -1, pins[0], pins[2]);
   tft->begin(20000000);
@@ -294,7 +299,7 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active) {
       }
       return;
     }
-    tft->fillRect(x - 16, y + 6, 32, 30, kTile);
+    tft->fillRect(x - 16, y + 8, 32, 28, kTile);
     switch (icon) {
       case 1:
         tft->drawRoundRect(x - 3, y + 8, 6, 16, 3, color);
@@ -330,11 +335,7 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active) {
         tft->drawLine(x, y + 17, x + 2, y + 8, color);
         break;
       case 7:
-        tft->drawCircle(x - 9, y + 23, 2, color);
-        tft->drawCircle(x + 9, y + 23, 2, color);
-        tft->drawLine(x - 6, y + 23, x + 6, y + (active ? 23 : 13), color);
-        tft->drawFastHLine(x - 15, y + 23, 4, color);
-        tft->drawFastHLine(x + 12, y + 23, 4, color);
+        tft->fillCircle(x, y + 20, 9, color);
         break;
       case 8:
         tft->drawRoundRect(x - 11, y + 9, 22, 22, 4, color);
@@ -711,6 +712,22 @@ bool TftIli9341::flush() {
 void TftIli9341::iterateAlways() {
   if (!tft || flush())
     return;
+  if (hiddenScreens != oledConfig.hiddenScreens) {
+    collectScreens();
+    currentFrame = firstFrame = row = 0;
+    panelState = PanelState::Browse;
+    panelActive = panelConfirm = panelError = false;
+#ifdef SUPLA_HVAC
+    panelHvac = nullptr;
+#endif
+    nativeValues = 0;
+    for (uint8_t i = 0; i < 4; ++i) {
+      valid[i] = iconValid[i] = false;
+      rowModes[i] = 255;
+    }
+    lastFrame = millis();
+    tft->fillScreen(kBackground);
+  }
   const uint32_t now = millis();
   if (panelActive && now - panelLastInput >= 15000) {
     panelState = PanelState::Browse;

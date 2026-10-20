@@ -166,7 +166,14 @@ Supla::Sensor::VirtualThermHygroMeter *sensors[kMaxSensors] = {};
 Supla::Sensor::VirtualThermometer *thermometers[kMaxSensors] = {};
 Supla::Sensor::VirtualHygroMeter *hygrometers[kMaxSensors] = {};
 Supla::Sensor::VirtualBinary *binarySensors[kMaxSensors] = {};
-bool binaryInitialReadSent[kMaxSensors] = {};
+struct BinaryInitialRead {
+  uint32_t sentAt;
+  uint8_t attempts, sequence;
+  bool apsPending;
+};
+BinaryInitialRead binaryInitialReads[kMaxSensors] = {};
+constexpr uint8_t kBinaryInitialReadAttempts = 3;
+constexpr uint32_t kBinaryInitialReadRetryMs = 60000;
 bool binaryValueReceived[kMaxSensors] = {};
 Supla::Sensor::GeneralPurposeMeasurement *kpopSensors[kMaxSensors] = {};
 Supla::Sensor::OnePhaseElectricityMeter *electricityMeters[kMaxSensors] = {};
@@ -2343,6 +2350,21 @@ void apsConfirmHandler(esp_zb_apsde_data_confirm_t confirm) {
   }
   const uint8_t headerSize = confirm.asdu && confirm.asdu_length && (confirm.asdu[0] & 0x04) ? 5 : 3;
   const bool hasHeader = confirm.asdu && confirm.asdu_length >= headerSize;
+  if (hasHeader && confirm.asdu_length == 5 && confirm.asdu[0] == 0x00 &&
+      confirm.asdu[2] == 0x00 && confirm.asdu[3] == 0x02 && confirm.asdu[4] == 0x00) {
+    uint8_t ieee[8] = {};
+    if (esp_zb_ieee_address_by_short(confirm.dst_addr.addr_short, ieee) == ESP_OK) {
+      portENTER_CRITICAL(&readingsLock);
+      for (uint8_t i = 0; i < recordCount; ++i) {
+        auto &read = binaryInitialReads[i];
+        if (binarySensors[i] && read.apsPending && read.sequence == confirm.asdu[1] &&
+            records[i].endpoint == confirm.dst_endpoint && memcmp(records[i].ieee, ieee, 8) == 0) {
+          read.apsPending = false;
+        }
+      }
+      portEXIT_CRITICAL(&readingsLock);
+    }
+  }
   if (hasHeader && headerSize == 3 && confirm.asdu_length == 3 &&
       confirm.asdu[0] == 0x01 && confirm.asdu[2] <= 1) {
     uint8_t ieee[8] = {};
@@ -2691,10 +2713,9 @@ void begin() {
       suplaChannel = sensor->getChannel();
     } else if (record.measurementType == MeasurementType::VirtualBinary) {
       auto &binarySensor = binarySensors[i];
-      binarySensor = new Supla::Sensor::VirtualBinary;
+      binarySensor = new Supla::Sensor::VirtualBinary(true);
       suplaChannel = binarySensor->getChannel();
-      suplaChannel->setStateOffline();
-      binaryInitialReadSent[i] = false;
+      binaryInitialReads[i] = {};
       binaryValueReceived[i] = false;
       suplaChannel->setDefaultFunction(record.profileId < profileCount
           ? profiles[record.profileId].binaryFunction
@@ -3231,7 +3252,14 @@ void loop() {
   }
 
   for (uint8_t i = 0; i < recordCount; ++i) {
-    if (!binarySensors[i] || binaryInitialReadSent[i] || binaryValueReceived[i]) continue;
+    if (!binarySensors[i] || binaryValueReceived[i]) continue;
+    portENTER_CRITICAL(&readingsLock);
+    auto &initialRead = binaryInitialReads[i];
+    const bool ready = !initialRead.apsPending &&
+        initialRead.attempts < kBinaryInitialReadAttempts &&
+        (!initialRead.attempts || millis() - initialRead.sentAt >= kBinaryInitialReadRetryMs);
+    portEXIT_CRITICAL(&readingsLock);
+    if (!ready) continue;
     const auto &record = records[i];
     const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
     const uint8_t source = record.profileId < profileCount ? profiles[record.profileId].binaryDp
@@ -3249,10 +3277,25 @@ void loop() {
     if (!nwk || nwk >= 0xFFF8 || !isReady() || !esp_zb_lock_acquire(0)) continue;
     static uint8_t sequence = 0;
     uint8_t read[] = {0x00, sequence++, 0x00, 0x02, 0x00};
-    binaryInitialReadSent[i] = true;
-    if (!sendZclLocked(nwk, record.endpoint, 0x0500, read, sizeof(read)))
-      SUPLA_LOG_WARNING("Zigbee initial IAS status read failed: EP=%u", record.endpoint);
+    portENTER_CRITICAL(&readingsLock);
+    ++initialRead.attempts;
+    initialRead.sequence = read[1];
+    initialRead.sentAt = millis();
+    initialRead.apsPending = true;
+    const uint8_t attempt = initialRead.attempts;
+    portEXIT_CRITICAL(&readingsLock);
+    const bool sent = sendZclLocked(nwk, record.endpoint, 0x0500, read, sizeof(read));
+    if (!sent) {
+      portENTER_CRITICAL(&readingsLock);
+      initialRead.apsPending = false;
+      portEXIT_CRITICAL(&readingsLock);
+    }
     esp_zb_lock_release();
+    SUPLA_LOG_INFO("Zigbee initial IAS status Read: IEEE=%02X%02X%02X%02X%02X%02X%02X%02X NWK=0x%04X EP=%u seq=%u attempt=%u/%u SDK=%s",
+                   record.ieee[7], record.ieee[6], record.ieee[5], record.ieee[4],
+                   record.ieee[3], record.ieee[2], record.ieee[1], record.ieee[0],
+                   nwk, record.endpoint, read[1], attempt, kBinaryInitialReadAttempts,
+                   sent ? "accepted" : "failed");
     break;
   }
 
@@ -3325,8 +3368,10 @@ void loop() {
       auto binarySensor = binarySensors[index];
       if (binarySensor) channel = binarySensor->getChannel();
       if (binarySensor && reading.hasBinary) {
+        const bool changed = !binaryValueReceived[index] || binarySensor->getValue() != reading.binary;
         if (reading.binary) binarySensor->set(); else binarySensor->clear();
         binaryValueReceived[index] = true;
+        if (changed) Supla::Storage::ScheduleSave(5000);
         binarySensor->iterateAlways();
         channel->setStateOnline();
       }
@@ -4367,6 +4412,8 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     thermometers[retained] = thermometers[i];
     hygrometers[retained] = hygrometers[i];
     binarySensors[retained] = binarySensors[i];
+    binaryInitialReads[retained] = binaryInitialReads[i];
+    binaryValueReceived[retained] = binaryValueReceived[i];
     kpopSensors[retained] = kpopSensors[i];
     buttonTriggers[retained] = buttonTriggers[i];
     localActionSlots[retained] = localActionSlots[i];
@@ -4381,6 +4428,8 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     thermometers[i] = nullptr;
     hygrometers[i] = nullptr;
     binarySensors[i] = nullptr;
+    binaryInitialReads[i] = {};
+    binaryValueReceived[i] = false;
     kpopSensors[i] = nullptr;
     buttonTriggers[i] = nullptr;
   }
