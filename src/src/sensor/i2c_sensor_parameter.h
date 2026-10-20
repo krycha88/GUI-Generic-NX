@@ -7,14 +7,6 @@
 #include "../network/custom_html_element.h"
 #include "../device/device_types.h"
 
-#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_AHT10)
-#define SUPLA_I2C_SENSOR_UI
-#endif
-
-#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER)
-#define SUPLA_I2C
-#endif
-
 // ======================================================================
 //   STRUKTURY OPISUJĄCE CZUJNIKI
 // ======================================================================
@@ -40,11 +32,18 @@ namespace Html {
 class I2CSensorParameter : public Supla::CustomHtmlElement {
  public:
   I2CSensorParameter();
+  static bool setSensorEnabled(I2CSensorType type, bool enabled);
 
   bool isTypeEnabledInConfig(I2CSensorType t);
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
+#ifdef SUPLA_VL53L0X
+  void onProcessingEnd() override;
+
+ private:
+  int8_t pendingVlEnabled = -1;
+#endif
 };
 
 }  // namespace Html

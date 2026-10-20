@@ -1,4 +1,4 @@
-# SuplaDeviceGUI user manual
+# GUI-Generic-NX user manual
 
 ## License
 
@@ -70,9 +70,16 @@ Groups and links are generated directly in C++ using registered page URLs;
 menu grouping does not require JavaScript. No persistent configuration is added.
 
 The builder's **Integrations** section groups `SUPLA_MQTT_SETTINGS` and
-`SUPLA_ZIGBEE`. `SUPLA_MQTT_SETTINGS` enables **MQTT Settings** at `/mqtt`
-and its menu link (enabled by default). Without this flag, the MQTT settings
-page and form are excluded; existing MQTT protocol operation is unchanged.
+`SUPLA_ZIGBEE`. On ESP32, `SUPLA_MQTT_SETTINGS` enables the MQTT protocol
+and **MQTT Settings** at `/mqtt` with its menu link (enabled by default).
+The device connects to the configured broker over TCP or TLS, publishes
+channel states, accepts commands and sends Home Assistant discovery. MQTT can
+run together with SUPLA; its connection state is shown in LAST STATE on the
+home page. TLS without a custom CA uses the ESP certificate bundle. TLS with
+broker certificate verification set to NO is not supported by the ESP32
+Arduino core; the device reports it in LAST STATE and does not connect. On ESP8266
+the flag has no effect yet. Without this flag, the MQTT page and protocol are
+excluded.
 
 With the existing `SUPLA_I2C` capability enabled, **Hardware → I2C Diagnostics**
 opens `/i2c-diagnostics` with the running SDA/SCL GPIO assignments and **Scan I2C**.
@@ -539,7 +546,7 @@ converted preview. Use dedicated SUPLA channels for temperature and humidity;
 pressure requires a dedicated Zigbee profile and is unavailable in this wizard.
 
 `SUPLA_ZIGBEE` enables the first Zigbee bridge variant in the
-`SuplaDevice_ESP32C6_ZIGBEE_4MB` environment. It creates SUPLA temperature/humidity
+`GUI-Generic-NX_ESP32C6_ZIGBEE_4MB` environment. It creates SUPLA temperature/humidity
 channels for saved sensors. Tuya TS0041 buttons with a matching On/Off output cluster
 are added as SUPLA ActionTrigger channels after interview and restart.
 Single, double and hold presses map to the corresponding SUPLA actions;
@@ -1012,6 +1019,42 @@ three meters on one RX/TX pair. Set the three meter addresses to 0x01,
 templates use the same PZEM pin codes for both modes; importing a template
 selects 1F by default. Select 3F manually in GPIO Functions if needed.
 
+### Universal ADC input (KPOP)
+
+Enable `SUPLA_ADC` in `platformio.ini`, select **ADC Pin** under GPIO Functions,
+then follow the GPIO link to **I/O Parameters**. Each input uses a general purpose
+measurement channel from the shared KPOP pool (including its existing common
+sensor fallback). Unit and display precision remain configurable in SUPLA Cloud.
+
+Measurement and Calibration sections share the existing Save button. The default
+is an arithmetic mean of 8 samples spread over 1000 ms, with raw ADC values
+published unchanged. Sampling intervals accept 100–3600000 ms and 1–64 samples.
+Set ADC1/Value1 and ADC2/Value2 for linear scaling; ADC1 must differ from ADC2.
+Negative and fractional values, reversed scaling and optional clamping are supported.
+**Get ADC** fetches the latest averaged reading into the selected calibration
+point (rounded to an integer), without saving. Readings refresh through the
+existing channel readings request. Save validates all ADC fields; restart the
+device to apply measurement settings.
+
+ESP8266 supports A0 only. Check the board's physical voltage limit and divider;
+raw values do not represent volts. ESP32 uses SDK pin mapping for the actual chip
+and accepts ADC1 inputs only, avoiding ADC2/Wi-Fi conflicts. GPIO assignments are
+shared with other functions, including ACS758 and resistor ladder buttons.
+Arduino `analogRead()` can return zero on an ESP32 acquisition error; that API
+does not distinguish such a failure from a valid zero reading.
+
+Calibration is stored only for configured inputs, in one versioned `adcCfg1`
+blob: 2 header bytes plus 19 bytes per input, including a
+one-byte link to `ChannelConfig::group`. GPIO and SUPLA channel numbers are not
+duplicated. The existing storage backend keeps one input in `/supla-dev.cfg`
+and larger blobs in `/supla/adcCfg1`; both paths are covered by backup/restore.
+JSON templates use GPIO
+function 12000 and an optional `ADC` array of records:
+`[gpio, ADC1, ADC2, Value1, Value2, intervalMs, samples, clamp0or1]`.
+Removing an ADC assignment removes its record; removing all inputs removes the key.
+
+### ACS758
+
 `SUPLA_ACS758` enables the ACS758 50 A bidirectional module (40 mV/A at
 5 V). Enable the flag and the `robtillaart/ACS712@0.4.1` dependency in
 `platformio.ini`. Select **ACS758 DC** or **ACS758 AC RMS** in GPIO Functions.
@@ -1135,7 +1178,7 @@ HA endpoints declaring On/Off (0x0006), Level Control (0x0008) and Color Control
 With `SUPLA_ZIGBEE`, metering diagnostics are requested automatically once after each completed interview for the first described HA endpoint declaring 0x0B04 or 0x0702. Only declared metering clusters are queried. Open Network and interview (or Zigbee details for a saved channel) and use **Read metering diagnostics** to repeat the read manually. This performs a one-time read of voltage, current, power, energy, units and scaling attributes for declared 0x0B04/0x0702 clusters. Results appear in **ZCL attribute diagnostics (raw)** and Copy diagnostics, including saved channels. Only the most recently selected IEEE/endpoint and request are retained in RAM; another request replaces the results. Numeric, Boolean, enum and string attributes are supported; strings retain at most 32 raw bytes with truncation indicated. Compound types are not decoded. Values are unscaled, signed values show raw bits, and energy counters retain 48 bits. FF means no valid response captured; FE means SDK submission failed; FD means the cluster was not declared and its read was skipped; other nonzero statuses are ZCL read errors. SDK acceptance does not prove delivery. Diagnostic reads alone create no channels or persistent keys.
 
 With `SUPLA_ZIGBEE`, **Add Relay / Socket — EPx** opens the existing configuration wizard. For an endpoint declaring 0x0B04 or 0x0702, **Additional channel (optional)** defaults to **Electricity meter**; choose **None** to add only Relay. One Save stores both mappings together, and Cancel stores neither. Restart to activate the channels. For a previously saved Relay, use **Configure Relay / Socket — EPx** in its Zigbee details to add the missing meter. Standard ZCL 0x0B04 voltage/current/active power and 0x0702 delivered energy update the SUPLA meter through the existing receiver. An initial one-time diagnostic read is followed by incoming reports, without periodic Zigbee polling; manual diagnostic reads also update the meter. Device multipliers/divisors are used when available. Missing scales use provisional V, mA, W and 0.01 kWh, requiring verification against the device; an explicitly non-kWh energy unit is not published as kWh. No energy is calculated from power. Each meter adds one existing 12-byte mapping, no separate keys or scaling configuration. Raw readings remain available in Copy diagnostics.
-## Ultrasonic Sensor
+## Ultrasonic (HC-SR04 and JSN-SR04T)
 
 Enable `SUPLA_ULTRASONIC` in `platformio.ini` to configure one HC-SR04 or
 JSN-SR04T in TRIG/ECHO mode through **Hardware → Ultrasonic Sensor**. The feature
@@ -1187,6 +1230,59 @@ must continue running: its cadence determines the actual TRIG high duration
 (at least 10 microseconds). Verify timing, Wi-Fi, GUI and OTA operation on the
 physical board under load. The ECHO signal must be electrically compatible
 with the ESP GPIO input voltage.
+
+# VL53L0X (SUPLA_VL53L0X)
+
+Enable `SUPLA_VL53L0X` in the firmware build flags (Pololu VL53L0X 1.3.1).
+Configure SDA/SCL through GPIO Functions, then enable VL53L0X in **I2C Sensors**,
+save and restart. Its label links to the separate **VL53L0X** form (`/vl53l0x`).
+This form has no model selection and no second Enable control. The default I2C
+address is 0x29. The **Ultrasonic** form (`/ultrasonic`) configures only HC-SR04
+or JSN-SR04T. The two forms save independently; both sensors may run together.
+
+Each sensor publishes its own KPOP channel: Distance in cm or Tank Level in %.
+The common form code provides range, measurement interval, D0 (empty), D100
+(full) and KPOP measurement correction. Select Distance or Tank Level and save
+once. Restart to apply measurement changes. Changing function resets that
+sensor's local KPOP conversion settings; Cloud formatting may also require
+resetting to defaults in Cloud. Corrections use native gpm_common, not hardware
+calibration. No control channel, tare or display-specific calculation is added.
+
+VL53L0X accepts a configured range of 2-200 cm. This is not a guarantee of valid
+readings for every surface. Tank calibration must satisfy
+min <= D100 < D0 <= max; levels are limited to 0-100%. Invalid/status-error,
+out-of-range or expired measurements are unavailable. Initialization failure
+requires a restart. Validate liquid measurements with the actual tank because
+reflection, foam and condensation can affect readings. Height percentage equals
+volume percentage only for a constant tank cross-section.
+
+HC/JSN retain their existing `us_v4` record, with unchanged layout. VL53L0X uses
+one optional versioned key `vl_dist1`, created only when its form is saved:
+7 bytes for Distance or 11 bytes for Tank Level, excluding fixed model and
+Enabled (the latter already belongs to I2CSensorConfig). With 18-byte KeyValue
+framing the cost is 25 or 29 bytes. Unused tank calibration fields are omitted.
+There is no per-slot allocation: one configured VL53L0X and the maximum supported
+one VL53L0X have identical cost; no VL53L0X settings are written before Save.
+Separate entries per field would cost at least 79 bytes for the same four
+Distance fields; the 25-byte blob reduces this by over 25%. Both HC/JSN and
+VL53L0X configured for Tank Level use two keys and 60 serialized bytes total.
+The main cfg layout is unchanged. The additional cached VL53L0X settings occupy
+12 bytes plus a loaded flag and compiler alignment; a second form has its own
+small POST-processing state. Actual Flash/RAM growth requires a build comparison.
+
+Both records are smaller than the LittleFsConfig separate-file threshold and
+stay in `/supla-dev.cfg`, already included in export and restore. Backup also
+exports each runtime sensor's native gpm_common. Allow five seconds for delayed
+storage before power-off or export. OLED/TFT use existing KPOP rendering.
+
+There is no settings migration or copying between sensors. An old shared
+`us_v4` record with model 2 is not loaded by either new form, rewritten on boot
+or copied to `vl_dist1`. Existing HC/JSN model 0/1 settings remain valid.
+Configure VL53L0X again if needed; until its first Save it uses default Distance
+settings. Existing native KPOP presentation settings are preserved and may need
+resetting in Cloud when their previous unit differs. Obsolete experimental keys
+are not read, written or automatically deleted. A previous custom I2C address
+may require a sensor power cycle to restore 0x29.
 
 # Configuration button gesture (SUPLA_BUTTON)
 

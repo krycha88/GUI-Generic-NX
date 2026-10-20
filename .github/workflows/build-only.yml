@@ -1,4 +1,4 @@
-name: Build SuplaDeviceGUI CI
+name: Build GUI-Generic-NX CI
 
 on:
   workflow_dispatch:
@@ -28,8 +28,8 @@ jobs:
         run: |
           echo "Building firmware for ${{ matrix.env }}..."
           case "${{ matrix.env }}" in
-            ESP8266) pio run -e SuplaDevice_ESP8266 ;;
-            ESP32)   pio run -e SuplaDevice_ESP32 ;;
+            ESP8266) pio run -e GUI-Generic-NX_ESP8266 ;;
+            ESP32)   pio run -e GUI-Generic-NX_ESP32 ;;
           esac
 
       - name: Build status
@@ -55,10 +55,10 @@ jobs:
             exit 1
           fi
           tag="ci-sources-${version}"
-          archive="SuplaDeviceGUI-${tag}.zip"
-          git archive --format=zip --prefix=SuplaDeviceGUI/ --output="$archive" "$GITHUB_SHA"
+          archive="GUI-Generic-NX-${tag}.zip"
+          git archive --format=zip --prefix=GUI-Generic-NX/ --output="$archive" "$GITHUB_SHA"
           gh release create "$tag" "$archive" \
             --target "$GITHUB_SHA" \
-            --title "SuplaDeviceGUI sources ${version}" \
+            --title "GUI-Generic-NX sources ${version}" \
             --notes "Source snapshot for commit ${GITHUB_SHA}. Build: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}" \
             --latest=false

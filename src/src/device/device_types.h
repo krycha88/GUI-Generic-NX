@@ -8,9 +8,34 @@
 #define SUPLA_DISPLAY
 #endif
 
+#if defined(SUPLA_ULTRASONIC) || defined(SUPLA_VL53L0X)
+#define SUPLA_DISTANCE_SENSOR
+#endif
+
 #if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #define SUPLA_IO_EXPANDER
 #endif
+
+#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER)
+#define SUPLA_GPIO_PARAMETERS
+#endif
+
+#if defined(SUPLA_GPIO_PARAMETERS) || defined(SUPLA_BUTTON) || defined(SUPLA_OUTPUT_PROTECTION) || defined(SUPLA_RGBW) || defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685) || defined(SUPLA_ADC)
+#define SUPLA_IO_PARAMETERS
+#endif
+
+#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_AHT10) || defined(SUPLA_VL53L0X)
+#define SUPLA_I2C_SENSOR_UI
+#endif
+
+#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER)
+#define SUPLA_I2C
+#endif
+
+#if defined(SUPLA_MQTT_SETTINGS) && defined(ARDUINO_ARCH_ESP32)
+#define SUPLA_MQTT
+#endif
+
 #ifdef ARDUINO_ARCH_ESP32
 #include <soc/soc_caps.h>
 #include <esp_idf_version.h>
@@ -93,7 +118,14 @@ enum ChannelType : uint8_t
   CHANNEL_TFT_RST,
   CHANNEL_TFT_BL,
 #endif
+#ifdef SUPLA_ADC
+  CHANNEL_ADC = 49,
+#endif
 };
+
+#ifdef SUPLA_ADC
+static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
+#endif
 
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 #ifdef SUPLA_TFT_ILI9341
@@ -171,6 +203,7 @@ enum I2CSensorType : uint8_t
   I2C_OLED,
   I2C_SENSOR_INA219,
   I2C_SENSOR_AHT10,
+  I2C_SENSOR_VL53L0X,
 };
 
 // ===================== STRUKTURY =====================

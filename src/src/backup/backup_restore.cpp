@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "backup_restore.h"
-#ifdef SUPLA_ULTRASONIC
-#include "../sensor/UltrasonicSensor.h"
+#include "../sensor/distance_sensor_parameter.h"
+#ifdef SUPLA_DISTANCE_SENSOR
+#include <supla/sensor/general_purpose_measurement.h>
 #endif
 
 #ifdef SUPLA_BACKUP
@@ -120,6 +121,17 @@ template <typename Server>
 bool sendExistingArchiveFile(Server *server, const char *path) {
   return !LittleFS.exists(path) || sendArchiveFile(server, path);
 }
+
+#ifdef SUPLA_DISTANCE_SENSOR
+template <typename Server>
+bool sendGpmConfig(Server *server, uint8_t channel) {
+  if (channel == 0xFF) return true;
+  constexpr size_t prefixSize = sizeof("/supla/") - 1;
+  char path[prefixSize + SUPLA_CONFIG_MAX_KEY_SIZE] = "/supla/";
+  Supla::Config::generateKey(path + prefixSize, channel, "gpm_common");
+  return sendExistingArchiveFile(server, path);
+}
+#endif
 
 size_t readOctal(const char *value, size_t length, bool *valid) {
   size_t result = 0;
@@ -268,7 +280,7 @@ void BackupRestore::download() {
     if (!LittleFS.exists(kConfigFile)) {
       WebMessage::error("Backup open failed");
     } else {
-      nativeServer->sendHeader("Content-Disposition", "attachment; filename=SuplaDeviceGUI-backup.tar");
+      nativeServer->sendHeader("Content-Disposition", "attachment; filename=GUI-Generic-NX-backup.tar");
       nativeServer->setContentLength(CONTENT_LENGTH_UNKNOWN);
       nativeServer->send(200, "application/x-tar", "");
       bool result = sendExistingArchiveFile(nativeServer, "/custom_ca.pem") &&
@@ -277,6 +289,7 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, kBackupConfigFile) &&
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
+                    sendExistingArchiveFile(nativeServer, "/supla/adcCfg1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/tftConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
@@ -290,14 +303,14 @@ void BackupRestore::download() {
       }
 #ifdef SUPLA_ULTRASONIC
       if (result && Ultrasonic::isConfigured()) {
-        int8_t echoPin;
-        const auto *trigger = Ultrasonic::getGpioConfig(echoPin);
-        if (trigger && trigger->suplaChannelNumber != 0xFF) {
-          constexpr size_t prefixSize = sizeof("/supla/") - 1;
-          char path[prefixSize + SUPLA_CONFIG_MAX_KEY_SIZE] = "/supla/";
-          Supla::Config::generateKey(path + prefixSize, trigger->suplaChannelNumber, "gpm_common");
-          result = sendExistingArchiveFile(nativeServer, path);
-        }
+        if (auto *sensor = Ultrasonic::measurement())
+          result = sendGpmConfig(nativeServer, sensor->getChannelNumber());
+      }
+#endif
+#ifdef SUPLA_VL53L0X
+      if (result) {
+        if (auto *sensor = Vl53l0x::measurement())
+          result = sendGpmConfig(nativeServer, sensor->getChannelNumber());
       }
 #endif
       uint8_t zeros[kBlockSize] = {};

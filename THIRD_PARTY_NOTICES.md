@@ -49,6 +49,8 @@ notices and GPL-2.0-or-later identifiers:
 - `src/src/html/settings_additional.cpp`
 - `src/src/html/settings_wifi.cpp`
 - `src/src/html/mqtt_settings_page.cpp`
+- `src/src/network/mqtt_transport.h`, `src/src/network/mqtt_transport.cpp`
+  (copied from `lib/supla-device/extras/porting/esp-idf/esp_mqtt.*`)
 
 Their existing notices remain intact. Any other file-level notices also remain
 applicable; absence from this list does not remove a notice or establish

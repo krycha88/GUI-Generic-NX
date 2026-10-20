@@ -4,12 +4,17 @@
 #include "i2c_sensor_parameter.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
-
+#ifdef SUPLA_VL53L0X
+#include "../html/web_message.h"
+#endif
 // ======================================================================
 //   TYLKO WŁĄCZONE SENSORY TRAFIAJĄ DO LISTY
 // ======================================================================
 #ifdef SUPLA_I2C_SENSOR_UI
 const I2CSensorDesc i2cSensorList[] = {
+#ifdef SUPLA_VL53L0X
+    {I2C_SENSOR_VL53L0X, 0x29, "VL53L0X", BASE_KPOP, BASE_NONE},
+#endif
 
 #ifdef SUPLA_BMP280
     {I2C_SENSOR_BMP280, 0x76, "BMP280", BASE_TEMP, BASE_PRESSURE},
@@ -67,10 +72,13 @@ void I2CSensorParameter::send(Supla::WebSender *sender) {
 void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/i2c-sensors").attr("id", "i2c-form").close();
-  sender->tag("style").body("#i2c-form .form-field{border-top:0}");
+  sender->tag("style").body("#i2c-form .form-field{border-top:0}"
+                            "#i2c-form .i2c-sensor+.i2c-sensor{border-top:1px solid #00d150;margin:0 -10px;padding:0 10px}");
 
   auto sendSensor = [&](uint8_t idx) {
     const auto &d = i2cSensorList[idx];
+    auto section = sender->tag("div");
+    section.attr("class", "i2c-sensor").close();
 
     char name[24];
     snprintf(name, sizeof(name), "i2c_%u", idx);
@@ -105,7 +113,14 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
           .attr("name", name)
           .attr("value", "0")
           .finish();
-      sender->labelFor(name, label);
+#ifdef SUPLA_VL53L0X
+      if (d.type == I2C_SENSOR_VL53L0X) {
+        sender->tag("label").attr("for", name).body([&]() {
+          sender->tag("a").attr("href", "/vl53l0x").body(label);
+        });
+      } else
+#endif
+        sender->labelFor(name, label);
       sender->tag("label").body([&]() {
         sender->tag("span").attr("class", "switch").body([&]() {
           sender->checkboxInput(name, name, enabled, "1");
@@ -129,6 +144,7 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
       });
     }
 #endif
+    section.end();
   };
 
 #ifdef SUPLA_OLED
@@ -199,9 +215,34 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   if (listIdx < 0 || listIdx >= i2cSensorListCount)
     return false;
 
-  const I2CSensorDesc &desc = i2cSensorList[listIdx];
-  bool enabled = (atoi(value) != 0);
+  const auto type = i2cSensorList[listIdx].type;
+#ifdef SUPLA_VL53L0X
+  if (type == I2C_SENSOR_VL53L0X) {
+    pendingVlEnabled = atoi(value) != 0;
+    return true;
+  }
+#endif
+  return setSensorEnabled(type, atoi(value) != 0);
+}
 
+#ifdef SUPLA_VL53L0X
+void I2CSensorParameter::onProcessingEnd() {
+  if (pendingVlEnabled < 0) return;
+  const bool enabled = pendingVlEnabled;
+  pendingVlEnabled = -1;
+  if (!setSensorEnabled(I2C_SENSOR_VL53L0X, enabled))
+    WebMessage::error("Cannot save VL53L0X settings. Check SDA/SCL and free channels.");
+  else
+    WebMessage::success("VL53L0X settings saved. Restart to apply.");
+}
+#endif
+
+bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled) {
+  const I2CSensorDesc *description = nullptr;
+  for (uint8_t i = 0; i < i2cSensorListCount; ++i)
+    if (i2cSensorList[i].type == type) description = &i2cSensorList[i];
+  if (!description) return false;
+  const auto &desc = *description;
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == desc.type) {
       if (enabled && !config.i2cSensors[i].enabled && desc.base != BASE_NONE) {
@@ -244,7 +285,7 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
     }
   }
 
-  return true;
+  return !enabled;
 }
 
 }  // namespace Html

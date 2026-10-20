@@ -4,6 +4,9 @@
 #include "../network/flash_web.h"
 
 #include "template_board.h"
+#ifdef SUPLA_ADC
+#include "../sensor/AdcPin.h"
+#endif
 
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
@@ -287,6 +290,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
     case NewButtonResistorLadder:
       return getFunctionByType(CHANNEL_BUTTON_RESISTOR_LADDER);
+#ifdef SUPLA_ADC
+    case NewAdcPin:
+      return getFunctionByType(CHANNEL_ADC);
+#endif
   }
 
   return {};
@@ -294,7 +301,7 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
 int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const uint8_t group = channel.group ? channel.group : 1;
-  const auto type = channelBase(channel.type);
+  const ::ChannelType type = channelBase(channel.type);
   const bool inverted = channelIsInverted(channel.type);
   switch (type) {
 #ifdef SUPLA_TFT_ILI9341
@@ -372,7 +379,7 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       bool hasRgb = false;
       for (uint8_t i = 0; i < config.channelCount; ++i) {
         const auto &candidate = config.channels[i];
-        const ChannelType candidateType = channelBase(candidate.type);
+        const ::ChannelType candidateType = channelBase(candidate.type);
         if (candidate.group == channel.group &&
             (candidateType == CHANNEL_RGB_R ||
              candidateType == CHANNEL_RGB_G ||
@@ -388,6 +395,10 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
 #endif
     case CHANNEL_BUTTON_RESISTOR_LADDER:
       return NewButtonResistorLadder;
+#ifdef SUPLA_ADC
+    case CHANNEL_ADC:
+      return NewAdcPin;
+#endif
     default:
       return NewNone;
   }
@@ -452,6 +463,9 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     sender->send(value);
   }
   sender->send("]");
+#ifdef SUPLA_ADC
+  Adc::exportJson(sender);
+#endif
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   if (ladderCount == 1) {
     sender->send(",\"BTNADC\":[");
@@ -532,6 +546,9 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     if (!TftIli9341::validGpio(function.type, gpio) ||
         !TftIli9341::gpioRoleAvailable(function.type, gpio)) return false;
 #endif
+#ifdef SUPLA_ADC
+    if (function.type == CHANNEL_ADC && !Adc::validPin(gpio)) return false;
+#endif
     if (!available || lanPinFunction(gpio) || !function.name ||
         function.type == CHANNEL_BUTTON_RESISTOR_LADDER || config.channelCount >= MAX_CHANNELS)
       return false;
@@ -579,6 +596,12 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 #endif
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+#ifdef SUPLA_ADC
+  if (!Adc::importJson(board, false)) {
+    WebMessage::error("Invalid ADC template settings");
+    return;
+  }
+#endif
 #ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::isJsonRestartPending()) {
     WebMessage::error("Configuration restart pending");
@@ -678,6 +701,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
   uint8_t pwmCount = 0;
+#ifdef SUPLA_ADC
+  uint8_t adcSlot = 0;
+#endif
   for (const char *pwmStart = gpioStart; pwmStart < gpioEnd;) {
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
     char *end = nullptr;
@@ -707,6 +733,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
     if (pwm >= NewPWM1 && pwm <= NewPWM5)
       ++pwmCount;
+#ifdef SUPLA_ADC
+    if (pwm == NewAdcPin && !Adc::validPin(getGPIO(adcSlot))) {
+      WebMessage::error("ADC template requires an ADC input (ADC1 on ESP32)");
+      return;
+    }
+    ++adcSlot;
+#endif
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
     if (pwm == NewButtonResistorLadder) {
       ++ladderCount;
@@ -756,6 +789,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   importTemplateName(board);
   // -------- RESET CONFIG --------
   cleanupChannelsAndI2C();
+#ifdef SUPLA_ADC
+  Adc::clear();
+#endif
 
   size_t index = 0;
   char unsupportedList[128] = {0};
@@ -867,6 +903,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         ch.gpio = gpio;
         ch.type = func.type;
         ch.group = group;
+#ifdef SUPLA_ADC
+        if (channelBase(ch.type) == CHANNEL_ADC) ch.group = 0;
+#endif
         ch.buttonType = 0;
 
         if (func.grouped) {
@@ -936,6 +975,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   }
 #endif
 
+#ifdef SUPLA_ADC
+  if (!Adc::importJson(board, true)) {
+    WebMessage::error("ADC settings do not match template GPIO assignments");
+    return;
+  }
+  if (!Adc::syncAndSave()) return;
+#endif
   saveChannels();
 
   // -------- UI MESSAGE --------

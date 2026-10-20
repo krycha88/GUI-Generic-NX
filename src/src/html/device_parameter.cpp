@@ -12,6 +12,9 @@
 #ifdef SUPLA_TFT_ILI9341
 #include "../display/tft_ili9341.h"
 #endif
+#ifdef SUPLA_ADC
+#include "../sensor/AdcPin.h"
+#endif
 #include "../sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_ULTRASONIC
 #include "../sensor/UltrasonicSensor.h"
@@ -37,6 +40,9 @@ static bool gpioChangePendingRestart = false;
 #endif
 
 static void saveGpioConfiguration(bool changed) {
+#ifdef SUPLA_ADC
+  if (changed && !Adc::syncAndSave()) return;
+#endif
   saveChannels();
 #ifdef SUPLA_OUTPUT_PROTECTION
   if (changed) gpioChangePendingRestart = true;
@@ -197,6 +203,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     const char *linkTitle = "I/O Parameters";
 #ifdef SUPLA_IO_PARAMETERS
     hasIoParameters = channelBase(selectedType) == CHANNEL_RELAY;
+#ifdef SUPLA_ADC
+    hasIoParameters |= channelBase(selectedType) == CHANNEL_ADC;
+#endif
 #ifdef SUPLA_GPIO_PARAMETERS
     hasIoParameters |= channelBase(selectedType) == CHANNEL_LED ||
                        channelBase(selectedType) == CHANNEL_STATUS_LED ||
@@ -270,6 +279,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_ADC
+      if (f.type == CHANNEL_ADC && !Adc::validPin(g.gpio)) continue;
+#endif
       if (f.type != channelBase(f.type))
         continue;
 #ifdef SUPLA_TFT_ILI9341
@@ -347,6 +359,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
           return true;
         }
         const uint8_t oldGroup = ch.group;
+#ifdef SUPLA_ADC
+        if (channelBase(ch.type) == CHANNEL_ADC) return true;
+#endif
         const uint8_t oldChannel = ch.suplaChannelNumber;
         ch.group = number;
 
@@ -385,6 +400,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
   if (!TftIli9341::gpioRoleAvailable(funcType, gpio)) {
     WebMessage::error("TFT/SPI function is already assigned to another GPIO");
+    return true;
+  }
+#endif
+#ifdef SUPLA_ADC
+  if (channelBase(funcType) == CHANNEL_ADC && !Adc::validPin(gpio)) {
+    WebMessage::error("ADC Pin requires an ADC input (ADC1 on ESP32)");
     return true;
   }
 #endif
@@ -490,6 +511,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       }
 
       if (oldBase != newBase) ch.buttonType &= ~CHANNEL_STARTUP_MASK;
+#ifdef SUPLA_ADC
+      if (newBase == CHANNEL_ADC && oldBase != CHANNEL_ADC) ch.group = 0;
+#endif
       saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber);
       SUPLA_LOG_DEBUG("[UPDATE] GPIO=%d type=%d group=%d supla=%d", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;
@@ -511,6 +535,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   newCh.gpio = gpio;
   newCh.type = newFunc.type;
   newCh.group = 1;
+#ifdef SUPLA_ADC
+  if (channelBase(newFunc.type) == CHANNEL_ADC) newCh.group = 0;
+#endif
   newCh.buttonType = 0;
 
   if (newFunc.grouped) {

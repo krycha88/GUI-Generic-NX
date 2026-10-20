@@ -1,4 +1,4 @@
-# SuplaDeviceGUI – Strict Agent Instructions
+# GUI-Generic-NX – Strict Agent Instructions
 
 This is an embedded PlatformIO project for ESP8266 and ESP32. These rules are
 intentionally strict to keep context, token usage, and the change set small.

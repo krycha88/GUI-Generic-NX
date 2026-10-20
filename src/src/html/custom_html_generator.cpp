@@ -78,6 +78,9 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_ULTRASONIC
   sendMenuLink(sender, "/ultrasonic", "Ultrasonic");
 #endif
+#ifdef SUPLA_VL53L0X
+  sendMenuLink(sender, "/vl53l0x", "VL53L0X");
+#endif
 #ifdef SUPLA_HVAC
   sendMenuLink(sender, "/hvac", "HVAC");
 #endif
@@ -96,7 +99,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
   Supla::sendFlash(sender, PSTR("</div></section>"));
-#if defined(SUPLA_MQTT_SETTINGS) || defined(SUPLA_DIRECT_LINKS) || defined(SUPLA_ZIGBEE)
+#if defined(SUPLA_MQTT) || defined(SUPLA_DIRECT_LINKS) || defined(SUPLA_ZIGBEE)
   Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
 #ifdef SUPLA_DIRECT_LINKS
@@ -250,7 +253,7 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280)
         case SUPLA_CHANNELTYPE_PRESSURESENSOR: sendReading(sender, PSTR("Pressure"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("hPa")); break;
 #endif
-#if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_ULTRASONIC)
+#if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_ADC)
         case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
           sendReading(sender, PSTR("Value"), channel->getValueDouble(), PSTR("")); break;
 #endif

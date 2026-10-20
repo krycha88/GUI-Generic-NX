@@ -53,8 +53,8 @@
 #include "src/device/storage.h"
 #include "src/device/device_utils.h"
 #include "src/device/channel_manager.h"
-#ifdef SUPLA_ULTRASONIC
-#include "src/sensor/UltrasonicSensor.h"
+#ifdef SUPLA_DISTANCE_SENSOR
+#include "src/sensor/distance_sensor_parameter.h"
 #endif
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
@@ -70,6 +70,7 @@
 #include "src/html/i2c_diagnostics.h"
 #include "src/html/settings_pages.h"
 #include "src/html/mqtt_settings_page.h"
+#include "src/network/mqtt_transport.h"
 #include "src/html/settings_views.h"
 #include "src/html/local_web_server_parameter.h"
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -141,8 +142,9 @@ void setup() {
   new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
 #endif
   new Supla::Html::SettingsPage("/supla", SettingsPageKind::Supla, protocolSettings);
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
   new Supla::Html::MqttSettingsPage(protocolSettings);
+  new Supla::Protocol::EspMqtt(&SuplaDevice);
 #endif
   new Supla::Html::SettingsPage("/additional", SettingsPageKind::Additional);
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
@@ -172,6 +174,9 @@ void setup() {
 #endif
 #ifdef SUPLA_ULTRASONIC
   new Supla::Html::UltrasonicParameter;
+#endif
+#ifdef SUPLA_VL53L0X
+  new Supla::Html::UltrasonicParameter(true);
 #endif
 
 #ifdef SUPLA_IO_EXPANDER

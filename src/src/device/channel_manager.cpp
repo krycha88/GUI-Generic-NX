@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#ifdef SUPLA_VL53L0X
+#include "../sensor/Vl53l0xSensor.h"
+#endif
 #ifdef SUPLA_ULTRASONIC
 #include "../sensor/UltrasonicSensor.h"
 #endif
@@ -48,6 +51,9 @@ void configureConfigGesture(Supla::Control::Button *button) {
 #endif
 
 #include <HardwareSerial.h>
+#ifdef SUPLA_ADC
+#include "../sensor/AdcPin.h"
+#endif
 #ifdef SUPLA_ACS758
 #include "../sensor/ACS758.h"
 #endif
@@ -179,6 +185,12 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
           auto *sensor = new Supla::Sensor::ACS758(c.gpio, channelBase(c.type) == CHANNEL_ACS758_AC);
           sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
         }
+        break;
+#endif
+
+#ifdef SUPLA_ADC
+      case CHANNEL_ADC:
+        Adc::begin(c);
         break;
 #endif
 
@@ -1119,6 +1131,14 @@ void ChannelManager::initI2C() {
       continue;
 
     switch (desc->type) {
+#ifdef SUPLA_VL53L0X
+      case I2C_SENSOR_VL53L0X: {
+        if (cfg.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+            Supla::Channel::GetByChannelNumber(cfg.suplaChannelNumber)) break;
+        auto *s = new Supla::Sensor::Vl53l0x();
+        s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      } break;
+#endif
 #ifdef SUPLA_AHT10
       case I2C_SENSOR_AHT10: {
         auto *s = new Supla::Sensor::AHT();

@@ -1,11 +1,11 @@
-# name: Build and Release SuplaDeviceGUI Latest
+# name: Build and Release GUI-Generic-NX Latest
 # 
 # on:
 #   push:
 #     branches:
 #       - main
 #   workflow_dispatch:
-name: Build and Release SuplaDeviceGUI Latest
+name: Build and Release GUI-Generic-NX Latest
 
 on:
   workflow_dispatch:
@@ -20,46 +20,46 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - environment: SuplaDevice_ESP8266
+          - environment: GUI-Generic-NX_ESP8266
             profile: DEFAULT
             features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP8266_HashBuilder
+          - environment: GUI-Generic-NX_ESP8266_HashBuilder
             profile: HASH_4MB
             features: Default SUPLA feature set with 4 MB options hash
-          - environment: SuplaDevice_ESP8266_1MB_HashBuilder
+          - environment: GUI-Generic-NX_ESP8266_1MB_HashBuilder
             profile: HASH_1MB
             features: Default SUPLA feature set with 1 MB options hash
-          - environment: SuplaDevice_ESP32
+          - environment: GUI-Generic-NX_ESP32
             profile: MINIMAL
             features: No optional SUPLA features
             build_unflags: -D SUPLA_RELAY -D SUPLA_BUTTON -D SUPLA_LIMIT_SWITCH -D SUPLA_ROLLERSHUTTER -D SUPLA_RGBW -D SUPLA_HVAC -D SUPLA_DS18B20 -D SUPLA_DHT22 -D SUPLA_BMP180 -D SUPLA_BMP280 -D SUPLA_BME280 -D SUPLA_BH1750 -D SUPLA_PZEM -D SUPLA_OLED -D SUPLA_HLW8012 -D SUPLA_CSE7766 -D SUPLA_DIRECT_LINKS -D SUPLA_HTTP_UPDATE
-          - environment: SuplaDevice_ESP32
+          - environment: GUI-Generic-NX_ESP32
             profile: DEFAULT
             features: Default SUPLA feature set
-          #- environment: SuplaDevice_ESP32
+          #- environment: GUI-Generic-NX_ESP32
           #  profile: FULL
           #  features: Default SUPLA feature set, thermostat
           #  build_flags: -D SUPLA_THERMOSTAT
-          - environment: SuplaDevice_ESP32
+          - environment: GUI-Generic-NX_ESP32
             profile: LAN8720
             features: Default SUPLA feature set, LAN8720
             build_flags: -D SUPLA_LAN_LAN8720
-          #- environment: SuplaDevice_ESP32_SINGLE_CORE
+          #- environment: GUI-Generic-NX_ESP32_SINGLE_CORE
           #  profile: DEFAULT
           #  features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP32C3
+          - environment: GUI-Generic-NX_ESP32C3
             profile: DEFAULT
             features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP32C5
+          - environment: GUI-Generic-NX_ESP32C5
             profile: DEFAULT
             features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP32C6
+          - environment: GUI-Generic-NX_ESP32C6
             profile: DEFAULT
             features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP32S2
+          - environment: GUI-Generic-NX_ESP32S2
             profile: DEFAULT
             features: Default SUPLA feature set
-          - environment: SuplaDevice_ESP32S3
+          - environment: GUI-Generic-NX_ESP32S3
             profile: DEFAULT
             features: Default SUPLA feature set
 
@@ -115,7 +115,7 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ env.VERSION }}
-          name: SuplaDeviceGUI ${{ env.VERSION }}
+          name: GUI-Generic-NX ${{ env.VERSION }}
           token: ${{ secrets.PAT_TOKEN }}
           files: release/*.bin
 
@@ -131,14 +131,14 @@ jobs:
         uses: softprops/action-gh-release@v1
         with:
           tag_name: latest
-          name: SuplaDeviceGUI latest
+          name: GUI-Generic-NX latest
           token: ${{ secrets.PAT_TOKEN }}
           files: release/*.bin
 
       # 🚀 Push firmware do repo firmware
       - name: Push firmware to external repo
         run: |
-          git clone https://x-access-token:${{ secrets.PAT_TOKEN }}@github.com/krycha88/SuplaDeviceGUI-Firmware.git firmware-repo
+          git clone https://x-access-token:${{ secrets.PAT_TOKEN }}@github.com/krycha88/GUI-Generic-NX-Firmware.git firmware-repo
           cd firmware-repo
           mkdir -p latest
           # kopiujemy wszystkie .bin z podfolderów release do latest/ spłaszczając
@@ -152,9 +152,9 @@ jobs:
       - name: Upload versioned release (firmware repo)
         uses: softprops/action-gh-release@v1
         with:
-          repository: krycha88/SuplaDeviceGUI-Firmware
+          repository: krycha88/GUI-Generic-NX-Firmware
           tag_name: ${{ env.VERSION }}
-          name: SuplaDeviceGUI Firmware ${{ env.VERSION }}
+          name: GUI-Generic-NX Firmware ${{ env.VERSION }}
           token: ${{ secrets.PAT_TOKEN }}
           files: release/*.bin
 
@@ -162,7 +162,7 @@ jobs:
         uses: dev-drprasad/delete-tag-and-release@v1.0
         continue-on-error: true
         with:
-          repository: krycha88/SuplaDeviceGUI-Firmware
+          repository: krycha88/GUI-Generic-NX-Firmware
           tag_name: latest
           delete_release: true
           github_token: ${{ secrets.PAT_TOKEN }}
@@ -170,13 +170,13 @@ jobs:
       - name: Upload latest release (firmware repo)
         uses: softprops/action-gh-release@v1
         with:
-          repository: krycha88/SuplaDeviceGUI-Firmware
+          repository: krycha88/GUI-Generic-NX-Firmware
           tag_name: latest
-          name: SuplaDeviceGUI Firmware latest
+          name: GUI-Generic-NX Firmware latest
           token: ${{ secrets.PAT_TOKEN }}
           files: release/*.bin
 
-# name: Build and Release SuplaDeviceGUI Latest
+# name: Build and Release GUI-Generic-NX Latest
 
 # on:
 #   push:
@@ -203,11 +203,11 @@ jobs:
 #       - name: Install PlatformIO
 #         run: pip install platformio
 
-#       - name: Build SuplaDevice_ESP8266
-#         run: pio run -e SuplaDevice_ESP8266
+#       - name: Build GUI-Generic-NX_ESP8266
+#         run: pio run -e GUI-Generic-NX_ESP8266
 
-#       - name: Build SuplaDevice_ESP32
-#         run: pio run -e SuplaDevice_ESP32
+#       - name: Build GUI-Generic-NX_ESP32
+#         run: pio run -e GUI-Generic-NX_ESP32
 
 #       - name: Debug build structure
 #         run: |
@@ -217,20 +217,20 @@ jobs:
 #       - name: Copy firmware binaries
 #         run: |
 #           mkdir -p release
-#           cp .pio/build/SuplaDevice_ESP8266/firmware.bin release/SuplaDevice_ESP8266.bin
-#           cp .pio/build/SuplaDevice_ESP32/firmware.bin release/SuplaDevice_ESP32.bin
+#           cp .pio/build/GUI-Generic-NX_ESP8266/firmware.bin release/GUI-Generic-NX_ESP8266.bin
+#           cp .pio/build/GUI-Generic-NX_ESP32/firmware.bin release/GUI-Generic-NX_ESP32.bin
 #           echo "Copied binaries:"
 #           ls -l release
 
 #       - name: Generate SHA256 checksums
 #         run: |
-#           sha256sum release/SuplaDevice_ESP8266.bin > release/SuplaDevice_ESP8266.sha256
-#           sha256sum release/SuplaDevice_ESP32.bin > release/SuplaDevice_ESP32.sha256
+#           sha256sum release/GUI-Generic-NX_ESP8266.bin > release/GUI-Generic-NX_ESP8266.sha256
+#           sha256sum release/GUI-Generic-NX_ESP32.bin > release/GUI-Generic-NX_ESP32.sha256
 
 #       - name: Create ZIP packages
 #         run: |
-#           zip release/SuplaDevice_ESP8266.zip release/SuplaDevice_ESP8266.bin release/SuplaDevice_ESP8266.sha256
-#           zip release/SuplaDevice_ESP32.zip release/SuplaDevice_ESP32.bin release/SuplaDevice_ESP32.sha256
+#           zip release/GUI-Generic-NX_ESP8266.zip release/GUI-Generic-NX_ESP8266.bin release/GUI-Generic-NX_ESP8266.sha256
+#           zip release/GUI-Generic-NX_ESP32.zip release/GUI-Generic-NX_ESP32.bin release/GUI-Generic-NX_ESP32.sha256
 
 #       # 🔥 GENEROWANIE WERSJI
 #       - name: Generate version
@@ -245,17 +245,17 @@ jobs:
 #         uses: softprops/action-gh-release@v1
 #         with:
 #           tag_name: ${{ env.VERSION }}
-#           name: SuplaDeviceGUI ${{ env.VERSION }}
+#           name: GUI-Generic-NX ${{ env.VERSION }}
 #           draft: false
 #           prerelease: false
 #           token: ${{ secrets.PAT_TOKEN }}
 #           files: |
-#             release/SuplaDevice_ESP8266.bin
-#             release/SuplaDevice_ESP32.bin
-#             release/SuplaDevice_ESP8266.sha256
-#             release/SuplaDevice_ESP32.sha256
-#             release/SuplaDevice_ESP8266.zip
-#             release/SuplaDevice_ESP32.zip
+#             release/GUI-Generic-NX_ESP8266.bin
+#             release/GUI-Generic-NX_ESP32.bin
+#             release/GUI-Generic-NX_ESP8266.sha256
+#             release/GUI-Generic-NX_ESP32.sha256
+#             release/GUI-Generic-NX_ESP8266.zip
+#             release/GUI-Generic-NX_ESP32.zip
 
 #       # 🔁 LATEST (repo główne)
 #       - name: Delete old latest release
@@ -270,22 +270,22 @@ jobs:
 #         uses: softprops/action-gh-release@v1
 #         with:
 #           tag_name: latest
-#           name: SuplaDeviceGUI latest
+#           name: GUI-Generic-NX latest
 #           draft: false
 #           prerelease: false
 #           token: ${{ secrets.PAT_TOKEN }}
 #           files: |
-#             release/SuplaDevice_ESP8266.bin
-#             release/SuplaDevice_ESP32.bin
-#             release/SuplaDevice_ESP8266.sha256
-#             release/SuplaDevice_ESP32.sha256
-#             release/SuplaDevice_ESP8266.zip
-#             release/SuplaDevice_ESP32.zip
+#             release/GUI-Generic-NX_ESP8266.bin
+#             release/GUI-Generic-NX_ESP32.bin
+#             release/GUI-Generic-NX_ESP8266.sha256
+#             release/GUI-Generic-NX_ESP32.sha256
+#             release/GUI-Generic-NX_ESP8266.zip
+#             release/GUI-Generic-NX_ESP32.zip
 
 #       # 📦 PUSH DO DRUGIEGO REPO
 #       - name: Push firmware to external repo
 #         run: |
-#           git clone https://x-access-token:${{ secrets.PAT_TOKEN }}@github.com/krycha88/SuplaDeviceGUI-Firmware.git firmware-repo
+#           git clone https://x-access-token:${{ secrets.PAT_TOKEN }}@github.com/krycha88/GUI-Generic-NX-Firmware.git firmware-repo
 #           cd firmware-repo
 
 #           mkdir -p latest
@@ -302,26 +302,26 @@ jobs:
 #       - name: Upload versioned release (firmware repo)
 #         uses: softprops/action-gh-release@v1
 #         with:
-#           repository: krycha88/SuplaDeviceGUI-Firmware
+#           repository: krycha88/GUI-Generic-NX-Firmware
 #           tag_name: ${{ env.VERSION }}
-#           name: SuplaDeviceGUI Firmware ${{ env.VERSION }}
+#           name: GUI-Generic-NX Firmware ${{ env.VERSION }}
 #           draft: false
 #           prerelease: false
 #           token: ${{ secrets.PAT_TOKEN }}
 #           files: |
-#             release/SuplaDevice_ESP8266.bin
-#             release/SuplaDevice_ESP32.bin
-#             release/SuplaDevice_ESP8266.sha256
-#             release/SuplaDevice_ESP32.sha256
-#             release/SuplaDevice_ESP8266.zip
-#             release/SuplaDevice_ESP32.zip
+#             release/GUI-Generic-NX_ESP8266.bin
+#             release/GUI-Generic-NX_ESP32.bin
+#             release/GUI-Generic-NX_ESP8266.sha256
+#             release/GUI-Generic-NX_ESP32.sha256
+#             release/GUI-Generic-NX_ESP8266.zip
+#             release/GUI-Generic-NX_ESP32.zip
 
 #       # 🔁 LATEST (firmware repo)
 #       - name: Delete old latest release (firmware repo)
 #         uses: dev-drprasad/delete-tag-and-release@v1.0
 #         continue-on-error: true
 #         with:
-#           repository: krycha88/SuplaDeviceGUI-Firmware
+#           repository: krycha88/GUI-Generic-NX-Firmware
 #           tag_name: latest
 #           delete_release: true
 #           github_token: ${{ secrets.PAT_TOKEN }}
@@ -329,16 +329,16 @@ jobs:
 #       - name: Upload latest release (firmware repo)
 #         uses: softprops/action-gh-release@v1
 #         with:
-#           repository: krycha88/SuplaDeviceGUI-Firmware
+#           repository: krycha88/GUI-Generic-NX-Firmware
 #           tag_name: latest
-#           name: SuplaDeviceGUI Firmware latest
+#           name: GUI-Generic-NX Firmware latest
 #           draft: false
 #           prerelease: false
 #           token: ${{ secrets.PAT_TOKEN }}
 #           files: |
-#             release/SuplaDevice_ESP8266.bin
-#             release/SuplaDevice_ESP32.bin
-#             release/SuplaDevice_ESP8266.sha256
-#             release/SuplaDevice_ESP32.sha256
-#             release/SuplaDevice_ESP8266.zip
-#             release/SuplaDevice_ESP32.zip
+#             release/GUI-Generic-NX_ESP8266.bin
+#             release/GUI-Generic-NX_ESP32.bin
+#             release/GUI-Generic-NX_ESP8266.sha256
+#             release/GUI-Generic-NX_ESP32.sha256
+#             release/GUI-Generic-NX_ESP8266.zip
+#             release/GUI-Generic-NX_ESP32.zip

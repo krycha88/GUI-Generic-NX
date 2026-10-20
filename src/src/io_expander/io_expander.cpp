@@ -14,6 +14,9 @@
 #include "../html/gpio_parameter.h"
 #include "../network/flash_web.h"
 #include "../template/template_board.h"
+#ifdef SUPLA_ADC
+#include "../sensor/AdcPin.h"
+#endif
 #include "pcf8575.h"
 #include "../device/device_config.h"
 #include "../device/channel_manager.h"
@@ -1230,6 +1233,12 @@ class JsonReader {
  public:
   explicit JsonReader(const char *text) : cursor(text) {}
   const char *error = "Invalid expander JSON";
+#ifdef SUPLA_ADC
+  bool adc() {
+    spaces();
+    return Adc::readJson(cursor, false) || fail("Invalid ADC settings");
+  }
+#endif
   bool fail(const char *message) { error = message; return false; }
   bool take(char value) {
     spaces();
@@ -1604,11 +1613,17 @@ bool importJson(const char *json) {
       gpioValues[gpioCount++] = value;
       return true;
     });
+#ifdef SUPLA_ADC
+    if (!strcmp(key, "ADC")) return reader.mark(mask, 3) && reader.adc();
+#endif
     if (strcmp(key, "EXPANDERS")) return reader.fail("Device configuration section is not supported; nothing imported");
     return reader.mark(mask, 0) && reader.array([&]() { return parseDevice(reader, candidate); });
   }) && reader.done();
   if (parsed && !(mask & 1)) { WebMessage::error("JSON profile requires EXPANDERS"); return false; }
   if (!parsed) { WebMessage::error(reader.error); return false; }
+#ifdef SUPLA_ADC
+  if (!Adc::importJson(json, false)) { WebMessage::error("Invalid ADC GPIO assignments"); return false; }
+#endif
   std::unique_ptr<ConfigData> previous;
   if (mask & 4) {
     previous.reset(new (std::nothrow) ConfigData(config));
@@ -1638,6 +1653,14 @@ bool importJson(const char *json) {
   if (!storage) { WebMessage::error("Configuration storage unavailable"); return false; }
   const bool saved = commitImport(candidate);
   if (!saved) { WebMessage::error("Could not save expander JSON"); return false; }
+#ifdef SUPLA_ADC
+  if (previous) {
+    Adc::clear();
+    if (!Adc::importJson(json, true) || !Adc::syncAndSave()) {
+      WebMessage::error("ADC save failed; expander data may already be saved"); return false;
+    }
+  }
+#endif
   if (previous && !storage->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(config))) {
     WebMessage::error("GPIO save failed; expander data may already be saved"); return false;
   }

@@ -1,0 +1,36 @@
+// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+#ifdef SUPLA_ADC
+#include <Arduino.h>
+#include <supla/sensor/general_purpose_measurement.h>
+#include "../device/device_config.h"
+#include "../network/custom_html_element.h"
+
+namespace Adc {
+constexpr uint8_t maxInputs = MAX_CHANNELS < BASE_RGBW - BASE_KPOP ? MAX_CHANNELS : BASE_RGBW - BASE_KPOP;
+struct Settings {
+  uint16_t adc1 = 0;
+  uint16_t adc2 = 1;
+  float value1 = 0;
+  float value2 = 1;
+  uint32_t interval = 1000;
+  uint8_t samples = 8;
+  uint8_t clamp = 0;
+};
+bool validPin(int pin);
+bool validSettings(const Settings &s);
+double calibrate(double raw, const Settings &s);
+bool syncAndSave();
+void clear();
+void begin(const ChannelConfig &channel);
+void send(Supla::WebSender *sender);
+bool sendReading(Supla::WebSender *sender, uint8_t channel);
+bool handle(const char *key, const char *value);
+void finish();
+void exportJson(Supla::WebSender *sender);
+bool importJson(const char *board, bool apply);
+bool readJson(const char *&cursor, bool apply, const char *board = nullptr);
+}
+#endif

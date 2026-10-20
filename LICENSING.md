@@ -1,13 +1,13 @@
-# SuplaDeviceGUI licensing
+# GUI-Generic-NX licensing
 
 Copyright (c) 2026 krycha88.
 
-SuplaDeviceGUI's project-authored code in this revision is free software:
+GUI-Generic-NX's project-authored code in this revision is free software:
 you can redistribute it and/or modify it under the terms of the GNU General
 Public License as published by the Free Software Foundation, either version 3
 of the License, or (at your option) any later version.
 
-SuplaDeviceGUI is distributed in the hope that it will be useful, but WITHOUT
+GUI-Generic-NX is distributed in the hope that it will be useful, but WITHOUT
 ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
 FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE) for the complete terms.
 

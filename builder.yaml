@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.14"
+version: "26.10.19"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -598,7 +598,35 @@ ENERGY_METER:
     fr:
       name: Compteur d´énergie CSE7766
       desc: Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie CSE7766.
+ANALOG:
+  SUPLA_ADC:
+    name: Pomiar analogowy
+    new: true
+    desc: 'Włącza pomiar z wejścia ADC jako kanał pomiaru ogólnego SUPLA. Przypisz funkcję ADC Pin w GPIO Parameters, a następnie ustaw interwał, liczbę próbek i dwa punkty kalibracji w I/O Parameters. Każdy punkt łączy surowy odczyt ADC ze znaną wartością wyjściową. Wynik jest przeliczany liniowo; opcjonalnie można ograniczyć go do wartości punktów kalibracji. ESP8266 używa A0, a ESP32 wejść ADC1.'
+    alertOn: 'Przypisz ADC Pin w GPIO Parameters i skonfiguruj dwa punkty kalibracji w I/O Parameters.'
+    defOn: false
+    en:
+      name: Analog measurement
+      desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
+      alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
+  SUPLA_VL53L0X:
+    name: VL53L0X — odległość i poziom zbiornika
+    desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'
+    defOn: false
+    new: true
+    en:
+      name: VL53L0X — distance and tank level
+      desc: 'I2C distance sensor at address 0x29. Assign SDA/SCL and enable VL53L0X in I2C Sensors. The separate VL53L0X page provides range, interval and KPOP function settings: distance in cm or tank level in % with D0/D100 calibration.'
+    es:
+      name: VL53L0X — distancia y nivel del tanque
+      desc: 'Sensor de distancia I2C en la dirección 0x29. Asigna SDA/SCL y activa VL53L0X en I2C Sensors. La página VL53L0X permite configurar el rango, el intervalo y la función KPOP: distancia en cm o nivel del tanque en % con calibración D0/D100.'
+    de:
+      name: VL53L0X — Entfernung und Tankfüllstand
+      desc: 'I2C-Abstandssensor an Adresse 0x29. SDA/SCL zuweisen und VL53L0X unter I2C Sensors aktivieren. Die separate VL53L0X-Seite bietet Bereich, Messintervall und KPOP-Funktion: Entfernung in cm oder Tankfüllstand in % mit D0/D100-Kalibrierung.'
+    fr:
+      name: VL53L0X — distance et niveau du réservoir
+      desc: 'Capteur de distance I2C à l’adresse 0x29. Attribuez SDA/SCL et activez VL53L0X dans I2C Sensors. La page VL53L0X permet de configurer la plage, l’intervalle et la fonction KPOP : distance en cm ou niveau du réservoir en % avec étalonnage D0/D100.'
   SUPLA_ULTRASONIC:
     name: Czujnik ultradźwiękowy HC-SR04 / JSN-SR04T
     desc: 'Hardware -> Ultrasonic Sensor. Obsługa HC-SR04 i JSN-SR04T w trybie TRIG/ECHO przez kanał KPOP: odległość w cm lub poziom zbiornika w %. Konfiguracja GPIO, zakresu i interwału, mediana 5 próbek oraz dwupunktowa kalibracja poziomu.'
@@ -652,20 +680,22 @@ OTHER:
       desc: Paramètres de l'appareil -> Liens directs. Permet de récupérer périodiquement des données de mesure à partir d'adresses HTTP et HTTPS.
 INTEGRATIONS:
   SUPLA_MQTT_SETTINGS:
-    name: Ustawienia MQTT
-    desc: Udostępnia stronę MQTT Settings (/mqtt) i jej link w menu Integrations. Nie zmienia działania skonfigurowanego protokołu MQTT.
+    name: Protokół MQTT
+    desc: Połączenie z brokerem MQTT (TCP albo TLS), publikacja stanów kanałów, sterowanie i Home Assistant discovery. Konfiguracja na stronie MQTT Settings (/mqtt) w menu Integrations. Może działać razem z SUPLA. Tylko ESP32.
+    soc:
+      only: [esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3]
     en:
-      name: MQTT Settings
-      desc: Enables the MQTT Settings page (/mqtt) and its link in the Integrations menu. Does not change configured MQTT protocol operation.
+      name: MQTT protocol
+      desc: Connects to an MQTT broker (TCP or TLS), publishes channel states, accepts commands and provides Home Assistant discovery. Configured on the MQTT Settings page (/mqtt) in the Integrations menu. Can run together with SUPLA. ESP32 only.
     es:
-      name: Configuración MQTT
-      desc: Habilita la página MQTT Settings (/mqtt) y su enlace en el menú Integrations. No cambia el funcionamiento del protocolo MQTT configurado.
+      name: Protocolo MQTT
+      desc: Conexión con un broker MQTT (TCP o TLS), publicación de estados de canales, control y Home Assistant discovery. Se configura en la página MQTT Settings (/mqtt) del menú Integrations. Puede funcionar junto con SUPLA. Solo ESP32.
     de:
-      name: MQTT-Einstellungen
-      desc: Aktiviert die Seite MQTT Settings (/mqtt) und ihren Link im Menü Integrations. Der konfigurierte MQTT-Protokollbetrieb bleibt unverändert.
+      name: MQTT-Protokoll
+      desc: Verbindung zu einem MQTT-Broker (TCP oder TLS), Veröffentlichung der Kanalzustände, Steuerung und Home Assistant Discovery. Konfiguration auf der Seite MQTT Settings (/mqtt) im Menü Integrations. Kann zusammen mit SUPLA laufen. Nur ESP32.
     fr:
-      name: Paramètres MQTT
-      desc: Active la page MQTT Settings (/mqtt) et son lien dans le menu Integrations. Ne modifie pas le fonctionnement du protocole MQTT configuré.
+      name: Protocole MQTT
+      desc: Connexion à un broker MQTT (TCP ou TLS), publication de l’état des canaux, commande et Home Assistant discovery. Configuration sur la page MQTT Settings (/mqtt) du menu Integrations. Peut fonctionner avec SUPLA. ESP32 uniquement.
   SUPLA_ZIGBEE:
     name: Zigbee
     desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).
@@ -766,6 +796,12 @@ SECTIONS:
     es: I2C
     de: I2C
     fr: I2C
+  ANALOG:
+    pl: Pomiar analogowy
+    en: Analog measurement
+    es: Medición analógica
+    de: Analoge Messung
+    fr: Mesure analogique
   OTHER:
     pl: Inne
     en: Other
