@@ -7,7 +7,7 @@
 #include <Arduino.h>
 #include <supla/network/web_sender.h>
 #ifndef OTA_BUILDER_HOST
-#define OTA_BUILDER_HOST "gui-generic-builder-dev.supla.io"
+#define OTA_BUILDER_HOST "gui-generic-builder-new.supla.io"
 #endif
 #ifdef ARDUINO_ARCH_ESP32
 #define OTA_BUILDER_URL "https://" OTA_BUILDER_HOST "/"

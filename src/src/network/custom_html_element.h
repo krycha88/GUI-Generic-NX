@@ -44,7 +44,7 @@ class CustomHtmlElement : public HtmlElement {
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
       + 1
 #endif
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
       + 1
 #endif
 #ifdef SUPLA_IO_PARAMETERS

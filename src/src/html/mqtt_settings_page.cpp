@@ -3,7 +3,7 @@
 
 #include "mqtt_settings_page.h"
 
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
 #include "../network/flash_web.h"
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>

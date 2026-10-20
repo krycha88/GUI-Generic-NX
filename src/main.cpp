@@ -70,6 +70,7 @@
 #include "src/html/i2c_diagnostics.h"
 #include "src/html/settings_pages.h"
 #include "src/html/mqtt_settings_page.h"
+#include "src/network/mqtt_transport.h"
 #include "src/html/settings_views.h"
 #include "src/html/local_web_server_parameter.h"
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -141,8 +142,9 @@ void setup() {
   new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
 #endif
   new Supla::Html::SettingsPage("/supla", SettingsPageKind::Supla, protocolSettings);
-#ifdef SUPLA_MQTT_SETTINGS
+#ifdef SUPLA_MQTT
   new Supla::Html::MqttSettingsPage(protocolSettings);
+  new Supla::Protocol::EspMqtt(&SuplaDevice);
 #endif
   new Supla::Html::SettingsPage("/additional", SettingsPageKind::Additional);
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);

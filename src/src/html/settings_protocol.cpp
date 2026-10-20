@@ -22,6 +22,25 @@ const char kSecurityScript[] SUPLA_WEB_PROGMEM =
 
 }  // namespace
 
+#ifdef SUPLA_MQTT
+// The hidden "pro" field enables SUPLA only when the form has no protocol
+// selector; it must not disable MQTT.
+bool SettingsProtocolParameters::handleResponse(const char* key, const char* value) {
+  if (strcmp(key, "pro") == 0) {
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (cfg && !suplaSelected) cfg->setSuplaCommProtocolEnabled(true);
+    return true;
+  }
+  if (strcmp(key, "protocol_supla") == 0) suplaSelected = true;
+  return ProtocolParameters::handleResponse(key, value);
+}
+
+void SettingsProtocolParameters::onProcessingEnd() {
+  suplaSelected = false;
+  ProtocolParameters::onProcessingEnd();
+}
+#endif
+
 void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg) return;
