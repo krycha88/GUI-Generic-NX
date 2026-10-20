@@ -1212,6 +1212,12 @@ void Parameter::onProcessingEnd() {
 }
 
 namespace {
+const char *const buttonTypeCodes[] = {
+    "monostable", "bistable", "motion_sensor", "reserved"};
+const char *const buttonFunctionCodes[] = {
+    "lighting", "hvac_minus", "hvac_plus", "hvac_mode", "roller_up",
+    "roller_down", "panel_minus", "panel_plus", "panel_ok"};
+
 const char *functionCode(PinFunction function) {
   switch (function) {
     case PIN_RELAY: return "relay";
@@ -1279,6 +1285,16 @@ class JsonReader {
     if (!strncmp(cursor, "true", 4)) { cursor += 4; value = true; return true; }
     if (!strncmp(cursor, "false", 5)) { cursor += 5; value = false; return true; }
     return fail("Expander JSON requires true or false");
+  }
+  bool namedNumber(uint32_t &value, const char *const *codes, size_t count) {
+    spaces();
+    if (*cursor != '"') return number(value);
+    char text[20];
+    if (!string(text, sizeof(text))) return false;
+    for (size_t i = 0; i < count; ++i) {
+      if (!strcmp(text, codes[i])) { value = i; return true; }
+    }
+    return fail("Unknown expander button parameter");
   }
   bool mark(uint16_t &mask, uint8_t bit) {
     if (mask & (1u << bit)) return fail("Duplicate expander JSON field");
@@ -1359,7 +1375,12 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
         !strcmp(key, "channel") ? 3 : !strcmp(key, "flags") ? 4 :
         !strcmp(key, "button_type") ? 7 : !strcmp(key, "button_function") ? 8 : -1;
     if (bit < 0) return reader.fail("Unknown expander pin field");
-    if (!reader.mark(mask, bit) || !reader.number(number)) return false;
+    if (!reader.mark(mask, bit)) return false;
+    if (bit == 7) {
+      if (!reader.namedNumber(number, buttonTypeCodes, 4)) return false;
+    } else if (bit == 8) {
+      if (!reader.namedNumber(number, buttonFunctionCodes, 9)) return false;
+    } else if (!reader.number(number)) return false;
 #ifdef SUPLA_DISPLAY
     constexpr uint8_t maxButtonFunction = BUTTON_FUNCTION_PANEL_OK;
 #else
@@ -1694,10 +1715,18 @@ bool sendJson(Supla::WebSender *sender, bool embedded) {
     for (uint8_t j = 0; j < pinCount; ++j) {
       const auto &pin = pins[j];
       if (pin.deviceSlot != device.slot) continue;
-      snprintf(text, sizeof(text), "%s{\"pin\":%u,\"function\":\"%s\",\"group\":%u,\"channel\":%u,\"active_level\":\"%s\",\"flags\":%u}",
+      snprintf(text, sizeof(text), "%s{\"pin\":%u,\"function\":\"%s\",\"group\":%u,\"channel\":%u,\"active_level\":\"%s\",\"flags\":%u",
                comma ? "," : "", pin.pin, functionCode(pin.function), pin.group, pin.suplaChannel,
                pin.flags & FLAG_INVERTED ? "LOW" : "HIGH", pin.flags);
       sender->send(text);
+      if (pin.function == PIN_BUTTON) {
+        snprintf(text, sizeof(text), ",\"button_type\":\"%s\",\"button_function\":\"%s\",\"config_button\":%s",
+                 buttonTypeCodes[(pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT],
+                 buttonFunctionCodes[decodeButtonFunction(pin.flags)],
+                 pin.flags & BUTTON_CONFIG_FLAG ? "true" : "false");
+        sender->send(text);
+      }
+      sender->send("}");
       comma = true;
     }
     sender->send("]}");
