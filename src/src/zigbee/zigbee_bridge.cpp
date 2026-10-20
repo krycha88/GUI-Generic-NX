@@ -166,6 +166,8 @@ Supla::Sensor::VirtualThermHygroMeter *sensors[kMaxSensors] = {};
 Supla::Sensor::VirtualThermometer *thermometers[kMaxSensors] = {};
 Supla::Sensor::VirtualHygroMeter *hygrometers[kMaxSensors] = {};
 Supla::Sensor::VirtualBinary *binarySensors[kMaxSensors] = {};
+bool binaryInitialReadSent[kMaxSensors] = {};
+bool binaryValueReceived[kMaxSensors] = {};
 Supla::Sensor::GeneralPurposeMeasurement *kpopSensors[kMaxSensors] = {};
 Supla::Sensor::OnePhaseElectricityMeter *electricityMeters[kMaxSensors] = {};
 struct MeterReading {
@@ -2691,6 +2693,9 @@ void begin() {
       auto &binarySensor = binarySensors[i];
       binarySensor = new Supla::Sensor::VirtualBinary;
       suplaChannel = binarySensor->getChannel();
+      suplaChannel->setStateOffline();
+      binaryInitialReadSent[i] = false;
+      binaryValueReceived[i] = false;
       suplaChannel->setDefaultFunction(record.profileId < profileCount
           ? profiles[record.profileId].binaryFunction
           : SUPLA_CHANNELFNC_BINARY_SENSOR);
@@ -3219,9 +3224,29 @@ void loop() {
     for (uint8_t j = 0; j < recordCount; ++j)
       if (memcmp(records[j].ieee, device.ieee, 8) == 0)
         if (auto *channel = Supla::Channel::GetByChannelNumber(records[j].channel)) {
+          if (binarySensors[j] && !binaryValueReceived[j]) continue;
           if (online) channel->setStateOnline();
           else channel->setStateOffline();
         }
+  }
+
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    if (!binarySensors[i] || binaryInitialReadSent[i] || binaryValueReceived[i]) continue;
+    const auto &record = records[i];
+    const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
+    const uint8_t source = record.profileId < profileCount ? profiles[record.profileId].binaryDp
+                              : definition ? definition->binaryDp : 0;
+    if (source != kIasZoneSource) continue;
+    ZigbeeInterview::Info info = {};
+    if (!ZigbeeInterview::get(record.ieee, &info) || info.nwk >= 0xFFF8 ||
+        !isReady() || !esp_zb_lock_acquire(0)) continue;
+    static uint8_t sequence = 0;
+    uint8_t read[] = {0x00, sequence++, 0x00, 0x02, 0x00};
+    binaryInitialReadSent[i] = true;
+    if (!sendZclLocked(info.nwk, record.endpoint, 0x0500, read, sizeof(read)))
+      SUPLA_LOG_WARNING("Zigbee initial IAS status read failed: EP=%u", record.endpoint);
+    esp_zb_lock_release();
+    break;
   }
 
   ZigbeeEvent zigbeeEvent = {};
@@ -3294,6 +3319,9 @@ void loop() {
       if (binarySensor) channel = binarySensor->getChannel();
       if (binarySensor && reading.hasBinary) {
         if (reading.binary) binarySensor->set(); else binarySensor->clear();
+        binaryValueReceived[index] = true;
+        binarySensor->iterateAlways();
+        channel->setStateOnline();
       }
     } else if (record.measurementType == MeasurementType::Kpop) {
       auto measurement = kpopSensors[index];
