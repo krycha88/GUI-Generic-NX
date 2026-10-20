@@ -15,7 +15,11 @@
 #include <supla/control/hvac_base.h>
 #endif
 
-enum class DisplayKind : uint8_t { Temperature, Humidity, Pressure, Distance, General, Voltage, Current, Power, Thermostat };
+enum class DisplayKind : uint8_t { Temperature, Humidity, Pressure, Distance, General, Voltage, Current, Power, Thermostat
+#ifdef SUPLA_TFT_ILI9341
+  , Relay, Binary
+#endif
+};
 
 #define OLED_MAX_FRAMES 8
 #define TEXT_BUF_SIZE   32
@@ -110,7 +114,7 @@ namespace Supla { namespace Control { class Button; } }
 namespace DisplayCommon {
 Supla::Control::Button* buttonForChannel(uint8_t channel);
 uint8_t panelButtonChannel(uint8_t function);
-uint8_t collectScreens(oledStruct* screens, uint8_t first = 0);
+uint8_t collectScreens(oledStruct* screens, uint8_t first = 0, bool includeStates = true);
 bool isScreenHidden(int screen);
 void readScreen(const oledStruct& screen, DisplayReading& reading);
 #ifdef SUPLA_HVAC

@@ -68,7 +68,7 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_IO_EXPANDER
       + 1
 #endif
-#ifdef SUPLA_OLED
+#ifdef SUPLA_DISPLAY
       + 1
 #endif
 #ifdef SUPLA_ZIGBEE

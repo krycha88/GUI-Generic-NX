@@ -206,6 +206,10 @@ and preserves the existing description layout.
 
 ## TFT ILI9341 2.8 SPI (ESP32)
 
+TFT also displays relay states (ON/OFF) and binary input states (ACTIVE/INACTIVE).
+State screens follow measurement screens within the existing ten-screen limit;
+their icons change with the reported channel state. This does not add relay control.
+
 `SUPLA_OLED` enables OLED and `SUPLA_TFT_ILI9341` independently enables TFT.
 Either flag enables the shared configuration, channel data and panel buttons;
 TFT does not require `SUPLA_OLED` or the OLED driver libraries. The

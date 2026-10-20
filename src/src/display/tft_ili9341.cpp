@@ -24,9 +24,9 @@
 extern ChannelManager cm;
 
 namespace {
-constexpr uint16_t kBackground = 0x0841;
-constexpr uint16_t kTile = 0x10A3;
-constexpr uint16_t kBorder = 0x2946;
+constexpr uint16_t kBackground = 0x0000;
+constexpr uint16_t kTile = 0x2947;
+constexpr uint16_t kBorder = 0x632C;
 constexpr uint16_t kMuted = 0xAD96;
 constexpr uint16_t kAccent = 0x35B8;
 constexpr uint16_t kSelection = 0x1B4B;
@@ -227,10 +227,13 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active) {
       case SUPLA_CHANNELTYPE_DISTANCESENSOR: icon = 4; break;
       case SUPLA_CHANNELTYPE_ELECTRICITY_METER: icon = 5; break;
       case SUPLA_CHANNELTYPE_HVAC: icon = 6; break;
+      case SUPLA_CHANNELTYPE_RELAY: icon = 7; break;
+      case SUPLA_CHANNELTYPE_SENSORNO: icon = 8; break;
       default: break;
     }
   }
-  const uint16_t color = icon == 1 || icon == 6 ? (active ? ILI9341_ORANGE : ILI9341_DARKGREY) :
+  const uint16_t color = icon == 7 || icon == 8 ? (active ? ILI9341_GREEN : kMuted) :
+                         icon == 1 || icon == 6 ? (active ? ILI9341_ORANGE : ILI9341_DARKGREY) :
                          icon == 2 ? 0x349F : icon == 4 ? 0xA55F : icon == 5 ? ILI9341_YELLOW : kAccent;
   const uint32_t key = (uint32_t(icon) << 16) | color;
   if (iconValid[row] && iconKeys[row] == key)
@@ -269,6 +272,12 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active) {
     case 5:
       tft->fillTriangle(30, y + 13, 18, y + 30, 29, y + 30, color);
       tft->fillTriangle(26, y + 27, 38, y + 27, 25, y + 43, color);
+      break;
+    case 7:
+    case 8:
+      tft->drawCircle(28, y + 28, 12, color);
+      if (active) tft->fillCircle(28, y + 28, 7, color);
+      else tft->drawFastHLine(21, y + 28, 14, color);
       break;
     default:
       tft->drawCircle(28, y + 28, 11, color);
@@ -309,7 +318,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
 #endif
   DisplayReading reading;
   DisplayCommon::readScreen(screen, reading);
-  drawIcon(screen);
+  const bool stateScreen = screen.kind == DisplayKind::Relay || screen.kind == DisplayKind::Binary;
+  drawIcon(screen, !stateScreen || reading.numbers[0] != 0);
   const char* unit = "";
   uint8_t precision = 1;
   switch (screen.kind) {
@@ -328,6 +338,9 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       strlcpy(text[i], reading.error, sizeof(text[i]));
     else if (!reading.available)
       strlcpy(text[i], screen.kind == DisplayKind::Temperature ? "--.-" : "-1", sizeof(text[i]));
+    else if (stateScreen)
+      strlcpy(text[i], screen.kind == DisplayKind::Relay ? (reading.numbers[0] ? "ON" : "OFF") :
+                                                       (reading.numbers[0] ? "ACTIVE" : "INACTIVE"), sizeof(text[i]));
     else
       snprintf(text[i], sizeof(text[i]), "%.*f", precision, reading.numbers[i]);
   }
@@ -494,11 +507,18 @@ void TftIli9341::sendOption(Supla::WebSender* sender) {
 void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto spi = sender->tag("fieldset");
   spi.attr("id", "tft_spi").close();
-  sender->tag("legend").body("TFT SPI (restart required)");
-  sender->tag("p").body("Assign SPI MOSI/SCK and TFT CS/DC/RST/BL in GPIO Parameters. BL is optional.");
-  sender->labeledField("tft_rotation", "Rotation (0/90/180/270 degrees)", [&]() {
-    sender->numberInput("tft_rotation", {0, 3, tftConfig.rotation, 1});
+  sender->tag("legend").body("TFT General");
+  sender->labeledField("tft_rotation", "Orientation", [&]() {
+    sender->selectInput("tft_rotation", "tft_rotation", [&]() {
+      sender->selectOption(0, "0° - Portrait", tftConfig.rotation == 0);
+      sender->selectOption(1, "90° - Landscape", tftConfig.rotation == 1);
+      sender->selectOption(2, "180° - Portrait inverted", tftConfig.rotation == 2);
+      sender->selectOption(3, "270° - Landscape inverted", tftConfig.rotation == 3);
+    });
   });
+  sender->tag("p").body("Save and restart the device to apply changes.");
+  sender->tag("p").body("Assign SPI MOSI/SCK and TFT CS/DC/RST in GPIO Parameters. "
+                         "Assign TFT BL only when the ESP32 controls the backlight; otherwise power the backlight separately.");
   spi.end();
   sender->tag("script").body([&]() {
     sender->send("(()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');"
@@ -518,7 +538,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     auto cfg = Supla::Storage::ConfigInstance();
     if (cfg) {
       cfg->setBlob("tftConfig", reinterpret_cast<const char*>(&tftConfig), sizeof(tftConfig));
-      cfg->saveWithDelay(5000);
+      cfg->saveWithDelay(1000);
     }
     return true;
   }
@@ -660,7 +680,7 @@ void TftIli9341::handlePanelAction(int event, int action) {
     {
       if (!ok && event != Supla::ON_HOLD && count > 0) {
         const int current = currentFrame;
-        currentFrame = (current + count + direction) % count;
+        currentFrame = (current + count * 2 + direction * 2) % count;
       }
       return;
     }
@@ -685,7 +705,7 @@ void TftIli9341::handlePanelAction(int event, int action) {
       panelState = PanelState::Browse;
     else if (count > 0) {
       const int current = currentFrame;
-      currentFrame = (current + count + direction) % count;
+      currentFrame = (current + count * 2 + direction * 2) % count;
     }
 #ifdef SUPLA_HVAC
     if (ok)

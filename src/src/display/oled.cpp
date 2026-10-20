@@ -722,7 +722,7 @@ void SuplaOled::collectFrames() {
   }
 
   const uint8_t overviewCount = frameCount;
-  frameCount = DisplayCommon::collectScreens(oled, frameCount);
+  frameCount = DisplayCommon::collectScreens(oled, frameCount, false);
   for (uint8_t i = 0; i < overviewCount; ++i) {
     const uint8_t slot = measurementCount + i;
     oled[i].screenIndex = slot < OLED_MAX_FRAMES ? slot : 255;

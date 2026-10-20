@@ -68,6 +68,13 @@ void DisplayCommon::readScreen(const oledStruct& screen, DisplayReading& reading
     return;
   }
   switch (screen.kind) {
+#ifdef SUPLA_TFT_ILI9341
+    case DisplayKind::Relay:
+    case DisplayKind::Binary:
+      reading.numbers[0] = channel->getValueBool();
+      reading.available = true;
+      return;
+#endif
     case DisplayKind::Temperature:
       reading.numbers[0] = channel->getLastTemperature();
       reading.available = reading.numbers[0] != TEMPERATURE_NOT_AVAILABLE;
@@ -151,7 +158,7 @@ void DisplayCommon::readThermostat(Supla::Control::HvacBase* hvac, DisplayThermo
 }
 #endif
 
-uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first) {
+uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool includeStates) {
   uint8_t frameCount = first;
   for (uint8_t i = first; i < MAX_FRAMES; ++i)
     oled[i] = {};
@@ -300,6 +307,22 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first) {
     }
   }
 
+#ifdef SUPLA_TFT_ILI9341
+  if (includeStates) {
+    for (auto element = Supla::Element::begin(); element && frameCount < MAX_FRAMES; element = element->next()) {
+      auto channel = element->getChannel();
+      if (!channel) continue;
+      const auto type = channel->getChannelType();
+      if (type != SUPLA_CHANNELTYPE_RELAY && type != SUPLA_CHANNELTYPE_SENSORNO) continue;
+      auto& screen = oled[frameCount++];
+      screen.kind = type == SUPLA_CHANNELTYPE_RELAY ? DisplayKind::Relay : DisplayKind::Binary;
+      screen.channel = channel;
+      screen.channelSensor = channel->getChannelNumber();
+    }
+  }
+#else
+  (void)includeStates;
+#endif
   for (uint8_t i = 0; i < frameCount; ++i) {
     const uint8_t slot = i < first ? 255 : i - first;
     oled[i].screenIndex = slot;
