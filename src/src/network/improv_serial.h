@@ -38,6 +38,7 @@ class ImprovSerial {
   bool wifiDirectScan = false;
   bool normalWifiMode = false;
   bool connectionStarted = false;
+  bool enabled = false;
   char connectingSsid[MaxSsidSize] = {};
   State state = Authorized;
 

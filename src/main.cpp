@@ -120,7 +120,7 @@ void setup() {
   Supla::Storage::Init();
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
 
-#if defined(SUPLA_HLW8012) || defined(SUPLA_PZEM) || defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B) || defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_INA219)
+#if defined(SUPLA_HLW8012) || defined(SUPLA_PZEM) || defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B) || defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_INA219)
   savePeriod = SAVE_PERIOD_METER;
 #endif
   eeprom.setStateSavePeriod(savePeriod);

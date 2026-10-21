@@ -13,6 +13,8 @@
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <string.h>
+#include <supla/log_wrapper.h>
+#include "../device/device_config.h"
 
 #ifdef ARDUINO_ARCH_ESP8266
 #include "../device/device_utils.h"
@@ -37,6 +39,25 @@ const uint8_t ErrorUnableToConnect = 0x03;
 }  // namespace
 
 void ImprovSerial::begin() {
+  enabled = false;
+#if defined(ARDUINO_ARCH_ESP8266) || !ARDUINO_USB_CDC_ON_BOOT
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channel.gpio < 0) continue;
+    const auto function = getFunctionByType(channel.type);
+    if (function.uartOwner == CHANNEL_NONE) continue;
+#ifdef ARDUINO_ARCH_ESP8266
+    const bool conflict = function.hardwareUart || channel.gpio == 1 || channel.gpio == 3;
+#else
+    const bool conflict = channel.gpio == RX || channel.gpio == TX;
+#endif
+    if (conflict) {
+      SUPLA_LOG_WARNING("Improv Serial disabled: configured UART sensor uses its port or pins");
+      return;
+    }
+  }
+#endif
+  enabled = true;
   if (WiFi.status() == WL_CONNECTED) {
     state = Provisioned;
     return;
@@ -60,6 +81,7 @@ void ImprovSerial::begin() {
 }
 
 void ImprovSerial::loop() {
+  if (!enabled) return;
   uint32_t now = millis();
   if (rxLength && now - lastByteMs > ReceiveTimeoutMs)
     resetReceiver();

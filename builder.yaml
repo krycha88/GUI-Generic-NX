@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.20"
+version: "26.10.21"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -573,7 +573,7 @@ ENERGY_METER:
     en:
       name: CSE7761 energy meter
       desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. ESP8266 uses software UART; ESP32 uses hardware UART1.'
-      alertOn: 'ESP8266/ESP8285: select free GPIOs, e.g. RX GPIO12 and TX GPIO14. GPIO16 cannot be used for RX. GPIO1/3 are reserved when Improv is enabled. GUI uses scale 1 and chip power polarity.'
+      alertOn: 'ESP8266/ESP8285: select free GPIOs, e.g. RX GPIO12 and TX GPIO14. GPIO16 cannot be used for RX. Using GPIO1/3 disables Improv; active serial logging still reserves GPIO1. GUI uses scale 1 and chip power polarity.'
   SUPLA_BL0939:
     name: Licznik BL0939 (tory A/B)
     desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25. Dwa niezależne kanały A/B: napięcie, prąd, moc czynna i energia pobrana szacowana przez całkowanie dodatniej mocy. Trwały zapis liczników co 10 minut; brak doliczania przerw komunikacji. Import i eksport template. Domyślne współczynniki dla Dual R3 v2. ESP8266: programowy UART; ESP32: wyłączny UART1.'
@@ -581,6 +581,23 @@ ENERGY_METER:
     en:
       name: BL0939 meter (inputs A/B)
       desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25. Two independent A/B channels: voltage, current, active power and imported energy estimated by integrating positive power. Counters saved every 10 minutes; communication gaps excluded. Template import and export supported. Default scaling for Dual R3 v2. ESP8266 software UART; ESP32 exclusive UART1.'
+  SUPLA_BL0942:
+    name: Licznik energii BL0942
+    new: true
+    desc: 'Wybierz BL0942 RX i TX w GPIO Functions. Jeden kanał: napięcie, prąd, moc czynna i energia pobrana przez całkowanie dodatniej mocy. UART 4800 8N1; import i eksport template Tasmota zachowuje wariant RX (4800/9600/19200/38400 i znak mocy). ESP8266: programowy UART; ESP32: wyłączny UART1. Domyślne przeliczniki Tasmota; inne układy pomiarowe wymagają dopasowania współczynników. Licznik zapisywany co 10 minut.'
+    defOn: false
+    en:
+      name: BL0942 energy meter
+      desc: 'Select BL0942 RX and TX in GPIO Functions. One channel: voltage, current, active power and imported energy integrated from positive power. UART 4800 8N1; Tasmota template import/export preserves the RX variant (4800/9600/19200/38400 and power sign). ESP8266 software UART; ESP32 exclusive UART1. Default Tasmota scaling; other measurement circuits require adjusted reference constants. Counter saved every 10 minutes.'
+    es:
+      name: Medidor de energía BL0942
+      desc: 'Seleccione BL0942 RX y TX en GPIO Functions. Un canal: tensión, corriente, potencia activa y energía consumida calculada integrando la potencia positiva. UART 4800 8N1; la importación y exportación de plantillas Tasmota conserva la variante RX (4800/9600/19200/38400 y signo de la potencia). ESP8266 utiliza UART por software; ESP32 utiliza UART1 exclusivo. Coeficientes predeterminados de Tasmota; otros circuitos de medida requieren ajustar las constantes de referencia. El contador se guarda cada 10 minutos.'
+    de:
+      name: BL0942 Energiezähler
+      desc: 'BL0942 RX und TX unter GPIO Functions auswählen. Ein Kanal: Spannung, Strom, Wirkleistung und bezogene Energie durch Integration der positiven Leistung. UART 4800 8N1; beim Import und Export von Tasmota-Vorlagen bleibt die RX-Variante erhalten (4800/9600/19200/38400 und Leistungsvorzeichen). ESP8266 verwendet Software-UART; ESP32 verwendet UART1 exklusiv. Standardkoeffizienten von Tasmota; andere Messschaltungen erfordern angepasste Referenzkonstanten. Der Zählerstand wird alle 10 Minuten gespeichert.'
+    fr:
+      name: Compteur d’énergie BL0942
+      desc: 'Sélectionnez BL0942 RX et TX dans GPIO Functions. Un canal : tension, courant, puissance active et énergie consommée calculée par intégration de la puissance positive. UART 4800 8N1 ; l’importation et l’exportation des modèles Tasmota conservent la variante RX (4800/9600/19200/38400 et signe de la puissance). ESP8266 utilise un UART logiciel ; ESP32 utilise UART1 exclusivement. Coefficients par défaut de Tasmota ; les autres circuits de mesure nécessitent des constantes de référence adaptées. Le compteur est enregistré toutes les 10 minutes.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.

@@ -5,7 +5,7 @@
 #include <Arduino.h>
 #include <supla/element.h>
 #include "device_types.h"
-#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939))
+#ifdef SUPLA_SOFTWARE_METER_UART
 #include <SoftwareSerial.h>
 #endif
 
@@ -22,7 +22,7 @@ HardwareSerial &getHardwareSerial(int8_t rxPin, int8_t txPin = -1, unsigned long
 HardwareSerial *requestHardwareSerial(ChannelType owner, int8_t rxPin,
                                      int8_t txPin, unsigned long baud,
                                      uint32_t cfg);
-#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939))
+#ifdef SUPLA_SOFTWARE_METER_UART
 Stream *createSoftwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud,
                              EspSoftwareSerial::Config cfg);
 #endif

@@ -433,8 +433,8 @@ RX reserves two consecutive electricity-meter channels (A/B); TX has no channel.
 Both inputs are supported, using UART 4800 baud, 8N2 and chip address 5
 (the address used by the reference protocol's `0x55`/`0xA5` commands).
 ESP8266 uses the existing software UART helper; ESP32 uses UART1 exclusively.
-Choose free pins; Improv reserves GPIO1/3 on ESP8266, and serial logging
-reserves GPIO1. No BL0939 code or GPIO entries run when the flag is disabled.
+Choose free pins; using GPIO1/3 on ESP8266 disables Improv, and active serial
+logging reserves GPIO1. No BL0939 code or GPIO entries run when the flag is disabled.
 
 Default scaling targets Sonoff Dual R3 v2 (1 mOhm shunt, 1950/0.51 kOhm
 divider, 1.218 V reference), as documented by the ESPHome BL0939 driver.
@@ -1166,7 +1166,7 @@ Tasmota GPIO codes 7296 (TX) and 7328 (RX) import/export symmetrically.
 The GPIO integration supports one IC at 38400 baud, 8E1. ESP8266/ESP8285 uses
 the core's EspSoftwareSerial on the configured free GPIOs, for example RX12
 and TX14. RX cannot use GPIO16; the library validates the selected pins and
-rejects flash-interface pins. GPIO1/3 cannot be used when Improv is enabled;
+rejects flash-interface pins. Using GPIO1/3 disables Improv;
 GPIO1 cannot be used with active serial logging. Using other free pins leaves
 UART0 available for both logging and Improv without `SUPLA_DISABLE_LOGS`.
 Software receive buffers are limited to 16 bytes and 96 ISR entries;
@@ -1351,3 +1351,39 @@ mode enabled, except OLED panel buttons. OLED panel buttons, including resistor
 ladder buttons, retain their navigation gestures and enter configuration mode
 only through the OLED menu. Hold OK for 1 second to open the menu. For other
 buttons, the hold option also changes the normal hold timing to 5 seconds.
+
+
+## BL0942
+
+Enable `-D SUPLA_BL0942` and assign exactly one BL0942 RX/TX pair in GPIO
+Functions. RX is the ESP input connected to the chip TX; TX is the ESP output
+connected to the chip RX. The meter uses one SUPLA channel and reports voltage,
+current, active power and imported energy integrated from positive power,
+following the existing BL0939 meter pattern. Communication gaps are excluded;
+the counter is saved by the shared meter state mechanism every 10 minutes.
+
+Default UART: 4800 baud, 8N1. ESP8266 uses software UART (GPIO16 cannot be RX);
+ESP32 uses exclusive hardware UART1. Improv Serial is disabled when a configured
+UART sensor uses its port or pins; Improv over USB CDC is unaffected. Existing
+UART and ESP8266 logging conflict checks apply. No BL0942 runtime object or GPIO entry exists with the
+flag disabled.
+
+Tasmota template RX IDs are 8160..8167 on ESP32 and 7520..7527 on ESP8266;
+TX uses the shared Tasmota TX ID 3200, resolved from the template RX type.
+Import/export preserves the RX variant in the existing ChannelConfig group:
+1..4 select 4800/9600/19200/38400 baud and absolute power; 5..8 select the same
+baud rates with signed power. For example, Shelly RX ID 8161 selects 9600 baud.
+Only positive power contributes to imported energy.
+
+Default references match Tasmota: voltage 15187 counts/V, current 251213
+counts/A, power 596 counts/W. Adjust `SUPLA_BL0942_VOLTAGE_REFERENCE`,
+`SUPLA_BL0942_CURRENT_REFERENCE` and `SUPLA_BL0942_POWER_REFERENCE` at build
+time for different shunts/dividers; verify readings against a reference meter.
+Protocol and scaling reference:
+https://github.com/arendst/Tasmota/blob/development/tasmota/tasmota_xnrg_energy/xnrg_14_bl09xx.ino
+
+No new persistent configuration keys or blobs are added: RX/TX use the existing
+packed ChannelConfig entries (2 x 5 bytes within the existing configuration
+blob, unchanged maximum blob size/RAM). The single supported meter adds 16 bytes
+of persisted energy state (uint64 counter and double fraction), like BL0939.
+No separate blob is needed, and unused meters create no state entries.

@@ -11,7 +11,7 @@
 #include <math.h>
 #include <cstring>
 #if defined(SUPLA_PZEM) || defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766) || \
-    defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_INA219) || defined(SUPLA_ZIGBEE)
+    defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_INA219) || defined(SUPLA_ZIGBEE)
 #define SUPLA_CHANNEL_READINGS_METER
 #endif
 

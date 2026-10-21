@@ -55,6 +55,10 @@
 #endif
 #endif
 
+#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942))
+#define SUPLA_SOFTWARE_METER_UART
+#endif
+
 // ===================== ENUMY =====================
 enum ChannelType : uint8_t
 {
@@ -126,12 +130,15 @@ enum ChannelType : uint8_t
 #ifdef SUPLA_ADC
   CHANNEL_ADC = 49,
 #endif
+  CHANNEL_BL0942_TX = 50,
+  CHANNEL_BL0942_RX,
 };
 
 #ifdef SUPLA_ADC
 static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
 #endif
 
+static_assert(CHANNEL_BL0942_RX <= 0x3F, "Channel type bits overlap channel flags");
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 #ifdef SUPLA_TFT_ILI9341
 static_assert(CHANNEL_TFT_BL <= 0x3F, "TFT GPIO type overlaps channel flags");

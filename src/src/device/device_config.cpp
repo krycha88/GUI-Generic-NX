@@ -81,6 +81,15 @@ constexpr bool bl0939HardwareUart = false;
 constexpr bool bl0939HardwareUart = true;
 #endif
 #endif
+#ifdef SUPLA_BL0942
+static const char gpioFunctionsBl0942Tx[] PROGMEM = "BL0942 TX";
+static const char gpioFunctionsBl0942Rx[] PROGMEM = "BL0942 RX";
+#if defined(ARDUINO_ARCH_ESP8266)
+constexpr bool bl0942HardwareUart = false;
+#else
+constexpr bool bl0942HardwareUart = true;
+#endif
+#endif
 static const char gpioFunctionsText32[] PROGMEM = "Binary sensor";
 #ifdef SUPLA_PZEM
 #if defined(ESP32)
@@ -197,6 +206,10 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_BL0939
     {gpioFunctionsBl0939Tx, CHANNEL_BL0939_TX, BASE_NONE, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},
     {gpioFunctionsBl0939Rx, CHANNEL_BL0939_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},
+#endif
+#ifdef SUPLA_BL0942
+    {gpioFunctionsBl0942Tx, CHANNEL_BL0942_TX, BASE_NONE, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
+    {gpioFunctionsBl0942Rx, CHANNEL_BL0942_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH

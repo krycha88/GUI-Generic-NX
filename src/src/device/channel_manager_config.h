@@ -84,6 +84,9 @@
 #ifdef SUPLA_BL0939
 #include "../sensor/BL0939.h"
 #endif
+#ifdef SUPLA_BL0942
+#include "../sensor/BL0942.h"
+#endif
 
 #ifdef SUPLA_LIMIT_SWITCH
 #include "supla/sensor/binary.h"

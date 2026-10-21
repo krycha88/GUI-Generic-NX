@@ -128,6 +128,9 @@ class ChannelManager {
 #ifdef SUPLA_BL0939
   void initBl0939();
 #endif
+#ifdef SUPLA_BL0942
+  void initBl0942();
+#endif
 
   // ==========================
   //      INIT FUNCTIONS

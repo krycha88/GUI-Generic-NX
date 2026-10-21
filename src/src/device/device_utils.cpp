@@ -104,19 +104,13 @@ uint8_t getCountChannels() {
   return count;
 }
 
-#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939))
+#ifdef SUPLA_SOFTWARE_METER_UART
 Stream *createSoftwareSerial(int8_t rxPin, int8_t txPin, unsigned long baud,
                              EspSoftwareSerial::Config cfg) {
   if (rxPin < 0 || txPin < 0 || rxPin == txPin) {
     SUPLA_LOG_ERROR("Software UART: require distinct RX/TX pins");
     return nullptr;
   }
-#ifdef SUPLA_IMPROV_SERIAL
-  if (rxPin == 1 || rxPin == 3 || txPin == 1 || txPin == 3) {
-    SUPLA_LOG_ERROR("Software UART: pins reserved by Improv Serial");
-    return nullptr;
-  }
-#endif
 #ifndef SUPLA_DISABLE_LOGS
   if ((rxPin == 1 || txPin == 1) && supla_log_get_level() >= LOG_EMERG) {
     SUPLA_LOG_ERROR("Software UART: pin reserved by active serial logging");
@@ -161,10 +155,6 @@ HardwareSerial *requestHardwareSerial(ChannelType owner, int8_t rxPin,
     SUPLA_LOG_ERROR("UART0: unsupported RX/TX pair");
     return nullptr;
   }
-#ifdef SUPLA_IMPROV_SERIAL
-  SUPLA_LOG_ERROR("UART0: reserved by Improv Serial");
-  return nullptr;
-#endif
 #ifndef SUPLA_DISABLE_LOGS
   if (txPin >= 0 && supla_log_get_level() >= LOG_EMERG) {
     SUPLA_LOG_ERROR("UART0: reserved by active serial logging");

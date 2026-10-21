@@ -144,6 +144,10 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 }
 
 GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
+#ifdef SUPLA_BL0942
+  if (id >= NewBL0942Rx && id < NewBL0942Rx + 8)
+    return getFunctionByType(CHANNEL_BL0942_RX);
+#endif
   switch (id) {
 #ifdef SUPLA_TFT_ILI9341
     case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
@@ -355,6 +359,12 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_BL0939_RX:
       return NewBL0939Rx;
 #endif
+#ifdef SUPLA_BL0942
+    case CHANNEL_BL0942_TX:
+      return NewBL0939Tx;
+    case CHANNEL_BL0942_RX:
+      return group <= 8 ? NewBL0942Rx + group - 1 : NewNone;
+#endif
     case CHANNEL_PZEM_TX:
     case CHANNEL_PZEM_TX_3PHASE:
       return NewPZEM0XXTx;
@@ -493,6 +503,9 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
+#ifdef SUPLA_BL0942
+  if (id >= NewBL0942Rx && id < NewBL0942Rx + 8) return id - NewBL0942Rx + 1;
+#endif
   if (id == NewI2CSCL2 || id == NewI2CSDA2) return 2;
   if (id >= NewRelay1 && id <= NewRelay8)
     return id - NewRelay1 + 1;
@@ -542,6 +555,11 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
   }
   for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
   config.channelCount = 0;
+#ifdef SUPLA_BL0942
+  bool bl0942Template = false;
+  for (uint8_t slot = 0; slot < count; ++slot)
+    if (values[slot] >= NewBL0942Rx && values[slot] < NewBL0942Rx + 8) bl0942Template = true;
+#endif
   for (uint8_t slot = 0; slot < count; ++slot) {
     const int id = values[slot];
     if (id == NewNone || id == NewUsers) continue;
@@ -553,7 +571,10 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     bool available = false;
     for (size_t i = 0; i < gpioListSize; ++i)
       if (getGpioInfo(i).gpio == gpio) available = true;
-    const auto function = mapTemplateToFunction(id);
+    auto function = mapTemplateToFunction(id);
+#ifdef SUPLA_BL0942
+    if (bl0942Template && id == NewBL0939Tx) function = getFunctionByType(CHANNEL_BL0942_TX);
+#endif
 #ifdef SUPLA_TFT_ILI9341
     if (!TftIli9341::validGpio(function.type, gpio) ||
         !TftIli9341::gpioRoleAvailable(function.type, gpio)) return fail("Invalid or occupied TFT GPIO");
@@ -716,6 +737,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   }
 #endif
 
+#ifdef SUPLA_BL0942
+  bool bl0942Template = false;
+#endif
   uint8_t pwmCount = 0;
 #ifdef SUPLA_ADC
   uint8_t adcSlot = 0;
@@ -746,6 +770,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #ifdef ARDUINO_ARCH_ESP8266
     if (oldVersion)
       pwm = convertOldToNew(pwm);
+#endif
+#ifdef SUPLA_BL0942
+    if (pwm >= NewBL0942Rx && pwm < NewBL0942Rx + 8) bl0942Template = true;
 #endif
     if (pwm >= NewPWM1 && pwm <= NewPWM5)
       ++pwmCount;
@@ -886,6 +913,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       }
       else if (gpioAvailable) {
         func = mapTemplateToFunction(gpioJSON);
+#ifdef SUPLA_BL0942
+        if (bl0942Template && gpioJSON == NewBL0939Tx) func = getFunctionByType(CHANNEL_BL0942_TX);
+#endif
       }
 #ifdef SUPLA_TFT_ILI9341
       if (!TftIli9341::validGpio(func.type, gpio) || !TftIli9341::gpioRoleAvailable(func.type, gpio))

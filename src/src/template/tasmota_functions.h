@@ -175,6 +175,11 @@ enum FunctionNew
   NewCSE7761Rx = 7328,
   NewBL0939Tx = 3200,
   NewBL0939Rx = 8128,
+#ifdef ARDUINO_ARCH_ESP8266
+  NewBL0942Rx = 7520,
+#else
+  NewBL0942Rx = 8160,
+#endif
   NewADE7953_IRQ = 3456,
   NewButtonResistorLadder = 4704,
   NewAdcPin = 12000,

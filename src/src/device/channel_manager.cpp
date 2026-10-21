@@ -678,6 +678,9 @@ void ChannelManager::initializeAll() {
 #ifdef SUPLA_BL0939
   initBl0939();
 #endif
+#ifdef SUPLA_BL0942
+  initBl0942();
+#endif
 
 #ifdef SUPLA_I2C
   initI2C();
@@ -776,6 +779,36 @@ void ChannelManager::initBl0939() {
   inputA->getChannel()->setChannelNumber(rx->suplaChannelNumber);
   inputB->getChannel()->setChannelNumber(rx->suplaChannelNumber + 1);
   new Supla::Sensor::BL0939(*uart, inputA, inputB);
+}
+#endif
+
+#ifdef SUPLA_BL0942
+void ChannelManager::initBl0942() {
+  const ChannelConfig *rx = nullptr;
+  const ChannelConfig *tx = nullptr;
+  bool conflict = false;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &c = config.channels[i];
+    if (c.gpio < 0) continue;
+    const auto type = channelBase(c.type);
+    if (type == CHANNEL_BL0942_RX) {
+      if (rx) conflict = true;
+      rx = &c;
+    } else if (type == CHANNEL_BL0942_TX) {
+      if (tx) conflict = true;
+      tx = &c;
+    }
+  }
+  if (!rx && !tx) return;
+  if (!rx || !tx || conflict || rx->gpio == tx->gpio) {
+    SUPLA_LOG_ERROR("BL0942: require exactly one RX/TX pair");
+    return;
+  }
+  if (!isSuplaChannelRangeAvailable(rx->suplaChannelNumber, 1, rx)) {
+    SUPLA_LOG_ERROR("BL0942: unavailable SUPLA channel");
+    return;
+  }
+  Supla::Sensor::BL0942::begin(*rx, *tx);
 }
 #endif
 
