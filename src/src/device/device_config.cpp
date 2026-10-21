@@ -334,15 +334,24 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
 #ifdef SUPLA_IO_EXPANDER
 uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved) {
   if (!reserved || base == BASE_NONE || !rangeEnd(base)) return 0xFF;
-  const uint8_t preferred = findLowestFreeSuplaChannel(base);
-  if (preferred != 0xFF && !(reserved[preferred / 8] & (1u << (preferred % 8)))) return preferred;
+  uint16_t first, end;
+  switch (base) {
+    case BASE_RELAY: first = EXPANDER_RELAY_FIRST; end = EXPANDER_BUTTON_FIRST; break;
+    case BASE_BUTTON: first = EXPANDER_BUTTON_FIRST; end = EXPANDER_BINARY_FIRST; break;
+    case BASE_BINARY_SENSOR: first = EXPANDER_BINARY_FIRST; end = EXPANDER_ROLLER_FIRST; break;
+    case BASE_ROLLER_SHUTTER: first = EXPANDER_ROLLER_FIRST; end = EXPANDER_HVAC_FIRST; break;
+    case BASE_THERMOSTAT: first = EXPANDER_HVAC_FIRST; end = EXPANDER_PWM_FIRST; break;
+    case BASE_RGBW: first = EXPANDER_PWM_FIRST; end = SUPLA_CHANNELMAXCOUNT; break;
+    default: return 0xFF;
+  }
   const auto findFree = [&](uint16_t begin, uint16_t end) -> uint8_t {
     for (uint16_t channel = begin; channel < end; ++channel)
-      if (!(reserved[channel / 8] & (1u << (channel % 8))) &&
+      if ((base == BASE_THERMOSTAT || channel < EXPANDER_HVAC_FIRST || channel >= EXPANDER_PWM_FIRST) &&
+          !(reserved[channel / 8] & (1u << (channel % 8))) &&
           isSuplaChannelRangeAvailable(channel, 1)) return channel;
     return 0xFF;
   };
-  const uint8_t channel = findFree(base, rangeEnd(base));
+  const uint8_t channel = findFree(first, end);
   if (channel != 0xFF || base == BASE_THERMOSTAT) return channel;
   return findFree(0, SUPLA_CHANNELMAXCOUNT);
 }

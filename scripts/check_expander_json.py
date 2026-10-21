@@ -79,7 +79,7 @@ def model(text, occupied=(), enabled=("PCF8574", "MCP23017", "PCA9685", "PCF8575
             function = pin["function"]
             require(function in FUNCTIONS, "function")
             require((function in PWM) == (device["type"] == "PCA9685"), "device function")
-            group = integer(pin.get("group", 0), 32)
+            group = integer(pin.get("group", 0), 64)
             require(group or function not in PWM | ROLLER, "group required")
             flags = integer(pin.get("flags", 0), 255)
             if "active_level" in pin:

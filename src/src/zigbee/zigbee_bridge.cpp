@@ -175,6 +175,8 @@ BinaryInitialRead binaryInitialReads[kMaxSensors] = {};
 constexpr uint8_t kBinaryInitialReadAttempts = 3;
 constexpr uint32_t kBinaryInitialReadRetryMs = 60000;
 bool binaryValueReceived[kMaxSensors] = {};
+// Bits 0/1: received temperature/humidity; bits 2/3/4: sent ZCL temperature/humidity/Tuya query.
+uint8_t climateStartup[kMaxSensors] = {};
 Supla::Sensor::GeneralPurposeMeasurement *kpopSensors[kMaxSensors] = {};
 Supla::Sensor::OnePhaseElectricityMeter *electricityMeters[kMaxSensors] = {};
 struct MeterReading {
@@ -2743,6 +2745,8 @@ void begin() {
       sensor = new Supla::Sensor::VirtualThermHygroMeter;
       suplaChannel = sensor->getChannel();
     }
+    climateStartup[i] = 0;
+    if (thermometers[i] || hygrometers[i] || sensors[i]) suplaChannel->setStateOffline();
     suplaChannel->setChannelNumber(channel);
     if (groupZigbee) {
       suplaChannel->setSubDeviceId(ZIGBEE_SUBDEVICE_ID);
@@ -3246,9 +3250,51 @@ void loop() {
       if (memcmp(records[j].ieee, device.ieee, 8) == 0)
         if (auto *channel = Supla::Channel::GetByChannelNumber(records[j].channel)) {
           if (binarySensors[j] && !binaryValueReceived[j]) continue;
+          const uint8_t required = sensors[j] ? 3 : thermometers[j] ? 1 : hygrometers[j] ? 2 : 0;
+          if ((climateStartup[j] & required) != required) continue;
           if (online) channel->setStateOnline();
           else channel->setStateOffline();
         }
+  }
+
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    const uint8_t required = sensors[i] ? 3 : thermometers[i] ? 1 : hygrometers[i] ? 2 : 0;
+    const auto &record = records[i];
+    uint16_t cluster = 0;
+    uint8_t sentBit = 0;
+    for (uint8_t field = 0; field < 2; ++field) {
+      const uint8_t bit = 1U << field;
+      if (!(required & bit) || (climateStartup[i] & bit)) continue;
+      const uint16_t sourceCluster = field ? 0x0405 : 0x0402;
+      const bool standard = acceptsMeasurementSource(record,
+          field ? MeasurementType::Humidity : MeasurementType::Temperature, 0, sourceCluster, 0);
+      const uint8_t queryBit = standard ? bit << 2 : 16;
+      if (climateStartup[i] & queryBit) continue;
+      cluster = standard ? sourceCluster : ZigbeeTuya::kCluster;
+      sentBit = queryBit;
+      break;
+    }
+    if (!cluster) continue;
+    uint16_t nwk = 0xFFFF;
+    for (uint8_t j = 0; j < ZigbeeInterview::deviceCount(); ++j) {
+      ZigbeeInterview::NetworkDevice device = {};
+      if (ZigbeeInterview::getNetworkDevice(j, &device) &&
+          memcmp(device.ieee, record.ieee, 8) == 0 &&
+          device.state != ZigbeeInterview::NetworkState::Saved &&
+          device.state != ZigbeeInterview::NetworkState::Left)
+        nwk = device.nwk;
+    }
+    if (!nwk || nwk >= 0xFFF8 || !isReady() || !esp_zb_lock_acquire(0)) continue;
+    static uint8_t sequence = 0;
+    uint8_t read[] = {0x00, sequence++, 0x00, 0x00, 0x00};
+    climateStartup[i] |= sentBit;
+    const bool sent = cluster == ZigbeeTuya::kCluster
+        ? ZigbeeTuya::sendQueryLocked(nwk, record.endpoint)
+        : sendZclLocked(nwk, record.endpoint, cluster, read, sizeof(read));
+    esp_zb_lock_release();
+    SUPLA_LOG_INFO("Zigbee initial measurement Read: CH=%u NWK=0x%04X EP=%u cluster=0x%04X SDK=%s",
+                   record.channel, nwk, record.endpoint, cluster, sent ? "accepted" : "failed");
+    break;
   }
 
   for (uint8_t i = 0; i < recordCount; ++i) {
@@ -3382,17 +3428,37 @@ void loop() {
     } else if (record.measurementType == MeasurementType::Temperature) {
       auto sensor = thermometers[index];
       if (sensor) channel = sensor->getChannel();
-      if (sensor && reading.hasTemperature) sensor->setValue(reading.temperature);
+      if (sensor && reading.hasTemperature) {
+        sensor->setValue(reading.temperature);
+        climateStartup[index] |= 1;
+        channel->setNewValue(sensor->getValue());
+        channel->setStateOnline();
+      }
     } else if (record.measurementType == MeasurementType::Humidity) {
       auto sensor = hygrometers[index];
       if (sensor) channel = sensor->getChannel();
-      if (sensor && reading.hasHumidity) sensor->setValue(reading.humidity);
+      if (sensor && reading.hasHumidity) {
+        sensor->setValue(reading.humidity);
+        climateStartup[index] |= 2;
+        channel->setNewValue(sensor->getTemp(), sensor->getHumi());
+        channel->setStateOnline();
+      }
     } else if (record.measurementType == MeasurementType::TemperatureHumidity) {
       auto sensor = sensors[index];
       if (sensor) channel = sensor->getChannel();
       if (sensor) {
-        if (reading.hasTemperature) sensor->setTemp(reading.temperature);
-        if (reading.hasHumidity) sensor->setHumi(reading.humidity);
+        if (reading.hasTemperature) {
+          sensor->setTemp(reading.temperature);
+          climateStartup[index] |= 1;
+        }
+        if (reading.hasHumidity) {
+          sensor->setHumi(reading.humidity);
+          climateStartup[index] |= 2;
+        }
+        if ((climateStartup[index] & 3) == 3) {
+          channel->setNewValue(sensor->getTemp(), sensor->getHumi());
+          channel->setStateOnline();
+        }
       }
     }
     if (channel && reading.hasBattery) {
@@ -3933,9 +3999,8 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
     portEXIT_CRITICAL(&readingsLock);
     return false;
   }
-  restartScheduled = true;
+  restartPending = true;
   commitConfigBeforeRestart();
-  SuplaDevice.scheduleSoftRestart(2000);
   return true;
 }
 
@@ -3968,9 +4033,8 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
     memcpy(records[index].localBindings, previous, sizeof(previous));
     return false;
   }
-  restartScheduled = true;
+  restartPending = true;
   commitConfigBeforeRestart();
-  SuplaDevice.scheduleSoftRestart(2000);
   return true;
 }
 
@@ -4414,6 +4478,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     binarySensors[retained] = binarySensors[i];
     binaryInitialReads[retained] = binaryInitialReads[i];
     binaryValueReceived[retained] = binaryValueReceived[i];
+    climateStartup[retained] = climateStartup[i];
     kpopSensors[retained] = kpopSensors[i];
     buttonTriggers[retained] = buttonTriggers[i];
     localActionSlots[retained] = localActionSlots[i];
@@ -4430,6 +4495,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     binarySensors[i] = nullptr;
     binaryInitialReads[i] = {};
     binaryValueReceived[i] = false;
+    climateStartup[i] = 0;
     kpopSensors[i] = nullptr;
     buttonTriggers[i] = nullptr;
   }

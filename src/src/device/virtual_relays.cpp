@@ -219,7 +219,7 @@ void VirtualRelays::save() {
     return;
   }
   cfg->saveWithDelay(1000);
-  WebMessage::success("Virtual relay configuration saved. Rebooting...", true, "/");
-  SuplaDevice.scheduleSoftRestart(6000);
+  WebMessage::success("Virtual relay configuration saved. Restart required.");
+  WebMessage::requireRestart();
 }
 #endif

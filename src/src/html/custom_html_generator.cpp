@@ -29,6 +29,7 @@ void sendMenuLink(Supla::WebSender *sender, const char *url, const char *label) 
 }
 
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
+  WebMessage::sendRestartNotice(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#cr{margin:12px 0 20px;border-radius:10px;overflow:hidden}"
       "#cr table{width:100%;border-collapse:collapse;text-align:left;background:#f4f6f8;color:#17212b}"
@@ -317,6 +318,7 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
 
+  WebMessage::sendRestartNotice(sender);
   WebMessage::send(sender);
 }
 

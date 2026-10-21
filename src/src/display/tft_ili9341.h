@@ -19,6 +19,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   void handleAction(int event, int action) override;
   static void sendOption(Supla::WebSender* sender);
   static void sendConfig(Supla::WebSender* sender);
+  static void sendScreenOrder(Supla::WebSender* sender);
   static bool handleConfig(const char* key, const char* value);
   static void loadConfig();
   static bool validGpio(ChannelType type, int pin);
@@ -32,6 +33,8 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   void power(bool on);
   void drawRow();
   void collectScreens();
+  int16_t viewHeight() const;
+  void drawClockBar();
   uint8_t pageSize(uint8_t frame) const;
   void changePage(int direction);
   void drawPanel();
@@ -45,7 +48,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   bool flush();
   Adafruit_ILI9341* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
-  oledStruct screens[MAX_FRAMES] = {};
+  oledStruct screens[MAX_FRAMES + 1] = {};
   enum class PanelState : uint8_t
   {
     Browse,
@@ -70,6 +73,11 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
 #endif
   uint8_t count = 0;
   uint8_t hiddenScreens = 0;
+  uint8_t clockMode = 0;
+  uint8_t clockBarHeight = 0;
+  uint16_t clockMinute = 0xFFFE;
+  uint8_t connectionState = 255;
+  uint8_t orderRevision = 0;
   uint8_t currentFrame = 0;
   uint8_t firstFrame = 0;
   uint8_t row = 0;

@@ -35,20 +35,12 @@
 namespace Supla {
 namespace Html {
 
-#ifdef SUPLA_OUTPUT_PROTECTION
-static bool gpioChangePendingRestart = false;
-#endif
-
 static void saveGpioConfiguration(bool changed) {
 #ifdef SUPLA_ADC
   if (changed && !Adc::syncAndSave()) return;
 #endif
   saveChannels();
-#ifdef SUPLA_OUTPUT_PROTECTION
-  if (changed) gpioChangePendingRestart = true;
-#else
-  (void)changed;
-#endif
+  if (changed) WebMessage::requireRestart();
 }
 
 static bool sameChannelFamily(::ChannelType first, ::ChannelType second) {
@@ -562,13 +554,6 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 }
 
 void DeviceParameter::onProcessingEnd() {
-#ifdef SUPLA_OUTPUT_PROTECTION
-  if (gpioChangePendingRestart) {
-    WebMessage::success("GPIO configuration saved. Rebooting...", true, "/");
-    SuplaDevice.scheduleSoftRestart(5000);
-    gpioChangePendingRestart = false;
-  }
-#endif
 }
 
 }  // namespace Html

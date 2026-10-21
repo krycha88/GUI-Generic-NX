@@ -403,6 +403,7 @@ void UltrasonicParameter::onProcessingEnd() {
         if (auto *sensor = measurement()) sensor->setValueAdded(correction);
       }
       WebMessage::success("Sensor settings saved. Restart to apply.");
+      WebMessage::requireRestart();
     }
   }
   fields = 0;

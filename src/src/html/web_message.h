@@ -22,12 +22,15 @@ class WebMessage {
   static void info(const char *msg, bool waitForRestart = false);
 
   static void send(Supla::WebSender *sender);
+  static void requireRestart();
+  static void sendRestartNotice(Supla::WebSender *sender);
 
  private:
   static void push(uint8_t type, const char *msg);
 
   static uint8_t count;
   static bool waitForRestart;
+  static bool restartRequired;
   static char restartUrl[16];
   static uint8_t types[WEB_MESSAGE_MAX];
 

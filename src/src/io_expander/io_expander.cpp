@@ -104,7 +104,7 @@ struct ExpanderRelay {
 ExpanderRelay expanderRelays[MAX_PINS] = {};
 uint8_t expanderRelayCount = 0;
 #ifdef SUPLA_ROLLERSHUTTER
-Supla::Control::RollerShutter *rollerByGroup[33] = {};
+Supla::Control::RollerShutter *rollerByGroup[MAX_CONTROL_GROUPS + 1] = {};
 #endif
 struct ExpanderButton {
   uint8_t group;
@@ -116,9 +116,9 @@ ExpanderButton expanderButtons[MAX_PINS] = {};
 uint8_t expanderButtonCount = 0;
 bool jsonRestartPending = false;
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-Supla::Control::LightingPwmBase *lightingByGroup[33][1] = {};
-uint8_t lightingCountByGroup[33] = {};
-Supla::Control::LightingPwmBase::ButtonControlType lightingControlByGroup[33] = {};
+Supla::Control::LightingPwmBase *lightingByGroup[MAX_CONTROL_GROUPS + 1][1] = {};
+uint8_t lightingCountByGroup[MAX_CONTROL_GROUPS + 1] = {};
+Supla::Control::LightingPwmBase::ButtonControlType lightingControlByGroup[MAX_CONTROL_GROUPS + 1] = {};
 #endif
 
 bool reservePins(uint8_t count) {
@@ -341,13 +341,15 @@ bool validate() {
   }
   for (uint8_t i = 0; i < pinCount; ++i) {
     const auto *device = findDevice(pins[i].deviceSlot);
-    if (!device || pins[i].group > 32 ||
+    if (!device || pins[i].group > MAX_CONTROL_GROUPS ||
         !isFunctionAllowed(device->type, pins[i].function) ||
         pins[i].pin >= (device->type == DEVICE_PCF8574 ? 8 : 16)) return false;
 #if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
     if (pins[i].function == PIN_HVAC &&
         (pins[i].suplaChannel < BASE_THERMOSTAT ||
-         pins[i].suplaChannel >= BASE_ELECTRICITY_METER)) return false;
+         pins[i].suplaChannel >= BASE_ELECTRICITY_METER) &&
+        (pins[i].suplaChannel < EXPANDER_HVAC_FIRST ||
+         pins[i].suplaChannel >= EXPANDER_PWM_FIRST)) return false;
 #endif
     for (uint8_t j = i + 1; j < pinCount; ++j) {
       if (pins[i].deviceSlot == pins[j].deviceSlot &&
@@ -376,7 +378,7 @@ bool validate() {
 
 bool prepareRollerShutters() {
 #ifdef SUPLA_ROLLERSHUTTER
-  for (uint8_t group = 1; group <= 32; ++group) {
+  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
     PinConfig *up = nullptr;
     PinConfig *down = nullptr;
     for (uint8_t i = 0; i < pinCount; ++i) {
@@ -400,7 +402,7 @@ bool preparePwmGroups() {
 #ifdef SUPLA_PCA9685
   for (uint8_t i = 0; i < pinCount; ++i)
     if (isPwmFunction(pins[i].function) && !pins[i].group) return false;
-  for (uint8_t group = 1; group <= 32; ++group) {
+  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
     uint8_t counts[5] = {};
     PinConfig *first = nullptr;
     for (uint8_t i = 0; i < pinCount; ++i) {
@@ -437,7 +439,8 @@ uint8_t findChannelForGroup(uint8_t group,
         baseForFunction(pins[i].function) == base)
       return pins[i].suplaChannel;
   }
-  return findLowestFreeSuplaChannel(base);
+  const uint8_t reserved[(SUPLA_CHANNELMAXCOUNT + 7) / 8] = {};
+  return findFreeExpanderTemplateChannel(base, reserved);
 }
 
 }  // namespace
@@ -586,7 +589,7 @@ void setup() {
   }
 
 #ifdef SUPLA_ROLLERSHUTTER
-  for (uint8_t group = 1; group <= 32; ++group) {
+  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
     const PinConfig *up = nullptr;
     const PinConfig *down = nullptr;
     for (uint8_t i = 0; i < pinCount; ++i) {
@@ -608,7 +611,7 @@ void setup() {
 #endif
 
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-  for (uint8_t group = 1; group <= 32; ++group) {
+  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
     Supla::Io::IoPin outputs[5] = {};
     uint8_t outputCount = 0;
     const PinConfig *channelConfig = nullptr;
@@ -656,7 +659,7 @@ void setup() {
 #ifdef SUPLA_OUTPUT_PROTECTION
     OutputProtection::registerOutput(pin.suplaChannel, relay);
 #endif
-    if (pin.group && pin.group < 33 && expanderRelayCount < MAX_PINS)
+    if (pin.group && pin.group <= MAX_CONTROL_GROUPS && expanderRelayCount < MAX_PINS)
       expanderRelays[expanderRelayCount++] = {pin.group, relay};
   }
   for (uint8_t i = 0; i < pinCount; ++i) {
@@ -725,7 +728,7 @@ bool attachButtonToTargets(uint8_t group,
 #ifdef SUPLA_DISPLAY
   if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) return false;
 #endif
-  if (!group || group > 32 || !button || !actionTrigger) return false;
+  if (!group || group > MAX_CONTROL_GROUPS || !button || !actionTrigger) return false;
   bool attached = false;
   for (uint8_t i = 0; i < expanderRelayCount; ++i) {
     if (expanderRelays[i].group == group && expanderRelays[i].relay) {
@@ -976,18 +979,37 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
   }
   devicesBox.end();
 
+  sender->tag("style").body(
+      ".expander-pins:not(.show-unused):not(.only-unused) .unused-pin{display:none}"
+      ".expander-pins.only-unused .expander-pin:not(.unused-pin){display:none}");
   for (uint8_t slot = 0; slot < MAX_DEVICES; ++slot) {
     const auto *device = findDevice(slot);
     if (!device) continue;
     auto pinsBox = sender->tag("details");
-    pinsBox.attr("class", "box").close();
+    pinsBox.attr("class", "box expander-pins show-unused").close();
     char key[16], label[32];
     snprintf(label, sizeof(label), "Expander %u — %s 0x%02X", slot + 1,
              deviceName(device->type), device->address);
     sender->tag("summary").attr("style", "cursor:pointer;font-weight:bold").body(label);
+    sender->tag("label").body([&]() {
+      sender->voidTag("input").attr("type", "checkbox")
+          .attr("checked", "checked")
+          .attr("onchange", "this.closest('details').classList.toggle('show-unused',this.checked)");
+      sender->send(" Show unused pins");
+    });
+    sender->tag("label").body([&]() {
+      sender->voidTag("input").attr("type", "checkbox")
+          .attr("onchange", "this.closest('details').classList.toggle('only-unused',this.checked)");
+      sender->send(" Show only unused pins");
+    });
     const uint8_t count = device->type == DEVICE_PCF8574 ? 8 : 16;
     for (uint8_t pin = 0; pin < count; ++pin) {
       const auto *pinCfg = findPin(slot, pin);
+      auto pinBox = sender->tag("div");
+      pinBox.attr("class", pinCfg ? "expander-pin" : "expander-pin unused-pin")
+          .attr("onchange", "if(event.target.name&&event.target.name.endsWith('_f')){"
+              "var g=this.querySelector('input[type=number]');"
+              "g.disabled=event.target.value=='0';if(g.disabled)g.value='';}").close();
       snprintf(label, sizeof(label), "%s P%u", deviceName(device->type), pin);
       sender->tag("h4").body([&]() {
 #if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC)
@@ -1020,11 +1042,15 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       });
       snprintf(key, sizeof(key), "ep%u_%u_g", slot, pin);
       sender->labeledField(key, "Device group", [&]() {
-        const uint8_t group = pinCfg ? pinCfg->group :
-            (device->type == DEVICE_PCA9685 ? 1 : pin + 1);
-        sender->numberInput(
-            key, {Supla::fixed(0, 0), Supla::fixed(32, 0),
-                  Supla::fixed(group, 0), Supla::fixed(1, 0)});
+        if (pinCfg) {
+          sender->numberInput(
+              key, {Supla::fixed(0, 0), Supla::fixed(MAX_CONTROL_GROUPS, 0),
+                    Supla::fixed(pinCfg->group, 0), Supla::fixed(1, 0)});
+        } else {
+          sender->voidTag("input").attr("type", "number").attr("name", key)
+              .attr("id", key).attr("min", 0).attr("max", MAX_CONTROL_GROUPS)
+              .attr("step", 1).attr("value", "").attr("disabled", "disabled");
+        }
       });
       snprintf(key, sizeof(key), "ep%u_%u_i", slot, pin);
       if (!pinCfg || pinCfg->function == PIN_RELAY ||
@@ -1056,6 +1082,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
           });
         });
       }
+      pinBox.end();
     }
     pinsBox.end();
   }
@@ -1079,6 +1106,7 @@ bool Parameter::handleResponse(const char *key, const char *value) {
     }
   }
   if (!previous) return true;
+  if (invalid) return true;
   if (handleButtonParameter(key, value)) {
     changed = true;
     return true;
@@ -1135,11 +1163,17 @@ bool Parameter::handleResponse(const char *key, const char *value) {
     if (function != cfg->function) {
       cfg->function = PIN_NONE;
       const bool grouped = isRollerFunction(function) || isPwmFunction(function);
+      const uint8_t reserved[(SUPLA_CHANNELMAXCOUNT + 7) / 8] = {};
       const uint8_t channel = grouped && !cfg->group ? 0xFF :
           (grouped ? findChannelForGroup(cfg->group, function, cfg) :
-                     findLowestFreeSuplaChannel(baseForFunction(function)));
+                     findFreeExpanderTemplateChannel(baseForFunction(function), reserved));
       if (function != PIN_NONE && channel == 0xFF) {
-        if (!grouped || cfg->group) invalid = true;
+        if (!grouped || cfg->group) {
+          invalid = true;
+          invalidReason = function == PIN_HVAC ?
+              "No free expander HVAC channel (120-123); changes discarded" :
+              "No free SUPLA channel for selected function; changes discarded";
+        }
       } else {
         cfg->flags &= ~CHANNEL_STARTUP_MASK;
         cfg->function = function;
@@ -1150,7 +1184,7 @@ bool Parameter::handleResponse(const char *key, const char *value) {
   }
   else if (field == 'g') {
     const int group = atoi(value);
-    if (group < 0 || group > 32)
+    if (group < 0 || group > MAX_CONTROL_GROUPS)
       invalid = true;
     else {
       cfg->group = group;
@@ -1187,6 +1221,21 @@ bool Parameter::handleResponse(const char *key, const char *value) {
 }
 
 void Parameter::onProcessingEnd() {
+  if (invalid) {
+    if (previous) {
+      deviceCount = previous[0];
+      pinCount = previous[1];
+      memcpy(devices, previous.get() + 2, sizeof(devices));
+      if (pinCount) memcpy(pins, previous.get() + 2 + sizeof(devices), pinCount * sizeof(PinConfig));
+      WebMessage::error(invalidReason ? invalidReason :
+          "Invalid value, no free channel or memory; changes discarded");
+    }
+    previous.reset();
+    changed = false;
+    invalid = false;
+    invalidReason = nullptr;
+    return;
+  }
   for (uint8_t i = 0; i < pinCount;) {
     const auto *device = findDevice(pins[i].deviceSlot);
     const uint8_t devicePinCount =
@@ -1201,21 +1250,37 @@ void Parameter::onProcessingEnd() {
   }
   if (changed) {
     const char *error = nullptr;
+    for (uint8_t i = 0; i < deviceCount && !error; ++i) {
+      const auto bus = devices[i].bus;
+#ifndef SUPLA_SECOND_I2C
+      if (bus) {
+        error = "Second I2C bus is not available in this firmware";
+        break;
+      }
+#endif
+      const uint8_t sda = getChannelGpio(CHANNEL_I2C_SDA, bus + 1);
+      const uint8_t scl = getChannelGpio(CHANNEL_I2C_SCL, bus + 1);
+      if (sda == 255 || scl == 255)
+        error = bus ? "Assign I2C SDA and SCL group 2 on the GPIO page first" :
+                      "Assign I2C SDA and SCL group 1 on the GPIO page first";
+      else if (sda == scl)
+        error = "I2C SDA and SCL must use different GPIO pins";
+    }
     if (invalid)
       error = "Invalid value, no free SUPLA channel, or insufficient memory";
-    else if (!prepareRollerShutters())
+    else if (!error && !prepareRollerShutters())
       error = "Roller shutter group requires one UP and one DOWN output";
-    else if (!preparePwmGroups())
+    else if (!error && !preparePwmGroups())
       error = "PWM group requires RGB and/or Warm with optional Cold";
-    else if (!validate())
+    else if (!error && !validate())
       error = "Address, pin, group, or SUPLA channel is already in use";
 
     if (error) {
       WebMessage::error(error);
     } else if (save()) {
       WebMessage::success(
-          "Expander configuration saved. Rebooting...", true, "/expanders");
-      SuplaDevice.scheduleSoftRestart(5000);
+          "Expander configuration saved. Restart required.");
+      WebMessage::requireRestart();
     } else {
       error = "Could not save expander configuration";
       WebMessage::error(error);
@@ -1230,6 +1295,7 @@ void Parameter::onProcessingEnd() {
   previous.reset();
   changed = false;
   invalid = false;
+  invalidReason = nullptr;
 }
 
 namespace {
@@ -1528,9 +1594,17 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
     const DeviceConfig *device = nullptr;
     for (uint8_t j = 0; j < config.deviceCount; ++j)
       if (config.devices[j].slot == pin.deviceSlot) device = &config.devices[j];
-    if (!device || !isFunctionAllowed(device->type, pin.function) ||
-        pin.pin >= (device->type == DEVICE_PCF8574 ? 8 : 16) || (grouped(pin) && !pin.group))
-      return reader.fail("Pin, function or group is unavailable");
+    if (!device) return reader.fail("Expander pin references an unavailable device");
+#ifndef SUPLA_ROLLERSHUTTER
+    if (isRollerFunction(pin.function))
+      return reader.fail("Roller outputs require SUPLA_ROLLERSHUTTER in firmware");
+#endif
+    if (!isFunctionAllowed(device->type, pin.function))
+      return reader.fail("Pin function is unavailable for this driver or firmware");
+    if (pin.pin >= (device->type == DEVICE_PCF8574 ? 8 : 16))
+      return reader.fail("Pin number exceeds expander capacity");
+    if (grouped(pin) && !pin.group)
+      return reader.fail("Roller or PWM output requires a nonzero group");
     for (uint8_t j = 0; j < i; ++j)
       if (pin.deviceSlot == config.pins[j].deviceSlot && pin.pin == config.pins[j].pin)
         return reader.fail("Duplicate expander pin");
@@ -1676,7 +1750,7 @@ bool importJson(const char *json) {
     ~RestoreConfig() { if (previous) config = *previous; }
   } restore{previous.get()};
   if (previous && !Supla::Html::TemplateParameter::prepareGpioImport(gpioValues, gpioCount, *previous)) {
-    WebMessage::error("Invalid or unsupported GPIO template; nothing imported"); return false;
+    return false;
   }
   if (!planChannels(reader, candidate)) { WebMessage::error(reader.error); return false; }
   for (uint8_t i = 0; i < candidate.pinCount; ++i) {
@@ -1711,8 +1785,8 @@ bool importJson(const char *json) {
   }
   storage->saveWithDelay(1000);
   jsonRestartPending = true;
-  WebMessage::success("Expander JSON saved. Rebooting...", true, "/tools");
-  SuplaDevice.scheduleSoftRestart(5000);
+  WebMessage::success("Expander JSON saved. Restart required.");
+  WebMessage::requireRestart();
   return true;
 }
 

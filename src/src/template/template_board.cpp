@@ -531,12 +531,24 @@ int TemplateParameter::getFunctionIndexFromEnum(int id) {
 #ifdef SUPLA_IO_EXPANDER
 bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
                                           const ConfigData &previous) {
-  if (count != kGpioSlots) return false;
+  const auto fail = [](const char *message) {
+    WebMessage::error(message);
+    return false;
+  };
+  if (count != kGpioSlots) {
+    char message[64];
+    snprintf(message, sizeof(message), "GPIO template has %u slots; firmware requires %u", count, kGpioSlots);
+    return fail(message);
+  }
   for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
   config.channelCount = 0;
   for (uint8_t slot = 0; slot < count; ++slot) {
     const int id = values[slot];
     if (id == NewNone || id == NewUsers) continue;
+#ifndef SUPLA_SECOND_I2C
+    if (id == NewI2CSCL2 || id == NewI2CSDA2)
+      return fail("GPIO template requires firmware with a second I2C bus");
+#endif
     const int gpio = getGPIO(slot);
     bool available = false;
     for (size_t i = 0; i < gpioListSize; ++i)
@@ -544,14 +556,18 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     const auto function = mapTemplateToFunction(id);
 #ifdef SUPLA_TFT_ILI9341
     if (!TftIli9341::validGpio(function.type, gpio) ||
-        !TftIli9341::gpioRoleAvailable(function.type, gpio)) return false;
+        !TftIli9341::gpioRoleAvailable(function.type, gpio)) return fail("Invalid or occupied TFT GPIO");
 #endif
 #ifdef SUPLA_ADC
-    if (function.type == CHANNEL_ADC && !Adc::validPin(gpio)) return false;
+    if (function.type == CHANNEL_ADC && !Adc::validPin(gpio)) return fail("Invalid ADC GPIO");
 #endif
     if (!available || lanPinFunction(gpio) || !function.name ||
         function.type == CHANNEL_BUTTON_RESISTOR_LADDER || config.channelCount >= MAX_CHANNELS)
-      return false;
+    {
+      char message[64];
+      snprintf(message, sizeof(message), "GPIO %d: template function %d unavailable or capacity full", gpio, id);
+      return fail(message);
+    }
     auto &channel = config.channels[config.channelCount];
     channel = {static_cast<int8_t>(gpio), function.type,
                static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0};
@@ -566,21 +582,21 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       channel.suplaChannelNumber = getReservedChannelSpan(function.type) > 1 ?
           findFreeSensorChannel(function.base, getReservedChannelSpan(function.type)) :
           findLowestFreeSuplaChannel(function.base);
-    if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return false;
+    if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return fail("No free SUPLA channel for GPIO template");
     ++config.channelCount;
   }
   for (uint8_t i = 0; i < previous.channelCount; ++i) {
     const auto type = previous.channels[i].type;
     if (type != CHANNEL_I2C_SDA && type != CHANNEL_I2C_SCL) continue;
     if (previous.i2cSensorCount && getChannelGpio(type, previous.channels[i].group) != previous.channels[i].gpio)
-      return false;
+      return fail("GPIO import changes I2C pins used by configured sensors");
   }
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &a = config.channels[i];
     const auto fa = getFunctionByType(a.type);
     if (fa.base == BASE_NONE) continue;
     const uint16_t end = static_cast<uint16_t>(a.suplaChannelNumber) + getReservedChannelSpan(a.type);
-    if (end > SUPLA_CHANNELMAXCOUNT) return false;
+    if (end > SUPLA_CHANNELMAXCOUNT) return fail("GPIO channel range exceeds SUPLA limit");
     for (uint8_t j = 0; j < i; ++j) {
       const auto &b = config.channels[j];
       const auto fb = getFunctionByType(b.type);
@@ -588,7 +604,7 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       const uint16_t otherEnd = static_cast<uint16_t>(b.suplaChannelNumber) + getReservedChannelSpan(b.type);
       if (a.suplaChannelNumber >= otherEnd || b.suplaChannelNumber >= end) continue;
       if (!(fa.grouped && fb.grouped && fa.base == fb.base && a.group && a.group == b.group &&
-            a.suplaChannelNumber == b.suplaChannelNumber)) return false;
+            a.suplaChannelNumber == b.suplaChannelNumber)) return fail("GPIO template has overlapping SUPLA channels");
     }
   }
   return true;

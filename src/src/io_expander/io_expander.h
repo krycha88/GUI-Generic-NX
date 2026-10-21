@@ -120,6 +120,7 @@ class Parameter : public Supla::CustomHtmlElement {
   std::unique_ptr<uint8_t[]> previous;
   bool changed = false;
   bool invalid = false;
+  const char *invalidReason = nullptr;
 };
 
 }  // namespace IoExpander

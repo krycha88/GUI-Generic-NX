@@ -488,6 +488,9 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
       });
     }
   }
+#ifdef SUPLA_TFT_ILI9341
+  if (oledConfig.type == TFT_ILI9341_2_8) TftIli9341::sendScreenOrder(sender);
+#endif
   screens.end();
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
@@ -531,7 +534,8 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 #endif
 
 #ifdef SUPLA_TFT_ILI9341
-  if (strcmp(key, "tft_rotation") == 0 || strcmp(key, "tft_layout") == 0)
+  if (strcmp(key, "tft_rotation") == 0 || strcmp(key, "tft_layout") == 0 || strcmp(key, "tft_clock") == 0 ||
+      strcmp(key, "tft_connection") == 0 || strcmp(key, "tft_order") == 0)
     return TftIli9341::handleConfig(key, value);
 #endif
   if (strncmp(key, "oled_show_", 10) == 0) {

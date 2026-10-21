@@ -3,11 +3,15 @@
 
 #include "../network/flash_web.h"
 #include "web_message.h"
+#ifdef SUPLA_ZIGBEE
+#include "../zigbee/zigbee_bridge.h"
+#endif
 
 static constexpr uint16_t DISPLAY_TIME = 2500;
 
 uint8_t WebMessage::count = 0;
 bool WebMessage::waitForRestart = false;
+bool WebMessage::restartRequired = false;
 char WebMessage::restartUrl[16] = "/";
 uint8_t WebMessage::types[WEB_MESSAGE_MAX];
 char WebMessage::messages[WEB_MESSAGE_MAX][WEB_MESSAGE_LEN];
@@ -47,6 +51,36 @@ void WebMessage::error(const char *msg, bool waitForRestart) {
 void WebMessage::info(const char *msg, bool waitForRestart) {
   push(TYPE_INFO, msg);
   WebMessage::waitForRestart = WebMessage::waitForRestart || waitForRestart;
+}
+
+void WebMessage::requireRestart() {
+  restartRequired = true;
+}
+
+void WebMessage::sendRestartNotice(Supla::WebSender *sender) {
+#ifdef SUPLA_ZIGBEE
+  if (ZigbeeBridge::restartRequired()) requireRestart();
+#endif
+  if (!restartRequired) return;
+  Supla::sendFlash(sender, PSTR("<div class='box' role='status'>"
+      "<p>Settings saved. Restart required to apply all changes.</p>"
+      "<form id='restart-form' method='post' action='/'>"));
+  sender->sendCsrfField();
+  Supla::sendFlash(sender, PSTR("<button type='submit' name='rbt' value='1'>"
+      "Restart now</button></form></div>"
+      "<script>document.getElementById('restart-form').addEventListener('submit',async function(e){"
+      "e.preventDefault();var form=this,button=form.querySelector('button');"
+      "var target=location.pathname+location.search+location.hash;"
+      "var data=new URLSearchParams(new FormData(form));data.set('rbt','1');"
+      "button.disabled=true;"
+      "try{var response=await fetch('/',{method:'POST',body:data});"
+      "if(!response.ok)throw new Error();"
+      "button.textContent='Restarting...';"
+      "var retry=async function(){try{var r=await fetch(target,{cache:'no-store'});"
+      "if(r.ok){location.replace(target);return;}}catch(err){}setTimeout(retry,2000);};"
+      "setTimeout(retry,7000);"
+      "}catch(err){button.disabled=false;button.textContent='Retry restart';}"
+      "});</script>"));
 }
 
 void WebMessage::send(Supla::WebSender *sender) {

@@ -111,6 +111,23 @@ Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
 ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_RMII` also provide `/ethernet`.
 Each settings form has one SAVE button and saves only its own controls.
+Saving General, Wi-Fi, SUPLA, MQTT, Additional or Ethernet settings shows a
+shared restart notice with a **Restart now** button. These pages request a
+restart on every successful save, including unchanged values. GPIO changes
+also request a restart instead of automatically restarting the device.
+The notice stays visible on the home page and configuration pages until reboot;
+its state uses RAM only. HVAC saves do not request a restart. Other custom
+save handlers can request the same notice with `WebMessage::requireRestart()`.
+Zigbee changes reuse the bridge's restart-required flag and the shared button.
+Adding Zigbee devices and saving local bindings no longer restart automatically.
+Expander configuration saves and JSON imports also show the shared notice
+instead of restarting automatically. After a JSON import, another import remains
+blocked until restart, as before.
+Virtual relay saves also use the shared notice instead of an automatic restart.
+Direct Links saves, distance sensor settings, I2C sensor enable/disable changes
+and BME280 altitude correction changes request the same restart button.
+Distance sensor pages conservatively request a restart on each successful form
+save, including saves that only change a correction applied at runtime.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that
 thermostat. Device name belongs to Wi-Fi Settings; GPIO Functions has its own
 page at `/gpio`. Ethernet configuration has its own page and isolated save at
@@ -217,6 +234,27 @@ and preserves the existing description layout.
 
 ## TFT ILI9341 2.8 SPI (ESP32)
 
+Connection indicator in TFT General is enabled by default. The top bar shows
+Wi-Fi signal bars (green when connected, crossed out when disconnected) and an
+S indicator (green when SUPLA is registered and ready, red otherwise). It can be
+disabled independently of the clock; with both disabled no bar space is reserved.
+
+Screen order in TFT Screens accepts screen numbers separated by commas, such as
+3,1,2. Listed screens appear first; unlisted screens keep their default order.
+Hidden screens remain hidden, and their names keep their original assignments.
+Use 11 for the optional clock tile. Empty input restores default ordering.
+Changes apply after saving without restart. Numbers identify the existing screen
+slots, not SUPLA channel numbers; changing the channel configuration can change
+the meaning of those slots. Settings and custom order share the existing variable-length
+tftConfig blob: 2 bytes with default order, 3-13 bytes with custom order. Backup includes it.
+
+TFT General provides Clock: Off (default), Tile, or Fixed top bar. It uses the
+existing SuplaDevice clock and displays HH:MM, or --:-- until time is available.
+The clock tile is appended after visible channel screens without replacing them
+or adding a SUPLA channel. The fixed 24-pixel top bar remains above measurements
+and menus. Clock mode changes apply after saving, without a restart; the bar
+redraws when the minute changes. Time synchronization follows SuplaDevice settings.
+
 In TFT General, Layout selects one large tile, two tiles stacked vertically,
 or four tiles in a 2 x 2 grid (default). Layout changes apply after saving,
 once the current display transfer finishes. Orientation changes require a restart.
@@ -293,7 +331,8 @@ sixth for BL, with no SUPLA channel allocation or increase in blob size.
 MOSI/SCK are bus assignments, not separate copies for each SPI device; CS/DC/RST/BL
 are exclusive controls. LAN-reserved pins remain unavailable: sharing TFT's
 Arduino SPI bus with the W5500 driver's SPI host is not supported here.
-The two-byte `tftConfig` blob stores only its version (1) and rotation.
+The variable-length `tftConfig` blob stores two bytes of version/flags and rotation,
+followed only by configured ordering entries (up to eleven bytes).
 Earlier development formats are not supported; they were never released.
 GPIO assignments are read exclusively from `ChannelConfig`.
 No new keys are added; the existing 264-byte

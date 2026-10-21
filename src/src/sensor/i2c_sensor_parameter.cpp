@@ -4,9 +4,7 @@
 #include "i2c_sensor_parameter.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
-#ifdef SUPLA_VL53L0X
 #include "../html/web_message.h"
-#endif
 // ======================================================================
 //   TYLKO WŁĄCZONE SENSORY TRAFIAJĄ DO LISTY
 // ======================================================================
@@ -194,17 +192,22 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
     auto cfg = Supla::Storage::ConfigInstance();
     if (!cfg)
       return false;
+    int32_t previousAltitude = 0;
+    const bool hadAltitude = cfg->getInt32("bme_alt", &previousAltitude);
     if (*value == '\0') {
-      cfg->eraseKey("bme_alt");
+      if (!hadAltitude) return true;
+      if (!cfg->eraseKey("bme_alt")) return false;
     } else {
       char *end = nullptr;
       const long meters = strtol(value, &end, 10);
       if (end == value || *end != '\0' || meters < -500 || meters > 9000)
         return false;
+      if (hadAltitude && previousAltitude == meters) return true;
       if (!cfg->setInt32("bme_alt", static_cast<int32_t>(meters)))
         return false;
     }
     cfg->saveWithDelay(5000);
+    WebMessage::requireRestart();
     return true;
   }
 #endif
@@ -245,6 +248,7 @@ bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled) {
   const auto &desc = *description;
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == desc.type) {
+      const bool changed = config.i2cSensors[i].enabled != enabled;
       if (enabled && !config.i2cSensors[i].enabled && desc.base != BASE_NONE) {
         const bool hasSecondary = desc.secondaryBase != BASE_NONE;
         const uint8_t primary = config.i2cSensors[i].suplaChannelNumber;
@@ -262,6 +266,7 @@ bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled) {
       }
       config.i2cSensors[i].enabled = enabled;
       saveChannels();
+      if (changed) WebMessage::requireRestart();
       return true;
     }
   }
@@ -280,6 +285,7 @@ bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled) {
         config.i2cSensors[i].suplaChannelNumber = primary;
         config.i2cSensors[i].pressureChannelNumber = secondary;
         saveChannels();
+        WebMessage::requireRestart();
         return true;
       }
     }

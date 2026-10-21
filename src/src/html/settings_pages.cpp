@@ -5,6 +5,7 @@
 #include "mqtt_settings_page.h"
 #include "settings_views.h"
 #include "settings_fields.h"
+#include "web_message.h"
 #include "../network/flash_web.h"
 #include <SuplaDevice.h>
 #include <supla/storage/storage.h>
@@ -261,7 +262,12 @@ void SettingsPage::send(Supla::WebSender* sender) {
 }
 
 void SettingsPage::sendCustom(Supla::WebSender* sender) { sendForm(kind, getUrl(), sender); }
-bool SettingsPage::save(::ESPWebServer* request) { return saveForm(kind, request); }
+bool SettingsPage::save(::ESPWebServer* request) {
+  if (!saveForm(kind, request)) return false;
+  if (kind != SettingsPageKind::Hvac && kind != SettingsPageKind::Gpio)
+    WebMessage::requireRestart();
+  return true;
+}
 void SettingsPage::redirectUrl(::ESPWebServer* request, char* url, size_t size) const {
 #ifdef SUPLA_HVAC
   if (kind == SettingsPageKind::Hvac) {
@@ -287,7 +293,9 @@ void SettingsPage::sendGeneral(Supla::WebSender* sender) {
 bool SettingsPage::saveGeneral(::ESPWebServer* request) {
   if (Supla::Storage::ConfigInstance() && request->args() == 2 &&
       request->argName(0) == "csrf" && request->argName(1) == "rbt" && request->arg(1) == "1") return true;
-  return saveForm(SettingsPageKind::General, request);
+  if (!saveForm(SettingsPageKind::General, request)) return false;
+  WebMessage::requireRestart();
+  return true;
 }
 
 }

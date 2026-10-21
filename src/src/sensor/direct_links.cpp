@@ -574,6 +574,7 @@ void Page::onProcessingEnd() {
     if (cfg && cfg->setBlob(key, reinterpret_cast<const char *>(&pending), sizeof(pending))) {
       cfg->saveWithDelay(1000);
       restartRequired = true;
+      WebMessage::requireRestart();
       if (manager) manager->stop();
       for (uint8_t i = 0; i < SlotCount; i++)
         if (slots[i].channel) slots[i].channel->setStateOffline();

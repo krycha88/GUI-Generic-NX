@@ -258,4 +258,12 @@ struct GpioFunction {
 #define MAX_HVAC_CHANNELS 4
 #endif
 
-constexpr uint8_t MAX_CONTROL_GROUPS = 32;
+constexpr uint8_t MAX_CONTROL_GROUPS = 64;
+#ifdef SUPLA_IO_EXPANDER
+constexpr uint8_t EXPANDER_RELAY_FIRST = 0;
+constexpr uint8_t EXPANDER_BUTTON_FIRST = 32;
+constexpr uint8_t EXPANDER_BINARY_FIRST = 68;
+constexpr uint8_t EXPANDER_ROLLER_FIRST = 104;
+constexpr uint8_t EXPANDER_HVAC_FIRST = 120;
+constexpr uint8_t EXPANDER_PWM_FIRST = 124;
+#endif

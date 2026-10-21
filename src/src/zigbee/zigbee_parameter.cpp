@@ -2171,10 +2171,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 #endif
     sender->send("</div>");
   }
-  if (ZigbeeBridge::restartRequired())
-    Supla::sendFlash(sender, PSTR("<p>Zigbee channel changes will become active after restart.</p>"
-                                  "<form method='post' action='/zigbee'><button name='zbAction' value='restart'>Restart gateway</button></form>"));
-  else
+  if (!ZigbeeBridge::restartRequired())
     Supla::sendFlash(sender, PSTR("<p>Removed channels remain available for reuse.</p>"));
   Supla::sendFlash(sender, PSTR("</div>"));
 }
@@ -2682,14 +2679,14 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   if (addRequested) {
     if (ZigbeeBridge::addDiscovered(ieee, endpoint, selectedType))
-      WebMessage::success("Zigbee device added. Add more devices or restart the gateway.", true, "/zigbee");
+      WebMessage::success("Zigbee device added. Restart required.");
     else
       WebMessage::error("Could not add Zigbee device or no free SUPLA channel");
     return true;
   }
   if (parseDevice(value, "remove:", ieee, &endpoint) &&
       ZigbeeBridge::removeDevice(ieee, endpoint))
-    WebMessage::success("Zigbee channel removed. Configure the device again below.", true, "/zigbee");
+    WebMessage::success("Zigbee channel removed. Restart required.");
   else
     WebMessage::error("Could not remove Zigbee device");
   return true;
@@ -2718,8 +2715,7 @@ void ZigbeeParameter::onProcessingEnd() {
     if (localFieldsSeen == (localButton == 0 ? 0x1B : 0x3F) &&
         ZigbeeBridge::setLocalBindings(localIeee, localEndpoint, localButton,
                                        localBindings))
-      WebMessage::success("Zigbee local control saved. Restarting.", true,
-                          "/zigbee");
+      WebMessage::success("Zigbee local control saved. Restart required.");
     else
       WebMessage::error("Could not save Zigbee local control");
   }

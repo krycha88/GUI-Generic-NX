@@ -17,7 +17,7 @@
 
 enum class DisplayKind : uint8_t { Temperature, Humidity, Pressure, Distance, General, Voltage, Current, Power, Thermostat
 #ifdef SUPLA_TFT_ILI9341
-  , Relay, Binary
+  , Relay, Binary, Clock
 #endif
 };
 

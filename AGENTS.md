@@ -433,6 +433,27 @@ wyraźnie o to poprosi.
 * Jezeli procedura z `.codex/analyst.md` wymaga utworzenia raportu, sciezka `analiz/<nazwa_raportu>.md` jest obowiazkowa i ma pierwszenstwo przed przykladowa sciezka bez folderu.
 * Przed utworzeniem raportu sprawdz, czy plik o tej nazwie istnieje juz w `analiz/`; kolejne iteracje dopisuj do istniejacego pliku zgodnie z procedura analityczna.
 
+## Shared restart mechanism
+
+* After successfully saving settings that require a device restart, call
+  `WebMessage::requireRestart()` from `src/src/html/web_message.h`.
+* Prefer calling it only when values actually changed. Do not call it for
+  failed validation, failed saves, or settings fully applied at runtime.
+* The shared notice and **Restart now** button are rendered by
+  `CustomHtmlGenerator` on the home page and custom configuration pages.
+  Do not add feature-specific restart buttons or automatic restarts after
+  ordinary configuration saves. Do not pass `waitForRestart = true` to
+  `WebMessage::success()` when only marking a pending restart: that argument
+  starts browser reconnection after an already scheduled restart.
+* The pending flag stays in RAM until reboot; do not persist it or clear it
+  when rendering a page. Preserve necessary feature-specific runtime guards.
+* Zigbee already exposes `ZigbeeBridge::restartRequired()`; the shared notice
+  reads it under `SUPLA_ZIGBEE`. Reuse that flag for Zigbee changes.
+* The shared button uses the existing authenticated, CSRF-protected POST to
+  `/` with `rbt=1`; this path commits configuration and schedules the restart.
+* Keep firmware update/recovery and backup restore restart workflows separate
+  unless the user explicitly requests changing them.
+
 ## Language
 
 Respond in the same language as the user's request.
