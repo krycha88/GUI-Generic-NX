@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "i2c_diagnostics.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 
 #ifdef SUPLA_I2C
 #include "../device/channel_manager.h"
@@ -58,11 +60,11 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
   const bool scanUnavailable = cm.sdaPin < 0 || cm.sclPin < 0;
 #endif
   sender->tag("button").attr("type", "submit")
-      .attrIf("disabled", scanUnavailable).body("Scan I2C");
+      .attrIf("disabled", scanUnavailable).body(flashText(sender, PSTR(S_SCAN_I2C)));
   form.end();
   sender->sendStatic(PSTR("<div id='i2c-result' hidden>"
       "<div id='i2c-addresses'></div></div>"
-      "<p id='i2c-error' hidden>I2C scan failed.</p><script>"
+      "<p id='i2c-error' hidden>" S_I2C_SCAN_FAILED "</p><script>"
       "document.getElementById('i2c-scan').onsubmit=async function(e){e.preventDefault();"
       "let b=this.querySelector('button'),"
       "d=document.getElementById('i2c-addresses'),err=document.getElementById('i2c-error'),"
@@ -75,16 +77,16 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
       "let h=document.createElement('h4'),v=document.createElement('div');"
       "v.style.cssText='margin:12px 0;padding:12px;border:1px solid #888;border-radius:6px';"
       "h.textContent='I2C '+(bus+1);v.append(h);d.append(v);"
-      "let count=document.createElement('p'),found=0;count.textContent='Scanning...';v.append(count);"
+      "let count=document.createElement('p'),found=0;count.textContent='" S_SCANNING "';v.append(count);"
       "if(bus===1)f.set('i2c_bus','1');else f.delete('i2c_bus');"
       "try{for(let a=8;a<120;a++){f.set('i2c_scan',a);"
       "let r=await fetch(this.action,{method:'POST',body:f});"
       "if(!r.ok)throw Error('HTTP '+r.status+': '+(await r.text()));"
       "if((r.headers.get('Content-Type')||'').indexOf('text/html')!==0)throw Error('Unexpected response');"
       "let t=await r.text();if(t){v.insertAdjacentHTML('beforeend',t);"
-      "count.textContent='Detected devices: '+(++found)}}"
-      "count.textContent=found?'Scan complete. Detected devices: '+found:'Scan complete. No devices found.';"
-      "}catch(e){count.textContent='Scan failed. Detected before error: '+found+'. '+e.message;}}"
+      "count.textContent='" S_DETECTED_DEVICES ": '+(++found)}}"
+      "count.textContent=found?'" S_SCAN_COMPLETE ". " S_DETECTED_DEVICES ": '+found:'" S_SCAN_COMPLETE ". " S_NO_DEVICES ".';"
+      "}catch(e){count.textContent='" S_SCAN_FAILED_BEFORE ": '+found+'. '+e.message;}}"
       "}catch(e){err.hidden=false}finally{b.disabled=false}};</script>"));
   box.end();
 }
@@ -136,7 +138,7 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
   }
   if (result != 0 && result != 2) {
     char error[80];
-    snprintf(error, sizeof(error), "I2C %u, address 0x%02X: transmission error %u",
+    SUPLA_WEB_SNPRINTF(error, sizeof(error), S_I2C_TX_ERROR_FMT,
              bus + 1, address, result);
     srv->send(503, "text/plain", error);
     return true;
@@ -159,7 +161,7 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
   }
 #endif
   char text[96];
-  snprintf(text, sizeof(text), "0x%02X — %s", address, name ? name : "Unknown");
+  snprintf(text, sizeof(text), "0x%02X — %s", address, name ? name : S_UNKNOWN);
   sender.tag("div").body(text);
   return true;
 }

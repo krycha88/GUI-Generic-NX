@@ -806,6 +806,164 @@
 #define S_TOPIC_PREFIX "Topic prefix"
 #endif
 
+// HVAC
+#ifndef S_HVAC_CHANNEL_FUNCTION
+#define S_HVAC_CHANNEL_FUNCTION "Channel function"
+#endif
+#ifndef S_HVAC_ROOM_THERMOSTAT
+#define S_HVAC_ROOM_THERMOSTAT "Room thermostat"
+#endif
+#ifndef S_HVAC_DHW
+#define S_HVAC_DHW "Domestic hot water"
+#endif
+#ifndef S_HVAC_HEAT_COOL
+#define S_HVAC_HEAT_COOL "Heat + cool"
+#endif
+#ifndef S_HVAC_DIFFERENTIAL
+#define S_HVAC_DIFFERENTIAL "Differential"
+#endif
+#ifndef S_HVAC_ROOM_THERMOSTAT_FUNCTION
+#define S_HVAC_ROOM_THERMOSTAT_FUNCTION "Room thermostat function"
+#endif
+#ifndef S_HVAC_HEAT
+#define S_HVAC_HEAT "Heat"
+#endif
+#ifndef S_HVAC_COOL
+#define S_HVAC_COOL "Cool"
+#endif
+#ifndef S_HVAC_MASTER
+#define S_HVAC_MASTER "Master thermostat"
+#endif
+#ifndef S_NOT_SET
+#define S_NOT_SET "Not set"
+#endif
+#ifndef S_HVAC_MODE
+#define S_HVAC_MODE "Mode"
+#endif
+#ifndef S_HVAC_OFF
+#define S_HVAC_OFF "Off"
+#endif
+#ifndef S_HVAC_TURN_ON
+#define S_HVAC_TURN_ON "Turn on"
+#endif
+#ifndef S_HVAC_WEEKLY
+#define S_HVAC_WEEKLY "Weekly schedule"
+#endif
+#ifndef S_HVAC_HEAT_SETPOINT
+#define S_HVAC_HEAT_SETPOINT "Heating temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_COOL_SETPOINT
+#define S_HVAC_COOL_SETPOINT "Cooling temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_THERMOMETERS
+#define S_HVAC_THERMOMETERS "Thermometers configuration"
+#endif
+#ifndef S_HVAC_MAIN_THERMOMETER
+#define S_HVAC_MAIN_THERMOMETER "Main thermometer channel number"
+#endif
+#ifndef S_THERMOMETER_FMT
+#define S_THERMOMETER_FMT "Thermometer #%d"
+#endif
+#ifndef S_HVAC_AUX_THERMOMETER
+#define S_HVAC_AUX_THERMOMETER "Auxiliary thermometer channel number"
+#endif
+#ifndef S_HVAC_AUX_TYPE
+#define S_HVAC_AUX_TYPE "Auxiliary thermometer type"
+#endif
+#ifndef S_HVAC_FLOOR
+#define S_HVAC_FLOOR "Floor"
+#endif
+#ifndef S_HVAC_WATER
+#define S_HVAC_WATER "Water"
+#endif
+#ifndef S_HVAC_GENERIC_COOLER
+#define S_HVAC_GENERIC_COOLER "Generic cooler"
+#endif
+#ifndef S_HVAC_GENERIC_HEATER
+#define S_HVAC_GENERIC_HEATER "Generic heater"
+#endif
+#ifndef S_HVAC_AUX_MINMAX_ENABLE
+#define S_HVAC_AUX_MINMAX_ENABLE "Enable auxiliary min. and max. setpoints"
+#endif
+#ifndef S_HVAC_AUX_MIN_SETPOINT
+#define S_HVAC_AUX_MIN_SETPOINT "Aux min. temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_AUX_MAX_SETPOINT
+#define S_HVAC_AUX_MAX_SETPOINT "Aux max. temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_ABS_LIMITS
+#define S_HVAC_ABS_LIMITS "Absolute temperature limits"
+#endif
+#ifndef S_HVAC_ROOM_MIN
+#define S_HVAC_ROOM_MIN "Room min. temperature [°C]"
+#endif
+#ifndef S_HVAC_ROOM_MAX
+#define S_HVAC_ROOM_MAX "Room max. temperature [°C]"
+#endif
+#ifndef S_HVAC_AUX_MIN
+#define S_HVAC_AUX_MIN "Aux min. temperature [°C]"
+#endif
+#ifndef S_HVAC_AUX_MAX
+#define S_HVAC_AUX_MAX "Aux max. temperature [°C]"
+#endif
+#ifndef S_HVAC_ANTIFREEZE_SECTION
+#define S_HVAC_ANTIFREEZE_SECTION "Anti freeze and overheat protection"
+#endif
+#ifndef S_HVAC_ANTIFREEZE_ENABLE
+#define S_HVAC_ANTIFREEZE_ENABLE "Enable anti-freeze and overheat protection"
+#endif
+#ifndef S_HVAC_FREEZE_PROTECTION
+#define S_HVAC_FREEZE_PROTECTION "Freeze protection [°C]"
+#endif
+#ifndef S_HVAC_OVERHEAT_PROTECTION
+#define S_HVAC_OVERHEAT_PROTECTION "Overheat protection [°C]"
+#endif
+#ifndef S_HVAC_BEHAVIOR
+#define S_HVAC_BEHAVIOR "Behavior settings"
+#endif
+#ifndef S_HVAC_SENSOR_OFF
+#define S_HVAC_SENSOR_OFF "Turn off based on sensor state"
+#endif
+#ifndef S_HVAC_USE_SENSOR_FMT
+#define S_HVAC_USE_SENSOR_FMT "Use sensor #%d"
+#endif
+#ifndef S_HVAC_PUMP
+#define S_HVAC_PUMP "Pump switch"
+#endif
+#ifndef S_HVAC_PUMP_FMT
+#define S_HVAC_PUMP_FMT "Pump switch #%d"
+#endif
+#ifndef S_HVAC_HOCS
+#define S_HVAC_HOCS "Heat or cold source switch"
+#endif
+#ifndef S_HVAC_HOCS_FMT
+#define S_HVAC_HOCS_FMT "Heat or cold source switch #%d"
+#endif
+#ifndef S_HVAC_ALGORITHM
+#define S_HVAC_ALGORITHM "Algorithm"
+#endif
+#ifndef S_HVAC_ONOFF_MIDDLE
+#define S_HVAC_ONOFF_MIDDLE "On/Off middle"
+#endif
+#ifndef S_HVAC_ONOFF_AT_MOST
+#define S_HVAC_ONOFF_AT_MOST "On/Off at most"
+#endif
+#ifndef S_HVAC_HISTERESIS
+#define S_HVAC_HISTERESIS "Histeresis [°C]"
+#endif
+#ifndef S_HVAC_MIN_ON
+#define S_HVAC_MIN_ON "Minimum ON time before output can be turned off [s]"
+#endif
+#ifndef S_HVAC_MIN_OFF
+#define S_HVAC_MIN_OFF "Minimum OFF time before output can be turned on [s]"
+#endif
+#ifndef S_HVAC_ERROR_VALUE
+#define S_HVAC_ERROR_VALUE "Output value on error"
+#endif
+#ifndef S_HVAC_SETPOINT_MANUAL
+#define S_HVAC_SETPOINT_MANUAL "Temperature setpoint change switches to manual mode"
+#endif
+
 // Wi-Fi
 #ifndef S_ENABLE_WIFI
 #define S_ENABLE_WIFI "Enable Wi-Fi"
@@ -908,4 +1066,998 @@
 #endif
 #ifndef S_USER_NAME
 #define S_USER_NAME "User name"
+#endif
+
+// Direct Links
+#ifndef S_DL_INVALID_URL
+#define S_DL_INVALID_URL "Invalid URL"
+#endif
+#ifndef S_DL_NO_RAM_HTTPS
+#define S_DL_NO_RAM_HTTPS "Insufficient RAM for HTTPS"
+#endif
+#ifndef S_DL_NO_RAM_TLS
+#define S_DL_NO_RAM_TLS "Insufficient RAM for TLS negotiation"
+#endif
+#ifndef S_DL_WAIT_TIME
+#define S_DL_WAIT_TIME "Waiting for SUPLA time sync"
+#endif
+#ifndef S_DL_CONN_ERROR
+#define S_DL_CONN_ERROR "Connection / TLS error"
+#endif
+#ifndef S_DL_REQ_TOO_LONG
+#define S_DL_REQ_TOO_LONG "Request too long"
+#endif
+#ifndef S_DL_READING
+#define S_DL_READING "Reading"
+#endif
+#ifndef S_DL_INVALID_JSON
+#define S_DL_INVALID_JSON "Invalid JSON / measurement"
+#endif
+#ifndef S_DL_SOURCE_OFFLINE
+#define S_DL_SOURCE_OFFLINE "Source offline"
+#endif
+#ifndef S_DL_JSON_TOO_BIG
+#define S_DL_JSON_TOO_BIG "Invalid or oversized JSON"
+#endif
+#ifndef S_DL_HEADERS_TOO_LARGE
+#define S_DL_HEADERS_TOO_LARGE "HTTP headers too large"
+#endif
+#ifndef S_DL_BAD_CHUNKED
+#define S_DL_BAD_CHUNKED "Invalid chunked HTTP response"
+#endif
+#ifndef S_DL_EXPECTED_200
+#define S_DL_EXPECTED_200 "HTTP: expected 200"
+#endif
+#ifndef S_DL_AMBIGUOUS
+#define S_DL_AMBIGUOUS "Ambiguous HTTP response"
+#endif
+#ifndef S_DL_EMPTY
+#define S_DL_EMPTY "Empty response"
+#endif
+#ifndef S_DL_BAD_LENGTH
+#define S_DL_BAD_LENGTH "Invalid HTTP content length"
+#endif
+#ifndef S_DL_BAD_ENCODING
+#define S_DL_BAD_ENCODING "Unsupported HTTP transfer encoding"
+#endif
+#ifndef S_DL_COMPRESSION
+#define S_DL_COMPRESSION "Unsupported compression"
+#endif
+#ifndef S_DL_OUTDATED
+#define S_DL_OUTDATED "Measurement outdated"
+#endif
+#ifndef S_DL_NO_NETWORK
+#define S_DL_NO_NETWORK "Network unavailable"
+#endif
+#ifndef S_DL_TIMEOUT
+#define S_DL_TIMEOUT "Response timeout"
+#endif
+#ifndef S_DL_INCOMPLETE
+#define S_DL_INCOMPLETE "Incomplete HTTP response"
+#endif
+#ifndef S_DL_SENSORS
+#define S_DL_SENSORS "Direct Link Sensors"
+#endif
+#ifndef S_DL_CHANGES_HINT
+#define S_DL_CHANGES_HINT "Changes require saving and restarting the device. An empty URL removes the entry."
+#endif
+#ifndef S_DL_HTTPS_NOVERIFY
+#define S_DL_HTTPS_NOVERIFY "HTTPS: server certificates are not verified. Use HTTP only on a trusted network."
+#endif
+#ifndef S_DL_HTTPS_CA
+#define S_DL_HTTPS_CA "HTTPS: Certum Trusted Network CA and ISRG Root X1 certificates. Use HTTP only on a trusted network."
+#endif
+#ifndef S_DL_SOURCE_FMT
+#define S_DL_SOURCE_FMT "Source %u / channel %u"
+#endif
+#ifndef S_MEASUREMENT_TYPE
+#define S_MEASUREMENT_TYPE "Measurement type"
+#endif
+#ifndef S_TEMP_HUMIDITY
+#define S_TEMP_HUMIDITY "Temperature and humidity"
+#endif
+#ifndef S_METER_1F
+#define S_METER_1F "Single-phase energy meter"
+#endif
+#ifndef S_METER_3F
+#define S_METER_3F "Three-phase energy meter"
+#endif
+#ifndef S_DISTANCE
+#define S_DISTANCE "Distance"
+#endif
+#ifndef S_DEPTH
+#define S_DEPTH "Depth"
+#endif
+#ifndef S_READ_INTERVAL
+#define S_READ_INTERVAL "Read interval (seconds)"
+#endif
+#ifndef S_STATE
+#define S_STATE "State"
+#endif
+#ifndef S_STATUS
+#define S_STATUS "Status"
+#endif
+#ifndef S_RESTART_REQUIRED_SHORT
+#define S_RESTART_REQUIRED_SHORT "Restart required"
+#endif
+#ifndef S_DL_LAST_OK_FMT
+#define S_DL_LAST_OK_FMT " / last successful reading: %lu s ago"
+#endif
+#ifndef S_DL_INVALID_SAVE
+#define S_DL_INVALID_SAVE "Direct Links: invalid data, URL, or length limit exceeded."
+#endif
+#ifndef S_DL_SAVED
+#define S_DL_SAVED "Direct Links saved. Restart the device."
+#endif
+#ifndef S_DL_SAVE_FAILED
+#define S_DL_SAVE_FAILED "Direct Links: failed to save configuration."
+#endif
+#ifndef S_DL_CHANNEL_CONFLICT
+#define S_DL_CHANNEL_CONFLICT "Channel number conflict"
+#endif
+#ifndef S_DL_NO_RAM
+#define S_DL_NO_RAM "Insufficient RAM"
+#endif
+#ifndef S_DL_NO_RAM_CHANNEL
+#define S_DL_NO_RAM_CHANNEL "Insufficient RAM for channel"
+#endif
+#ifndef S_DL_CANNOT_CREATE
+#define S_DL_CANNOT_CREATE "Cannot create channel"
+#endif
+#ifndef S_DL_WAITING
+#define S_DL_WAITING "Waiting for reading"
+#endif
+
+// ADC input
+#ifndef S_ADC_MEASUREMENT
+#define S_ADC_MEASUREMENT "Measurement"
+#endif
+#ifndef S_ADC_INTERVAL
+#define S_ADC_INTERVAL "Measurement interval (ms)"
+#endif
+#ifndef S_ADC_SAMPLES
+#define S_ADC_SAMPLES "Samples per measurement"
+#endif
+#ifndef S_ADC_RAW
+#define S_ADC_RAW "Raw ADC reading"
+#endif
+#ifndef S_ADC_OUT1
+#define S_ADC_OUT1 "Output value at point 1"
+#endif
+#ifndef S_ADC_OUT2
+#define S_ADC_OUT2 "Output value at point 2"
+#endif
+#ifndef S_ADC_OUTSIDE
+#define S_ADC_OUTSIDE "Outside calibration range"
+#endif
+#ifndef S_ADC_POINT1
+#define S_ADC_POINT1 "Calibration - point 1"
+#endif
+#ifndef S_ADC_POINT2
+#define S_ADC_POINT2 "Calibration - point 2"
+#endif
+#ifndef S_ADC_CAL_HINT
+#define S_ADC_CAL_HINT "Set two different ADC readings and their corresponding output values. The output is calculated on a straight line between these points. Use the current reading to capture ADC, then enter the known value."
+#endif
+#ifndef S_ADC_OUTPUT_RANGE
+#define S_ADC_OUTPUT_RANGE "Output range"
+#endif
+#ifndef S_ADC_ALLOW_BEYOND
+#define S_ADC_ALLOW_BEYOND "Allow values beyond endpoints"
+#endif
+#ifndef S_ADC_LIMIT
+#define S_ADC_LIMIT "Limit to endpoint values"
+#endif
+#ifndef S_ADC_USE_CURRENT
+#define S_ADC_USE_CURRENT "Use current ADC reading"
+#endif
+#ifndef S_ADC_RANGE_HINT
+#define S_ADC_RANGE_HINT "Example: for output values 0 and 100, limiting keeps the result between 0 and 100. Allowing values beyond endpoints can give results below 0 or above 100."
+#endif
+#ifndef S_ADC_ERR_DEFAULTS
+#define S_ADC_ERR_DEFAULTS "Invalid ADC configuration; defaults used"
+#endif
+#ifndef S_ADC_ERR_REMOVE
+#define S_ADC_ERR_REMOVE "Failed to remove ADC configuration"
+#endif
+#ifndef S_ADC_ERR_SAVE
+#define S_ADC_ERR_SAVE "Failed to save ADC configuration"
+#endif
+#ifndef S_ADC_ERR_GPIO
+#define S_ADC_ERR_GPIO "Invalid ADC GPIO or conflicting SUPLA channel"
+#endif
+#ifndef S_ADC_ERR_MEM_INPUT
+#define S_ADC_ERR_MEM_INPUT "Insufficient memory for ADC input"
+#endif
+#ifndef S_ADC_ERR_MEM_SETTINGS
+#define S_ADC_ERR_MEM_SETTINGS "Insufficient memory for ADC settings"
+#endif
+#ifndef S_ADC_ERR_INVALID
+#define S_ADC_ERR_INVALID "Invalid ADC calibration, interval or sample count"
+#endif
+#ifndef S_ADC_SAVED
+#define S_ADC_SAVED "ADC settings saved"
+#endif
+
+// Distance sensors
+#ifndef S_DIST_ASSIGN_TRIG
+#define S_DIST_ASSIGN_TRIG "Assign TRIG/ECHO in GPIO Functions."
+#endif
+#ifndef S_DIST_ASSIGN_I2C
+#define S_DIST_ASSIGN_I2C "Assign SDA/SCL in GPIO Functions; I2C address 0x29."
+#endif
+#ifndef S_DIST_ENABLE_I2C
+#define S_DIST_ENABLE_I2C "Enable or disable in I2C Sensors"
+#endif
+#ifndef S_TANK_LEVEL
+#define S_TANK_LEVEL "Tank Level"
+#endif
+#ifndef S_DIST_MIN
+#define S_DIST_MIN "Minimum distance [cm]"
+#endif
+#ifndef S_DIST_MAX
+#define S_DIST_MAX "Maximum distance [cm]"
+#endif
+#ifndef S_DIST_INTERVAL
+#define S_DIST_INTERVAL "Measurement interval [ms]"
+#endif
+#ifndef S_DIST_CORR_PCT
+#define S_DIST_CORR_PCT "Measurement correction [%]"
+#endif
+#ifndef S_DIST_CORR_CM
+#define S_DIST_CORR_CM "Measurement correction [cm]"
+#endif
+#ifndef S_TANK_CAL
+#define S_TANK_CAL "Tank Level calibration"
+#endif
+#ifndef S_TANK_EMPTY
+#define S_TANK_EMPTY "D0: empty tank distance [cm]"
+#endif
+#ifndef S_TANK_FULL
+#define S_TANK_FULL "D100: full tank distance [cm]"
+#endif
+#ifndef S_DIST_ERR_FORM
+#define S_DIST_ERR_FORM "Invalid or incomplete distance sensor form."
+#endif
+#ifndef S_DIST_ERR_CHECK
+#define S_DIST_ERR_CHECK "Check distance range, interval and tank calibration."
+#endif
+#ifndef S_SENSOR_SAVE_FAILED
+#define S_SENSOR_SAVE_FAILED "Cannot save sensor settings. Check GPIO configuration."
+#endif
+#ifndef S_SENSOR_SAVED_RESTART
+#define S_SENSOR_SAVED_RESTART "Sensor settings saved. Restart to apply."
+#endif
+
+// Energy calibration (HLW8012)
+#ifndef S_CALIBRATE_ENERGY_BTN
+#define S_CALIBRATE_ENERGY_BTN "CALIBRATE ENERGY"
+#endif
+#ifndef S_CALIBRATION_LC
+#define S_CALIBRATION_LC "calibration"
+#endif
+#ifndef S_HLW_LOAD_HINT
+#define S_HLW_LOAD_HINT "Connect stable load (e.g. 60W / 100W / 1000W) before calibration"
+#endif
+#ifndef S_POWER
+#define S_POWER "Power"
+#endif
+#ifndef S_REF_POWER
+#define S_REF_POWER "Reference power (W)"
+#endif
+#ifndef S_REF_VOLTAGE
+#define S_REF_VOLTAGE "Reference voltage (V)"
+#endif
+#ifndef S_CALIBRATE
+#define S_CALIBRATE "Calibrate"
+#endif
+#ifndef S_HLW_REF_POWER_SET
+#define S_HLW_REF_POWER_SET "Reference power set"
+#endif
+#ifndef S_HLW_REF_VOLTAGE_SET
+#define S_HLW_REF_VOLTAGE_SET "Reference voltage set"
+#endif
+#ifndef S_HLW_INVALID
+#define S_HLW_INVALID "Invalid calibration values"
+#endif
+#ifndef S_HLW_STARTING
+#define S_HLW_STARTING "Starting calibration..."
+#endif
+#ifndef S_HLW_FAILED
+#define S_HLW_FAILED "Calibration failed"
+#endif
+#ifndef S_HLW_DONE
+#define S_HLW_DONE "Calibration completed"
+#endif
+
+// I2C sensors and diagnostics
+#ifndef S_BME_ALTITUDE
+#define S_BME_ALTITUDE "BME280 altitude (m)"
+#endif
+#ifndef S_BME_ALTITUDE_TITLE
+#define S_BME_ALTITUDE_TITLE "Above sea level; empty = no correction"
+#endif
+#ifndef S_VL_SAVE_FAILED
+#define S_VL_SAVE_FAILED "Cannot save VL53L0X settings. Check SDA/SCL and free channels."
+#endif
+#ifndef S_VL_SAVED
+#define S_VL_SAVED "VL53L0X settings saved. Restart to apply."
+#endif
+#ifndef S_SCAN_I2C
+#define S_SCAN_I2C "Scan I2C"
+#endif
+#ifndef S_I2C_SCAN_FAILED
+#define S_I2C_SCAN_FAILED "I2C scan failed."
+#endif
+#ifndef S_SCANNING
+#define S_SCANNING "Scanning..."
+#endif
+#ifndef S_DETECTED_DEVICES
+#define S_DETECTED_DEVICES "Detected devices"
+#endif
+#ifndef S_SCAN_COMPLETE
+#define S_SCAN_COMPLETE "Scan complete"
+#endif
+#ifndef S_NO_DEVICES
+#define S_NO_DEVICES "No devices found"
+#endif
+#ifndef S_SCAN_FAILED_BEFORE
+#define S_SCAN_FAILED_BEFORE "Scan failed. Detected before error"
+#endif
+#ifndef S_UNKNOWN
+#define S_UNKNOWN "Unknown"
+#endif
+#ifndef S_I2C_TX_ERROR_FMT
+#define S_I2C_TX_ERROR_FMT "I2C %u, address 0x%02X: transmission error %u"
+#endif
+#ifndef S_ENTER_CONFIG_MODE
+#define S_ENTER_CONFIG_MODE "Enter configuration mode"
+#endif
+#ifndef S_10_CLICKS
+#define S_10_CLICKS "10 clicks (default)"
+#endif
+#ifndef S_HOLD_5S
+#define S_HOLD_5S "Hold for 5 seconds"
+#endif
+#ifndef S_GESTURE_HINT
+#define S_GESTURE_HINT "Applies to buttons with config mode enabled. Display panel buttons on expanders also support the 10-click gesture. For other display panel buttons, enter configuration mode from the display menu. Save and restart to apply."
+#endif
+
+// Firmware update
+#ifndef S_FW_UPDATE
+#define S_FW_UPDATE "Firmware update"
+#endif
+#ifndef S_OTA_UNAVAILABLE
+#define S_OTA_UNAVAILABLE "OTA unavailable: no update partition"
+#endif
+#ifndef S_ONLINE_UPDATE
+#define S_ONLINE_UPDATE "Online update"
+#endif
+#ifndef S_CHECK_UPDATE
+#define S_CHECK_UPDATE "Check update"
+#endif
+#ifndef S_UPDATE_FIRMWARE
+#define S_UPDATE_FIRMWARE "Update firmware"
+#endif
+#ifndef S_MANUAL_UPDATE
+#define S_MANUAL_UPDATE "Manual update"
+#endif
+#ifndef S_UPLOAD_FIRMWARE
+#define S_UPLOAD_FIRMWARE "Upload firmware"
+#endif
+#ifndef S_OTA_CHECK_FAILED
+#define S_OTA_CHECK_FAILED "Check failed"
+#endif
+#ifndef S_OTA_NO_UPDATES
+#define S_OTA_NO_UPDATES "No updates available"
+#endif
+#ifndef S_OTA_BUILDER
+#define S_OTA_BUILDER "Builder preparing firmware..."
+#endif
+#ifndef S_OTA_NEW
+#define S_OTA_NEW "New firmware available"
+#endif
+#ifndef S_OTA_DOWNLOADING
+#define S_OTA_DOWNLOADING "Downloading firmware..."
+#endif
+#ifndef S_OTA_NO_SPACE_STAGE2
+#define S_OTA_NO_SPACE_STAGE2 "Not enough OTA space. Installing Stage2 recovery..."
+#endif
+#ifndef S_OTA_STAGE2_OK
+#define S_OTA_STAGE2_OK "Stage2 installed. Rebooting into recovery updater..."
+#endif
+#ifndef S_OTA_STAGE2_FAILED
+#define S_OTA_STAGE2_FAILED "Stage2 installation or contract save failed"
+#endif
+#ifndef S_OTA_FAILED
+#define S_OTA_FAILED "Update failed"
+#endif
+#ifndef S_OTA_SUCCESS
+#define S_OTA_SUCCESS "Update successful. Rebooting..."
+#endif
+#ifndef S_OTA_UNKNOWN
+#define S_OTA_UNKNOWN "Unknown update status"
+#endif
+#ifndef S_OTA_UPLOADING
+#define S_OTA_UPLOADING "Uploading firmware..."
+#endif
+#ifndef S_OTA_NO_SPACE
+#define S_OTA_NO_SPACE "Not enough OTA space"
+#endif
+#ifndef S_OTA_CANNOT_BEGIN
+#define S_OTA_CANNOT_BEGIN "Cannot begin update"
+#endif
+#ifndef S_OTA_WRITE_ERROR
+#define S_OTA_WRITE_ERROR "Write error"
+#endif
+#ifndef S_OTA_CONTRACT_FAILED
+#define S_OTA_CONTRACT_FAILED "Stage2 contract save failed"
+#endif
+#ifndef S_OTA_COMPLETE
+#define S_OTA_COMPLETE "Update complete. Rebooting..."
+#endif
+#ifndef S_OTA_ABORTED
+#define S_OTA_ABORTED "Update aborted"
+#endif
+#ifndef S_OTA_UPLOADED
+#define S_OTA_UPLOADED "Firmware uploaded. Rebooting..."
+#endif
+
+// Templates
+#ifndef S_TPL_SLOTS_FMT
+#define S_TPL_SLOTS_FMT "GPIO template has %u slots; firmware requires %u"
+#endif
+#ifndef S_TPL_SECOND_I2C
+#define S_TPL_SECOND_I2C "GPIO template requires firmware with a second I2C bus"
+#endif
+#ifndef S_TPL_TFT_GPIO
+#define S_TPL_TFT_GPIO "Invalid or occupied TFT GPIO"
+#endif
+#ifndef S_TPL_ADC_GPIO
+#define S_TPL_ADC_GPIO "Invalid ADC GPIO"
+#endif
+#ifndef S_TPL_NO_CHANNEL
+#define S_TPL_NO_CHANNEL "No free SUPLA channel for GPIO template"
+#endif
+#ifndef S_TPL_I2C_PINS
+#define S_TPL_I2C_PINS "GPIO import changes I2C pins used by configured sensors"
+#endif
+#ifndef S_TPL_RANGE
+#define S_TPL_RANGE "GPIO channel range exceeds SUPLA limit"
+#endif
+#ifndef S_TPL_OVERLAP
+#define S_TPL_OVERLAP "GPIO template has overlapping SUPLA channels"
+#endif
+#ifndef S_TPL_ADC_SETTINGS
+#define S_TPL_ADC_SETTINGS "Invalid ADC template settings"
+#endif
+#ifndef S_RESTART_PENDING
+#define S_RESTART_PENDING "Configuration restart pending"
+#endif
+#ifndef S_TPL_NO_EXPANDERS
+#define S_TPL_NO_EXPANDERS "GPIO expander support is not enabled in this firmware"
+#endif
+#ifndef S_TPL_BAD_GPIO
+#define S_TPL_BAD_GPIO "Invalid GPIO array"
+#endif
+#ifndef S_TPL_BAD_LAN
+#define S_TPL_BAD_LAN "Invalid LAN template settings"
+#endif
+#ifndef S_TPL_BAD_BTNADC
+#define S_TPL_BAD_BTNADC "Invalid BTNADC array"
+#endif
+#ifndef S_TPL_BAD_BTNADC_VALUES
+#define S_TPL_BAD_BTNADC_VALUES "Invalid BTNADC values or button count"
+#endif
+#ifndef S_TPL_ETH_GPIO
+#define S_TPL_ETH_GPIO "Template assigns a channel to an Ethernet GPIO"
+#endif
+#ifndef S_TPL_ADC_INPUT
+#define S_TPL_ADC_INPUT "ADC template requires an ADC input (ADC1 on ESP32)"
+#endif
+#ifndef S_TPL_BTNADC_GPIO
+#define S_TPL_BTNADC_GPIO "BTNADC requires exactly one available resistor ladder GPIO"
+#endif
+#ifndef S_TPL_LAN_SAVE
+#define S_TPL_LAN_SAVE "Could not save LAN template settings"
+#endif
+#ifndef S_TPL_BTNADC_FAILED
+#define S_TPL_BTNADC_FAILED "Failed to configure BTNADC"
+#endif
+#ifndef S_TPL_ADC_MISMATCH
+#define S_TPL_ADC_MISMATCH "ADC settings do not match template GPIO assignments"
+#endif
+#ifndef S_TPL_APPLIED
+#define S_TPL_APPLIED "Template applied"
+#endif
+#ifndef S_TPL_INVALID_JSON
+#define S_TPL_INVALID_JSON "Invalid template JSON"
+#endif
+#ifndef S_TPL_IMPORT
+#define S_TPL_IMPORT "Template Import"
+#endif
+#ifndef S_TPL_IMPORT_JSON
+#define S_TPL_IMPORT_JSON "Template Import: GPIO or EXPANDERS JSON"
+#endif
+#ifndef S_TPL_LIST
+#define S_TPL_LIST "Templates list"
+#endif
+#ifndef S_EXAMPLE
+#define S_EXAMPLE "Example"
+#endif
+#ifndef S_TPL_CURRENT
+#define S_TPL_CURRENT "Current Template"
+#endif
+#ifndef S_TPL_UNSUPPORTED
+#define S_TPL_UNSUPPORTED "Some configured channels are not supported by the Tasmota template format"
+#endif
+#ifndef S_TPL_APPLY
+#define S_TPL_APPLY "Apply template"
+#endif
+#ifndef S_TPL_EMPTY
+#define S_TPL_EMPTY "Template JSON was not received or is empty"
+#endif
+
+// Backup, authentication, Ethernet hardware
+#ifndef S_BACKUP_RESTORE
+#define S_BACKUP_RESTORE "Backup / Restore"
+#endif
+#ifndef S_BACKUP_HINT
+#define S_BACKUP_HINT "Backup contains the device configuration, including credentials."
+#endif
+#ifndef S_BACKUP_DOWNLOAD
+#define S_BACKUP_DOWNLOAD "Download backup"
+#endif
+#ifndef S_BACKUP_MOUNT_FAILED
+#define S_BACKUP_MOUNT_FAILED "Backup mount failed"
+#endif
+#ifndef S_BACKUP_OPEN_FAILED
+#define S_BACKUP_OPEN_FAILED "Backup open failed"
+#endif
+#ifndef S_RESTORED
+#define S_RESTORED "Configuration restored. Rebooting..."
+#endif
+#ifndef S_RESTORE_FAILED
+#define S_RESTORE_FAILED "Configuration restore failed"
+#endif
+#ifndef S_SETTINGS_SAVED
+#define S_SETTINGS_SAVED "Settings saved"
+#endif
+#ifndef S_LAN_ERR_INVALID
+#define S_LAN_ERR_INVALID "Invalid or conflicting Ethernet hardware settings"
+#endif
+#ifndef S_LAN_ERR_ASSIGNED
+#define S_LAN_ERR_ASSIGNED "Ethernet GPIO is already assigned to a channel"
+#endif
+#ifndef S_LAN_ERR_SAVE
+#define S_LAN_ERR_SAVE "Could not save Ethernet settings"
+#endif
+#ifndef S_LAN_SAVED
+#define S_LAN_SAVED "Ethernet settings saved. Restart to apply"
+#endif
+
+// I/O expanders
+#ifndef S_DISPLAY
+#define S_DISPLAY "Display"
+#endif
+#ifndef S_EXPANDER
+#define S_EXPANDER "Expander"
+#endif
+#ifndef S_EXP_BUTTON_PARAMS
+#define S_EXP_BUTTON_PARAMS "Expander Button Parameters"
+#endif
+#ifndef S_EXP_DEVICES
+#define S_EXP_DEVICES "Expander devices"
+#endif
+#ifndef S_EXP_CONFIGURE_I2C
+#define S_EXP_CONFIGURE_I2C "Configure I2C SDA and SCL on the GPIO page first."
+#endif
+#ifndef S_EXPANDER_FMT
+#define S_EXPANDER_FMT "Expander %u"
+#endif
+#ifndef S_EXPANDER_DEV_FMT
+#define S_EXPANDER_DEV_FMT "Expander %u — %s 0x%02X"
+#endif
+#ifndef S_I2C_BUS
+#define S_I2C_BUS "I2C bus"
+#endif
+#ifndef S_I2C_ADDRESS
+#define S_I2C_ADDRESS "I2C address"
+#endif
+#ifndef S_SHOW_UNUSED
+#define S_SHOW_UNUSED "Show unused pins"
+#endif
+#ifndef S_SHOW_ONLY_UNUSED
+#define S_SHOW_ONLY_UNUSED "Show only unused pins"
+#endif
+#ifndef S_DEVICE_GROUP
+#define S_DEVICE_GROUP "Device group"
+#endif
+#ifndef S_ACTIVE_LEVEL
+#define S_ACTIVE_LEVEL "Active level"
+#endif
+#ifndef S_INVERTED
+#define S_INVERTED "Inverted"
+#endif
+#ifndef S_EXP_ROLLER_UP
+#define S_EXP_ROLLER_UP "Roller shutter motor UP"
+#endif
+#ifndef S_EXP_ROLLER_DOWN
+#define S_EXP_ROLLER_DOWN "Roller shutter motor DOWN"
+#endif
+#ifndef S_EXP_ERR_MEMORY
+#define S_EXP_ERR_MEMORY "Insufficient memory; expander configuration unchanged"
+#endif
+#ifndef S_EXP_ERR_HVAC_CH
+#define S_EXP_ERR_HVAC_CH "No free expander HVAC channel (120-123); changes discarded"
+#endif
+#ifndef S_EXP_ERR_NO_CH
+#define S_EXP_ERR_NO_CH "No free SUPLA channel for selected function; changes discarded"
+#endif
+#ifndef S_EXP_ERR_INVALID_DISCARD
+#define S_EXP_ERR_INVALID_DISCARD "Invalid value, no free channel or memory; changes discarded"
+#endif
+#ifndef S_EXP_ERR_NO_I2C2
+#define S_EXP_ERR_NO_I2C2 "Second I2C bus is not available in this firmware"
+#endif
+#ifndef S_EXP_ERR_I2C_G2
+#define S_EXP_ERR_I2C_G2 "Assign I2C SDA and SCL group 2 on the GPIO page first"
+#endif
+#ifndef S_EXP_ERR_I2C_G1
+#define S_EXP_ERR_I2C_G1 "Assign I2C SDA and SCL group 1 on the GPIO page first"
+#endif
+#ifndef S_EXP_ERR_SAME_PINS
+#define S_EXP_ERR_SAME_PINS "I2C SDA and SCL must use different GPIO pins"
+#endif
+#ifndef S_EXP_ERR_INVALID
+#define S_EXP_ERR_INVALID "Invalid value, no free SUPLA channel, or insufficient memory"
+#endif
+#ifndef S_EXP_ERR_ROLLER
+#define S_EXP_ERR_ROLLER "Roller shutter group requires one UP and one DOWN output"
+#endif
+#ifndef S_EXP_ERR_PWM
+#define S_EXP_ERR_PWM "PWM group requires RGB and/or Warm with optional Cold"
+#endif
+#ifndef S_EXP_ERR_IN_USE
+#define S_EXP_ERR_IN_USE "Address, pin, group, or SUPLA channel is already in use"
+#endif
+#ifndef S_EXP_SAVED
+#define S_EXP_SAVED "Expander configuration saved. Restart required."
+#endif
+#ifndef S_EXP_ERR_SAVE
+#define S_EXP_ERR_SAVE "Could not save expander configuration"
+#endif
+#ifndef S_EJ_INVALID
+#define S_EJ_INVALID "Invalid expander JSON"
+#endif
+#ifndef S_EJ_ADC
+#define S_EJ_ADC "Invalid ADC settings"
+#endif
+#ifndef S_EJ_SYNTAX
+#define S_EJ_SYNTAX "Invalid expander JSON syntax"
+#endif
+#ifndef S_EJ_STRING
+#define S_EJ_STRING "Invalid or too long expander JSON string"
+#endif
+#ifndef S_EJ_UNTERMINATED
+#define S_EJ_UNTERMINATED "Unterminated expander JSON string"
+#endif
+#ifndef S_EJ_UINT
+#define S_EJ_UINT "Expander JSON requires an unsigned integer"
+#endif
+#ifndef S_EJ_RANGE
+#define S_EJ_RANGE "Expander JSON integer out of range"
+#endif
+#ifndef S_EJ_BOOL
+#define S_EJ_BOOL "Expander JSON requires true or false"
+#endif
+#ifndef S_EJ_BUTTON_PARAM
+#define S_EJ_BUTTON_PARAM "Unknown expander button parameter"
+#endif
+#ifndef S_EJ_DUP_FIELD
+#define S_EJ_DUP_FIELD "Duplicate expander JSON field"
+#endif
+#ifndef S_EJ_TRAILING
+#define S_EJ_TRAILING "Unexpected data after expander JSON"
+#endif
+#ifndef S_EJ_PIN_FUNCTION
+#define S_EJ_PIN_FUNCTION "Unknown expander pin function"
+#endif
+#ifndef S_EJ_ACTIVE_LEVEL
+#define S_EJ_ACTIVE_LEVEL "Active level must be LOW or HIGH"
+#endif
+#ifndef S_EJ_STARTUP
+#define S_EJ_STARTUP "Invalid expander startup state"
+#endif
+#ifndef S_EJ_PIN_FIELD
+#define S_EJ_PIN_FIELD "Unknown expander pin field"
+#endif
+#ifndef S_EJ_PIN_LIMIT
+#define S_EJ_PIN_LIMIT "Expander pin value exceeds its limit"
+#endif
+#ifndef S_EJ_PIN_NEEDS
+#define S_EJ_PIN_NEEDS "Pin needs pin, function and active_level or flags"
+#endif
+#ifndef S_EJ_NO_STARTUP
+#define S_EJ_NO_STARTUP "Startup is not supported for this pin"
+#endif
+#ifndef S_EJ_BUTTON_PIN
+#define S_EJ_BUTTON_PIN "Button parameters require a button pin"
+#endif
+#ifndef S_EJ_CONFIG_PIN
+#define S_EJ_CONFIG_PIN "Config button requires a button pin"
+#endif
+#ifndef S_EJ_OUTPUT_STARTUP
+#define S_EJ_OUTPUT_STARTUP "Output needs explicit startup state or flags"
+#endif
+#ifndef S_EJ_TOO_MANY
+#define S_EJ_TOO_MANY "Too many expanders"
+#endif
+#ifndef S_EJ_SLOT
+#define S_EJ_SLOT "Expander slot out of range"
+#endif
+#ifndef S_EJ_DRIVER
+#define S_EJ_DRIVER "Expander driver is not supported"
+#endif
+#ifndef S_EJ_ADDRESS
+#define S_EJ_ADDRESS "I2C address must use the form 0x20"
+#endif
+#ifndef S_EJ_BUS
+#define S_EJ_BUS "I2C bus must be 0 or 1"
+#endif
+#ifndef S_EJ_TOO_MANY_PINS
+#define S_EJ_TOO_MANY_PINS "Too many configured expander pins"
+#endif
+#ifndef S_EJ_FIELD
+#define S_EJ_FIELD "Unknown expander field or unsupported I2C bus"
+#endif
+#ifndef S_EJ_NEEDS
+#define S_EJ_NEEDS "Expander needs slot, type, address and pins"
+#endif
+#ifndef S_EJ_PCF8575
+#define S_EJ_PCF8575 "PCF8575 requires SUPLA_PCF8575 in firmware"
+#endif
+#ifndef S_EJ_PCF8574
+#define S_EJ_PCF8574 "PCF8574 requires SUPLA_PCF8574 in firmware"
+#endif
+#ifndef S_EJ_MCP23017
+#define S_EJ_MCP23017 "MCP23017 requires SUPLA_MCP23017 in firmware"
+#endif
+#ifndef S_EJ_PCA9685
+#define S_EJ_PCA9685 "PCA9685 requires SUPLA_PCA9685 in firmware"
+#endif
+#ifndef S_EJ_ADDR_UNAVAILABLE
+#define S_EJ_ADDR_UNAVAILABLE "Expander I2C address is unavailable"
+#endif
+#ifndef S_EJ_DUP_SLOT
+#define S_EJ_DUP_SLOT "Duplicate expander slot or I2C address"
+#endif
+#ifndef S_EJ_NO_DEVICE
+#define S_EJ_NO_DEVICE "Expander pin references an unavailable device"
+#endif
+#ifndef S_EJ_ROLLER
+#define S_EJ_ROLLER "Roller outputs require SUPLA_ROLLERSHUTTER in firmware"
+#endif
+#ifndef S_EJ_FUNCTION_UNAVAILABLE
+#define S_EJ_FUNCTION_UNAVAILABLE "Pin function is unavailable for this driver or firmware"
+#endif
+#ifndef S_EJ_CAPACITY
+#define S_EJ_CAPACITY "Pin number exceeds expander capacity"
+#endif
+#ifndef S_EJ_GROUP_ZERO
+#define S_EJ_GROUP_ZERO "Roller or PWM output requires a nonzero group"
+#endif
+#ifndef S_EJ_DUP_PIN
+#define S_EJ_DUP_PIN "Duplicate expander pin"
+#endif
+#ifndef S_EJ_KEEP_GROUP
+#define S_EJ_KEEP_GROUP "Existing grouped output must retain its group"
+#endif
+#ifndef S_EJ_KEEP_CHANNEL
+#define S_EJ_KEEP_CHANNEL "Existing expander channel number must be preserved"
+#endif
+#ifndef S_EJ_CH_CONFLICT
+#define S_EJ_CH_CONFLICT "Expander channel conflicts with another channel"
+#endif
+#ifndef S_EJ_SHARE_CHANNEL
+#define S_EJ_SHARE_CHANNEL "Grouped outputs must share one channel"
+#endif
+#ifndef S_EJ_DUP_CHANNEL
+#define S_EJ_DUP_CHANNEL "Duplicate SUPLA channel number"
+#endif
+#ifndef S_EJ_NO_CHANNEL
+#define S_EJ_NO_CHANNEL "No free SUPLA channel for the expander JSON"
+#endif
+#ifndef S_EJ_SIZE
+#define S_EJ_SIZE "JSON exceeds 8192 data bytes or 32768 formatted bytes, or is empty"
+#endif
+#ifndef S_EJ_MEMORY
+#define S_EJ_MEMORY "Insufficient memory for expander JSON"
+#endif
+#ifndef S_EJ_NAME_EMPTY
+#define S_EJ_NAME_EMPTY "Device name cannot be empty"
+#endif
+#ifndef S_EJ_GPIO_VALUE
+#define S_EJ_GPIO_VALUE "Invalid GPIO template value"
+#endif
+#ifndef S_EJ_SECTION
+#define S_EJ_SECTION "Device configuration section is not supported; nothing imported"
+#endif
+#ifndef S_EJ_REQUIRES_EXPANDERS
+#define S_EJ_REQUIRES_EXPANDERS "JSON profile requires EXPANDERS"
+#endif
+#ifndef S_EJ_ADC_GPIO
+#define S_EJ_ADC_GPIO "Invalid ADC GPIO assignments"
+#endif
+#ifndef S_EJ_GPIO_MEMORY
+#define S_EJ_GPIO_MEMORY "Insufficient memory for GPIO template"
+#endif
+#ifndef S_EJ_OVERLAP
+#define S_EJ_OVERLAP "Expander channel overlaps a GPIO channel range"
+#endif
+#ifndef S_EJ_PAIRS
+#define S_EJ_PAIRS "Invalid expander pairs, groups or channel configuration"
+#endif
+#ifndef S_EJ_STORAGE
+#define S_EJ_STORAGE "Configuration storage unavailable"
+#endif
+#ifndef S_EJ_SAVE
+#define S_EJ_SAVE "Could not save expander JSON"
+#endif
+#ifndef S_EJ_ADC_SAVE
+#define S_EJ_ADC_SAVE "ADC save failed; expander data may already be saved"
+#endif
+#ifndef S_EJ_GPIO_SAVE
+#define S_EJ_GPIO_SAVE "GPIO save failed; expander data may already be saved"
+#endif
+#ifndef S_EJ_NAME_SAVE
+#define S_EJ_NAME_SAVE "Device name save failed; other sections may already be saved"
+#endif
+#ifndef S_EJ_SAVED
+#define S_EJ_SAVED "Expander JSON saved. Restart required."
+#endif
+#ifndef S_EJ_CURRENT
+#define S_EJ_CURRENT "Current Expander JSON"
+#endif
+#ifndef S_EJ_PASTE_HINT
+#define S_EJ_PASTE_HINT "Paste this JSON into Template Import."
+#endif
+
+// Virtual relays
+#ifndef S_VR_TITLE
+#define S_VR_TITLE "Virtual Relays"
+#endif
+#ifndef S_VR_UNAVAILABLE
+#define S_VR_UNAVAILABLE "Virtual relay configuration unavailable: invalid data, channel conflict or insufficient RAM."
+#endif
+#ifndef S_VR_COUNT
+#define S_VR_COUNT "Number of virtual relays"
+#endif
+#ifndef S_VR_ITEM_FMT
+#define S_VR_ITEM_FMT "Virtual relay (channel %u)"
+#endif
+#ifndef S_VR_RESTART_HINT
+#define S_VR_RESTART_HINT "Changes require a restart after saving."
+#endif
+#ifndef S_VR_ERR_SETTING
+#define S_VR_ERR_SETTING "Invalid virtual relay setting"
+#endif
+#ifndef S_VR_ERR_RAM
+#define S_VR_ERR_RAM "Not enough RAM for virtual relay configuration"
+#endif
+#ifndef S_VR_ERR_NO_CH
+#define S_VR_ERR_NO_CH "No free SUPLA channels for virtual relays"
+#endif
+#ifndef S_VR_ERR_CH
+#define S_VR_ERR_CH "Invalid virtual relay channel"
+#endif
+#ifndef S_VR_ERR_SAVE
+#define S_VR_ERR_SAVE "Virtual relay save failed. Restart to reload configuration."
+#endif
+#ifndef S_VR_ERR_READ
+#define S_VR_ERR_READ "Virtual relay configuration read failed. Restart to reload configuration."
+#endif
+#ifndef S_VR_SAVED
+#define S_VR_SAVED "Virtual relay configuration saved. Restart required."
+#endif
+
+// Display settings
+#ifndef S_SCREENS
+#define S_SCREENS "Screens"
+#endif
+#ifndef S_DISPLAY_TYPE
+#define S_DISPLAY_TYPE "Display type"
+#endif
+#ifndef S_BACKLIGHT_TIME
+#define S_BACKLIGHT_TIME "Backlight time (s)"
+#endif
+#ifndef S_SCREEN_TIME
+#define S_SCREEN_TIME "Screen time (s)"
+#endif
+#ifndef S_CHANNEL_VIEW
+#define S_CHANNEL_VIEW "Channel view"
+#endif
+#ifndef S_DETAILED
+#define S_DETAILED "Detailed"
+#endif
+#ifndef S_OVERVIEW
+#define S_OVERVIEW "Overview"
+#endif
+#ifndef S_SHOW
+#define S_SHOW "Show"
+#endif
+#ifndef S_HIDE
+#define S_HIDE "Hide"
+#endif
+#ifndef S_SCREEN
+#define S_SCREEN "Screen"
+#endif
+#ifndef S_CHANNEL_WORD
+#define S_CHANNEL_WORD "Channel"
+#endif
+#ifndef S_NETWORK
+#define S_NETWORK "Network"
+#endif
+#ifndef S_OUTPUTS
+#define S_OUTPUTS "Outputs"
+#endif
+#ifndef S_INPUTS
+#define S_INPUTS "Inputs"
+#endif
+#ifndef S_BUTTON_LC
+#define S_BUTTON_LC "button"
+#endif
+#ifndef S_ORIENTATION
+#define S_ORIENTATION "Orientation"
+#endif
+#ifndef S_PORTRAIT
+#define S_PORTRAIT "Portrait"
+#endif
+#ifndef S_LANDSCAPE
+#define S_LANDSCAPE "Landscape"
+#endif
+#ifndef S_PORTRAIT_INV
+#define S_PORTRAIT_INV "Portrait inverted"
+#endif
+#ifndef S_LANDSCAPE_INV
+#define S_LANDSCAPE_INV "Landscape inverted"
+#endif
+#ifndef S_LAYOUT
+#define S_LAYOUT "Layout"
+#endif
+#ifndef S_TILES_1
+#define S_TILES_1 "1 large tile"
+#endif
+#ifndef S_TILES_2
+#define S_TILES_2 "2 tiles - stacked"
+#endif
+#ifndef S_TILES_4
+#define S_TILES_4 "4 tiles - 2 x 2"
+#endif
+#ifndef S_CLOCK
+#define S_CLOCK "Clock"
+#endif
+#ifndef S_TILE
+#define S_TILE "Tile"
+#endif
+#ifndef S_TOP_BAR
+#define S_TOP_BAR "Fixed top bar"
+#endif
+#ifndef S_CONN_INDICATOR
+#define S_CONN_INDICATOR "Connection indicator"
+#endif
+#ifndef S_SHOW_CONN_STATUS
+#define S_SHOW_CONN_STATUS "Show Wi-Fi / SUPLA status"
+#endif
+#ifndef S_TFT_APPLY_HINT
+#define S_TFT_APPLY_HINT "Layout, clock and connection indicator changes apply after saving. Orientation changes require a restart."
+#endif
+#ifndef S_TFT_GPIO_HINT
+#define S_TFT_GPIO_HINT "Assign SPI MOSI/SCK and TFT CS/DC/RST in GPIO Parameters. Assign TFT BL only when the ESP32 controls the backlight; otherwise power the backlight separately."
+#endif
+#ifndef S_SCREEN_ORDER
+#define S_SCREEN_ORDER "Screen order"
+#endif
+#ifndef S_SCREEN_ORDER_HINT
+#define S_SCREEN_ORDER_HINT "Enter screen numbers separated by commas, e.g. 3,1,2. Unlisted screens follow in their default order. Clock tile: 11. Leave empty for default order."
 #endif

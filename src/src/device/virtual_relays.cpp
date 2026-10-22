@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "virtual_relays.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 
 #ifdef SUPLA_VIRTUAL_RELAY
 #ifndef SUPLA_RELAY
@@ -109,13 +111,13 @@ void VirtualRelays::initialize() {
 void VirtualRelays::send(Supla::WebSender *sender) {
   auto box = sender->tag("div");
   box.attr("class", "box").close();
-  sender->tag("h3").body("Virtual Relays");
+  sender->tag("h3").body(flashText(sender, PSTR(S_VR_TITLE)));
   if (unavailable) {
-    sender->tag("p").body("Virtual relay configuration unavailable: invalid data, channel conflict or insufficient RAM.");
+    sender->tag("p").body(flashText(sender, PSTR(S_VR_UNAVAILABLE)));
     box.end();
     return;
   }
-  sender->labeledField("virtualRelayCount", "Number of virtual relays", [&]() {
+  labeledFieldP(sender, "virtualRelayCount", PSTR(S_VR_COUNT), [&]() {
     sender->numberInput("virtualRelayCount", {Supla::fixed(0, 0), Supla::fixed(capacity, 0),
                                              Supla::fixed(count, 0), Supla::fixed(1, 0)});
   }, "form-field");
@@ -123,24 +125,26 @@ void VirtualRelays::send(Supla::WebSender *sender) {
     char title[40];
     char name[16];
     const uint8_t mode = data[i] >> 5;
-    snprintf(title, sizeof(title), "Virtual relay (channel %u)", channel(data[i]));
+    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_VR_ITEM_FMT, channel(data[i]));
     snprintf(name, sizeof(name), "vrStartup%u", channel(data[i]));
     sender->tag("h4").body(title);
-    sender->labeledField(name, "Startup state", [&]() {
+    labeledFieldP(sender, name, PSTR(S_STARTUP_STATE), [&]() {
       sender->selectInput(name, name, [&]() {
         sender->selectOption(OutputStartup::Off, "OFF", mode == OutputStartup::Off);
         sender->selectOption(OutputStartup::On, "ON", mode == OutputStartup::On);
-        sender->selectOption(OutputStartup::Restore, "Restore", mode == OutputStartup::Restore);
+        selectOptionP(sender, OutputStartup::Restore, PSTR(S_RESTORE), mode == OutputStartup::Restore);
       });
     }, "form-field");
   }
-  sender->tag("p").body("Changes require a restart after saving.");
+  sender->tag("p").body(flashText(sender, PSTR(S_VR_RESTART_HINT)));
   box.end();
 }
 
 namespace {
+const char kInvalidSetting[] PROGMEM = S_VR_ERR_SETTING;
+
 int readNumber(const char *value, uint8_t maximum,
-               const char *error = "Invalid virtual relay setting") {
+               const char *error = kInvalidSetting) {
   char *end = nullptr;
   const long number = strtol(value, &end, 10);
   if (!unavailable && end != value && !*end && number >= 0 && number <= maximum)
@@ -154,14 +158,14 @@ void setCount(const char *value) {
   if (number < 0 || number == count) return;
   if (number > count) {
     auto *next = static_cast<uint8_t *>(malloc(number));
-    if (!next) { WebMessage::error("Not enough RAM for virtual relay configuration"); return; }
+    if (!next) { WebMessage::error(PSTR(S_VR_ERR_RAM)); return; }
     if (count) memcpy(next, data, count);
     uint8_t written = count;
     for (uint8_t index = 0; index < capacity && written < number; ++index)
       if (isSuplaChannelRangeAvailable(channel(index), 1)) next[written++] = index;
     if (written != number) {
       free(next);
-      WebMessage::error("No free SUPLA channels for virtual relays");
+      WebMessage::error(PSTR(S_VR_ERR_NO_CH));
       return;
     }
     free(data);
@@ -177,7 +181,7 @@ void setCount(const char *value) {
 void setStartup(const char *target, const char *value) {
   const int mode = readNumber(value, OutputStartup::On);
   if (mode < 0) return;
-  const int number = readNumber(target, SUPLA_CHANNELMAXCOUNT - 1, "Invalid virtual relay channel");
+  const int number = readNumber(target, SUPLA_CHANNELMAXCOUNT - 1, PSTR(S_VR_ERR_CH));
   if (number < 0) return;
   for (uint8_t i = 0; i < count; ++i) {
     if (channel(data[i]) != number) continue;
@@ -199,7 +203,7 @@ void VirtualRelays::save() {
   auto *cfg = Supla::Storage::ConfigInstance();
   if (!cfg) {
     unavailable = true;
-    WebMessage::error("Virtual relay save failed. Restart to reload configuration.");
+    WebMessage::error(PSTR(S_VR_ERR_SAVE));
     return;
   }
   const int size = cfg->getBlobSize(key);
@@ -207,7 +211,7 @@ void VirtualRelays::save() {
   if (size > capacity ||
       (size >= 0 && !cfg->getBlob(key, reinterpret_cast<char *>(stored), size))) {
     unavailable = true;
-    WebMessage::error("Virtual relay configuration read failed. Restart to reload configuration.");
+    WebMessage::error(PSTR(S_VR_ERR_READ));
     return;
   }
   if ((size < 0 && !count) ||
@@ -215,11 +219,11 @@ void VirtualRelays::save() {
   if (!(count ? cfg->setBlob(key, reinterpret_cast<const char *>(data), count)
               : cfg->eraseKey(key))) {
     unavailable = true;
-    WebMessage::error("Virtual relay save failed. Restart to reload configuration.");
+    WebMessage::error(PSTR(S_VR_ERR_SAVE));
     return;
   }
   cfg->saveWithDelay(1000);
-  WebMessage::success("Virtual relay configuration saved. Restart required.");
+  WebMessage::success(PSTR(S_VR_SAVED));
   WebMessage::requireRestart();
 }
 #endif

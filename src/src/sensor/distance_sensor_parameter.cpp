@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "distance_sensor_parameter.h"
+#include "../language/language.h"
 
 #ifdef SUPLA_DISTANCE_SENSOR
 #include "../device/device_config.h"
@@ -200,7 +201,7 @@ Supla::Sensor::GeneralPurposeMeasurement *UltrasonicParameter::measurement() con
 void UltrasonicParameter::send(Supla::WebSender *sender) {
   sender->tag("button").attr("type", "button")
       .attr("onclick", vl53l0x ? "location.href='/vl53l0x'" : "location.href='/ultrasonic'")
-      .body(vl53l0x ? "VL53L0X" : "Ultrasonic");
+      .body(vl53l0x ? "VL53L0X" : S_ULTRASONIC);
 }
 
 void UltrasonicParameter::sendCustom(Supla::WebSender *sender) {
@@ -236,23 +237,23 @@ void UltrasonicParameter::sendCustom(Supla::WebSender *sender) {
   {
     auto box = sender->tag("section");
     box.attrStatic("class", PSTR("box")).close();
-    sender->tag("h3").body([&]() { sender->send(vl53l0x ? "VL53L0X" : "Ultrasonic"); });
+    sender->tag("h3").body([&]() { sender->send(vl53l0x ? "VL53L0X" : S_ULTRASONIC); });
     sender->tag("p").body([&]() {
 #ifdef SUPLA_ULTRASONIC
-      if (!vl53l0x) sender->sendStatic(PSTR("Assign TRIG/ECHO in GPIO Functions."));
+      if (!vl53l0x) sender->sendStatic(PSTR(S_DIST_ASSIGN_TRIG));
 #endif
 #ifdef SUPLA_VL53L0X
-      if (vl53l0x) sender->sendStatic(PSTR("Assign SDA/SCL in GPIO Functions; I2C address 0x29."));
+      if (vl53l0x) sender->sendStatic(PSTR(S_DIST_ASSIGN_I2C));
 #endif
     });
     sender->tag("a").attrStatic("href", PSTR("/gpio"))
-        .body([&]() { sender->sendStatic(PSTR("GPIO Functions")); });
+        .body([&]() { sender->sendStatic(PSTR(S_GPIO_FUNCTIONS)); });
 #ifdef SUPLA_VL53L0X
     if (vl53l0x) {
       sender->voidTag("input").attr("type", "hidden").attr("id", "us_model")
           .attr("name", "us_model").attr("value", "2").finish();
       sender->tag("p").body([&]() {
-        sender->tag("a").attr("href", "/i2c-sensors").body("Enable or disable in I2C Sensors");
+        sender->tag("a").attr("href", "/i2c-sensors").body(flashText(sender, PSTR(S_DIST_ENABLE_I2C)));
       });
     }
 #endif
@@ -269,15 +270,15 @@ void UltrasonicParameter::sendCustom(Supla::WebSender *sender) {
       });
     }
 #endif
-    select(PSTR("us_tank"), PSTR("Function"), PSTR("Distance"), PSTR("Tank Level"), settings.mode);
-    number(PSTR("us_min"), PSTR("Minimum distance [cm]"), settings.minDistance, true);
-    number(PSTR("us_max"), PSTR("Maximum distance [cm]"), settings.maxDistance, true);
-    number(PSTR("us_interval"), PSTR("Measurement interval [ms]"), settings.intervalMs, false);
+    select(PSTR("us_tank"), PSTR(S_FUNCTION), PSTR(S_DISTANCE), PSTR(S_TANK_LEVEL), settings.mode);
+    number(PSTR("us_min"), PSTR(S_DIST_MIN), settings.minDistance, true);
+    number(PSTR("us_max"), PSTR(S_DIST_MAX), settings.maxDistance, true);
+    number(PSTR("us_interval"), PSTR(S_DIST_INTERVAL), settings.intervalMs, false);
     if (auto *sensor = measurement()) {
       char offset[24];
       snprintf(offset, sizeof(offset), "%.3f", sensor->getValueAdded() / 1000.0);
       sender->formField([&]() {
-        sender->labelFor("ds_added", settings.mode ? "Measurement correction [%]" : "Measurement correction [cm]");
+        sender->labelFor("ds_added", settings.mode ? S_DIST_CORR_PCT : S_DIST_CORR_CM);
         sender->voidTag("input").attr("type", "number").attr("id", "ds_added").attr("name", "ds_added")
             .attr("min", "-100").attr("max", "100").attr("step", "0.001").attr("value", offset).finish();
       });
@@ -286,9 +287,9 @@ void UltrasonicParameter::sendCustom(Supla::WebSender *sender) {
   {
     auto box = sender->tag("section");
     box.attrStatic("class", PSTR("box")).attrStatic("id", PSTR("us-calibration")).close();
-    sender->tag("h3").body([&]() { sender->sendStatic(PSTR("Tank Level calibration")); });
-    number(PSTR("us_empty"), PSTR("D0: empty tank distance [cm]"), settings.tankEmpty, true);
-    number(PSTR("us_full"), PSTR("D100: full tank distance [cm]"), settings.tankFull, true);
+    sender->tag("h3").body([&]() { sender->sendStatic(PSTR(S_TANK_CAL)); });
+    number(PSTR("us_empty"), PSTR(S_TANK_EMPTY), settings.tankEmpty, true);
+    number(PSTR("us_full"), PSTR(S_TANK_FULL), settings.tankFull, true);
   }
   Supla::sendFlash(sender, PSTR("<script>"
       "var originalModel=document.getElementById('us_model').value,originalMode=document.getElementById('us_tank').value;"
@@ -307,7 +308,7 @@ void UltrasonicParameter::sendCustom(Supla::WebSender *sender) {
       "ultrasonicUpdate();"
       "</script>"));
   sender->tag("button").attrStatic("type", PSTR("submit"))
-      .body([&]() { sender->sendStatic(PSTR("Save")); });
+      .body([&]() { sender->sendStatic(PSTR(S_SAVE)); });
   form.end();
 }
 
@@ -380,9 +381,9 @@ void UltrasonicParameter::onProcessingEnd() {
   if ((vl53l0x && (pending.model != 2 || (fields & 1))) || (!vl53l0x && pending.model > 1)) invalid = true;
   const uint16_t required = (pending.mode ? 0xFF : 0x3F) & (vl53l0x ? ~1U : 0xFFFFU);
   if (invalid || (fields & required) != required) {
-    WebMessage::error("Invalid or incomplete distance sensor form.");
+    WebMessage::error(PSTR(S_DIST_ERR_FORM));
   } else if (!Ultrasonic::validSettings(pending)) {
-    WebMessage::error("Check distance range, interval and tank calibration.");
+    WebMessage::error(PSTR(S_DIST_ERR_CHECK));
     if (pending.mode) {
       WebMessage::error(pending.model == 1 ?
           "Tank: min <= D100 < D0 <= max; D100 >= 20 cm." :
@@ -397,12 +398,12 @@ void UltrasonicParameter::onProcessingEnd() {
     if (!vl53l0x) saved = Ultrasonic::save(pending, enabled);
 #endif
     if (!saved) {
-      WebMessage::error("Cannot save sensor settings. Check GPIO configuration.");
+      WebMessage::error(PSTR(S_SENSOR_SAVE_FAILED));
     } else {
       if (correctionSet && sameMeasurement) {
         if (auto *sensor = measurement()) sensor->setValueAdded(correction);
       }
-      WebMessage::success("Sensor settings saved. Restart to apply.");
+      WebMessage::success(PSTR(S_SENSOR_SAVED_RESTART));
       WebMessage::requireRestart();
     }
   }

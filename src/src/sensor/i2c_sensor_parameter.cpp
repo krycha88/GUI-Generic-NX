@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "i2c_sensor_parameter.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../html/web_message.h"
@@ -134,11 +136,11 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
       if (cfg && cfg->getInt32("bme_alt", &meters))
         snprintf(altitude, sizeof(altitude), "%ld", static_cast<long>(meters));
       sender->formField([&]() {
-        sender->labelFor("bme_alt", "BME280 altitude (m)");
+        labelForP(sender, "bme_alt", PSTR(S_BME_ALTITUDE));
         sender->voidTag("input").attr("type", "number").attr("id", "bme_alt")
             .attr("name", "bme_alt").attr("min", "-500").attr("max", "9000")
             .attr("step", "1").attr("value", altitude)
-            .attr("title", "Above sea level; empty = no correction").finish();
+            .attrStatic("title", PSTR(S_BME_ALTITUDE_TITLE)).finish();
       });
     }
 #endif
@@ -182,7 +184,7 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     sensors.end();
   }
 
-  sender->tag("button").attr("type", "submit").body("Save");
+  sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
   form.end();
 }
 
@@ -234,9 +236,9 @@ void I2CSensorParameter::onProcessingEnd() {
   const bool enabled = pendingVlEnabled;
   pendingVlEnabled = -1;
   if (!setSensorEnabled(I2C_SENSOR_VL53L0X, enabled))
-    WebMessage::error("Cannot save VL53L0X settings. Check SDA/SCL and free channels.");
+    WebMessage::error(PSTR(S_VL_SAVE_FAILED));
   else
-    WebMessage::success("VL53L0X settings saved. Restart to apply.");
+    WebMessage::success(PSTR(S_VL_SAVED));
 }
 #endif
 

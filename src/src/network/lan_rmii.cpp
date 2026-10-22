@@ -223,15 +223,15 @@ bool LanEthernetParameters::handleResponse(const char *key, const char *value) {
 void LanEthernetParameters::onProcessingEnd() {
   if (fields) {
     if (fields != 31 || invalid || !Supla::Lan::valid(pending)) {
-      WebMessage::error("Invalid or conflicting Ethernet hardware settings");
+      WebMessage::error(PSTR(S_LAN_ERR_INVALID));
     } else {
       bool conflict = false;
       for (uint8_t i = 0; i < config.channelCount; ++i) {
         if (Supla::Lan::pinFunction(config.channels[i].gpio, pending)) conflict = true;
       }
-      if (conflict) WebMessage::error("Ethernet GPIO is already assigned to a channel");
-      else if (!Supla::Lan::save(pending)) WebMessage::error("Could not save Ethernet settings");
-      else WebMessage::success("Ethernet settings saved. Restart to apply");
+      if (conflict) WebMessage::error(PSTR(S_LAN_ERR_ASSIGNED));
+      else if (!Supla::Lan::save(pending)) WebMessage::error(PSTR(S_LAN_ERR_SAVE));
+      else WebMessage::success(PSTR(S_LAN_SAVED));
     }
   }
   fields = 0;
