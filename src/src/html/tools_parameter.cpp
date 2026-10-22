@@ -4,6 +4,7 @@
 #include "tools_parameter.h"
 
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include "../template/template_board.h"
 
 namespace Supla {
@@ -21,7 +22,7 @@ ToolsParameter::ToolsParameter(Supla::EspWebServerAuth *server)
 }
 
 void ToolsParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/tools'\">TOOLS</button>"));
+  Supla::sendFlash(sender, PSTR("<button type='button' onclick=\"location.href='/tools'\">" S_TOOLS_BUTTON "</button>"));
 }
 
 void ToolsParameter::sendCustom(Supla::WebSender *sender) {
