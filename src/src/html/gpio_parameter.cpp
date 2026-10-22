@@ -3,6 +3,7 @@
 
 #include "gpio_parameter.h"
 #include "../language/language.h"
+#include "../network/flash_web.h"
 
 #ifdef SUPLA_IO_PARAMETERS
 
@@ -43,16 +44,16 @@ static bool isElectricalGpio(::ChannelType type) {
 
 static const char *electricalTypeName(::ChannelType type) {
   switch (channelBase(type)) {
-    case CHANNEL_RELAY: return S_FN_RELAY;
-    case CHANNEL_LED: return "LED";
-    case CHANNEL_STATUS_LED: return S_FN_STATUS_LED;
-    case CHANNEL_BINARY_SENSOR: return S_FN_BINARY_SENSOR;
-    case CHANNEL_HVAC: return S_FN_HVAC_OUTPUT;
+    case CHANNEL_RELAY: return PSTR(S_FN_RELAY);
+    case CHANNEL_LED: return PSTR("LED");
+    case CHANNEL_STATUS_LED: return PSTR(S_FN_STATUS_LED);
+    case CHANNEL_BINARY_SENSOR: return PSTR(S_FN_BINARY_SENSOR);
+    case CHANNEL_HVAC: return PSTR(S_FN_HVAC_OUTPUT);
 #ifdef SUPLA_ROLLERSHUTTER
-    case CHANNEL_ROLLER_SHUTTER_MOTOR_UP: return S_ROLLER_SHUTTER_UP;
-    case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN: return S_ROLLER_SHUTTER_DOWN;
+    case CHANNEL_ROLLER_SHUTTER_MOTOR_UP: return PSTR(S_ROLLER_SHUTTER_UP);
+    case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN: return PSTR(S_ROLLER_SHUTTER_DOWN);
 #endif
-    default: return "";
+    default: return PSTR("");
   }
 }
 
@@ -61,7 +62,7 @@ IoParameter::IoParameter() : Supla::CustomHtmlElement("/io-parameters", HTML_SEC
 
 void IoParameter::send(Supla::WebSender *sender) {
   sender->tag("button").attr("type", "button")
-      .attr("onclick", "location.href='/io-parameters'").body(S_IO_PARAMETERS);
+      .attr("onclick", "location.href='/io-parameters'").body(flashText(sender, PSTR(S_IO_PARAMETERS)));
 }
 
 static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expectedType) {
@@ -78,7 +79,9 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
   auto box = sender->tag("div");
   box.attr("class", "box").close();
   char sectionTitle[64];
-  snprintf(sectionTitle, sizeof(sectionTitle), S_PARAMETERS_FMT, electricalTypeName(expectedType));
+  char typeName[32];
+  Supla::copyFlash(typeName, electricalTypeName(expectedType), sizeof(typeName));
+  SUPLA_WEB_SNPRINTF(sectionTitle, sizeof(sectionTitle), S_PARAMETERS_FMT, typeName);
   sender->tag("h3").body(sectionTitle);
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -98,12 +101,12 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 
     char name[20];
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
-    sender->labeledField(
-        name, S_ACTIVE_STATE,
+    labeledFieldP(sender,
+        name, PSTR(S_ACTIVE_STATE),
         [&]() {
           sender->selectInput(name, name, [&]() {
-            sender->selectOption(0, S_ACTIVE_LOW, !channelIsInverted(channel.type));
-            sender->selectOption(1, S_ACTIVE_HIGH, channelIsInverted(channel.type));
+            selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(channel.type));
+            selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(channel.type));
           });
         },
         "form-field");
@@ -113,12 +116,12 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 
     if (expectedType == CHANNEL_BINARY_SENSOR) {
       snprintf(name, sizeof(name), "gpioPullup%d", channel.gpio);
-      sender->labeledField(
-          name, S_INTERNAL_PULLUP,
+      labeledFieldP(sender,
+          name, PSTR(S_INTERNAL_PULLUP),
           [&]() {
             sender->selectInput(name, name, [&]() {
-              sender->selectOption(1, S_ENABLED, channelUsesPullup(channel.type));
-              sender->selectOption(0, S_DISABLED, !channelUsesPullup(channel.type));
+              selectOptionP(sender, 1, PSTR(S_ENABLED), channelUsesPullup(channel.type));
+              selectOptionP(sender, 0, PSTR(S_DISABLED), !channelUsesPullup(channel.type));
             });
           },
           "form-field");

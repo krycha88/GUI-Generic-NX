@@ -45,7 +45,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
   // ===== LOGIN =====
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char loginKey[] = "auth_user";
-  sender->sendLabelFor(loginKey, S_USER_NAME);
+  labelForP(sender, loginKey, PSTR(S_USER_NAME));
   Supla::sendFlash(sender, PSTR("<input "));
   sender->sendNameAndId(loginKey);
 
@@ -61,7 +61,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
   // ===== PASSWORD =====
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char passKey[] = "auth_pass";
-  sender->sendLabelFor(passKey, S_PASSWORD);
+  labelForP(sender, passKey, PSTR(S_PASSWORD));
   Supla::sendFlash(sender, PSTR("<input type=\"password\" "));
   sender->sendNameAndId(passKey);
   Supla::sendFlash(sender, PSTR(">"));

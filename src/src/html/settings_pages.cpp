@@ -102,7 +102,7 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
       char href[32] = {};
       char label[32] = {};
       snprintf(href, sizeof(href), "/hvac?channel=%d", hvac->channelNumber());
-      snprintf(label, sizeof(label), S_THERMOSTAT_FMT, hvac->channelNumber());
+      SUPLA_WEB_SNPRINTF(label, sizeof(label), S_THERMOSTAT_FMT, hvac->channelNumber());
       sender->tag("a").attr("href", href).attr("class", "wide-link").body(label);
     }
     if (!selected) {

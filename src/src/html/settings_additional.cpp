@@ -3,6 +3,7 @@
 
 #include "settings_views.h"
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config_tags.h>
@@ -12,16 +13,16 @@ namespace Html {
 void SettingsStatusLedParameters::send(Supla::WebSender* sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
-    Supla::sendFlash(sender, PSTR("<h4>General</h4>"));
+    Supla::sendFlash(sender, PSTR("<h4>" S_GENERAL "</h4>"));
     int8_t value = 0;
     cfg->getInt8(Supla::ConfigTag::StatusLedCfgTag, &value);
 
     const char key[] = "led";
-    sender->labeledField(key, "Status LED", [&]() {
+    labeledFieldP(sender, key, PSTR(S_FN_STATUS_LED), [&]() {
       sender->selectTag(key, key).body([&]() {
-        sender->selectOption(0, "ON - WHEN CONNECTED", value == 0);
-        sender->selectOption(1, "OFF - WHEN CONNECTED", value == 1);
-        sender->selectOption(2, "ALWAYS OFF", value == 2);
+        selectOptionP(sender, 0, PSTR(S_LED_ON_WHEN_CONNECTED), value == 0);
+        selectOptionP(sender, 1, PSTR(S_LED_OFF_WHEN_CONNECTED), value == 1);
+        selectOptionP(sender, 2, PSTR(S_LED_ALWAYS_OFF), value == 2);
       });
     });
   }
@@ -31,7 +32,7 @@ void SettingsStatusLedParameters::send(Supla::WebSender* sender) {
 void SettingsButtonMulticlickParameters::send(Supla::WebSender* sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
-    Supla::sendFlash(sender, PSTR("<h4>Button Parameters</h4>"));
+    Supla::sendFlash(sender, PSTR("<h4>" S_BUTTON_PARAMETERS "</h4>"));
     uint32_t value = 300;  // default value
     cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &value);
     if (value < 200) {
@@ -40,9 +41,9 @@ void SettingsButtonMulticlickParameters::send(Supla::WebSender* sender) {
       value = 10000;
     }
 
-    sender->labeledField(
+    labeledFieldP(sender,
         Supla::ConfigTag::BtnMulticlickTag,
-        "Multiclick detection time [s]",
+        PSTR(S_MULTICLICK_TIME),
         [&]() {
           sender->numberInput(
               Supla::ConfigTag::BtnMulticlickTag,
@@ -69,9 +70,9 @@ void SettingsButtonHoldTimeParameters::send(Supla::WebSender* sender) {
       value = 10000;
     }
 
-    sender->labeledField(
+    labeledFieldP(sender,
         Supla::ConfigTag::BtnHoldTag,
-        "Hold detection time [s]",
+        PSTR(S_HOLD_TIME),
         [&]() {
           sender->numberInput(
               Supla::ConfigTag::BtnHoldTag,

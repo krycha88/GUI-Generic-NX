@@ -3,6 +3,7 @@
 
 #include "settings_views.h"
 #include "../language/language.h"
+#include "../network/flash_web.h"
 #include <supla/network/netif_config.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/config.h>
@@ -139,16 +140,16 @@ void sendNetworkAddress(Supla::WebSender* sender, const char* configTag, const c
            "showHideNetifStaticSettings(this.id, '%s')",
            staticBoxId);
 
-  sender->labeledField(modeKey, S_IP_CONFIGURATION, [&]() {
+  labeledFieldP(sender, modeKey, PSTR(S_IP_CONFIGURATION), [&]() {
     auto select = sender->selectTag(modeKey, modeKey);
     select.attr("onchange", onChange).body([&]() {
-      sender->selectOption(
+      selectOptionP(sender,
           0,
-          S_DHCP_RECOMMENDED,
+          PSTR(S_DHCP_RECOMMENDED),
           config_.ipMode != static_cast<uint8_t>(NetifIpMode::Static));
-      sender->selectOption(
+      selectOptionP(sender,
           1,
-          S_STATIC,
+          PSTR(S_STATIC),
           config_.ipMode == static_cast<uint8_t>(NetifIpMode::Static));
     });
   });

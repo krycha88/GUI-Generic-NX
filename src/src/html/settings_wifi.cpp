@@ -248,7 +248,7 @@ void sendWifiScanScript(Supla::WebSender *sender) {
 void SettingsWifiParameters::send(Supla::WebSender* sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
-    sender->tag("h3").body(S_WIFI_SETTINGS);
+    sender->tag("h3").body(flashText(sender, PSTR(S_WIFI_SETTINGS)));
     char buf[256] = {};
 
     if (Supla::Network::GetNetIntfCount() > 1) {
@@ -256,9 +256,9 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
       uint8_t wifiDisabled = 0;
       cfg->getUInt8(Supla::WifiDisableTag, &wifiDisabled);
 
-      sender->labeledField(
+      labeledFieldP(sender,
           wifiEn,
-          S_ENABLE_WIFI,
+          PSTR(S_ENABLE_WIFI),
           [&]() {
             auto switchLabel = sender->tag("label");
             switchLabel.body([&]() {
@@ -277,7 +277,7 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
     }
 
     const char key[] = "sid";
-    sender->labeledField(key, S_NETWORK_NAME, [&]() {
+    labeledFieldP(sender, key, PSTR(S_NETWORK_NAME), [&]() {
       auto inputAndHint = sender->tag("div");
       inputAndHint.body([&]() {
         const char *listId = hasFreshWifiScanResults() ? WifiSsidListId
@@ -297,7 +297,7 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
     }, "form-field sensitive");
 
     const char keyPass[] = "wpw";
-    sender->labeledField(keyPass, S_PASSWORD, [&]() {
+    labeledFieldP(sender, keyPass, PSTR(S_PASSWORD), [&]() {
       sender->passwordInput(keyPass, keyPass);
     }, "form-field sensitive");
 

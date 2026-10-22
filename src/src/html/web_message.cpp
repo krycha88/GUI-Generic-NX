@@ -30,7 +30,7 @@ void WebMessage::push(uint8_t type, const char *msg) {
 
 
   types[count] = type;
-  strlcpy(messages[count], msg, sizeof(messages[count]));
+  Supla::copyFlash(messages[count], msg, sizeof(messages[count]));
 
   count++;
 

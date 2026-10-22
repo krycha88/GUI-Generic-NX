@@ -8,6 +8,9 @@
 // - keep printf specifiers (%d, %s, %%) in the same order,
 // - no ASCII apostrophe (texts are used in HTML attributes and JS
 //   strings); use ’ instead.
+// On ESP8266 plain string literals stay in RAM, so pass texts as PSTR()
+// to Supla::sendFlash, flashText, labelForP, labeledFieldP or
+// selectOptionP (network/flash_web.h).
 
 #pragma once
 
@@ -467,6 +470,340 @@
 #endif
 #ifndef S_LADDER_BUTTON_CONFIG_FMT
 #define S_LADDER_BUTTON_CONFIG_FMT "%s button %u configuration mode access"
+#endif
+
+// Output startup state
+#ifndef S_STARTUP_STATE
+#define S_STARTUP_STATE "Startup state"
+#endif
+#ifndef S_RESTORE
+#define S_RESTORE "Restore"
+#endif
+#ifndef S_CHANNEL_NUM_FMT
+#define S_CHANNEL_NUM_FMT "Channel %u"
+#endif
+#ifndef S_ERR_STARTUP_CHANNEL
+#define S_ERR_STARTUP_CHANNEL "Invalid startup channel"
+#endif
+#ifndef S_ERR_STARTUP_MODE
+#define S_ERR_STARTUP_MODE "Invalid startup mode"
+#endif
+#ifndef S_ERR_STARTUP_SAVE
+#define S_ERR_STARTUP_SAVE "Startup settings save failed"
+#endif
+
+// Output protection
+#ifndef S_BASIC_OUTPUT_PROTECTION
+#define S_BASIC_OUTPUT_PROTECTION "Basic output protection"
+#endif
+#ifndef S_ADVANCED_OUTPUT_RULES
+#define S_ADVANCED_OUTPUT_RULES "Advanced output rules"
+#endif
+#ifndef S_MEAS_TEMPERATURE_C
+#define S_MEAS_TEMPERATURE_C "Temperature (C)"
+#endif
+#ifndef S_MEAS_CURRENT_L1
+#define S_MEAS_CURRENT_L1 "Current L1 (A)"
+#endif
+#ifndef S_MEAS_POWER_L1
+#define S_MEAS_POWER_L1 "Power L1 (W)"
+#endif
+#ifndef S_MEAS_VOLTAGE_L1
+#define S_MEAS_VOLTAGE_L1 "Voltage L1 (V)"
+#endif
+#ifndef S_MEAS_HUMIDITY
+#define S_MEAS_HUMIDITY "Humidity (%RH)"
+#endif
+#ifndef S_MEAS_SOURCE_STATE
+#define S_MEAS_SOURCE_STATE "Source state"
+#endif
+#ifndef S_BASIC_RULE_SUMMARY_FMT
+#define S_BASIC_RULE_SUMMARY_FMT "Output: %.60s\nSource: %.60s\nAction: turn OFF above %s%ld.%02ld"
+#endif
+#ifndef S_RULE
+#define S_RULE "Rule"
+#endif
+#ifndef S_KEEP
+#define S_KEEP "Keep"
+#endif
+#ifndef S_REMOVE
+#define S_REMOVE "Remove"
+#endif
+#ifndef S_ADD_RULE
+#define S_ADD_RULE "Add rule"
+#endif
+#ifndef S_SELECT_OUTPUT
+#define S_SELECT_OUTPUT "Select output"
+#endif
+#ifndef S_SOURCE
+#define S_SOURCE "Source"
+#endif
+#ifndef S_SELECT_MEASUREMENT
+#define S_SELECT_MEASUREMENT "Select measurement"
+#endif
+#ifndef S_SELECT_SOURCE
+#define S_SELECT_SOURCE "Select source"
+#endif
+#ifndef S_TURN_OFF_ABOVE
+#define S_TURN_OFF_ABOVE "Turn off above"
+#endif
+#ifndef S_PROTECTION_SAVED
+#define S_PROTECTION_SAVED "Output protection saved"
+#endif
+#ifndef S_PROTECTION_NOT_SAVED
+#define S_PROTECTION_NOT_SAVED "Protection settings not saved"
+#endif
+#ifndef S_VIRTUAL_RELAY_FMT
+#define S_VIRTUAL_RELAY_FMT "Virtual relay [%u]"
+#endif
+#ifndef S_UNAVAILABLE_OUTPUT_FMT
+#define S_UNAVAILABLE_OUTPUT_FMT "Unavailable output [%u]"
+#endif
+#ifndef S_RGBCCT_OUTPUT
+#define S_RGBCCT_OUTPUT "RGB/CCT output"
+#endif
+#ifndef S_EXPANDER_OUTPUT
+#define S_EXPANDER_OUTPUT "Expander output"
+#endif
+#ifndef S_ZIGBEE_BUTTON
+#define S_ZIGBEE_BUTTON "Zigbee button"
+#endif
+#ifndef S_ZIGBEE_BINARY
+#define S_ZIGBEE_BINARY "Zigbee binary"
+#endif
+#ifndef S_BINARY_INPUT
+#define S_BINARY_INPUT "Binary input"
+#endif
+#ifndef S_PRESSING_1X
+#define S_PRESSING_1X "Pressing 1x"
+#endif
+#ifndef S_PRESSING_2X
+#define S_PRESSING_2X "Pressing 2x"
+#endif
+#ifndef S_PRESS
+#define S_PRESS "press"
+#endif
+#ifndef S_RELEASE
+#define S_RELEASE "release"
+#endif
+#ifndef S_HOLD
+#define S_HOLD "hold"
+#endif
+#ifndef S_CONFIGURED_RULES
+#define S_CONFIGURED_RULES "Configured rules"
+#endif
+#ifndef S_NO_RULES
+#define S_NO_RULES "No rules configured"
+#endif
+#ifndef S_RULE_OUTPUT_FMT
+#define S_RULE_OUTPUT_FMT "Output: %s"
+#endif
+#ifndef S_RULE_SOURCE_FMT
+#define S_RULE_SOURCE_FMT "Source: %s"
+#endif
+#ifndef S_RULE_WHEN_SOURCE_FMT
+#define S_RULE_WHEN_SOURCE_FMT "When source %s: turn %s"
+#endif
+#ifndef S_RULE_WHEN_BELOW_FMT
+#define S_RULE_WHEN_BELOW_FMT "When below %s: turn %s"
+#endif
+#ifndef S_RULE_WHEN_ABOVE_FMT
+#define S_RULE_WHEN_ABOVE_FMT "When above %s: turn %s"
+#endif
+#ifndef S_RULE_DELAY_FMT
+#define S_RULE_DELAY_FMT "Delay: %u s"
+#endif
+#ifndef S_RULE_TRIGGER_EVENT_FMT
+#define S_RULE_TRIGGER_EVENT_FMT "Trigger: %s: %s"
+#endif
+#ifndef S_RULE_TRIGGER_TURNS_FMT
+#define S_RULE_TRIGGER_TURNS_FMT "Trigger: %s turns %s"
+#endif
+#ifndef S_RULE_ACTION_FMT
+#define S_RULE_ACTION_FMT "Action: turn %s after at least %u s"
+#endif
+#ifndef S_RULE_CONDITION_BELOW_FMT
+#define S_RULE_CONDITION_BELOW_FMT "Condition: %s below %s"
+#endif
+#ifndef S_RULE_CONDITION_ABOVE_FMT
+#define S_RULE_CONDITION_ABOVE_FMT "Condition: %s above %s"
+#endif
+#ifndef S_WHEN_SOURCE
+#define S_WHEN_SOURCE "When source"
+#endif
+#ifndef S_TURNS_ON
+#define S_TURNS_ON "Turns ON"
+#endif
+#ifndef S_TURNS_OFF
+#define S_TURNS_OFF "Turns OFF"
+#endif
+#ifndef S_MEAS_ABOVE_THRESHOLD
+#define S_MEAS_ABOVE_THRESHOLD "Measurement above threshold"
+#endif
+#ifndef S_MEAS_BELOW_THRESHOLD
+#define S_MEAS_BELOW_THRESHOLD "Measurement below threshold"
+#endif
+#ifndef S_FOLLOW_SOURCE
+#define S_FOLLOW_SOURCE "Follow source state (two immediate rules)"
+#endif
+#ifndef S_SOURCE_THRESHOLD
+#define S_SOURCE_THRESHOLD "Source threshold"
+#endif
+#ifndef S_THEN_SET_OUTPUT
+#define S_THEN_SET_OUTPUT "Then set output"
+#endif
+#ifndef S_DELAY_S
+#define S_DELAY_S "Delay (s, 0 = none)"
+#endif
+#ifndef S_OPTIONAL_MEASUREMENT
+#define S_OPTIONAL_MEASUREMENT "Optional measurement"
+#endif
+#ifndef S_NO_MEAS_CONDITION
+#define S_NO_MEAS_CONDITION "No measurement condition"
+#endif
+#ifndef S_MEAS_CONDITION
+#define S_MEAS_CONDITION "Measurement condition"
+#endif
+#ifndef S_BELOW
+#define S_BELOW "Below"
+#endif
+#ifndef S_ABOVE
+#define S_ABOVE "Above"
+#endif
+#ifndef S_MEAS_THRESHOLD
+#define S_MEAS_THRESHOLD "Measurement threshold"
+#endif
+#ifndef S_RULES_HINT
+#define S_RULES_HINT "Source threshold applies to measurement sources. Optional measurement applies to relay, binary input and button sources."
+#endif
+#ifndef S_RULE_ERR_MATCHING
+#define S_RULE_ERR_MATCHING "Rule: choose a matching source event; a measurement source cannot use a second measurement"
+#endif
+#ifndef S_RULE_ERR_DUP_THRESHOLD
+#define S_RULE_ERR_DUP_THRESHOLD "Rule: this source, threshold direction and action already exist"
+#endif
+#ifndef S_RULE_ERR_CONFLICT
+#define S_RULE_ERR_CONFLICT "Rule: conflicting measurement thresholds"
+#endif
+#ifndef S_RULE_ERR_INVALID
+#define S_RULE_ERR_INVALID "Rule: invalid output, source, event or measurement"
+#endif
+#ifndef S_RULE_ERR_DUP_EVENT
+#define S_RULE_ERR_DUP_EVENT "Rule: this source, event and action already exist"
+#endif
+
+// Additional settings
+#ifndef S_GENERAL
+#define S_GENERAL "General"
+#endif
+#ifndef S_LED_ON_WHEN_CONNECTED
+#define S_LED_ON_WHEN_CONNECTED "ON - WHEN CONNECTED"
+#endif
+#ifndef S_LED_OFF_WHEN_CONNECTED
+#define S_LED_OFF_WHEN_CONNECTED "OFF - WHEN CONNECTED"
+#endif
+#ifndef S_LED_ALWAYS_OFF
+#define S_LED_ALWAYS_OFF "ALWAYS OFF"
+#endif
+#ifndef S_MULTICLICK_TIME
+#define S_MULTICLICK_TIME "Multiclick detection time [s]"
+#endif
+#ifndef S_HOLD_TIME
+#define S_HOLD_TIME "Hold detection time [s]"
+#endif
+#ifndef S_LOCAL_WEB_SERVER
+#define S_LOCAL_WEB_SERVER "Enable local web server after network connection"
+#endif
+
+// Ethernet
+#ifndef S_ENABLE_ETHERNET
+#define S_ENABLE_ETHERNET "Enable Ethernet"
+#endif
+#ifndef S_ETHERNET_NETWORK
+#define S_ETHERNET_NETWORK "Ethernet network"
+#endif
+#ifndef S_ETHERNET_HARDWARE
+#define S_ETHERNET_HARDWARE "Ethernet hardware"
+#endif
+#ifndef S_LAN_PRESET_HINT
+#define S_LAN_PRESET_HINT "Select a board preset or adjust its settings. Save and restart to apply."
+#endif
+#ifndef S_BOARD_PRESET
+#define S_BOARD_PRESET "Board preset"
+#endif
+#ifndef S_CURRENT_CUSTOM
+#define S_CURRENT_CUSTOM "Current / Custom"
+#endif
+#ifndef S_PHY_ADDRESS
+#define S_PHY_ADDRESS "PHY address"
+#endif
+#ifndef S_POWER_GPIO
+#define S_POWER_GPIO "POWER GPIO (-1: disabled)"
+#endif
+#ifndef S_CLOCK_50MHZ
+#define S_CLOCK_50MHZ "Clock (50 MHz)"
+#endif
+#ifndef S_EXTERNAL_INPUT
+#define S_EXTERNAL_INPUT "external input"
+#endif
+#ifndef S_OUTPUT_LOWER
+#define S_OUTPUT_LOWER "output"
+#endif
+#ifndef S_LAN_POE_HINT
+#define S_LAN_POE_HINT "For ESP32-PoE with PHY_PWR on GPIO12, set POWER to 12. Use the PHY address and clock specified by the board."
+#endif
+#ifndef S_LAN_POWER_HINT
+#define S_LAN_POWER_HINT "POWER controls PHY power; separate reset and polarity are not configurable. LAN8710A requires hardware verification."
+#endif
+
+// MQTT
+#ifndef S_MQTT_SETTINGS
+#define S_MQTT_SETTINGS "MQTT Settings"
+#endif
+#ifndef S_MQTT_PROTOCOL
+#define S_MQTT_PROTOCOL "MQTT protocol"
+#endif
+#ifndef S_ONE_PROTOCOL_ESP8266_MQTT
+#define S_ONE_PROTOCOL_ESP8266_MQTT "ESP8266 runs one protocol at a time: enabling MQTT disables SUPLA."
+#endif
+#ifndef S_MQTT_CA
+#define S_MQTT_CA "Broker CA certificate (PEM)"
+#endif
+#ifndef S_MQTT_CA_REQUIRED
+#define S_MQTT_CA_REQUIRED "Required when verification is enabled"
+#endif
+#ifndef S_MQTT_CA_SYSTEM
+#define S_MQTT_CA_SYSTEM "Leave empty to use the system CA bundle"
+#endif
+#ifndef S_MQTT_VERIFY
+#define S_MQTT_VERIFY "Broker certificate verification"
+#endif
+#ifndef S_YES
+#define S_YES "YES"
+#endif
+#ifndef S_NO
+#define S_NO "NO"
+#endif
+#ifndef S_NO_INSECURE
+#define S_NO_INSECURE "NO (INSECURE)"
+#endif
+#ifndef S_NO_INSECURE_LEGACY
+#define S_NO_INSECURE_LEGACY "NO (INSECURE, LEGACY)"
+#endif
+#ifndef S_PORT
+#define S_PORT "Port"
+#endif
+#ifndef S_AUTH
+#define S_AUTH "Auth"
+#endif
+#ifndef S_USERNAME
+#define S_USERNAME "Username"
+#endif
+#ifndef S_MQTT_PASSWORD
+#define S_MQTT_PASSWORD "Password (required, max 255)"
+#endif
+#ifndef S_TOPIC_PREFIX
+#define S_TOPIC_PREFIX "Topic prefix"
 #endif
 
 // Wi-Fi

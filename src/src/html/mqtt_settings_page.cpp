@@ -5,6 +5,7 @@
 
 #ifdef SUPLA_MQTT
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <new>
@@ -35,7 +36,7 @@ MqttSettingsPage::MqttSettingsPage(Supla::HtmlElement* protocolSettings)
     : SettingsPage("/mqtt", SettingsPageKind::Mqtt, protocolSettings) {}
 
 void MqttSettingsPage::send(Supla::WebSender* sender) {
-  sender->tag("a").attr("href", getUrl()).attr("class", "wide-link").body("MQTT Settings");
+  sender->tag("a").attr("href", getUrl()).attr("class", "wide-link").body(flashText(sender, PSTR(S_MQTT_SETTINGS)));
 }
 
 void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) {
@@ -47,15 +48,15 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
                         cfg->isMqttBrokerVerificationEnabled();
       sender->toggleBox("mqtt_ca_input", showMqttCA, [&]() {
         sender->formField([&]() {
-          sender->labelFor("mqtt_ca", "Broker CA certificate (PEM)");
+          labelForP(sender, "mqtt_ca", PSTR(S_MQTT_CA));
           auto textarea = sender->tag("textarea");
           textarea.attr("maxlength", 3999)
               .attr("name", "mqtt_ca")
               .attr("id", "mqtt_ca")
 #ifdef ARDUINO_ARCH_ESP8266
-              .attr("placeholder", "Required when verification is enabled");
+              .attrStatic("placeholder", PSTR(S_MQTT_CA_REQUIRED));
 #else
-              .attr("placeholder", "Leave empty to use the system CA bundle");
+              .attrStatic("placeholder", PSTR(S_MQTT_CA_SYSTEM));
 #endif
 
           if (collectOnly) {
@@ -73,26 +74,26 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
       });
     };
         sender->tag("div").attr("class", "box").body([&]() {
-          sender->tag("h3").body("MQTT Settings");
+          sender->tag("h3").body(flashText(sender, PSTR(S_MQTT_SETTINGS)));
           sender->formField([&]() {
-            sender->labelFor("protocol_mqtt", "MQTT protocol");
+            labelForP(sender, "protocol_mqtt", PSTR(S_MQTT_PROTOCOL));
             auto select = sender->selectTag("protocol_mqtt", "protocol_mqtt");
             select.attr("onchange", "protocolChanged();").body([&]() {
-              sender->selectOption(
-                  0, "DISABLED", !cfg->isMqttCommProtocolEnabled());
-              sender->selectOption(
-                  1, "ENABLED", cfg->isMqttCommProtocolEnabled());
+              selectOptionP(sender,
+                  0, PSTR(S_DISABLED_CAPS), !cfg->isMqttCommProtocolEnabled());
+              selectOptionP(sender,
+                  1, PSTR(S_ENABLED_CAPS), cfg->isMqttCommProtocolEnabled());
             });
 #ifdef SUPLA_MQTT_SINGLE_PROTOCOL
             sender->tag("div").attr("class", "hint").body([&]() {
-              Supla::sendFlash(sender, PSTR("ESP8266 runs one protocol at a time: enabling MQTT disables SUPLA."));
+              Supla::sendFlash(sender, PSTR(S_ONE_PROTOCOL_ESP8266_MQTT));
             });
 #endif
           });
           sender->tag("div").attr("class", "mqtt").body([&]() {
             // Parameters for MQTT protocol
             sender->formField([&]() {
-              sender->labelFor("mqttserver", "Server");
+              labelForP(sender, "mqttserver", PSTR(S_SERVER));
               auto input = sender->voidTag("input");
               input.attr("maxlength", 64)
                   .attr("name", "mqttserver")
@@ -109,27 +110,27 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
               sender->labelFor("mqtttls", "TLS");
               auto select = sender->selectTag("mqtttls", "mqtttls");
               select.attr("onchange", "mqttTlsChange();").body([&]() {
-                sender->selectOption(
-                    0, "NO (INSECURE)", !cfg->isMqttTlsEnabled());
-                sender->selectOption(1, "YES", cfg->isMqttTlsEnabled());
+                selectOptionP(sender,
+                    0, PSTR(S_NO_INSECURE), !cfg->isMqttTlsEnabled());
+                selectOptionP(sender, 1, PSTR(S_YES), cfg->isMqttTlsEnabled());
               });
             });
 
             sender->formField([&]() {
-              sender->labelFor("mqttverify", "Broker certificate verification");
+              labelForP(sender, "mqttverify", PSTR(S_MQTT_VERIFY));
               auto select = sender->selectTag("mqttverify", "mqttverify");
               select.attr("onchange", "mqttVerificationChange();").body([&]() {
                 bool verify = cfg->isMqttBrokerVerificationEnabled();
-                sender->selectOption(1, "YES", verify);
-                sender->selectOption(
-                    0, "NO (INSECURE, LEGACY)", !verify);
+                selectOptionP(sender, 1, PSTR(S_YES), verify);
+                selectOptionP(sender,
+                    0, PSTR(S_NO_INSECURE_LEGACY), !verify);
               });
             });
 
             sendMqttCA();
 
             sender->formField([&]() {
-              sender->labelFor("mqttport", "Port");
+              labelForP(sender, "mqttport", PSTR(S_PORT));
               sender->numberInput("mqttport",
                                   {
                                       .min = 1,
@@ -140,17 +141,17 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
             });
 
             sender->formField([&]() {
-              sender->labelFor("mqttauth", "Auth");
+              labelForP(sender, "mqttauth", PSTR(S_AUTH));
               auto select = sender->selectTag("mqttauth", "mqttauth");
               select.attr("onchange", "mAuthChanged();");
               select.body([&]() {
-                sender->selectOption(0, "NO", !cfg->isMqttAuthEnabled());
-                sender->selectOption(1, "YES", cfg->isMqttAuthEnabled());
+                selectOptionP(sender, 0, PSTR(S_NO), !cfg->isMqttAuthEnabled());
+                selectOptionP(sender, 1, PSTR(S_YES), cfg->isMqttAuthEnabled());
               });
             });
 
             sender->formField([&]() {
-              sender->labelFor("mqttuser", "Username");
+              labelForP(sender, "mqttuser", PSTR(S_USERNAME));
               auto input = sender->voidTag("input");
               input.attr("maxlength", 255)
                   .attr("name", "mqttuser")
@@ -162,7 +163,7 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
             }, "form-field sensitive");
 
             sender->formField([&]() {
-              sender->labelFor("mqttpasswd", "Password (required, max 255)");
+              labelForP(sender, "mqttpasswd", PSTR(S_MQTT_PASSWORD));
               auto input = sender->voidTag("input");
               input.attr("maxlength", 255)
                   .attr("type", "password")
@@ -172,7 +173,7 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
             }, "form-field sensitive");
 
             sender->formField([&]() {
-              sender->labelFor("mqttprefix", "Topic prefix");
+              labelForP(sender, "mqttprefix", PSTR(S_TOPIC_PREFIX));
               auto input = sender->voidTag("input");
               input.attr("maxlength", 48)
                   .attr("name", "mqttprefix")
@@ -198,8 +199,8 @@ void MqttSettingsPage::sendSettings(Supla::WebSender* sender, bool collectOnly) 
               sender->labelFor("mqttretain", "Retain");
               auto select = sender->selectTag("mqttretain", "mqttretain");
               select.body([&]() {
-                sender->selectOption(0, "NO", !cfg->isMqttRetainEnabled());
-                sender->selectOption(1, "YES", cfg->isMqttRetainEnabled());
+                selectOptionP(sender, 0, PSTR(S_NO), !cfg->isMqttRetainEnabled());
+                selectOptionP(sender, 1, PSTR(S_YES), cfg->isMqttRetainEnabled());
               });
             });
           });

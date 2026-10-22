@@ -4,6 +4,7 @@
 
 #include "device_info.h"
 #include "../language/language.h"
+#include "../network/flash_web.h"
 
 #include <SuplaDevice.h>
 #include <supla/device/register_device.h>
@@ -21,7 +22,7 @@ void CustomDeviceInfo::send(Supla::WebSender *sender) {
   auto span = sender->tag("span");
   span.close();
   if (sdc && sdc->prepareLastStateLog()) {
-    sender->send(S_LAST_STATE ": ");
+    Supla::sendFlash(sender, PSTR(S_LAST_STATE ": "));
 
     bool firstElemenet = true;
     while (char *lastState = sdc->getLastStateLog()) {
@@ -35,7 +36,7 @@ void CustomDeviceInfo::send(Supla::WebSender *sender) {
   }
 
   sender->voidTag("br").finish();
-  sender->send(S_FIRMWARE ": ");
+  Supla::sendFlash(sender, PSTR(S_FIRMWARE ": "));
   sender->send(Supla::RegisterDevice::getSoftVer());
   sender->voidTag("br").finish();
   sender->send("GUID: ");
@@ -69,7 +70,7 @@ void CustomDeviceInfo::send(Supla::WebSender *sender) {
     }
   }
   sender->voidTag("br").finish();
-  sender->send(S_UPTIME ": ");
+  Supla::sendFlash(sender, PSTR(S_UPTIME ": "));
   sender->send(sdc->uptime.getUptime());
   sender->send(" s");
   span2.end();
