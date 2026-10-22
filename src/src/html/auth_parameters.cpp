@@ -3,6 +3,7 @@
 
 #include "../network/flash_web.h"
 #include "auth_parameters.h"
+#include "../language/language.h"
 
 #include <supla/network/web_sender.h>
 #include <supla/storage/storage.h>
@@ -35,7 +36,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
   }
 
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>User authentication</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>" S_USER_AUTHENTICATION "</h3>"));
 
   Supla::sendFlash(sender, PSTR("<form method='POST' action='/setup'>"));
 
@@ -44,7 +45,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
   // ===== LOGIN =====
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char loginKey[] = "auth_user";
-  sender->sendLabelFor(loginKey, "User name");
+  sender->sendLabelFor(loginKey, S_USER_NAME);
   Supla::sendFlash(sender, PSTR("<input "));
   sender->sendNameAndId(loginKey);
 
@@ -60,7 +61,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
   // ===== PASSWORD =====
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char passKey[] = "auth_pass";
-  sender->sendLabelFor(passKey, "Password");
+  sender->sendLabelFor(passKey, S_PASSWORD);
   Supla::sendFlash(sender, PSTR("<input type=\"password\" "));
   sender->sendNameAndId(passKey);
   Supla::sendFlash(sender, PSTR(">"));
@@ -68,7 +69,7 @@ void AuthParameters::sendCustom(Supla::WebSender *sender) {
 
   // ===== SAVE BUTTON =====
   Supla::sendFlash(sender, PSTR("</div>"));
-  Supla::sendFlash(sender, PSTR("<button type='submit'>Save</button>"));
+  Supla::sendFlash(sender, PSTR("<button type='submit'>" S_SAVE "</button>"));
 
   Supla::sendFlash(sender, PSTR("</form>"));
 }

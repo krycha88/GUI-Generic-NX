@@ -7,6 +7,7 @@
 #include "settings_fields.h"
 #include "web_message.h"
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <SuplaDevice.h>
 #include <supla/storage/storage.h>
 #include <memory>
@@ -101,11 +102,11 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
       char href[32] = {};
       char label[32] = {};
       snprintf(href, sizeof(href), "/hvac?channel=%d", hvac->channelNumber());
-      snprintf(label, sizeof(label), "Thermostat #%d", hvac->channelNumber());
+      snprintf(label, sizeof(label), S_THERMOSTAT_FMT, hvac->channelNumber());
       sender->tag("a").attr("href", href).attr("class", "wide-link").body(label);
     }
     if (!selected) {
-      Supla::sendFlash(sender, PSTR("<p>No thermostat selected.</p>"));
+      Supla::sendFlash(sender, PSTR("<p>" S_NO_THERMOSTAT_SELECTED "</p>"));
       return;
     }
   }
@@ -124,7 +125,7 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
                          kind == SettingsPageKind::Additional;
   if (wrapInBox) Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   if (kind == SettingsPageKind::Additional) {
-    Supla::sendFlash(sender, PSTR("<h3>Additional Settings</h3>"));
+    Supla::sendFlash(sender, PSTR("<h3>" S_ADDITIONAL_SETTINGS "</h3>"));
   }
   const bool suplaOnHome = kind == SettingsPageKind::General && includes(kind, protocol, nullptr);
   for (int group = 0; group < (suplaOnHome ? 2 : 1); ++group) {
@@ -142,7 +143,7 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
     }
     if (wrapInBox && group == 0) Supla::sendFlash(sender, PSTR("</div>"));
   }
-  Supla::sendFlash(sender, PSTR("<button type=\"submit\">SAVE</button>"));
+  Supla::sendFlash(sender, PSTR("<button type=\"submit\">" S_SAVE_BUTTON "</button>"));
   form.end();
 }
 
@@ -245,17 +246,17 @@ void SettingsPage::send(Supla::WebSender* sender) {
   link.attr("href", getUrl()).attr("class", "wide-link");
   link.body([&]() {
     switch (kind) {
-      case SettingsPageKind::Wifi: Supla::sendFlash(sender, PSTR("Wi-Fi Settings")); break;
+      case SettingsPageKind::Wifi: Supla::sendFlash(sender, PSTR(S_WIFI_SETTINGS)); break;
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-      case SettingsPageKind::Ethernet: Supla::sendFlash(sender, PSTR("Ethernet Settings")); break;
+      case SettingsPageKind::Ethernet: Supla::sendFlash(sender, PSTR(S_ETHERNET_SETTINGS)); break;
 #endif
-      case SettingsPageKind::Supla: Supla::sendFlash(sender, PSTR("Supla Settings")); break;
+      case SettingsPageKind::Supla: Supla::sendFlash(sender, PSTR(S_SUPLA_SETTINGS)); break;
 #ifdef SUPLA_MQTT
       case SettingsPageKind::Mqtt: break;
 #endif
-      case SettingsPageKind::Additional: Supla::sendFlash(sender, PSTR("Additional Settings")); break;
+      case SettingsPageKind::Additional: Supla::sendFlash(sender, PSTR(S_ADDITIONAL_SETTINGS)); break;
       case SettingsPageKind::Hvac: Supla::sendFlash(sender, PSTR("HVAC")); break;
-      case SettingsPageKind::Gpio: Supla::sendFlash(sender, PSTR("GPIO Functions")); break;
+      case SettingsPageKind::Gpio: Supla::sendFlash(sender, PSTR(S_GPIO_FUNCTIONS)); break;
       case SettingsPageKind::General: break;
     }
   });
