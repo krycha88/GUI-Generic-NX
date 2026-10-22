@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "AdcPin.h"
+#include "../language/language.h"
 #ifdef SUPLA_ADC
 #include <math.h>
 #include <float.h>
@@ -117,7 +118,7 @@ void load() {
   if (size < 2 || size > int(sizeof(data)) ||
       !cfg->getBlob("adcCfg1", reinterpret_cast<char *>(data), size) ||
       data[0] != 1 || data[1] > maxInputs || static_cast<size_t>(size) != 2 + data[1] * recordSize) {
-    WebMessage::error("Invalid ADC configuration; defaults used");
+    WebMessage::error(PSTR(S_ADC_ERR_DEFAULTS));
     dirty = true;
     return;
   }
@@ -131,7 +132,7 @@ void load() {
     s.interval = readInt(p, 4); s.samples = *p++; s.clamp = *p++;
     if (!record.id || record.id > maxInputs || find(record.id, records) || !validSettings(s)) {
       records.clear();
-      WebMessage::error("Invalid ADC configuration; defaults used");
+      WebMessage::error(PSTR(S_ADC_ERR_DEFAULTS));
       dirty = true;
       return;
     }
@@ -175,7 +176,7 @@ bool save() {
   if (records.empty()) {
     if (cfg->getBlobSize("adcCfg1") <= 0) { dirty = false; return true; }
     if (!cfg->eraseKey("adcCfg1")) {
-      WebMessage::error("Failed to remove ADC configuration");
+      WebMessage::error(PSTR(S_ADC_ERR_REMOVE));
       return false;
     }
     cfg->saveWithDelay(5000);
@@ -192,7 +193,7 @@ bool save() {
     writeInt(p, s.interval, 4); *p++ = s.samples; *p++ = s.clamp;
   }
   if (!cfg || !cfg->setBlob("adcCfg1", reinterpret_cast<const char *>(data), p - data)) {
-    WebMessage::error("Failed to save ADC configuration");
+    WebMessage::error(PSTR(S_ADC_ERR_SAVE));
     return false;
   }
   cfg->saveWithDelay(5000);
@@ -246,7 +247,7 @@ void begin(const ChannelConfig &ch) {
   if (!validPin(ch.gpio) || ch.suplaChannelNumber < BASE_KPOP ||
       ch.suplaChannelNumber >= BASE_RGBW ||
       !isSuplaChannelRangeAvailable(ch.suplaChannelNumber, 1, &ch)) {
-    WebMessage::error("Invalid ADC GPIO or conflicting SUPLA channel");
+    WebMessage::error(PSTR(S_ADC_ERR_GPIO));
     return;
   }
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -258,7 +259,7 @@ void begin(const ChannelConfig &ch) {
   auto record = find(ch.group, records);
   if (record && !record->sensor) {
     record->sensor = new (std::nothrow) Sensor(ch, record->settings);
-    if (!record->sensor) WebMessage::error("Insufficient memory for ADC input");
+    if (!record->sensor) WebMessage::error(PSTR(S_ADC_ERR_MEM_INPUT));
   }
 }
 
@@ -286,27 +287,25 @@ void send(Supla::WebSender *sender) {
     const auto record = find(ch.group, records);
     if (!record) continue;
     char text[192];
-    snprintf(text, sizeof(text), "<div class='box' id='gpio-%d'><h3>ADC Pin GPIO %d</h3><h4>Measurement</h4>", ch.gpio, ch.gpio);
+    snprintf(text, sizeof(text), "<div class='box' id='gpio-%d'><h3>ADC Pin GPIO %d</h3><h4>" S_ADC_MEASUREMENT "</h4>", ch.gpio, ch.gpio);
     sender->send(text);
     sendReading(sender, ch.suplaChannelNumber);
     const auto &s = record->settings;
     const double values[] = {double(s.interval), double(s.samples), double(s.adc1), s.value1, double(s.adc2), s.value2, double(s.clamp)};
-    const char *labels[] = {"Measurement interval (ms)", "Samples per measurement", "Raw ADC reading", "Output value at point 1", "Raw ADC reading", "Output value at point 2", "Outside calibration range"};
+    const char *labels[] = {S_ADC_INTERVAL, S_ADC_SAMPLES, S_ADC_RAW, S_ADC_OUT1, S_ADC_RAW, S_ADC_OUT2, S_ADC_OUTSIDE};
     for (uint8_t field = 0; field < 7; ++field) {
       if (field == 2) Supla::sendFlash(sender, PSTR(
-          "<h4>Calibration - point 1</h4>"
-          "<p>Set two different ADC readings and their corresponding output values. "
-          "The output is calculated on a straight line between these points. "
-          "Use the current reading to capture ADC, then enter the known value.</p>"));
-      if (field == 4) sender->send("<h4>Calibration - point 2</h4>");
-      if (field == 6) sender->send("<h4>Output range</h4>");
+          "<h4>" S_ADC_POINT1 "</h4>"
+          "<p>" S_ADC_CAL_HINT "</p>"));
+      if (field == 4) Supla::sendFlash(sender, PSTR("<h4>" S_ADC_POINT2 "</h4>"));
+      if (field == 6) Supla::sendFlash(sender, PSTR("<h4>" S_ADC_OUTPUT_RANGE "</h4>"));
       char name[20];
       snprintf(name, sizeof(name), "adc%u_%u", ch.group, field);
       sender->labeledField(name, labels[field], [&]() {
         if (field == 6) {
           sender->selectInput(name, name, [&]() {
-            sender->selectOption(0, "Allow values beyond endpoints", !s.clamp);
-            sender->selectOption(1, "Limit to endpoint values", s.clamp);
+            selectOptionP(sender, 0, PSTR(S_ADC_ALLOW_BEYOND), !s.clamp);
+            selectOptionP(sender, 1, PSTR(S_ADC_LIMIT), s.clamp);
           });
         } else {
           snprintf(text, sizeof(text), "<input type='number' step='%s' name='%s' id='%s' value='%.9g'>", field == 3 || field == 5 ? "any" : "1", name, name, values[field]);
@@ -315,11 +314,10 @@ void send(Supla::WebSender *sender) {
       }, field == 3 || field == 5 ? "form-field adc-captured-value" : "form-field");
       if (field == 2 || field == 4) {
         snprintf(text, sizeof(text), "adcCapture(%u,%u)", ch.group, field);
-        sender->tag("button").attr("type", "button").attr("onclick", text).body("Use current ADC reading");
+        sender->tag("button").attr("type", "button").attr("onclick", text).body(flashText(sender, PSTR(S_ADC_USE_CURRENT)));
       }
       if (field == 6) Supla::sendFlash(sender, PSTR(
-          "<p>Example: for output values 0 and 100, limiting keeps the result "
-          "between 0 and 100. Allowing values beyond endpoints can give results below 0 or above 100.</p>"));
+          "<p>" S_ADC_RANGE_HINT "</p>"));
     }
     sender->send("</div>");
   }
@@ -339,7 +337,7 @@ bool handle(const char *key, const char *value) {
     if (records.empty()) { invalid = true; return true; }
     pending.reset(new (std::nothrow) Settings[records.size()]);
     if (!pending) {
-      WebMessage::error("Insufficient memory for ADC settings");
+      WebMessage::error(PSTR(S_ADC_ERR_MEM_SETTINGS));
       invalid = true;
       return true;
     }
@@ -375,14 +373,14 @@ void finish() {
   if (!pending && !invalid) return;
   if (pending)
     for (size_t i = 0; i < records.size(); ++i) invalid |= !validSettings(pending[i]);
-  if (invalid) WebMessage::error("Invalid ADC calibration, interval or sample count");
+  if (invalid) WebMessage::error(PSTR(S_ADC_ERR_INVALID));
   else {
     for (size_t i = 0; i < records.size(); ++i) std::swap(records[i].settings, pending[i]);
     dirty = true;
     if (save()) {
       for (auto &record : records)
         if (record.sensor) record.sensor->applySettings(record.settings);
-      WebMessage::info("ADC settings saved");
+      WebMessage::info(PSTR(S_ADC_SAVED));
     } else
       for (size_t i = 0; i < records.size(); ++i) std::swap(records[i].settings, pending[i]);
   }

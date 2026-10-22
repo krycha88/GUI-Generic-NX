@@ -5,6 +5,8 @@
 
 #ifdef SUPLA_BUTTON
 #include "../device/device_types.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/storage.h>
@@ -23,14 +25,14 @@ class ConfigGestureSettings : public Supla::HtmlElement {
     uint8_t hold = 0;
     auto cfg = Supla::Storage::ConfigInstance();
     if (cfg) cfg->getUInt8("cfg_hold", &hold);
-    sender->labeledField("cfg_hold", "Enter configuration mode", [&]() {
+    labeledFieldP(sender, "cfg_hold", PSTR(S_ENTER_CONFIG_MODE), [&]() {
       sender->selectInput("cfg_hold", "cfg_hold", [&]() {
-        sender->selectOption(0, "10 clicks (default)", hold != 1);
-        sender->selectOption(1, "Hold for 5 seconds", hold == 1);
+        selectOptionP(sender, 0, PSTR(S_10_CLICKS), hold != 1);
+        selectOptionP(sender, 1, PSTR(S_HOLD_5S), hold == 1);
       });
     });
 #ifdef SUPLA_DISPLAY
-    sender->send("<p>Applies to buttons with config mode enabled. Display panel buttons on expanders also support the 10-click gesture. For other display panel buttons, enter configuration mode from the display menu. Save and restart to apply.</p>");
+    Supla::sendFlash(sender, PSTR("<p>" S_GESTURE_HINT "</p>"));
 #endif
   }
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include "HLWCalibrationParameters.h"
 
 namespace Supla {
@@ -15,7 +16,7 @@ HLWCalibrationParameters::~HLWCalibrationParameters() {
 
 void HLWCalibrationParameters::send(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
-      "CALIBRATE ENERGY"
+      S_CALIBRATE_ENERGY_BTN
       "</button>"));
 }
 
@@ -30,7 +31,7 @@ void HLWCalibrationParameters::sendCustom(Supla::WebSender *sender) {
   // ===== POWER =====
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char pKey[] = "hlw_power";
-  sender->sendLabelFor(pKey, "Reference power (W)");
+  labelForP(sender, pKey, PSTR(S_REF_POWER));
   Supla::sendFlash(sender, PSTR("<input type='number' "));
   sender->sendNameAndId(pKey);
   Supla::sendFlash(sender, PSTR(">"));
@@ -39,14 +40,14 @@ void HLWCalibrationParameters::sendCustom(Supla::WebSender *sender) {
   // ===== VOLTAGE =====
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char vKey[] = "hlw_voltage";
-  sender->sendLabelFor(vKey, "Reference voltage (V)");
+  labelForP(sender, vKey, PSTR(S_REF_VOLTAGE));
   Supla::sendFlash(sender, PSTR("<input type='number' "));
   sender->sendNameAndId(vKey);
   Supla::sendFlash(sender, PSTR(">"));
   Supla::sendFlash(sender, PSTR("</div>"));
 
   // ===== BUTTON =====
-  Supla::sendFlash(sender, PSTR("<button type='submit'>Calibrate</button>"));
+  Supla::sendFlash(sender, PSTR("<button type='submit'>" S_CALIBRATE "</button>"));
 
   Supla::sendFlash(sender, PSTR("</form>"));
   Supla::sendFlash(sender, PSTR("</div>"));

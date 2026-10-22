@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../network/flash_web.h"
+#include "../language/language.h"
 
 #include "template_board.h"
 #ifdef SUPLA_ADC
@@ -549,8 +550,8 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     return false;
   };
   if (count != kGpioSlots) {
-    char message[64];
-    snprintf(message, sizeof(message), "GPIO template has %u slots; firmware requires %u", count, kGpioSlots);
+    char message[96];
+    SUPLA_WEB_SNPRINTF(message, sizeof(message), S_TPL_SLOTS_FMT, count, kGpioSlots);
     return fail(message);
   }
   for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
@@ -565,7 +566,7 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     if (id == NewNone || id == NewUsers) continue;
 #ifndef SUPLA_SECOND_I2C
     if (id == NewI2CSCL2 || id == NewI2CSDA2)
-      return fail("GPIO template requires firmware with a second I2C bus");
+      return fail(PSTR(S_TPL_SECOND_I2C));
 #endif
     const int gpio = getGPIO(slot);
     bool available = false;
@@ -577,10 +578,10 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 #endif
 #ifdef SUPLA_TFT_ILI9341
     if (!TftIli9341::validGpio(function.type, gpio) ||
-        !TftIli9341::gpioRoleAvailable(function.type, gpio)) return fail("Invalid or occupied TFT GPIO");
+        !TftIli9341::gpioRoleAvailable(function.type, gpio)) return fail(PSTR(S_TPL_TFT_GPIO));
 #endif
 #ifdef SUPLA_ADC
-    if (function.type == CHANNEL_ADC && !Adc::validPin(gpio)) return fail("Invalid ADC GPIO");
+    if (function.type == CHANNEL_ADC && !Adc::validPin(gpio)) return fail(PSTR(S_TPL_ADC_GPIO));
 #endif
     if (!available || lanPinFunction(gpio) || !function.name ||
         function.type == CHANNEL_BUTTON_RESISTOR_LADDER || config.channelCount >= MAX_CHANNELS)
@@ -603,21 +604,21 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       channel.suplaChannelNumber = getReservedChannelSpan(function.type) > 1 ?
           findFreeSensorChannel(function.base, getReservedChannelSpan(function.type)) :
           findLowestFreeSuplaChannel(function.base);
-    if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return fail("No free SUPLA channel for GPIO template");
+    if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return fail(PSTR(S_TPL_NO_CHANNEL));
     ++config.channelCount;
   }
   for (uint8_t i = 0; i < previous.channelCount; ++i) {
     const auto type = previous.channels[i].type;
     if (type != CHANNEL_I2C_SDA && type != CHANNEL_I2C_SCL) continue;
     if (previous.i2cSensorCount && getChannelGpio(type, previous.channels[i].group) != previous.channels[i].gpio)
-      return fail("GPIO import changes I2C pins used by configured sensors");
+      return fail(PSTR(S_TPL_I2C_PINS));
   }
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &a = config.channels[i];
     const auto fa = getFunctionByType(a.type);
     if (fa.base == BASE_NONE) continue;
     const uint16_t end = static_cast<uint16_t>(a.suplaChannelNumber) + getReservedChannelSpan(a.type);
-    if (end > SUPLA_CHANNELMAXCOUNT) return fail("GPIO channel range exceeds SUPLA limit");
+    if (end > SUPLA_CHANNELMAXCOUNT) return fail(PSTR(S_TPL_RANGE));
     for (uint8_t j = 0; j < i; ++j) {
       const auto &b = config.channels[j];
       const auto fb = getFunctionByType(b.type);
@@ -625,7 +626,7 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       const uint16_t otherEnd = static_cast<uint16_t>(b.suplaChannelNumber) + getReservedChannelSpan(b.type);
       if (a.suplaChannelNumber >= otherEnd || b.suplaChannelNumber >= end) continue;
       if (!(fa.grouped && fb.grouped && fa.base == fb.base && a.group && a.group == b.group &&
-            a.suplaChannelNumber == b.suplaChannelNumber)) return fail("GPIO template has overlapping SUPLA channels");
+            a.suplaChannelNumber == b.suplaChannelNumber)) return fail(PSTR(S_TPL_OVERLAP));
     }
   }
   return true;
@@ -635,13 +636,13 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 void TemplateParameter::applyTemplateToChannels(const char *board) {
 #ifdef SUPLA_ADC
   if (!Adc::importJson(board, false)) {
-    WebMessage::error("Invalid ADC template settings");
+    WebMessage::error(PSTR(S_TPL_ADC_SETTINGS));
     return;
   }
 #endif
 #ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::isJsonRestartPending()) {
-    WebMessage::error("Configuration restart pending");
+    WebMessage::error(PSTR(S_RESTART_PENDING));
     return;
   }
 #endif
@@ -649,7 +650,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #ifdef SUPLA_IO_EXPANDER
     Supla::IoExpander::importJson(board);
 #else
-    WebMessage::error("GPIO expander support is not enabled in this firmware");
+    WebMessage::error(PSTR(S_TPL_NO_EXPANDERS));
 #endif
     return;
   }
@@ -664,7 +665,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   gpioStart += 8;  // skip '"GPIO":['
   const char *gpioEnd = strchr(gpioStart, ']');
   if (!gpioEnd) {
-    WebMessage::error("Invalid GPIO array");
+    WebMessage::error(PSTR(S_TPL_BAD_GPIO));
     return;
   }
 
@@ -672,7 +673,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   Supla::Lan::Settings lanSettings = Supla::Lan::load();
   bool lanPresent = false;
   if (!Supla::Lan::parseTemplate(board, &lanSettings, &lanPresent)) {
-    WebMessage::error("Invalid LAN template settings");
+    WebMessage::error(PSTR(S_TPL_BAD_LAN));
     return;
   }
   size_t lanSlot = 0;
@@ -686,19 +687,19 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     btnAdc += 8;
     btnAdc += strspn(btnAdc, " \t\r\n");
     if (*btnAdc++ != ':') {
-      WebMessage::error("Invalid BTNADC array");
+      WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
       return;
     }
     btnAdc += strspn(btnAdc, " \t\r\n");
     if (*btnAdc++ != '[') {
-      WebMessage::error("Invalid BTNADC array");
+      WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
       return;
     }
     for (;;) {
       char *end = nullptr;
       const long value = strtol(btnAdc, &end, 10);
       if (end == btnAdc || value < 0 || value > 4095 || btnAdcCount >= MAX_LADDER_BUTTONS) {
-        WebMessage::error("Invalid BTNADC values or button count");
+        WebMessage::error(PSTR(S_TPL_BAD_BTNADC_VALUES));
         return;
       }
       btnAdcValues[btnAdcCount++] = static_cast<uint16_t>(value);
@@ -706,7 +707,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       if (*btnAdc == ']')
         break;
       if (*btnAdc++ != ',') {
-        WebMessage::error("Invalid BTNADC array");
+        WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
         return;
       }
     }
@@ -749,17 +750,17 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     char *end = nullptr;
     const long function = strtol(pwmStart, &end, 10);
     if (end == pwmStart) {
-      WebMessage::error("Invalid GPIO array");
+      WebMessage::error(PSTR(S_TPL_BAD_GPIO));
       return;
     }
     end += strspn(end, " \t\r\n");
     if (end != gpioEnd && *end != ',') {
-      WebMessage::error("Invalid GPIO array");
+      WebMessage::error(PSTR(S_TPL_BAD_GPIO));
       return;
     }
     if (lanSlot < kGpioSlots && function != NewNone && function != NewUsers &&
         Supla::Lan::pinFunction(getGPIO(lanSlot), lanSettings)) {
-      WebMessage::error("Template assigns a channel to an Ethernet GPIO");
+      WebMessage::error(PSTR(S_TPL_ETH_GPIO));
       return;
     }
     ++lanSlot;
@@ -778,7 +779,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       ++pwmCount;
 #ifdef SUPLA_ADC
     if (pwm == NewAdcPin && !Adc::validPin(getGPIO(adcSlot))) {
-      WebMessage::error("ADC template requires an ADC input (ADC1 on ESP32)");
+      WebMessage::error(PSTR(S_TPL_ADC_INPUT));
       return;
     }
     ++adcSlot;
@@ -817,7 +818,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     const bool lanReserved = lanPinFunction(ladderGpio) != nullptr;
 #endif
     if (ladderCount != 1 || !available || lanReserved) {
-      WebMessage::error("BTNADC requires exactly one available resistor ladder GPIO");
+      WebMessage::error(PSTR(S_TPL_BTNADC_GPIO));
       return;
     }
   }
@@ -825,7 +826,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
   if (lanPresent && !Supla::Lan::save(lanSettings)) {
-    WebMessage::error("Could not save LAN template settings");
+    WebMessage::error(PSTR(S_TPL_LAN_SAVE));
     return;
   }
 #endif
@@ -1015,7 +1016,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       break;
     }
     if (!configured) {
-      WebMessage::error("Failed to configure BTNADC");
+      WebMessage::error(PSTR(S_TPL_BTNADC_FAILED));
       return;
     }
   }
@@ -1023,7 +1024,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
 #ifdef SUPLA_ADC
   if (!Adc::importJson(board, true)) {
-    WebMessage::error("ADC settings do not match template GPIO assignments");
+    WebMessage::error(PSTR(S_TPL_ADC_MISMATCH));
     return;
   }
   if (!Adc::syncAndSave()) return;
@@ -1037,7 +1038,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     WebMessage::info(msg);
   }
   else {
-    WebMessage::success("Template applied");
+    WebMessage::success(PSTR(S_TPL_APPLIED));
   }
 
   SUPLA_LOG_INFO("[TPL] DONE, channels=%u", config.channelCount);
@@ -1207,15 +1208,15 @@ int TemplateParameter::convertOldToNew(int oldId) {
 void TemplateParameter::send(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools' onsubmit='"
       "try{var t=this.elements.applyTemplateToChannels;t.value=JSON.stringify(JSON.parse(t.value));}"
-      "catch(e){alert(\"Invalid template JSON: \"+e.message);return false;}'>"));
+      "catch(e){alert(\"" S_TPL_INVALID_JSON ": \"+e.message);return false;}'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
 #ifdef SUPLA_IO_EXPANDER
-  Supla::sendFlash(sender, PSTR("<h3>Template Import: GPIO or EXPANDERS JSON</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>" S_TPL_IMPORT_JSON "</h3>"));
 #else
-  Supla::sendFlash(sender, PSTR("<h3>Template Import</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>" S_TPL_IMPORT "</h3>"));
 #endif
 
-  Supla::sendFlash(sender, PSTR("<p style='margin:4px 0 8px 0;'>Templates list: "
+  Supla::sendFlash(sender, PSTR("<p style='margin:4px 0 8px 0;'>" S_TPL_LIST ": "
       "<a href=\"https://templates.blakadder.com/\" "
       "target=\"_blank\" "
       "style=\"color:#007bff; text-decoration:underline;\">"
@@ -1228,20 +1229,20 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "rows=\"6\" "
       "style=\"width:100%; font-family:monospace;\" "
 #ifdef SUPLA_IO_EXPANDER
-      "placeholder='Example: {\"NAME\":\"Device\",\"GPIO\":[...],\"EXPANDERS\":[...]}'>"));
+      "placeholder='" S_EXAMPLE ": {\"NAME\":\"Device\",\"GPIO\":[...],\"EXPANDERS\":[...]}'>"));
 #else
-      "placeholder='Example: {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
+      "placeholder='" S_EXAMPLE ": {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 #endif
 
   Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("<h3>Current Template</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
+  Supla::sendFlash(sender, PSTR("<h3>" S_TPL_CURRENT "</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
   const bool unsupported = sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
   if (unsupported) {
     sender->tag("div").attr("class", "info")
-        .body("Some configured channels are not supported by the Tasmota template format");
+        .body(flashText(sender, PSTR(S_TPL_UNSUPPORTED)));
   }
-  Supla::sendFlash(sender, PSTR("<button type='submit'>Apply template</button></div></form>"));
+  Supla::sendFlash(sender, PSTR("<button type='submit'>" S_TPL_APPLY "</button></div></form>"));
 
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
@@ -1249,7 +1250,7 @@ bool TemplateParameter::handleResponse(const char *key, const char *value) {
     return false;
 
   if (!value || strlen(value) == 0) {
-    WebMessage::error("Template JSON was not received or is empty");
+    WebMessage::error(PSTR(S_TPL_EMPTY));
     return true;
   }
 

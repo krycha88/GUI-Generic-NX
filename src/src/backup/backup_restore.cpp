@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "backup_restore.h"
+#include "../language/language.h"
 #include "../sensor/distance_sensor_parameter.h"
 #ifdef SUPLA_DISTANCE_SENSOR
 #include <supla/sensor/general_purpose_measurement.h>
@@ -211,18 +212,18 @@ BackupRestore::BackupRestore(Supla::EspWebServerAuth *webServer)
 void BackupRestore::sendSection(Supla::WebSender *sender) {
   auto box = sender->tag("div");
   box.attr("class", "box").body([&]() {
-    sender->tag("h3").body("Backup / Restore");
-    sender->tag("p").body("Backup contains the device configuration, including credentials.");
+    sender->tag("h3").body(flashText(sender, PSTR(S_BACKUP_RESTORE)));
+    sender->tag("p").body(flashText(sender, PSTR(S_BACKUP_HINT)));
     auto download = sender->tag("form");
     download.attr("method", "GET").attr("action", "/backup/download").body([&]() {
-      sender->tag("button").attr("type", "submit").body("Download backup");
+      sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_BACKUP_DOWNLOAD)));
     });
     auto form = sender->tag("form");
     form.attr("method", "POST").attr("action", "/backup/restore")
         .attr("enctype", "multipart/form-data").attr("style", "margin-top: 12px").body([&]() {
           sender->voidTag("input").attr("type", "file").attr("name", "backup")
               .attr("accept", ".tar").attrIf("required", true);
-          sender->tag("button").attr("type", "submit").body("Restore");
+          sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_RESTORE)));
         });
   });
 }
@@ -275,10 +276,10 @@ void BackupRestore::download() {
     return;
   auto *nativeServer = server->getServerPtr();
   if (!LittleFS.begin()) {
-    WebMessage::error("Backup mount failed");
+    WebMessage::error(PSTR(S_BACKUP_MOUNT_FAILED));
   } else {
     if (!LittleFS.exists(kConfigFile)) {
-      WebMessage::error("Backup open failed");
+      WebMessage::error(PSTR(S_BACKUP_OPEN_FAILED));
     } else {
       nativeServer->sendHeader("Content-Disposition", "attachment; filename=GUI-Generic-NX-backup.tar");
       nativeServer->setContentLength(CONTENT_LENGTH_UNKNOWN);
@@ -339,7 +340,7 @@ void BackupRestore::upload() {
       uploadFailed = !uploadAuthorized || !hasArchiveExtension(input.filename.c_str());
 #ifdef SUPLA_IO_EXPANDER
       if (Supla::IoExpander::isJsonRestartPending()) {
-        WebMessage::error("Configuration restart pending");
+        WebMessage::error(PSTR(S_RESTART_PENDING));
         uploadFailed = true;
       }
 #endif
@@ -390,10 +391,10 @@ void BackupRestore::upload() {
         }
       }
       if (restored) {
-        WebMessage::success("Configuration restored. Rebooting...", true, "/tools");
+        WebMessage::success(PSTR(S_RESTORED), true, "/tools");
         SuplaDevice.scheduleSoftRestart(5000);
       } else {
-        WebMessage::error("Configuration restore failed");
+        WebMessage::error(PSTR(S_RESTORE_FAILED));
       }
       uploadStarted = false;
       break;

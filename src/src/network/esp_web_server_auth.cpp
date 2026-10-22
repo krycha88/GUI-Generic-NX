@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "esp_web_server_auth.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 #include "custom_html_element.h"
 
 #include "../html/custom_html_generator.h"
@@ -124,7 +126,7 @@ void EspWebServerAuth::postHandlerAuth() {
     if (srv->hasArg("rbt") && ::stringToUInt(srv->arg("rbt").c_str()) != 0 &&
         srv->hasArg("sid") && srv->hasArg("wpw") &&
         srv->hasArg("svr") && srv->hasArg("eml")) {
-      srv->send(200, "text/html", "<div id=\"msg\">Data saved</div>");
+      srv->send(200, "text/html", "<div id=\"msg\">" S_DATA_SAVED "</div>");
       return;
     }
     instance->getServerPtr()->sendHeader("Location", "/", true);
@@ -151,7 +153,7 @@ bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
     if (reboot == 2) SuplaDevice.scheduleSoftRestart(2500);
     else if (reboot) SuplaDevice.scheduleSoftRestart(1000);
   }
-  if (page) WebMessage::success("Settings saved");
+  if (page) WebMessage::success(PSTR(S_SETTINGS_SAVED));
   else dataSaved = true;
   return true;
 }

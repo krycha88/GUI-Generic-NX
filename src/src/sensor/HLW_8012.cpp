@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "../network/flash_web.h"
+#include "../language/language.h"
 /*
   Copyright (C) krycha88
 
@@ -275,15 +276,15 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
 
 void HLW_8012::send(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
-      "CALIBRATE ENERGY"
+      S_CALIBRATE_ENERGY_BTN
       "</button>"));
 }
 
 void HLW_8012::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  Supla::sendFlash(sender, PSTR("<h3>HLW8012 / BL0937 calibration</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>HLW8012 / BL0937 " S_CALIBRATION_LC "</h3>"));
 
-  Supla::sendFlash(sender, PSTR("<p>Connect stable load (e.g. 60W / 100W / 1000W) before calibration</p>"));
+  Supla::sendFlash(sender, PSTR("<p>" S_HLW_LOAD_HINT "</p>"));
 
   // ===== CURRENT VALUES =====
 
@@ -291,15 +292,15 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("<p style=\"margin:12px 0;\"><small>"));
 
-  Supla::sendFlash(sender, PSTR("Current: "));
+  Supla::sendFlash(sender, PSTR(S_CURRENT ": "));
   dtostrf(currentMultiplier, 1, 0, buf);
   sender->send(buf);
 
-  Supla::sendFlash(sender, PSTR(" | Voltage: "));
+  Supla::sendFlash(sender, PSTR(" | " S_VOLTAGE ": "));
   dtostrf(voltageMultiplier, 1, 0, buf);
   sender->send(buf);
 
-  Supla::sendFlash(sender, PSTR(" | Power: "));
+  Supla::sendFlash(sender, PSTR(" | " S_POWER ": "));
   dtostrf(powerMultiplier, 1, 0, buf);
   sender->send(buf);
 
@@ -312,7 +313,7 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
   // POWER
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char pKey[] = "hlw_power";
-  sender->sendLabelFor(pKey, "Reference power (W)");
+  labelForP(sender, pKey, PSTR(S_REF_POWER));
   Supla::sendFlash(sender, PSTR("<input type='number' min='1' "));
   sender->sendNameAndId(pKey);
   Supla::sendFlash(sender, PSTR(" required>"));
@@ -321,7 +322,7 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
   // VOLTAGE
   Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
   const char vKey[] = "hlw_voltage";
-  sender->sendLabelFor(vKey, "Reference voltage (V)");
+  labelForP(sender, vKey, PSTR(S_REF_VOLTAGE));
   Supla::sendFlash(sender, PSTR("<input type='number' min='100' "));
   sender->sendNameAndId(vKey);
   Supla::sendFlash(sender, PSTR(" value='230' required>"));
@@ -329,7 +330,7 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("<button type='submit' name='hlw_apply' value='1' "
       "class='btn btn-primary'>"
-      "Calibrate"
+      S_CALIBRATE
       "</button>"));
 
   Supla::sendFlash(sender, PSTR("</form>"));
@@ -344,7 +345,7 @@ bool HLW_8012::handleResponse(const char *key, const char *value) {
     power = atof(value);
 
     if (power > 0)
-      WebMessage::info("Reference power set");
+      WebMessage::info(PSTR(S_HLW_REF_POWER_SET));
 
     return true;
   }
@@ -353,24 +354,24 @@ bool HLW_8012::handleResponse(const char *key, const char *value) {
     voltage = atof(value);
 
     if (voltage > 0)
-      WebMessage::info("Reference voltage set");
+      WebMessage::info(PSTR(S_HLW_REF_VOLTAGE_SET));
 
     return true;
   }
 
   if (!strcmp(key, "hlw_apply")) {
     if (power <= 0 || voltage <= 0) {
-      WebMessage::error("Invalid calibration values");
+      WebMessage::error(PSTR(S_HLW_INVALID));
       return true;
     }
 
-    WebMessage::info("Starting calibration...");
+    WebMessage::info(PSTR(S_HLW_STARTING));
 
     if (!calibrate(power, voltage)) {
-      WebMessage::error("Calibration failed");
+      WebMessage::error(PSTR(S_HLW_FAILED));
     }
     else {
-      WebMessage::success("Calibration completed");
+      WebMessage::success(PSTR(S_HLW_DONE));
     }
 
     return true;

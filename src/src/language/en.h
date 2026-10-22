@@ -1067,3 +1067,571 @@
 #ifndef S_USER_NAME
 #define S_USER_NAME "User name"
 #endif
+
+// Direct Links
+#ifndef S_DL_INVALID_URL
+#define S_DL_INVALID_URL "Invalid URL"
+#endif
+#ifndef S_DL_NO_RAM_HTTPS
+#define S_DL_NO_RAM_HTTPS "Insufficient RAM for HTTPS"
+#endif
+#ifndef S_DL_NO_RAM_TLS
+#define S_DL_NO_RAM_TLS "Insufficient RAM for TLS negotiation"
+#endif
+#ifndef S_DL_WAIT_TIME
+#define S_DL_WAIT_TIME "Waiting for SUPLA time sync"
+#endif
+#ifndef S_DL_CONN_ERROR
+#define S_DL_CONN_ERROR "Connection / TLS error"
+#endif
+#ifndef S_DL_REQ_TOO_LONG
+#define S_DL_REQ_TOO_LONG "Request too long"
+#endif
+#ifndef S_DL_READING
+#define S_DL_READING "Reading"
+#endif
+#ifndef S_DL_INVALID_JSON
+#define S_DL_INVALID_JSON "Invalid JSON / measurement"
+#endif
+#ifndef S_DL_SOURCE_OFFLINE
+#define S_DL_SOURCE_OFFLINE "Source offline"
+#endif
+#ifndef S_DL_JSON_TOO_BIG
+#define S_DL_JSON_TOO_BIG "Invalid or oversized JSON"
+#endif
+#ifndef S_DL_HEADERS_TOO_LARGE
+#define S_DL_HEADERS_TOO_LARGE "HTTP headers too large"
+#endif
+#ifndef S_DL_BAD_CHUNKED
+#define S_DL_BAD_CHUNKED "Invalid chunked HTTP response"
+#endif
+#ifndef S_DL_EXPECTED_200
+#define S_DL_EXPECTED_200 "HTTP: expected 200"
+#endif
+#ifndef S_DL_AMBIGUOUS
+#define S_DL_AMBIGUOUS "Ambiguous HTTP response"
+#endif
+#ifndef S_DL_EMPTY
+#define S_DL_EMPTY "Empty response"
+#endif
+#ifndef S_DL_BAD_LENGTH
+#define S_DL_BAD_LENGTH "Invalid HTTP content length"
+#endif
+#ifndef S_DL_BAD_ENCODING
+#define S_DL_BAD_ENCODING "Unsupported HTTP transfer encoding"
+#endif
+#ifndef S_DL_COMPRESSION
+#define S_DL_COMPRESSION "Unsupported compression"
+#endif
+#ifndef S_DL_OUTDATED
+#define S_DL_OUTDATED "Measurement outdated"
+#endif
+#ifndef S_DL_NO_NETWORK
+#define S_DL_NO_NETWORK "Network unavailable"
+#endif
+#ifndef S_DL_TIMEOUT
+#define S_DL_TIMEOUT "Response timeout"
+#endif
+#ifndef S_DL_INCOMPLETE
+#define S_DL_INCOMPLETE "Incomplete HTTP response"
+#endif
+#ifndef S_DL_SENSORS
+#define S_DL_SENSORS "Direct Link Sensors"
+#endif
+#ifndef S_DL_CHANGES_HINT
+#define S_DL_CHANGES_HINT "Changes require saving and restarting the device. An empty URL removes the entry."
+#endif
+#ifndef S_DL_HTTPS_NOVERIFY
+#define S_DL_HTTPS_NOVERIFY "HTTPS: server certificates are not verified. Use HTTP only on a trusted network."
+#endif
+#ifndef S_DL_HTTPS_CA
+#define S_DL_HTTPS_CA "HTTPS: Certum Trusted Network CA and ISRG Root X1 certificates. Use HTTP only on a trusted network."
+#endif
+#ifndef S_DL_SOURCE_FMT
+#define S_DL_SOURCE_FMT "Source %u / channel %u"
+#endif
+#ifndef S_MEASUREMENT_TYPE
+#define S_MEASUREMENT_TYPE "Measurement type"
+#endif
+#ifndef S_TEMP_HUMIDITY
+#define S_TEMP_HUMIDITY "Temperature and humidity"
+#endif
+#ifndef S_METER_1F
+#define S_METER_1F "Single-phase energy meter"
+#endif
+#ifndef S_METER_3F
+#define S_METER_3F "Three-phase energy meter"
+#endif
+#ifndef S_DISTANCE
+#define S_DISTANCE "Distance"
+#endif
+#ifndef S_DEPTH
+#define S_DEPTH "Depth"
+#endif
+#ifndef S_READ_INTERVAL
+#define S_READ_INTERVAL "Read interval (seconds)"
+#endif
+#ifndef S_STATE
+#define S_STATE "State"
+#endif
+#ifndef S_STATUS
+#define S_STATUS "Status"
+#endif
+#ifndef S_RESTART_REQUIRED_SHORT
+#define S_RESTART_REQUIRED_SHORT "Restart required"
+#endif
+#ifndef S_DL_LAST_OK_FMT
+#define S_DL_LAST_OK_FMT " / last successful reading: %lu s ago"
+#endif
+#ifndef S_DL_INVALID_SAVE
+#define S_DL_INVALID_SAVE "Direct Links: invalid data, URL, or length limit exceeded."
+#endif
+#ifndef S_DL_SAVED
+#define S_DL_SAVED "Direct Links saved. Restart the device."
+#endif
+#ifndef S_DL_SAVE_FAILED
+#define S_DL_SAVE_FAILED "Direct Links: failed to save configuration."
+#endif
+#ifndef S_DL_CHANNEL_CONFLICT
+#define S_DL_CHANNEL_CONFLICT "Channel number conflict"
+#endif
+#ifndef S_DL_NO_RAM
+#define S_DL_NO_RAM "Insufficient RAM"
+#endif
+#ifndef S_DL_NO_RAM_CHANNEL
+#define S_DL_NO_RAM_CHANNEL "Insufficient RAM for channel"
+#endif
+#ifndef S_DL_CANNOT_CREATE
+#define S_DL_CANNOT_CREATE "Cannot create channel"
+#endif
+#ifndef S_DL_WAITING
+#define S_DL_WAITING "Waiting for reading"
+#endif
+
+// ADC input
+#ifndef S_ADC_MEASUREMENT
+#define S_ADC_MEASUREMENT "Measurement"
+#endif
+#ifndef S_ADC_INTERVAL
+#define S_ADC_INTERVAL "Measurement interval (ms)"
+#endif
+#ifndef S_ADC_SAMPLES
+#define S_ADC_SAMPLES "Samples per measurement"
+#endif
+#ifndef S_ADC_RAW
+#define S_ADC_RAW "Raw ADC reading"
+#endif
+#ifndef S_ADC_OUT1
+#define S_ADC_OUT1 "Output value at point 1"
+#endif
+#ifndef S_ADC_OUT2
+#define S_ADC_OUT2 "Output value at point 2"
+#endif
+#ifndef S_ADC_OUTSIDE
+#define S_ADC_OUTSIDE "Outside calibration range"
+#endif
+#ifndef S_ADC_POINT1
+#define S_ADC_POINT1 "Calibration - point 1"
+#endif
+#ifndef S_ADC_POINT2
+#define S_ADC_POINT2 "Calibration - point 2"
+#endif
+#ifndef S_ADC_CAL_HINT
+#define S_ADC_CAL_HINT "Set two different ADC readings and their corresponding output values. The output is calculated on a straight line between these points. Use the current reading to capture ADC, then enter the known value."
+#endif
+#ifndef S_ADC_OUTPUT_RANGE
+#define S_ADC_OUTPUT_RANGE "Output range"
+#endif
+#ifndef S_ADC_ALLOW_BEYOND
+#define S_ADC_ALLOW_BEYOND "Allow values beyond endpoints"
+#endif
+#ifndef S_ADC_LIMIT
+#define S_ADC_LIMIT "Limit to endpoint values"
+#endif
+#ifndef S_ADC_USE_CURRENT
+#define S_ADC_USE_CURRENT "Use current ADC reading"
+#endif
+#ifndef S_ADC_RANGE_HINT
+#define S_ADC_RANGE_HINT "Example: for output values 0 and 100, limiting keeps the result between 0 and 100. Allowing values beyond endpoints can give results below 0 or above 100."
+#endif
+#ifndef S_ADC_ERR_DEFAULTS
+#define S_ADC_ERR_DEFAULTS "Invalid ADC configuration; defaults used"
+#endif
+#ifndef S_ADC_ERR_REMOVE
+#define S_ADC_ERR_REMOVE "Failed to remove ADC configuration"
+#endif
+#ifndef S_ADC_ERR_SAVE
+#define S_ADC_ERR_SAVE "Failed to save ADC configuration"
+#endif
+#ifndef S_ADC_ERR_GPIO
+#define S_ADC_ERR_GPIO "Invalid ADC GPIO or conflicting SUPLA channel"
+#endif
+#ifndef S_ADC_ERR_MEM_INPUT
+#define S_ADC_ERR_MEM_INPUT "Insufficient memory for ADC input"
+#endif
+#ifndef S_ADC_ERR_MEM_SETTINGS
+#define S_ADC_ERR_MEM_SETTINGS "Insufficient memory for ADC settings"
+#endif
+#ifndef S_ADC_ERR_INVALID
+#define S_ADC_ERR_INVALID "Invalid ADC calibration, interval or sample count"
+#endif
+#ifndef S_ADC_SAVED
+#define S_ADC_SAVED "ADC settings saved"
+#endif
+
+// Distance sensors
+#ifndef S_DIST_ASSIGN_TRIG
+#define S_DIST_ASSIGN_TRIG "Assign TRIG/ECHO in GPIO Functions."
+#endif
+#ifndef S_DIST_ASSIGN_I2C
+#define S_DIST_ASSIGN_I2C "Assign SDA/SCL in GPIO Functions; I2C address 0x29."
+#endif
+#ifndef S_DIST_ENABLE_I2C
+#define S_DIST_ENABLE_I2C "Enable or disable in I2C Sensors"
+#endif
+#ifndef S_TANK_LEVEL
+#define S_TANK_LEVEL "Tank Level"
+#endif
+#ifndef S_DIST_MIN
+#define S_DIST_MIN "Minimum distance [cm]"
+#endif
+#ifndef S_DIST_MAX
+#define S_DIST_MAX "Maximum distance [cm]"
+#endif
+#ifndef S_DIST_INTERVAL
+#define S_DIST_INTERVAL "Measurement interval [ms]"
+#endif
+#ifndef S_DIST_CORR_PCT
+#define S_DIST_CORR_PCT "Measurement correction [%]"
+#endif
+#ifndef S_DIST_CORR_CM
+#define S_DIST_CORR_CM "Measurement correction [cm]"
+#endif
+#ifndef S_TANK_CAL
+#define S_TANK_CAL "Tank Level calibration"
+#endif
+#ifndef S_TANK_EMPTY
+#define S_TANK_EMPTY "D0: empty tank distance [cm]"
+#endif
+#ifndef S_TANK_FULL
+#define S_TANK_FULL "D100: full tank distance [cm]"
+#endif
+#ifndef S_DIST_ERR_FORM
+#define S_DIST_ERR_FORM "Invalid or incomplete distance sensor form."
+#endif
+#ifndef S_DIST_ERR_CHECK
+#define S_DIST_ERR_CHECK "Check distance range, interval and tank calibration."
+#endif
+#ifndef S_SENSOR_SAVE_FAILED
+#define S_SENSOR_SAVE_FAILED "Cannot save sensor settings. Check GPIO configuration."
+#endif
+#ifndef S_SENSOR_SAVED_RESTART
+#define S_SENSOR_SAVED_RESTART "Sensor settings saved. Restart to apply."
+#endif
+
+// Energy calibration (HLW8012)
+#ifndef S_CALIBRATE_ENERGY_BTN
+#define S_CALIBRATE_ENERGY_BTN "CALIBRATE ENERGY"
+#endif
+#ifndef S_CALIBRATION_LC
+#define S_CALIBRATION_LC "calibration"
+#endif
+#ifndef S_HLW_LOAD_HINT
+#define S_HLW_LOAD_HINT "Connect stable load (e.g. 60W / 100W / 1000W) before calibration"
+#endif
+#ifndef S_POWER
+#define S_POWER "Power"
+#endif
+#ifndef S_REF_POWER
+#define S_REF_POWER "Reference power (W)"
+#endif
+#ifndef S_REF_VOLTAGE
+#define S_REF_VOLTAGE "Reference voltage (V)"
+#endif
+#ifndef S_CALIBRATE
+#define S_CALIBRATE "Calibrate"
+#endif
+#ifndef S_HLW_REF_POWER_SET
+#define S_HLW_REF_POWER_SET "Reference power set"
+#endif
+#ifndef S_HLW_REF_VOLTAGE_SET
+#define S_HLW_REF_VOLTAGE_SET "Reference voltage set"
+#endif
+#ifndef S_HLW_INVALID
+#define S_HLW_INVALID "Invalid calibration values"
+#endif
+#ifndef S_HLW_STARTING
+#define S_HLW_STARTING "Starting calibration..."
+#endif
+#ifndef S_HLW_FAILED
+#define S_HLW_FAILED "Calibration failed"
+#endif
+#ifndef S_HLW_DONE
+#define S_HLW_DONE "Calibration completed"
+#endif
+
+// I2C sensors and diagnostics
+#ifndef S_BME_ALTITUDE
+#define S_BME_ALTITUDE "BME280 altitude (m)"
+#endif
+#ifndef S_BME_ALTITUDE_TITLE
+#define S_BME_ALTITUDE_TITLE "Above sea level; empty = no correction"
+#endif
+#ifndef S_VL_SAVE_FAILED
+#define S_VL_SAVE_FAILED "Cannot save VL53L0X settings. Check SDA/SCL and free channels."
+#endif
+#ifndef S_VL_SAVED
+#define S_VL_SAVED "VL53L0X settings saved. Restart to apply."
+#endif
+#ifndef S_SCAN_I2C
+#define S_SCAN_I2C "Scan I2C"
+#endif
+#ifndef S_I2C_SCAN_FAILED
+#define S_I2C_SCAN_FAILED "I2C scan failed."
+#endif
+#ifndef S_SCANNING
+#define S_SCANNING "Scanning..."
+#endif
+#ifndef S_DETECTED_DEVICES
+#define S_DETECTED_DEVICES "Detected devices"
+#endif
+#ifndef S_SCAN_COMPLETE
+#define S_SCAN_COMPLETE "Scan complete"
+#endif
+#ifndef S_NO_DEVICES
+#define S_NO_DEVICES "No devices found"
+#endif
+#ifndef S_SCAN_FAILED_BEFORE
+#define S_SCAN_FAILED_BEFORE "Scan failed. Detected before error"
+#endif
+#ifndef S_UNKNOWN
+#define S_UNKNOWN "Unknown"
+#endif
+#ifndef S_I2C_TX_ERROR_FMT
+#define S_I2C_TX_ERROR_FMT "I2C %u, address 0x%02X: transmission error %u"
+#endif
+#ifndef S_ENTER_CONFIG_MODE
+#define S_ENTER_CONFIG_MODE "Enter configuration mode"
+#endif
+#ifndef S_10_CLICKS
+#define S_10_CLICKS "10 clicks (default)"
+#endif
+#ifndef S_HOLD_5S
+#define S_HOLD_5S "Hold for 5 seconds"
+#endif
+#ifndef S_GESTURE_HINT
+#define S_GESTURE_HINT "Applies to buttons with config mode enabled. Display panel buttons on expanders also support the 10-click gesture. For other display panel buttons, enter configuration mode from the display menu. Save and restart to apply."
+#endif
+
+// Firmware update
+#ifndef S_FW_UPDATE
+#define S_FW_UPDATE "Firmware update"
+#endif
+#ifndef S_OTA_UNAVAILABLE
+#define S_OTA_UNAVAILABLE "OTA unavailable: no update partition"
+#endif
+#ifndef S_ONLINE_UPDATE
+#define S_ONLINE_UPDATE "Online update"
+#endif
+#ifndef S_CHECK_UPDATE
+#define S_CHECK_UPDATE "Check update"
+#endif
+#ifndef S_UPDATE_FIRMWARE
+#define S_UPDATE_FIRMWARE "Update firmware"
+#endif
+#ifndef S_MANUAL_UPDATE
+#define S_MANUAL_UPDATE "Manual update"
+#endif
+#ifndef S_UPLOAD_FIRMWARE
+#define S_UPLOAD_FIRMWARE "Upload firmware"
+#endif
+#ifndef S_OTA_CHECK_FAILED
+#define S_OTA_CHECK_FAILED "Check failed"
+#endif
+#ifndef S_OTA_NO_UPDATES
+#define S_OTA_NO_UPDATES "No updates available"
+#endif
+#ifndef S_OTA_BUILDER
+#define S_OTA_BUILDER "Builder preparing firmware..."
+#endif
+#ifndef S_OTA_NEW
+#define S_OTA_NEW "New firmware available"
+#endif
+#ifndef S_OTA_DOWNLOADING
+#define S_OTA_DOWNLOADING "Downloading firmware..."
+#endif
+#ifndef S_OTA_NO_SPACE_STAGE2
+#define S_OTA_NO_SPACE_STAGE2 "Not enough OTA space. Installing Stage2 recovery..."
+#endif
+#ifndef S_OTA_STAGE2_OK
+#define S_OTA_STAGE2_OK "Stage2 installed. Rebooting into recovery updater..."
+#endif
+#ifndef S_OTA_STAGE2_FAILED
+#define S_OTA_STAGE2_FAILED "Stage2 installation or contract save failed"
+#endif
+#ifndef S_OTA_FAILED
+#define S_OTA_FAILED "Update failed"
+#endif
+#ifndef S_OTA_SUCCESS
+#define S_OTA_SUCCESS "Update successful. Rebooting..."
+#endif
+#ifndef S_OTA_UNKNOWN
+#define S_OTA_UNKNOWN "Unknown update status"
+#endif
+#ifndef S_OTA_UPLOADING
+#define S_OTA_UPLOADING "Uploading firmware..."
+#endif
+#ifndef S_OTA_NO_SPACE
+#define S_OTA_NO_SPACE "Not enough OTA space"
+#endif
+#ifndef S_OTA_CANNOT_BEGIN
+#define S_OTA_CANNOT_BEGIN "Cannot begin update"
+#endif
+#ifndef S_OTA_WRITE_ERROR
+#define S_OTA_WRITE_ERROR "Write error"
+#endif
+#ifndef S_OTA_CONTRACT_FAILED
+#define S_OTA_CONTRACT_FAILED "Stage2 contract save failed"
+#endif
+#ifndef S_OTA_COMPLETE
+#define S_OTA_COMPLETE "Update complete. Rebooting..."
+#endif
+#ifndef S_OTA_ABORTED
+#define S_OTA_ABORTED "Update aborted"
+#endif
+#ifndef S_OTA_UPLOADED
+#define S_OTA_UPLOADED "Firmware uploaded. Rebooting..."
+#endif
+
+// Templates
+#ifndef S_TPL_SLOTS_FMT
+#define S_TPL_SLOTS_FMT "GPIO template has %u slots; firmware requires %u"
+#endif
+#ifndef S_TPL_SECOND_I2C
+#define S_TPL_SECOND_I2C "GPIO template requires firmware with a second I2C bus"
+#endif
+#ifndef S_TPL_TFT_GPIO
+#define S_TPL_TFT_GPIO "Invalid or occupied TFT GPIO"
+#endif
+#ifndef S_TPL_ADC_GPIO
+#define S_TPL_ADC_GPIO "Invalid ADC GPIO"
+#endif
+#ifndef S_TPL_NO_CHANNEL
+#define S_TPL_NO_CHANNEL "No free SUPLA channel for GPIO template"
+#endif
+#ifndef S_TPL_I2C_PINS
+#define S_TPL_I2C_PINS "GPIO import changes I2C pins used by configured sensors"
+#endif
+#ifndef S_TPL_RANGE
+#define S_TPL_RANGE "GPIO channel range exceeds SUPLA limit"
+#endif
+#ifndef S_TPL_OVERLAP
+#define S_TPL_OVERLAP "GPIO template has overlapping SUPLA channels"
+#endif
+#ifndef S_TPL_ADC_SETTINGS
+#define S_TPL_ADC_SETTINGS "Invalid ADC template settings"
+#endif
+#ifndef S_RESTART_PENDING
+#define S_RESTART_PENDING "Configuration restart pending"
+#endif
+#ifndef S_TPL_NO_EXPANDERS
+#define S_TPL_NO_EXPANDERS "GPIO expander support is not enabled in this firmware"
+#endif
+#ifndef S_TPL_BAD_GPIO
+#define S_TPL_BAD_GPIO "Invalid GPIO array"
+#endif
+#ifndef S_TPL_BAD_LAN
+#define S_TPL_BAD_LAN "Invalid LAN template settings"
+#endif
+#ifndef S_TPL_BAD_BTNADC
+#define S_TPL_BAD_BTNADC "Invalid BTNADC array"
+#endif
+#ifndef S_TPL_BAD_BTNADC_VALUES
+#define S_TPL_BAD_BTNADC_VALUES "Invalid BTNADC values or button count"
+#endif
+#ifndef S_TPL_ETH_GPIO
+#define S_TPL_ETH_GPIO "Template assigns a channel to an Ethernet GPIO"
+#endif
+#ifndef S_TPL_ADC_INPUT
+#define S_TPL_ADC_INPUT "ADC template requires an ADC input (ADC1 on ESP32)"
+#endif
+#ifndef S_TPL_BTNADC_GPIO
+#define S_TPL_BTNADC_GPIO "BTNADC requires exactly one available resistor ladder GPIO"
+#endif
+#ifndef S_TPL_LAN_SAVE
+#define S_TPL_LAN_SAVE "Could not save LAN template settings"
+#endif
+#ifndef S_TPL_BTNADC_FAILED
+#define S_TPL_BTNADC_FAILED "Failed to configure BTNADC"
+#endif
+#ifndef S_TPL_ADC_MISMATCH
+#define S_TPL_ADC_MISMATCH "ADC settings do not match template GPIO assignments"
+#endif
+#ifndef S_TPL_APPLIED
+#define S_TPL_APPLIED "Template applied"
+#endif
+#ifndef S_TPL_INVALID_JSON
+#define S_TPL_INVALID_JSON "Invalid template JSON"
+#endif
+#ifndef S_TPL_IMPORT
+#define S_TPL_IMPORT "Template Import"
+#endif
+#ifndef S_TPL_IMPORT_JSON
+#define S_TPL_IMPORT_JSON "Template Import: GPIO or EXPANDERS JSON"
+#endif
+#ifndef S_TPL_LIST
+#define S_TPL_LIST "Templates list"
+#endif
+#ifndef S_EXAMPLE
+#define S_EXAMPLE "Example"
+#endif
+#ifndef S_TPL_CURRENT
+#define S_TPL_CURRENT "Current Template"
+#endif
+#ifndef S_TPL_UNSUPPORTED
+#define S_TPL_UNSUPPORTED "Some configured channels are not supported by the Tasmota template format"
+#endif
+#ifndef S_TPL_APPLY
+#define S_TPL_APPLY "Apply template"
+#endif
+#ifndef S_TPL_EMPTY
+#define S_TPL_EMPTY "Template JSON was not received or is empty"
+#endif
+
+// Backup, authentication, Ethernet hardware
+#ifndef S_BACKUP_RESTORE
+#define S_BACKUP_RESTORE "Backup / Restore"
+#endif
+#ifndef S_BACKUP_HINT
+#define S_BACKUP_HINT "Backup contains the device configuration, including credentials."
+#endif
+#ifndef S_BACKUP_DOWNLOAD
+#define S_BACKUP_DOWNLOAD "Download backup"
+#endif
+#ifndef S_BACKUP_MOUNT_FAILED
+#define S_BACKUP_MOUNT_FAILED "Backup mount failed"
+#endif
+#ifndef S_BACKUP_OPEN_FAILED
+#define S_BACKUP_OPEN_FAILED "Backup open failed"
+#endif
+#ifndef S_RESTORED
+#define S_RESTORED "Configuration restored. Rebooting..."
+#endif
+#ifndef S_RESTORE_FAILED
+#define S_RESTORE_FAILED "Configuration restore failed"
+#endif
+#ifndef S_SETTINGS_SAVED
+#define S_SETTINGS_SAVED "Settings saved"
+#endif
+#ifndef S_LAN_ERR_INVALID
+#define S_LAN_ERR_INVALID "Invalid or conflicting Ethernet hardware settings"
+#endif
+#ifndef S_LAN_ERR_ASSIGNED
+#define S_LAN_ERR_ASSIGNED "Ethernet GPIO is already assigned to a channel"
+#endif
+#ifndef S_LAN_ERR_SAVE
+#define S_LAN_ERR_SAVE "Could not save Ethernet settings"
+#endif
+#ifndef S_LAN_SAVED
+#define S_LAN_SAVED "Ethernet settings saved. Restart to apply"
+#endif

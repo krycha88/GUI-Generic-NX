@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include "HTTPUpdateServer.h"
 
 #ifdef SUPLA_HTTP_UPDATE
@@ -131,7 +132,7 @@ void HTTPUpdateServer::sendSection(Supla::WebSender *sender) {
     return;
 
   Supla::sendFlash(sender, PSTR("<div class='box'>"));
-  Supla::sendFlash(sender, PSTR("<h3>Firmware update</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>" S_FW_UPDATE "</h3>"));
 
 #ifdef ARDUINO_ARCH_ESP8266
 
@@ -156,12 +157,12 @@ void HTTPUpdateServer::sendSection(Supla::WebSender *sender) {
              static_cast<unsigned>(otaPartition->size / 1024));
     sender->send(buf);
   } else {
-    Supla::sendFlash(sender, PSTR("<div class='info'>OTA unavailable: no update partition</div>"));
+    Supla::sendFlash(sender, PSTR("<div class='info'>" S_OTA_UNAVAILABLE "</div>"));
   }
 #endif
 
 #ifdef OPTIONS_HASH
-  Supla::sendFlash(sender, PSTR("<h4>Online update</h4>"));
+  Supla::sendFlash(sender, PSTR("<h4>" S_ONLINE_UPDATE "</h4>"));
   Supla::sendFlash(sender, PSTR("<div class='info'>OPTIONS_HASH: "));
   sender->send(_optionsHash);
   Supla::sendFlash(sender, PSTR("</div>"));
@@ -169,10 +170,10 @@ void HTTPUpdateServer::sendSection(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<form method='POST'>"
       "<div class='update-buttons'>"
       "<button formaction='/ota/check' type='submit'>"
-      "🔍 Check update"
+      "🔍 " S_CHECK_UPDATE
       "</button>"
       "<button formaction='/ota/update' type='submit'>"
-      "⬆ Update firmware"
+      "⬆ " S_UPDATE_FIRMWARE
       "</button>"
       "</div>"
       "</form>"));
@@ -180,13 +181,13 @@ void HTTPUpdateServer::sendSection(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("</br>"));
 
-  Supla::sendFlash(sender, PSTR("<h4>Manual update</h4>"));
+  Supla::sendFlash(sender, PSTR("<h4>" S_MANUAL_UPDATE "</h4>"));
   Supla::sendFlash(sender, PSTR("<form class='update-file' "
       "method='POST' "
       "action='/update' "
       "enctype='multipart/form-data'>"
       "<input type='file' name='update' required><br>"
-      "<button type='submit'>📤 Upload firmware</button>"
+      "<button type='submit'>📤 " S_UPLOAD_FIRMWARE "</button>"
       "</form>"));
 
   Supla::sendFlash(sender, PSTR("</div>"));
@@ -211,19 +212,19 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 
   switch (result) {
     case BUILDER_UPDATE_FAILED:
-      WebMessage::error("Check failed");
+      WebMessage::error(PSTR(S_OTA_CHECK_FAILED));
       break;
 
     case BUILDER_UPDATE_NO_UPDATES:
-      WebMessage::info("No updates available");
+      WebMessage::info(PSTR(S_OTA_NO_UPDATES));
       break;
 
     case BUILDER_UPDATE_WAIT:
-      WebMessage::info("Builder preparing firmware...");
+      WebMessage::info(PSTR(S_OTA_BUILDER));
       break;
 
     case BUILDER_UPDATE_READY: {
-      WebMessage::success("New firmware available");
+      WebMessage::success(PSTR(S_OTA_NEW));
 
       if (!doUpdate)
         break;
@@ -237,38 +238,38 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 
       UpdateURL update(finalUrl);
 
-      WebMessage::info("Downloading firmware...");
+      WebMessage::info(PSTR(S_OTA_DOWNLOADING));
 
       switch (update.update()) {
         case HTTP_UPDATE_FAILED:
 
 #ifdef ARDUINO_ARCH_ESP8266
           if (ESPhttpUpdate.getLastError() == HTTP_UE_TOO_LESS_SPACE) {
-            WebMessage::info("Not enough OTA space. Installing Stage2 recovery...");
+            WebMessage::info(PSTR(S_OTA_NO_SPACE_STAGE2));
             UpdateURL stage2Update(OTA_STAGE2_URL);
             if (stage2Update.update() == HTTP_UPDATE_OK &&
                 saveBuilderStage2Contract(_optionsHash)) {
-              WebMessage::success("Stage2 installed. Rebooting into recovery updater...", true, "/tools");
+              WebMessage::success(PSTR(S_OTA_STAGE2_OK), true, "/tools");
               nativeServer->sendHeader(F("Location"), F("/tools"), true);
               nativeServer->send(303, F("text/plain"), "");
               SUPLA_LOG_INFO("Rebooting into Stage2");
               SuplaDevice.scheduleSoftRestart(5000);
             } else {
-              WebMessage::error("Stage2 installation or contract save failed");
+              WebMessage::error(PSTR(S_OTA_STAGE2_FAILED));
             }
             break;
           }
 #endif
 
-          WebMessage::error("Update failed");
+          WebMessage::error(PSTR(S_OTA_FAILED));
           break;
 
         case HTTP_UPDATE_NO_UPDATES:
-          WebMessage::info("No updates available");
+          WebMessage::info(PSTR(S_OTA_NO_UPDATES));
           break;
 
         case HTTP_UPDATE_OK:
-          WebMessage::success("Update successful. Rebooting...", true, "/tools");
+          WebMessage::success(PSTR(S_OTA_SUCCESS), true, "/tools");
           nativeServer->sendHeader(F("Location"), F("/tools"), true);
           nativeServer->send(303, F("text/plain"), "");
           SuplaDevice.scheduleSoftRestart(5000);
@@ -278,7 +279,7 @@ void HTTPUpdateServer::handleOnlineUpdate(bool doUpdate) {
 
     default:
       SUPLA_LOG_ERROR("UNKNOWN STATUS");
-      WebMessage::error("Unknown update status");
+      WebMessage::error(PSTR(S_OTA_UNKNOWN));
       break;
   }
 
@@ -309,21 +310,21 @@ void HTTPUpdateServer::updateManual() {
       if (!_uploadAuthorized)
         return;
 
-      WebMessage::info("Uploading firmware...");
+      WebMessage::info(PSTR(S_OTA_UPLOADING));
 
       if (_serial_output)
         Serial.setDebugOutput(true);
 
       uint32_t freeSpace = ESP.getFreeSketchSpace();
       if (freeSpace <= 0x1000) {
-        WebMessage::error("Not enough OTA space");
+        WebMessage::error(PSTR(S_OTA_NO_SPACE));
         break;
       }
 
       uint32_t maxSpace = (freeSpace - 0x1000) & 0xFFFFF000;
 
       if (!Update.begin(maxSpace)) {
-        WebMessage::error("Cannot begin update");
+        WebMessage::error(PSTR(S_OTA_CANNOT_BEGIN));
         Update.printError(Serial);
       }
       else {
@@ -339,7 +340,7 @@ void HTTPUpdateServer::updateManual() {
         return;
 
       if (Update.write(upload.buf, upload.currentSize) != upload.currentSize) {
-        WebMessage::error("Write error");
+        WebMessage::error(PSTR(S_OTA_WRITE_ERROR));
         Update.end();
         _uploadStarted = false;
       }
@@ -353,17 +354,17 @@ void HTTPUpdateServer::updateManual() {
         if ((strcmp(upload.filename.c_str(), "Stage2FirmwareUpdater.bin") == 0 ||
              strcmp(upload.filename.c_str(), "Stage2FirmwareUpdater.bin.gz") == 0) &&
             !saveBuilderStage2Contract(_optionsHash)) {
-          WebMessage::error("Stage2 contract save failed");
+          WebMessage::error(PSTR(S_OTA_CONTRACT_FAILED));
           _uploadStarted = false;
           break;
         }
 #endif
         _manualUpdateSuccessful = true;
         _uploadStarted = false;
-        WebMessage::success("Update complete. Rebooting...");
+        WebMessage::success(PSTR(S_OTA_COMPLETE));
       }
       else {
-        WebMessage::error("Update failed");
+        WebMessage::error(PSTR(S_OTA_FAILED));
         Update.printError(Serial);
         _uploadStarted = false;
       }
@@ -378,7 +379,7 @@ void HTTPUpdateServer::updateManual() {
       if (_uploadStarted)
         Update.end();
       _uploadStarted = false;
-      WebMessage::error("Update aborted");
+      WebMessage::error(PSTR(S_OTA_ABORTED));
       break;
   }
 }
@@ -398,7 +399,7 @@ void HTTPUpdateServer::successUpdateManualRefresh() {
     return;
   }
 
-  WebMessage::success("Firmware uploaded. Rebooting...");
+  WebMessage::success(PSTR(S_OTA_UPLOADED));
   SuplaDevice.scheduleSoftRestart(5000);
   nativeServer->sendHeader("Location", "/tools", true);
   nativeServer->send(303, "text/plain", "");
