@@ -21,10 +21,10 @@ void SettingsEthernetParameters::send(Supla::WebSender* sender) {
     cfg->getUInt8(Supla::EthDisableTag, &ethDisabled);
 
     Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-    sender->tag("h3").body(S_ETHERNET_SETTINGS);
-    sender->labeledField(
+    sender->tag("h3").body(flashText(sender, PSTR(S_ETHERNET_SETTINGS)));
+    labeledFieldP(sender,
         ethEn,
-        S_ENABLE_ETHERNET,
+        PSTR(S_ENABLE_ETHERNET),
         [&]() {
           sender->tag("label").body([&]() {
             sender->tag("span").attr("class", "switch").body([&]() {
@@ -43,7 +43,7 @@ void SettingsEthernetParameters::send(Supla::WebSender* sender) {
 
 #ifdef SUPLA_LAN_RMII
     sendHardware(sender);
-    sender->tag("h3").body(S_ETHERNET_NETWORK);
+    sender->tag("h3").body(flashText(sender, PSTR(S_ETHERNET_NETWORK)));
 #endif
     sendEthernetNetworkAddress(sender);
     Supla::sendFlash(sender, PSTR("</div>"));

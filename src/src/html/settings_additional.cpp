@@ -18,11 +18,11 @@ void SettingsStatusLedParameters::send(Supla::WebSender* sender) {
     cfg->getInt8(Supla::ConfigTag::StatusLedCfgTag, &value);
 
     const char key[] = "led";
-    sender->labeledField(key, S_FN_STATUS_LED, [&]() {
+    labeledFieldP(sender, key, PSTR(S_FN_STATUS_LED), [&]() {
       sender->selectTag(key, key).body([&]() {
-        sender->selectOption(0, S_LED_ON_WHEN_CONNECTED, value == 0);
-        sender->selectOption(1, S_LED_OFF_WHEN_CONNECTED, value == 1);
-        sender->selectOption(2, S_LED_ALWAYS_OFF, value == 2);
+        selectOptionP(sender, 0, PSTR(S_LED_ON_WHEN_CONNECTED), value == 0);
+        selectOptionP(sender, 1, PSTR(S_LED_OFF_WHEN_CONNECTED), value == 1);
+        selectOptionP(sender, 2, PSTR(S_LED_ALWAYS_OFF), value == 2);
       });
     });
   }
@@ -41,9 +41,9 @@ void SettingsButtonMulticlickParameters::send(Supla::WebSender* sender) {
       value = 10000;
     }
 
-    sender->labeledField(
+    labeledFieldP(sender,
         Supla::ConfigTag::BtnMulticlickTag,
-        S_MULTICLICK_TIME,
+        PSTR(S_MULTICLICK_TIME),
         [&]() {
           sender->numberInput(
               Supla::ConfigTag::BtnMulticlickTag,
@@ -70,9 +70,9 @@ void SettingsButtonHoldTimeParameters::send(Supla::WebSender* sender) {
       value = 10000;
     }
 
-    sender->labeledField(
+    labeledFieldP(sender,
         Supla::ConfigTag::BtnHoldTag,
-        S_HOLD_TIME,
+        PSTR(S_HOLD_TIME),
         [&]() {
           sender->numberInput(
               Supla::ConfigTag::BtnHoldTag,

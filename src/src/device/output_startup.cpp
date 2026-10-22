@@ -8,6 +8,7 @@
 #include "../io_expander/io_expander.h"
 #include "../html/web_message.h"
 #include "../language/language.h"
+#include "../network/flash_web.h"
 #include <supla-common/proto.h>
 #include <stdlib.h>
 #include <string.h>
@@ -51,11 +52,11 @@ void send(Supla::WebSender *sender, uint8_t channel) {
   char name[16];
   snprintf(name, sizeof(name), "startup%u", channel);
   const Mode mode = get(channel);
-  sender->labeledField(name, S_STARTUP_STATE, [&]() {
+  labeledFieldP(sender, name, PSTR(S_STARTUP_STATE), [&]() {
     sender->selectInput(name, name, [&]() {
       sender->selectOption(Off, "OFF", mode == Off);
       sender->selectOption(On, "ON", mode == On);
-      sender->selectOption(Restore, S_RESTORE, mode == Restore);
+      selectOptionP(sender, Restore, PSTR(S_RESTORE), mode == Restore);
     });
   }, "form-field");
 }
@@ -72,7 +73,7 @@ void send(Supla::WebSender *sender) {
           channelBase(config.channels[i].type) == CHANNEL_RELAY) localRelay = true;
     if (localRelay) continue;
     char title[32];
-    snprintf(title, sizeof(title), S_CHANNEL_NUM_FMT, channel);
+    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_CHANNEL_NUM_FMT, channel);
     sender->tag("h4").body(title);
     send(sender, channel);
   }
@@ -84,12 +85,12 @@ bool handle(const char *key, const char *value) {
   const long channel = strtol(key + 7, &end, 10);
   if (end == key + 7 || *end || channel < 0 || channel >= SUPLA_CHANNELMAXCOUNT ||
       !settings(channel)) {
-    WebMessage::error(S_ERR_STARTUP_CHANNEL);
+    WebMessage::error(PSTR(S_ERR_STARTUP_CHANNEL));
     return true;
   }
   const long mode = strtol(value, &end, 10);
   if (end == value || *end || mode < Restore || mode > On) {
-    WebMessage::error(S_ERR_STARTUP_MODE);
+    WebMessage::error(PSTR(S_ERR_STARTUP_MODE));
     return true;
   }
   auto *flags = settings(channel);
@@ -108,7 +109,7 @@ bool handle(const char *key, const char *value) {
 #ifdef SUPLA_IO_EXPANDER
   if (!Supla::IoExpander::saveOutputParameters()) {
     *flags = previous;
-    WebMessage::error(S_ERR_STARTUP_SAVE);
+    WebMessage::error(PSTR(S_ERR_STARTUP_SAVE));
   }
 #endif
   return true;

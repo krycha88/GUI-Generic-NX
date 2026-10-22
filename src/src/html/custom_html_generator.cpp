@@ -22,7 +22,7 @@ namespace {
 void sendMenuLink(Supla::WebSender *sender, const char *url, const char *label) {
   for (uint8_t i = 0; i < CustomHtmlElement::count(); ++i) {
     if (strcmp(CustomHtmlElement::elements()[i]->getUrl(), url) == 0) {
-      sender->tag("a").attr("href", url).attr("class", "wide-link").body(label);
+      sender->tag("a").attr("href", url).attr("class", "wide-link").body(flashText(sender, label));
       return;
     }
   }
@@ -61,43 +61,43 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "@media(max-width:600px){#settings-menu .menu-items{grid-template-columns:1fr}}"
       "</style><nav id='settings-menu' aria-label='" S_MENU_CONFIGURATION "'>"
       "<section class='box menu-group' aria-labelledby='heading-connectivity'><h3 id='heading-connectivity'>" S_MENU_CONNECTIVITY "</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/wifi", S_WIFI_SETTINGS);
-  sendMenuLink(sender, "/supla", S_SUPLA_SETTINGS);
+  sendMenuLink(sender, "/wifi", PSTR(S_WIFI_SETTINGS));
+  sendMenuLink(sender, "/supla", PSTR(S_SUPLA_SETTINGS));
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  sendMenuLink(sender, "/ethernet", S_ETHERNET_SETTINGS);
+  sendMenuLink(sender, "/ethernet", PSTR(S_ETHERNET_SETTINGS));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Connectivity);
   Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>" S_MENU_HARDWARE "</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/gpio", S_GPIO_FUNCTIONS);
+  sendMenuLink(sender, "/gpio", PSTR(S_GPIO_FUNCTIONS));
 #ifdef SUPLA_IO_PARAMETERS
-  sendMenuLink(sender, "/io-parameters", S_IO_PARAMETERS);
+  sendMenuLink(sender, "/io-parameters", PSTR(S_IO_PARAMETERS));
 #endif
-  sendMenuLink(sender, "/additional", S_ADDITIONAL);
+  sendMenuLink(sender, "/additional", PSTR(S_ADDITIONAL));
 #ifdef SUPLA_I2C_SENSOR_UI
-  sendMenuLink(sender, "/i2c-sensors", S_I2C_SENSORS);
+  sendMenuLink(sender, "/i2c-sensors", PSTR(S_I2C_SENSORS));
 #endif
 #ifdef SUPLA_ULTRASONIC
-  sendMenuLink(sender, "/ultrasonic", S_ULTRASONIC);
+  sendMenuLink(sender, "/ultrasonic", PSTR(S_ULTRASONIC));
 #endif
 #ifdef SUPLA_VL53L0X
-  sendMenuLink(sender, "/vl53l0x", "VL53L0X");
+  sendMenuLink(sender, "/vl53l0x", PSTR("VL53L0X"));
 #endif
 #ifdef SUPLA_HVAC
-  sendMenuLink(sender, "/hvac", "HVAC");
+  sendMenuLink(sender, "/hvac", PSTR("HVAC"));
 #endif
 #ifdef SUPLA_DISPLAY
 #ifdef SUPLA_OLED
-  sendMenuLink(sender, "/oled", "OLED");
+  sendMenuLink(sender, "/oled", PSTR("OLED"));
 #else
-  sendMenuLink(sender, "/oled", "TFT");
+  sendMenuLink(sender, "/oled", PSTR("TFT"));
 #endif
 #endif
 #ifdef SUPLA_IO_EXPANDER
-  sendMenuLink(sender, "/expanders", S_IO_EXPANDERS);
+  sendMenuLink(sender, "/expanders", PSTR(S_IO_EXPANDERS));
 #endif
 #ifdef SUPLA_HLW8012
-  sendMenuLink(sender, "/calibrate", S_CALIBRATE_ENERGY);
+  sendMenuLink(sender, "/calibrate", PSTR(S_CALIBRATE_ENERGY));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
   Supla::sendFlash(sender, PSTR("</div></section>"));
@@ -105,18 +105,18 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>" S_MENU_INTEGRATIONS "</h3><div class='menu-items'>"));
 #ifdef SUPLA_DIRECT_LINKS
-  sendMenuLink(sender, "/direct-links", S_DIRECT_LINKS);
+  sendMenuLink(sender, "/direct-links", PSTR(S_DIRECT_LINKS));
 #endif
 #ifdef SUPLA_ZIGBEE
-  sendMenuLink(sender, "/zigbee", "Zigbee");
+  sendMenuLink(sender, "/zigbee", PSTR("Zigbee"));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Integrations);
   Supla::sendFlash(sender, PSTR("</div></section>"));
 #endif
   Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>" S_MENU_SYSTEM "</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/tools", S_TOOLS);
-  sendMenuLink(sender, "/setup", S_CHANGE_PASSWORD);
+  sendMenuLink(sender, "/tools", PSTR(S_TOOLS));
+  sendMenuLink(sender, "/setup", PSTR(S_CHANGE_PASSWORD));
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::System);
   auto form = sender->tag("form");
   form.attr("method", "post").attr("action", "/").close();

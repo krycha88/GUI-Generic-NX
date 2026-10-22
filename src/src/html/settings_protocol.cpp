@@ -61,15 +61,15 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
   if (!cfg) return;
   char buf[512] = {};
       sender->tag("div").attr("class", "box").body([&]() {
-        sender->tag("h3").body(S_SUPLA_SETTINGS);
+        sender->tag("h3").body(flashText(sender, PSTR(S_SUPLA_SETTINGS)));
         sender->formField([&]() {
-          sender->labelFor("protocol_supla", S_SUPLA_PROTOCOL);
+          labelForP(sender, "protocol_supla", PSTR(S_SUPLA_PROTOCOL));
           auto select = sender->selectTag("protocol_supla", "protocol_supla");
           select.attr("onchange", "protocolChanged()").body([&]() {
-            sender->selectOption(
-                0, S_DISABLED_CAPS, !cfg->isSuplaCommProtocolEnabled());
-            sender->selectOption(
-                1, S_ENABLED_CAPS, cfg->isSuplaCommProtocolEnabled());
+            selectOptionP(sender,
+                0, PSTR(S_DISABLED_CAPS), !cfg->isSuplaCommProtocolEnabled());
+            selectOptionP(sender,
+                1, PSTR(S_ENABLED_CAPS), cfg->isSuplaCommProtocolEnabled());
           });
 #ifdef SUPLA_MQTT_SINGLE_PROTOCOL
           sender->tag("div").attr("class", "hint").body([&]() {
@@ -85,11 +85,11 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
               .attr("value", "0")
               .finish();
           sender->formField([&]() {
-            sender->labelFor("svr", S_SERVER);
+            labelForP(sender, "svr", PSTR(S_SERVER));
             auto input = sender->voidTag("input");
             input.attr("maxlength", 64)
-                .attr("placeholder",
-                      S_CUSTOM_SERVER_PLACEHOLDER)
+                .attrStatic("placeholder",
+                      PSTR(S_CUSTOM_SERVER_PLACEHOLDER))
                 .attr("name", "svr")
                 .attr("id", "svr");
             if (cfg->getSuplaServer(buf)) {
@@ -99,7 +99,7 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
           });
 
           sender->formField([&]() {
-            sender->labelFor("eml", S_EMAIL);
+            labelForP(sender, "eml", PSTR(S_EMAIL));
             auto input = sender->voidTag("input");
             input.attr("maxlength", 255).attr("name", "eml").attr("id", "eml");
             if (cfg->getEmail(buf)) {
@@ -113,22 +113,22 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
           uint8_t securityLevel = 0;
           cfg->getUInt8("security_level", &securityLevel);
           sender->formField([&]() {
-            sender->labelFor("sec", S_CERTIFICATE_VERIFICATION);
+            labelForP(sender, "sec", PSTR(S_CERTIFICATE_VERIFICATION));
             auto select = sender->selectTag("sec", "sec");
             select.attr("onchange", "securityChange();").body([&]() {
               sender->selectOption(0, "Supla CA", securityLevel == 0);
-              sender->selectOption(1, S_CUSTOM_CA, securityLevel == 1);
-              sender->selectOption(2,
-                                   S_SKIP_CERTIFICATE_VERIFICATION,
+              selectOptionP(sender, 1, PSTR(S_CUSTOM_CA), securityLevel == 1);
+              selectOptionP(sender, 2,
+                                   PSTR(S_SKIP_CERTIFICATE_VERIFICATION),
                                    securityLevel == 2);
             });
           });
 
           sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
             sender->formField([&]() {
-              sender->labelFor(
+              labelForP(sender,
                   "custom_ca",
-                  S_CUSTOM_CA_PEM);
+                  PSTR(S_CUSTOM_CA_PEM));
               auto textarea = sender->tag("textarea");
               textarea.attr("name", "custom_ca")
                   .attr("id", "custom_ca")

@@ -8,6 +8,9 @@
 // - keep printf specifiers (%d, %s, %%) in the same order,
 // - no ASCII apostrophe (texts are used in HTML attributes and JS
 //   strings); use ’ instead.
+// On ESP8266 plain string literals stay in RAM, so pass texts as PSTR()
+// to Supla::sendFlash, flashText, labelForP, labeledFieldP or
+// selectOptionP (network/flash_web.h).
 
 #pragma once
 

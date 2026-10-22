@@ -154,45 +154,45 @@ void Ethernet::setup() {
 namespace Html {
 void LanEthernetParameters::sendHardware(Supla::WebSender *sender) {
   const auto s = Supla::Lan::load();
-  sender->tag("h3").body(S_ETHERNET_HARDWARE);
-  sender->tag("p").body(S_LAN_PRESET_HINT);
-  sender->labeledField("lan_preset", S_BOARD_PRESET, [&]() {
+  sender->tag("h3").body(flashText(sender, PSTR(S_ETHERNET_HARDWARE)));
+  sender->tag("p").body(flashText(sender, PSTR(S_LAN_PRESET_HINT)));
+  labeledFieldP(sender, "lan_preset", PSTR(S_BOARD_PRESET), [&]() {
     sender->selectTag(nullptr, "lan_preset").attr("onchange",
         "var p=[[0,-1,23,18,0],[1,16,23,18,0],[0,5,23,18,0]][this.value];"
         "if(p){['lan_addr','lan_power','lan_mdc','lan_mdio','lan_clock'].forEach("
         "function(k,i){document.getElementById(k).value=p[i];});}").body([&]() {
-      sender->selectOption("custom", S_CURRENT_CUSTOM, true);
+      selectOptionP(sender, "custom", PSTR(S_CURRENT_CUSTOM), true);
       sender->selectOption(0, "LAN8720");
       sender->selectOption(1, "WT32-ETH01");
       sender->selectOption(2, "LAN8710A");
     });
   });
   const char *names[] = {"lan_addr", "lan_power", "lan_mdc", "lan_mdio"};
-  const char *labels[] = {S_PHY_ADDRESS, S_POWER_GPIO, "MDC GPIO", "MDIO GPIO"};
+  const char *labels[] = {PSTR(S_PHY_ADDRESS), PSTR(S_POWER_GPIO), PSTR("MDC GPIO"), PSTR("MDIO GPIO")};
   const int values[] = {s.address, s.power, s.mdc, s.mdio};
   for (size_t i = 0; i < 4; ++i) {
-    sender->labeledField(names[i], labels[i], [&]() {
+    labeledFieldP(sender, names[i], labels[i], [&]() {
       sender->voidTag("input").attr("type", "number")
           .attr("name", names[i]).attr("id", names[i])
           .attr("min", i == 1 ? -1 : 0).attr("max", i == 0 ? 31 : 33)
           .attr("value", values[i]).attrIf("required", true).finish();
     });
   }
-  sender->labeledField("lan_clock", S_CLOCK_50MHZ, [&]() {
+  labeledFieldP(sender, "lan_clock", PSTR(S_CLOCK_50MHZ), [&]() {
     sender->selectInput("lan_clock", "lan_clock", [&]() {
-      sender->selectOption(0, "GPIO0 - " S_EXTERNAL_INPUT, s.clock == 0);
-      sender->selectOption(1, "GPIO0 - " S_OUTPUT_LOWER, s.clock == 1);
-      sender->selectOption(2, "GPIO16 - " S_OUTPUT_LOWER, s.clock == 2);
-      sender->selectOption(3, "GPIO17 - " S_OUTPUT_LOWER, s.clock == 3);
+      selectOptionP(sender, 0, PSTR("GPIO0 - " S_EXTERNAL_INPUT), s.clock == 0);
+      selectOptionP(sender, 1, PSTR("GPIO0 - " S_OUTPUT_LOWER), s.clock == 1);
+      selectOptionP(sender, 2, PSTR("GPIO16 - " S_OUTPUT_LOWER), s.clock == 2);
+      selectOptionP(sender, 3, PSTR("GPIO17 - " S_OUTPUT_LOWER), s.clock == 3);
     });
   });
-  sender->tag("p").body(S_LAN_POE_HINT);
-  sender->tag("p").body(S_LAN_POWER_HINT);
+  sender->tag("p").body(flashText(sender, PSTR(S_LAN_POE_HINT)));
+  sender->tag("p").body(flashText(sender, PSTR(S_LAN_POWER_HINT)));
 }
 
 void LanEthernetParameters::send(Supla::WebSender *sender) {
   sendHardware(sender);
-  sender->tag("h3").body(S_ETHERNET_NETWORK);
+  sender->tag("h3").body(flashText(sender, PSTR(S_ETHERNET_NETWORK)));
   EthernetParameters::send(sender);
 }
 
