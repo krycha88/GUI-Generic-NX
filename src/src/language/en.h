@@ -1635,3 +1635,429 @@
 #ifndef S_LAN_SAVED
 #define S_LAN_SAVED "Ethernet settings saved. Restart to apply"
 #endif
+
+// I/O expanders
+#ifndef S_DISPLAY
+#define S_DISPLAY "Display"
+#endif
+#ifndef S_EXPANDER
+#define S_EXPANDER "Expander"
+#endif
+#ifndef S_EXP_BUTTON_PARAMS
+#define S_EXP_BUTTON_PARAMS "Expander Button Parameters"
+#endif
+#ifndef S_EXP_DEVICES
+#define S_EXP_DEVICES "Expander devices"
+#endif
+#ifndef S_EXP_CONFIGURE_I2C
+#define S_EXP_CONFIGURE_I2C "Configure I2C SDA and SCL on the GPIO page first."
+#endif
+#ifndef S_EXPANDER_FMT
+#define S_EXPANDER_FMT "Expander %u"
+#endif
+#ifndef S_EXPANDER_DEV_FMT
+#define S_EXPANDER_DEV_FMT "Expander %u — %s 0x%02X"
+#endif
+#ifndef S_I2C_BUS
+#define S_I2C_BUS "I2C bus"
+#endif
+#ifndef S_I2C_ADDRESS
+#define S_I2C_ADDRESS "I2C address"
+#endif
+#ifndef S_SHOW_UNUSED
+#define S_SHOW_UNUSED "Show unused pins"
+#endif
+#ifndef S_SHOW_ONLY_UNUSED
+#define S_SHOW_ONLY_UNUSED "Show only unused pins"
+#endif
+#ifndef S_DEVICE_GROUP
+#define S_DEVICE_GROUP "Device group"
+#endif
+#ifndef S_ACTIVE_LEVEL
+#define S_ACTIVE_LEVEL "Active level"
+#endif
+#ifndef S_INVERTED
+#define S_INVERTED "Inverted"
+#endif
+#ifndef S_EXP_ROLLER_UP
+#define S_EXP_ROLLER_UP "Roller shutter motor UP"
+#endif
+#ifndef S_EXP_ROLLER_DOWN
+#define S_EXP_ROLLER_DOWN "Roller shutter motor DOWN"
+#endif
+#ifndef S_EXP_ERR_MEMORY
+#define S_EXP_ERR_MEMORY "Insufficient memory; expander configuration unchanged"
+#endif
+#ifndef S_EXP_ERR_HVAC_CH
+#define S_EXP_ERR_HVAC_CH "No free expander HVAC channel (120-123); changes discarded"
+#endif
+#ifndef S_EXP_ERR_NO_CH
+#define S_EXP_ERR_NO_CH "No free SUPLA channel for selected function; changes discarded"
+#endif
+#ifndef S_EXP_ERR_INVALID_DISCARD
+#define S_EXP_ERR_INVALID_DISCARD "Invalid value, no free channel or memory; changes discarded"
+#endif
+#ifndef S_EXP_ERR_NO_I2C2
+#define S_EXP_ERR_NO_I2C2 "Second I2C bus is not available in this firmware"
+#endif
+#ifndef S_EXP_ERR_I2C_G2
+#define S_EXP_ERR_I2C_G2 "Assign I2C SDA and SCL group 2 on the GPIO page first"
+#endif
+#ifndef S_EXP_ERR_I2C_G1
+#define S_EXP_ERR_I2C_G1 "Assign I2C SDA and SCL group 1 on the GPIO page first"
+#endif
+#ifndef S_EXP_ERR_SAME_PINS
+#define S_EXP_ERR_SAME_PINS "I2C SDA and SCL must use different GPIO pins"
+#endif
+#ifndef S_EXP_ERR_INVALID
+#define S_EXP_ERR_INVALID "Invalid value, no free SUPLA channel, or insufficient memory"
+#endif
+#ifndef S_EXP_ERR_ROLLER
+#define S_EXP_ERR_ROLLER "Roller shutter group requires one UP and one DOWN output"
+#endif
+#ifndef S_EXP_ERR_PWM
+#define S_EXP_ERR_PWM "PWM group requires RGB and/or Warm with optional Cold"
+#endif
+#ifndef S_EXP_ERR_IN_USE
+#define S_EXP_ERR_IN_USE "Address, pin, group, or SUPLA channel is already in use"
+#endif
+#ifndef S_EXP_SAVED
+#define S_EXP_SAVED "Expander configuration saved. Restart required."
+#endif
+#ifndef S_EXP_ERR_SAVE
+#define S_EXP_ERR_SAVE "Could not save expander configuration"
+#endif
+#ifndef S_EJ_INVALID
+#define S_EJ_INVALID "Invalid expander JSON"
+#endif
+#ifndef S_EJ_ADC
+#define S_EJ_ADC "Invalid ADC settings"
+#endif
+#ifndef S_EJ_SYNTAX
+#define S_EJ_SYNTAX "Invalid expander JSON syntax"
+#endif
+#ifndef S_EJ_STRING
+#define S_EJ_STRING "Invalid or too long expander JSON string"
+#endif
+#ifndef S_EJ_UNTERMINATED
+#define S_EJ_UNTERMINATED "Unterminated expander JSON string"
+#endif
+#ifndef S_EJ_UINT
+#define S_EJ_UINT "Expander JSON requires an unsigned integer"
+#endif
+#ifndef S_EJ_RANGE
+#define S_EJ_RANGE "Expander JSON integer out of range"
+#endif
+#ifndef S_EJ_BOOL
+#define S_EJ_BOOL "Expander JSON requires true or false"
+#endif
+#ifndef S_EJ_BUTTON_PARAM
+#define S_EJ_BUTTON_PARAM "Unknown expander button parameter"
+#endif
+#ifndef S_EJ_DUP_FIELD
+#define S_EJ_DUP_FIELD "Duplicate expander JSON field"
+#endif
+#ifndef S_EJ_TRAILING
+#define S_EJ_TRAILING "Unexpected data after expander JSON"
+#endif
+#ifndef S_EJ_PIN_FUNCTION
+#define S_EJ_PIN_FUNCTION "Unknown expander pin function"
+#endif
+#ifndef S_EJ_ACTIVE_LEVEL
+#define S_EJ_ACTIVE_LEVEL "Active level must be LOW or HIGH"
+#endif
+#ifndef S_EJ_STARTUP
+#define S_EJ_STARTUP "Invalid expander startup state"
+#endif
+#ifndef S_EJ_PIN_FIELD
+#define S_EJ_PIN_FIELD "Unknown expander pin field"
+#endif
+#ifndef S_EJ_PIN_LIMIT
+#define S_EJ_PIN_LIMIT "Expander pin value exceeds its limit"
+#endif
+#ifndef S_EJ_PIN_NEEDS
+#define S_EJ_PIN_NEEDS "Pin needs pin, function and active_level or flags"
+#endif
+#ifndef S_EJ_NO_STARTUP
+#define S_EJ_NO_STARTUP "Startup is not supported for this pin"
+#endif
+#ifndef S_EJ_BUTTON_PIN
+#define S_EJ_BUTTON_PIN "Button parameters require a button pin"
+#endif
+#ifndef S_EJ_CONFIG_PIN
+#define S_EJ_CONFIG_PIN "Config button requires a button pin"
+#endif
+#ifndef S_EJ_OUTPUT_STARTUP
+#define S_EJ_OUTPUT_STARTUP "Output needs explicit startup state or flags"
+#endif
+#ifndef S_EJ_TOO_MANY
+#define S_EJ_TOO_MANY "Too many expanders"
+#endif
+#ifndef S_EJ_SLOT
+#define S_EJ_SLOT "Expander slot out of range"
+#endif
+#ifndef S_EJ_DRIVER
+#define S_EJ_DRIVER "Expander driver is not supported"
+#endif
+#ifndef S_EJ_ADDRESS
+#define S_EJ_ADDRESS "I2C address must use the form 0x20"
+#endif
+#ifndef S_EJ_BUS
+#define S_EJ_BUS "I2C bus must be 0 or 1"
+#endif
+#ifndef S_EJ_TOO_MANY_PINS
+#define S_EJ_TOO_MANY_PINS "Too many configured expander pins"
+#endif
+#ifndef S_EJ_FIELD
+#define S_EJ_FIELD "Unknown expander field or unsupported I2C bus"
+#endif
+#ifndef S_EJ_NEEDS
+#define S_EJ_NEEDS "Expander needs slot, type, address and pins"
+#endif
+#ifndef S_EJ_PCF8575
+#define S_EJ_PCF8575 "PCF8575 requires SUPLA_PCF8575 in firmware"
+#endif
+#ifndef S_EJ_PCF8574
+#define S_EJ_PCF8574 "PCF8574 requires SUPLA_PCF8574 in firmware"
+#endif
+#ifndef S_EJ_MCP23017
+#define S_EJ_MCP23017 "MCP23017 requires SUPLA_MCP23017 in firmware"
+#endif
+#ifndef S_EJ_PCA9685
+#define S_EJ_PCA9685 "PCA9685 requires SUPLA_PCA9685 in firmware"
+#endif
+#ifndef S_EJ_ADDR_UNAVAILABLE
+#define S_EJ_ADDR_UNAVAILABLE "Expander I2C address is unavailable"
+#endif
+#ifndef S_EJ_DUP_SLOT
+#define S_EJ_DUP_SLOT "Duplicate expander slot or I2C address"
+#endif
+#ifndef S_EJ_NO_DEVICE
+#define S_EJ_NO_DEVICE "Expander pin references an unavailable device"
+#endif
+#ifndef S_EJ_ROLLER
+#define S_EJ_ROLLER "Roller outputs require SUPLA_ROLLERSHUTTER in firmware"
+#endif
+#ifndef S_EJ_FUNCTION_UNAVAILABLE
+#define S_EJ_FUNCTION_UNAVAILABLE "Pin function is unavailable for this driver or firmware"
+#endif
+#ifndef S_EJ_CAPACITY
+#define S_EJ_CAPACITY "Pin number exceeds expander capacity"
+#endif
+#ifndef S_EJ_GROUP_ZERO
+#define S_EJ_GROUP_ZERO "Roller or PWM output requires a nonzero group"
+#endif
+#ifndef S_EJ_DUP_PIN
+#define S_EJ_DUP_PIN "Duplicate expander pin"
+#endif
+#ifndef S_EJ_KEEP_GROUP
+#define S_EJ_KEEP_GROUP "Existing grouped output must retain its group"
+#endif
+#ifndef S_EJ_KEEP_CHANNEL
+#define S_EJ_KEEP_CHANNEL "Existing expander channel number must be preserved"
+#endif
+#ifndef S_EJ_CH_CONFLICT
+#define S_EJ_CH_CONFLICT "Expander channel conflicts with another channel"
+#endif
+#ifndef S_EJ_SHARE_CHANNEL
+#define S_EJ_SHARE_CHANNEL "Grouped outputs must share one channel"
+#endif
+#ifndef S_EJ_DUP_CHANNEL
+#define S_EJ_DUP_CHANNEL "Duplicate SUPLA channel number"
+#endif
+#ifndef S_EJ_NO_CHANNEL
+#define S_EJ_NO_CHANNEL "No free SUPLA channel for the expander JSON"
+#endif
+#ifndef S_EJ_SIZE
+#define S_EJ_SIZE "JSON exceeds 8192 data bytes or 32768 formatted bytes, or is empty"
+#endif
+#ifndef S_EJ_MEMORY
+#define S_EJ_MEMORY "Insufficient memory for expander JSON"
+#endif
+#ifndef S_EJ_NAME_EMPTY
+#define S_EJ_NAME_EMPTY "Device name cannot be empty"
+#endif
+#ifndef S_EJ_GPIO_VALUE
+#define S_EJ_GPIO_VALUE "Invalid GPIO template value"
+#endif
+#ifndef S_EJ_SECTION
+#define S_EJ_SECTION "Device configuration section is not supported; nothing imported"
+#endif
+#ifndef S_EJ_REQUIRES_EXPANDERS
+#define S_EJ_REQUIRES_EXPANDERS "JSON profile requires EXPANDERS"
+#endif
+#ifndef S_EJ_ADC_GPIO
+#define S_EJ_ADC_GPIO "Invalid ADC GPIO assignments"
+#endif
+#ifndef S_EJ_GPIO_MEMORY
+#define S_EJ_GPIO_MEMORY "Insufficient memory for GPIO template"
+#endif
+#ifndef S_EJ_OVERLAP
+#define S_EJ_OVERLAP "Expander channel overlaps a GPIO channel range"
+#endif
+#ifndef S_EJ_PAIRS
+#define S_EJ_PAIRS "Invalid expander pairs, groups or channel configuration"
+#endif
+#ifndef S_EJ_STORAGE
+#define S_EJ_STORAGE "Configuration storage unavailable"
+#endif
+#ifndef S_EJ_SAVE
+#define S_EJ_SAVE "Could not save expander JSON"
+#endif
+#ifndef S_EJ_ADC_SAVE
+#define S_EJ_ADC_SAVE "ADC save failed; expander data may already be saved"
+#endif
+#ifndef S_EJ_GPIO_SAVE
+#define S_EJ_GPIO_SAVE "GPIO save failed; expander data may already be saved"
+#endif
+#ifndef S_EJ_NAME_SAVE
+#define S_EJ_NAME_SAVE "Device name save failed; other sections may already be saved"
+#endif
+#ifndef S_EJ_SAVED
+#define S_EJ_SAVED "Expander JSON saved. Restart required."
+#endif
+#ifndef S_EJ_CURRENT
+#define S_EJ_CURRENT "Current Expander JSON"
+#endif
+#ifndef S_EJ_PASTE_HINT
+#define S_EJ_PASTE_HINT "Paste this JSON into Template Import."
+#endif
+
+// Virtual relays
+#ifndef S_VR_TITLE
+#define S_VR_TITLE "Virtual Relays"
+#endif
+#ifndef S_VR_UNAVAILABLE
+#define S_VR_UNAVAILABLE "Virtual relay configuration unavailable: invalid data, channel conflict or insufficient RAM."
+#endif
+#ifndef S_VR_COUNT
+#define S_VR_COUNT "Number of virtual relays"
+#endif
+#ifndef S_VR_ITEM_FMT
+#define S_VR_ITEM_FMT "Virtual relay (channel %u)"
+#endif
+#ifndef S_VR_RESTART_HINT
+#define S_VR_RESTART_HINT "Changes require a restart after saving."
+#endif
+#ifndef S_VR_ERR_SETTING
+#define S_VR_ERR_SETTING "Invalid virtual relay setting"
+#endif
+#ifndef S_VR_ERR_RAM
+#define S_VR_ERR_RAM "Not enough RAM for virtual relay configuration"
+#endif
+#ifndef S_VR_ERR_NO_CH
+#define S_VR_ERR_NO_CH "No free SUPLA channels for virtual relays"
+#endif
+#ifndef S_VR_ERR_CH
+#define S_VR_ERR_CH "Invalid virtual relay channel"
+#endif
+#ifndef S_VR_ERR_SAVE
+#define S_VR_ERR_SAVE "Virtual relay save failed. Restart to reload configuration."
+#endif
+#ifndef S_VR_ERR_READ
+#define S_VR_ERR_READ "Virtual relay configuration read failed. Restart to reload configuration."
+#endif
+#ifndef S_VR_SAVED
+#define S_VR_SAVED "Virtual relay configuration saved. Restart required."
+#endif
+
+// Display settings
+#ifndef S_SCREENS
+#define S_SCREENS "Screens"
+#endif
+#ifndef S_DISPLAY_TYPE
+#define S_DISPLAY_TYPE "Display type"
+#endif
+#ifndef S_BACKLIGHT_TIME
+#define S_BACKLIGHT_TIME "Backlight time (s)"
+#endif
+#ifndef S_SCREEN_TIME
+#define S_SCREEN_TIME "Screen time (s)"
+#endif
+#ifndef S_CHANNEL_VIEW
+#define S_CHANNEL_VIEW "Channel view"
+#endif
+#ifndef S_DETAILED
+#define S_DETAILED "Detailed"
+#endif
+#ifndef S_OVERVIEW
+#define S_OVERVIEW "Overview"
+#endif
+#ifndef S_SHOW
+#define S_SHOW "Show"
+#endif
+#ifndef S_HIDE
+#define S_HIDE "Hide"
+#endif
+#ifndef S_SCREEN
+#define S_SCREEN "Screen"
+#endif
+#ifndef S_CHANNEL_WORD
+#define S_CHANNEL_WORD "Channel"
+#endif
+#ifndef S_NETWORK
+#define S_NETWORK "Network"
+#endif
+#ifndef S_OUTPUTS
+#define S_OUTPUTS "Outputs"
+#endif
+#ifndef S_INPUTS
+#define S_INPUTS "Inputs"
+#endif
+#ifndef S_BUTTON_LC
+#define S_BUTTON_LC "button"
+#endif
+#ifndef S_ORIENTATION
+#define S_ORIENTATION "Orientation"
+#endif
+#ifndef S_PORTRAIT
+#define S_PORTRAIT "Portrait"
+#endif
+#ifndef S_LANDSCAPE
+#define S_LANDSCAPE "Landscape"
+#endif
+#ifndef S_PORTRAIT_INV
+#define S_PORTRAIT_INV "Portrait inverted"
+#endif
+#ifndef S_LANDSCAPE_INV
+#define S_LANDSCAPE_INV "Landscape inverted"
+#endif
+#ifndef S_LAYOUT
+#define S_LAYOUT "Layout"
+#endif
+#ifndef S_TILES_1
+#define S_TILES_1 "1 large tile"
+#endif
+#ifndef S_TILES_2
+#define S_TILES_2 "2 tiles - stacked"
+#endif
+#ifndef S_TILES_4
+#define S_TILES_4 "4 tiles - 2 x 2"
+#endif
+#ifndef S_CLOCK
+#define S_CLOCK "Clock"
+#endif
+#ifndef S_TILE
+#define S_TILE "Tile"
+#endif
+#ifndef S_TOP_BAR
+#define S_TOP_BAR "Fixed top bar"
+#endif
+#ifndef S_CONN_INDICATOR
+#define S_CONN_INDICATOR "Connection indicator"
+#endif
+#ifndef S_SHOW_CONN_STATUS
+#define S_SHOW_CONN_STATUS "Show Wi-Fi / SUPLA status"
+#endif
+#ifndef S_TFT_APPLY_HINT
+#define S_TFT_APPLY_HINT "Layout, clock and connection indicator changes apply after saving. Orientation changes require a restart."
+#endif
+#ifndef S_TFT_GPIO_HINT
+#define S_TFT_GPIO_HINT "Assign SPI MOSI/SCK and TFT CS/DC/RST in GPIO Parameters. Assign TFT BL only when the ESP32 controls the backlight; otherwise power the backlight separately."
+#endif
+#ifndef S_SCREEN_ORDER
+#define S_SCREEN_ORDER "Screen order"
+#endif
+#ifndef S_SCREEN_ORDER_HINT
+#define S_SCREEN_ORDER_HINT "Enter screen numbers separated by commas, e.g. 3,1,2. Unlisted screens follow in their default order. Clock tile: 11. Leave empty for default order."
+#endif

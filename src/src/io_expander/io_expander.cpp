@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "io_expander.h"
+#include "../language/language.h"
 #include <Arduino.h>
 #include <supla/log_wrapper.h>
 #ifdef ARDUINO_ARCH_ESP32
@@ -211,28 +212,28 @@ const char *deviceName(DeviceType type) {
   if (type == DEVICE_PCF8574) return "PCF8574";
   if (type == DEVICE_MCP23017) return "MCP23017";
   if (type == DEVICE_PCA9685) return "PCA9685";
-  return "None";
+  return S_FN_NONE;
 }
 
 const char *functionName(PinFunction function) {
 #ifdef SUPLA_HVAC
-  if (function == PIN_HVAC) return "HVAC thermostat output";
+  if (function == PIN_HVAC) return S_FN_HVAC_OUTPUT;
 #endif
-  if (function == PIN_RELAY) return "Relay";
-  if (function == PIN_BUTTON) return "Button";
-  if (function == PIN_BINARY_SENSOR) return "Binary sensor";
+  if (function == PIN_RELAY) return S_FN_RELAY;
+  if (function == PIN_BUTTON) return S_FN_BUTTON;
+  if (function == PIN_BINARY_SENSOR) return S_FN_BINARY_SENSOR;
 #ifdef SUPLA_ROLLERSHUTTER
-  if (function == PIN_ROLLER_SHUTTER_UP) return "Roller shutter motor UP";
-  if (function == PIN_ROLLER_SHUTTER_DOWN) return "Roller shutter motor DOWN";
+  if (function == PIN_ROLLER_SHUTTER_UP) return S_EXP_ROLLER_UP;
+  if (function == PIN_ROLLER_SHUTTER_DOWN) return S_EXP_ROLLER_DOWN;
 #endif
 #ifdef SUPLA_RGBW
-  if (function == PIN_RGB_R) return "Red";
-  if (function == PIN_RGB_G) return "Green";
-  if (function == PIN_RGB_B) return "Blue";
-  if (function == PIN_CCT_WARM) return "Warm white";
-  if (function == PIN_CCT_COLD) return "Cold white";
+  if (function == PIN_RGB_R) return S_FN_RED;
+  if (function == PIN_RGB_G) return S_FN_GREEN;
+  if (function == PIN_RGB_B) return S_FN_BLUE;
+  if (function == PIN_CCT_WARM) return S_FN_WARM_WHITE;
+  if (function == PIN_CCT_COLD) return S_FN_COLD_WHITE;
 #endif
-  return "None";
+  return S_FN_NONE;
 }
 
 bool isRollerFunction(PinFunction function) {
@@ -825,43 +826,43 @@ bool hasButtons() {
 static void sendButtonPinParameters(Supla::WebSender *sender, const PinConfig &pin) {
   char key[20];
   snprintf(key, sizeof(key), "xb%u_%u_t", pin.deviceSlot, pin.pin);
-  sender->labeledField(key, "Type", [&]() {
+  labeledFieldP(sender, key, PSTR(S_TYPE), [&]() {
     sender->selectInput(key, key, [&]() {
       const uint8_t selected =
           (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT;
-      sender->selectOption(0, "Monostable", selected == 0);
-      sender->selectOption(1, "Bistable", selected == 1);
-      sender->selectOption(2, "Motion sensor", selected == 2);
+      selectOptionP(sender, 0, PSTR(S_MONOSTABLE), selected == 0);
+      selectOptionP(sender, 1, PSTR(S_BISTABLE), selected == 1);
+      selectOptionP(sender, 2, PSTR(S_MOTION_SENSOR), selected == 2);
     });
   }, "form-field button-settings-field");
   snprintf(key, sizeof(key), "xb%u_%u_c", pin.deviceSlot, pin.pin);
-  sender->labeledField(key, "Config mode", [&]() {
+  labeledFieldP(sender, key, PSTR(S_CONFIG_MODE), [&]() {
     sender->selectInput(key, key, [&]() {
-      sender->selectOption(1, "Enabled", pin.flags & BUTTON_CONFIG_FLAG);
-      sender->selectOption(0, "Disabled", !(pin.flags & BUTTON_CONFIG_FLAG));
+      selectOptionP(sender, 1, PSTR(S_ENABLED), pin.flags & BUTTON_CONFIG_FLAG);
+      selectOptionP(sender, 0, PSTR(S_DISABLED), !(pin.flags & BUTTON_CONFIG_FLAG));
     });
   }, "form-field button-settings-field");
   snprintf(key, sizeof(key), "xb%u_%u_f", pin.deviceSlot, pin.pin);
 #if defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_DISPLAY)
-  sender->labeledField(key, "Function", [&]() {
+  labeledFieldP(sender, key, PSTR(S_FUNCTION), [&]() {
     sender->selectInput(key, key, [&]() {
       const uint8_t selected =
           decodeButtonFunction(pin.flags);
-      sender->selectOption(BUTTON_FUNCTION_LEGACY,
-                           "Lighting group actions",
+      selectOptionP(sender, BUTTON_FUNCTION_LEGACY,
+                           PSTR(S_LIGHTING_GROUP_ACTIONS),
                            selected == BUTTON_FUNCTION_LEGACY);
 #ifdef SUPLA_ROLLERSHUTTER
-      sender->selectOption(BUTTON_FUNCTION_ROLLER_UP,
-                           "Roller shutter: Up",
+      selectOptionP(sender, BUTTON_FUNCTION_ROLLER_UP,
+                           PSTR(S_BUTTON_ROLLER_UP),
                            selected == BUTTON_FUNCTION_ROLLER_UP);
-      sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN,
-                           "Roller shutter: Down",
+      selectOptionP(sender, BUTTON_FUNCTION_ROLLER_DOWN,
+                           PSTR(S_BUTTON_ROLLER_DOWN),
                            selected == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
 #ifdef SUPLA_DISPLAY
-      sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, "Display: Minus", selected == BUTTON_FUNCTION_PANEL_MINUS);
-      sender->selectOption(BUTTON_FUNCTION_PANEL_PLUS, "Display: Plus", selected == BUTTON_FUNCTION_PANEL_PLUS);
-      sender->selectOption(BUTTON_FUNCTION_PANEL_OK, "Display: Menu / OK", selected == BUTTON_FUNCTION_PANEL_OK);
+      selectOptionP(sender, BUTTON_FUNCTION_PANEL_MINUS, PSTR(S_DISPLAY ": " S_PANEL_MINUS), selected == BUTTON_FUNCTION_PANEL_MINUS);
+      selectOptionP(sender, BUTTON_FUNCTION_PANEL_PLUS, PSTR(S_DISPLAY ": " S_PANEL_PLUS), selected == BUTTON_FUNCTION_PANEL_PLUS);
+      selectOptionP(sender, BUTTON_FUNCTION_PANEL_OK, PSTR(S_DISPLAY ": Menu / OK"), selected == BUTTON_FUNCTION_PANEL_OK);
 #endif
     });
   }, "form-field button-settings-field");
@@ -875,7 +876,7 @@ void sendButtonParameters(Supla::WebSender *sender) {
   if (!sender || !hasButtons()) return;
   auto box = sender->tag("div");
   box.attr("class", "box").close();
-  sender->tag("h3").body("Expander Button Parameters");
+  sender->tag("h3").body(flashText(sender, PSTR(S_EXP_BUTTON_PARAMS)));
   for (uint8_t i = 0; i < pinCount; ++i) {
     const auto &pin = pins[i];
     if (pin.function != PIN_BUTTON) continue;
@@ -927,17 +928,17 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
   form.attr("method", "POST").attr("action", "/expanders").close();
   auto devicesBox = sender->tag("div");
   devicesBox.attr("class", "box").close();
-  sender->tag("h3").body("Expander devices");
-  sender->tag("p").body("Configure I2C SDA and SCL on the GPIO page first.");
+  sender->tag("h3").body(flashText(sender, PSTR(S_EXP_DEVICES)));
+  sender->tag("p").body(flashText(sender, PSTR(S_EXP_CONFIGURE_I2C)));
   for (uint8_t slot = 0; slot < MAX_DEVICES; ++slot) {
     const auto *device = findDevice(slot);
     char key[16], label[32];
-    snprintf(label, sizeof(label), "Expander %u", slot + 1);
+    SUPLA_WEB_SNPRINTF(label, sizeof(label), S_EXPANDER_FMT, slot + 1);
     sender->tag("h3").body(label);
     snprintf(key, sizeof(key), "ex%u_type", slot);
-    sender->labeledField(key, "Type", [&]() {
+    labeledFieldP(sender, key, PSTR(S_TYPE), [&]() {
       sender->selectInput(key, key, [&]() {
-        sender->selectOption(DEVICE_NONE, "None", !device);
+        selectOptionP(sender, DEVICE_NONE, PSTR(S_FN_NONE), !device);
 #ifdef SUPLA_PCF8574
         sender->selectOption(DEVICE_PCF8574, "PCF8574", device && device->type == DEVICE_PCF8574);
 #endif
@@ -954,7 +955,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     });
 #ifdef SUPLA_SECOND_I2C
     snprintf(key, sizeof(key), "ex%u_bus", slot);
-    sender->labeledField(key, "I2C bus", [&]() {
+    labeledFieldP(sender, key, PSTR(S_I2C_BUS), [&]() {
       sender->selectInput(key, key, [&]() {
         sender->selectOption(0, "I2C 1", !device || device->bus == 0);
         sender->selectOption(1, "I2C 2", device && device->bus == 1);
@@ -962,7 +963,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     });
 #endif
     snprintf(key, sizeof(key), "ex%u_addr", slot);
-    sender->labeledField(key, "I2C address", [&]() {
+    labeledFieldP(sender, key, PSTR(S_I2C_ADDRESS), [&]() {
       sender->selectInput(key, key, [&]() {
         char addressLabel[8];
         for (uint8_t address = 0x20; address <= 0x7F; ++address) {
@@ -988,19 +989,19 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     auto pinsBox = sender->tag("details");
     pinsBox.attr("class", "box expander-pins show-unused").close();
     char key[16], label[32];
-    snprintf(label, sizeof(label), "Expander %u — %s 0x%02X", slot + 1,
+    SUPLA_WEB_SNPRINTF(label, sizeof(label), S_EXPANDER_DEV_FMT, slot + 1,
              deviceName(device->type), device->address);
     sender->tag("summary").attr("style", "cursor:pointer;font-weight:bold").body(label);
     sender->tag("label").body([&]() {
       sender->voidTag("input").attr("type", "checkbox")
           .attr("checked", "checked")
           .attr("onchange", "this.closest('details').classList.toggle('show-unused',this.checked)");
-      sender->send(" Show unused pins");
+      Supla::sendFlash(sender, PSTR(" " S_SHOW_UNUSED));
     });
     sender->tag("label").body([&]() {
       sender->voidTag("input").attr("type", "checkbox")
           .attr("onchange", "this.closest('details').classList.toggle('only-unused',this.checked)");
-      sender->send(" Show only unused pins");
+      Supla::sendFlash(sender, PSTR(" " S_SHOW_ONLY_UNUSED));
     });
     const uint8_t count = device->type == DEVICE_PCF8574 ? 8 : 16;
     for (uint8_t pin = 0; pin < count; ++pin) {
@@ -1029,7 +1030,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
         sender->send(label);
       });
       snprintf(key, sizeof(key), "ep%u_%u_f", slot, pin);
-      sender->labeledField(key, "Function", [&]() {
+      labeledFieldP(sender, key, PSTR(S_FUNCTION), [&]() {
         sender->selectInput(key, key, [&]() {
           sender->selectOption(PIN_NONE, functionName(PIN_NONE), !pinCfg);
           for (uint8_t f = PIN_RELAY; f <= PIN_HVAC; ++f) {
@@ -1041,7 +1042,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
         });
       });
       snprintf(key, sizeof(key), "ep%u_%u_g", slot, pin);
-      sender->labeledField(key, "Device group", [&]() {
+      labeledFieldP(sender, key, PSTR(S_DEVICE_GROUP), [&]() {
         if (pinCfg) {
           sender->numberInput(
               key, {Supla::fixed(0, 0), Supla::fixed(MAX_CONTROL_GROUPS, 0),
@@ -1056,14 +1057,14 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       if (!pinCfg || pinCfg->function == PIN_RELAY ||
           isRollerFunction(pinCfg->function) || isPwmFunction(pinCfg->function)) {
         const bool activeLow = pinCfg && (pinCfg->flags & FLAG_INVERTED);
-        sender->labeledField(key, "Active level", [&]() {
+        labeledFieldP(sender, key, PSTR(S_ACTIVE_LEVEL), [&]() {
           sender->selectInput(key, key, [&]() {
             sender->selectOption(0, "HIGH", !activeLow);
             sender->selectOption(1, "LOW", activeLow);
           });
         });
       } else {
-        sender->labeledField(key, "Inverted", [&]() {
+        labeledFieldP(sender, key, PSTR(S_INVERTED), [&]() {
           sender->voidTag("input").attr("type", "hidden").attr("name", key).attr("value", 0);
           sender->checkboxInput(key, key, pinCfg->flags & FLAG_INVERTED, "1");
         });
@@ -1074,11 +1075,11 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       if (pinCfg && getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
         snprintf(key, sizeof(key), "ep%u_%u_s", slot, pin);
         const auto mode = OutputStartup::get(pinCfg->suplaChannel);
-        sender->labeledField(key, "Startup state", [&]() {
+        labeledFieldP(sender, key, PSTR(S_STARTUP_STATE), [&]() {
           sender->selectInput(key, key, [&]() {
             sender->selectOption(OutputStartup::Off, "OFF", mode == OutputStartup::Off);
             sender->selectOption(OutputStartup::On, "ON", mode == OutputStartup::On);
-            sender->selectOption(OutputStartup::Restore, "Restore", mode == OutputStartup::Restore);
+            selectOptionP(sender, OutputStartup::Restore, PSTR(S_RESTORE), mode == OutputStartup::Restore);
           });
         });
       }
@@ -1086,7 +1087,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     }
     pinsBox.end();
   }
-  sender->tag("button").attr("type", "submit").body("Save");
+  sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
   form.end();
 }
 
@@ -1097,7 +1098,7 @@ bool Parameter::handleResponse(const char *key, const char *value) {
     previous.reset(new (std::nothrow) uint8_t[size]);
     if (!previous) {
       invalid = true;
-      WebMessage::error("Insufficient memory; expander configuration unchanged");
+      WebMessage::error(PSTR(S_EXP_ERR_MEMORY));
     } else {
       previous[0] = deviceCount;
       previous[1] = pinCount;
@@ -1171,8 +1172,8 @@ bool Parameter::handleResponse(const char *key, const char *value) {
         if (!grouped || cfg->group) {
           invalid = true;
           invalidReason = function == PIN_HVAC ?
-              "No free expander HVAC channel (120-123); changes discarded" :
-              "No free SUPLA channel for selected function; changes discarded";
+              PSTR(S_EXP_ERR_HVAC_CH) :
+              PSTR(S_EXP_ERR_NO_CH);
         }
       } else {
         cfg->flags &= ~CHANNEL_STARTUP_MASK;
@@ -1228,7 +1229,7 @@ void Parameter::onProcessingEnd() {
       memcpy(devices, previous.get() + 2, sizeof(devices));
       if (pinCount) memcpy(pins, previous.get() + 2 + sizeof(devices), pinCount * sizeof(PinConfig));
       WebMessage::error(invalidReason ? invalidReason :
-          "Invalid value, no free channel or memory; changes discarded");
+          PSTR(S_EXP_ERR_INVALID_DISCARD));
     }
     previous.reset();
     changed = false;
@@ -1254,35 +1255,35 @@ void Parameter::onProcessingEnd() {
       const auto bus = devices[i].bus;
 #ifndef SUPLA_SECOND_I2C
       if (bus) {
-        error = "Second I2C bus is not available in this firmware";
+        error = PSTR(S_EXP_ERR_NO_I2C2);
         break;
       }
 #endif
       const uint8_t sda = getChannelGpio(CHANNEL_I2C_SDA, bus + 1);
       const uint8_t scl = getChannelGpio(CHANNEL_I2C_SCL, bus + 1);
       if (sda == 255 || scl == 255)
-        error = bus ? "Assign I2C SDA and SCL group 2 on the GPIO page first" :
-                      "Assign I2C SDA and SCL group 1 on the GPIO page first";
+        error = bus ? PSTR(S_EXP_ERR_I2C_G2) :
+                      PSTR(S_EXP_ERR_I2C_G1);
       else if (sda == scl)
-        error = "I2C SDA and SCL must use different GPIO pins";
+        error = PSTR(S_EXP_ERR_SAME_PINS);
     }
     if (invalid)
-      error = "Invalid value, no free SUPLA channel, or insufficient memory";
+      error = PSTR(S_EXP_ERR_INVALID);
     else if (!error && !prepareRollerShutters())
-      error = "Roller shutter group requires one UP and one DOWN output";
+      error = PSTR(S_EXP_ERR_ROLLER);
     else if (!error && !preparePwmGroups())
-      error = "PWM group requires RGB and/or Warm with optional Cold";
+      error = PSTR(S_EXP_ERR_PWM);
     else if (!error && !validate())
-      error = "Address, pin, group, or SUPLA channel is already in use";
+      error = PSTR(S_EXP_ERR_IN_USE);
 
     if (error) {
       WebMessage::error(error);
     } else if (save()) {
       WebMessage::success(
-          "Expander configuration saved. Restart required.");
+          PSTR(S_EXP_SAVED));
       WebMessage::requireRestart();
     } else {
-      error = "Could not save expander configuration";
+      error = PSTR(S_EXP_ERR_SAVE);
       WebMessage::error(error);
     }
     if (error && previous) {
@@ -1322,14 +1323,16 @@ const char *functionCode(PinFunction function) {
   }
 }
 
+const char kInvalidExpanderJson[] PROGMEM = S_EJ_INVALID;
+
 class JsonReader {
  public:
   explicit JsonReader(const char *text) : cursor(text) {}
-  const char *error = "Invalid expander JSON";
+  const char *error = kInvalidExpanderJson;
 #ifdef SUPLA_ADC
   bool adc() {
     spaces();
-    return Adc::readJson(cursor, false) || fail("Invalid ADC settings");
+    return Adc::readJson(cursor, false) || fail(PSTR(S_EJ_ADC));
   }
 #endif
   bool fail(const char *message) { error = message; return false; }
@@ -1339,29 +1342,29 @@ class JsonReader {
     ++cursor;
     return true;
   }
-  bool expect(char value) { return take(value) || fail("Invalid expander JSON syntax"); }
+  bool expect(char value) { return take(value) || fail(PSTR(S_EJ_SYNTAX)); }
   bool string(char *text, size_t capacity) {
     if (!expect('"')) return false;
     size_t count = 0;
     for (; *cursor && *cursor != '"'; ++cursor) {
       if (static_cast<unsigned char>(*cursor) < 32 || *cursor == '\\' || count + 1 >= capacity)
-        return fail("Invalid or too long expander JSON string");
+        return fail(PSTR(S_EJ_STRING));
       text[count++] = *cursor;
     }
-    if (*cursor != '"') return fail("Unterminated expander JSON string");
+    if (*cursor != '"') return fail(PSTR(S_EJ_UNTERMINATED));
     ++cursor;
     text[count] = 0;
     return true;
   }
   bool number(uint32_t &value) {
     spaces();
-    if (*cursor < '0' || *cursor > '9') return fail("Expander JSON requires an unsigned integer");
+    if (*cursor < '0' || *cursor > '9') return fail(PSTR(S_EJ_UINT));
     const bool zero = *cursor == '0';
     uint8_t digits = 0;
     value = 0;
     for (; *cursor >= '0' && *cursor <= '9'; ++cursor) {
       const uint8_t digit = *cursor - '0';
-      if ((zero && digits) || value > (UINT32_MAX - digit) / 10) return fail("Expander JSON integer out of range");
+      if ((zero && digits) || value > (UINT32_MAX - digit) / 10) return fail(PSTR(S_EJ_RANGE));
       value = value * 10 + digit;
       ++digits;
     }
@@ -1371,7 +1374,7 @@ class JsonReader {
     spaces();
     if (!strncmp(cursor, "true", 4)) { cursor += 4; value = true; return true; }
     if (!strncmp(cursor, "false", 5)) { cursor += 5; value = false; return true; }
-    return fail("Expander JSON requires true or false");
+    return fail(PSTR(S_EJ_BOOL));
   }
   bool namedNumber(uint32_t &value, const char *const *codes, size_t count) {
     spaces();
@@ -1381,10 +1384,10 @@ class JsonReader {
     for (size_t i = 0; i < count; ++i) {
       if (!strcmp(text, codes[i])) { value = i; return true; }
     }
-    return fail("Unknown expander button parameter");
+    return fail(PSTR(S_EJ_BUTTON_PARAM));
   }
   bool mark(uint16_t &mask, uint8_t bit) {
-    if (mask & (1u << bit)) return fail("Duplicate expander JSON field");
+    if (mask & (1u << bit)) return fail(PSTR(S_EJ_DUP_FIELD));
     mask |= 1u << bit;
     return true;
   }
@@ -1409,7 +1412,7 @@ class JsonReader {
   }
   bool done() {
     for (; *cursor && strchr(" \t\r\n", *cursor); ++cursor) {}
-    return !*cursor || fail("Unexpected data after expander JSON");
+    return !*cursor || fail(PSTR(S_EJ_TRAILING));
   }
  private:
   const char *cursor;
@@ -1441,13 +1444,13 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
         const char *code = functionCode(static_cast<PinFunction>(function));
         if (code && !strcmp(text, code)) { pin.function = static_cast<PinFunction>(function); return true; }
       }
-      return reader.fail("Unknown expander pin function");
+      return reader.fail(PSTR(S_EJ_PIN_FUNCTION));
     }
     if (!strcmp(key, "active_level")) {
       if (!reader.mark(mask, 5) || !reader.string(text, sizeof(text))) return false;
       if (!strcmp(text, "LOW")) activeLow = true;
       else if (!strcmp(text, "HIGH")) activeLow = false;
-      else return reader.fail("Active level must be LOW or HIGH");
+      else return reader.fail(PSTR(S_EJ_ACTIVE_LEVEL));
       return true;
     }
     if (!strcmp(key, "startup")) {
@@ -1455,13 +1458,13 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
       if (!strcmp(text, "restore")) startup = 0;
       else if (!strcmp(text, "off")) startup = 0x40;
       else if (!strcmp(text, "on")) startup = 0xC0;
-      else return reader.fail("Invalid expander startup state");
+      else return reader.fail(PSTR(S_EJ_STARTUP));
       return true;
     }
     const int bit = !strcmp(key, "pin") ? 0 : !strcmp(key, "group") ? 2 :
         !strcmp(key, "channel") ? 3 : !strcmp(key, "flags") ? 4 :
         !strcmp(key, "button_type") ? 7 : !strcmp(key, "button_function") ? 8 : -1;
-    if (bit < 0) return reader.fail("Unknown expander pin field");
+    if (bit < 0) return reader.fail(PSTR(S_EJ_PIN_FIELD));
     if (!reader.mark(mask, bit)) return false;
     if (bit == 7) {
       if (!reader.namedNumber(number, buttonTypeCodes, 4)) return false;
@@ -1475,7 +1478,7 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
 #endif
     const uint32_t limit = bit == 0 ? 15 : bit == 2 ? MAX_CONTROL_GROUPS :
         bit == 3 ? SUPLA_CHANNELMAXCOUNT - 1 : bit == 7 ? 3 : bit == 8 ? maxButtonFunction : 255;
-    if (number > limit) return reader.fail("Expander pin value exceeds its limit");
+    if (number > limit) return reader.fail(PSTR(S_EJ_PIN_LIMIT));
     switch (bit) {
       case 0: pin.pin = number; break;
       case 2: pin.group = number; break;
@@ -1487,27 +1490,27 @@ bool parsePin(JsonReader &reader, PinConfig &pin) {
     return true;
   })) return false;
   if ((mask & 3) != 3 || !(mask & ((1u << 4) | (1u << 5))))
-    return reader.fail("Pin needs pin, function and active_level or flags");
+    return reader.fail(PSTR(S_EJ_PIN_NEEDS));
   if (mask & (1u << 5)) pin.flags = (pin.flags & ~FLAG_INVERTED) | (activeLow ? FLAG_INVERTED : 0);
   if (mask & (1u << 6)) {
-    if (pin.function != PIN_RELAY && !isPwmFunction(pin.function)) return reader.fail("Startup is not supported for this pin");
+    if (pin.function != PIN_RELAY && !isPwmFunction(pin.function)) return reader.fail(PSTR(S_EJ_NO_STARTUP));
     pin.flags = (pin.flags & ~CHANNEL_STARTUP_MASK) | startup;
   }
   if ((mask & ((1u << 7) | (1u << 8))) && pin.function != PIN_BUTTON)
-    return reader.fail("Button parameters require a button pin");
+    return reader.fail(PSTR(S_EJ_BUTTON_PIN));
   if ((mask & (1u << 9)) && pin.function != PIN_BUTTON)
-    return reader.fail("Config button requires a button pin");
+    return reader.fail(PSTR(S_EJ_CONFIG_PIN));
   if (mask & (1u << 9))
     pin.flags = (pin.flags & ~BUTTON_CONFIG_FLAG) | (configButton ? BUTTON_CONFIG_FLAG : 0);
   if (mask & (1u << 7)) pin.flags = (pin.flags & ~BUTTON_TYPE_MASK) | (buttonType << BUTTON_TYPE_SHIFT);
   if (mask & (1u << 8)) pin.flags = encodeButtonFunction(pin.flags, buttonFunction);
   if ((pin.function == PIN_RELAY || isPwmFunction(pin.function)) && !(mask & ((1u << 4) | (1u << 6))))
-    return reader.fail("Output needs explicit startup state or flags");
+    return reader.fail(PSTR(S_EJ_OUTPUT_STARTUP));
   return true;
 }
 
 bool parseDevice(JsonReader &reader, ImportConfig &config) {
-  if (config.deviceCount >= MAX_DEVICES) return reader.fail("Too many expanders");
+  if (config.deviceCount >= MAX_DEVICES) return reader.fail(PSTR(S_EJ_TOO_MANY));
   auto &device = config.devices[config.deviceCount++];
   const uint8_t firstPin = config.pinCount;
   uint16_t mask = 0;
@@ -1516,7 +1519,7 @@ bool parseDevice(JsonReader &reader, ImportConfig &config) {
     char text[16];
     if (!strcmp(key, "slot")) {
       if (!reader.mark(mask, 0) || !reader.number(number) || number >= MAX_DEVICES)
-        return reader.fail("Expander slot out of range");
+        return reader.fail(PSTR(S_EJ_SLOT));
       device.slot = number; return true;
     }
     if (!strcmp(key, "type")) {
@@ -1525,29 +1528,29 @@ bool parseDevice(JsonReader &reader, ImportConfig &config) {
       else if (!strcmp(text, "MCP23017")) device.type = DEVICE_MCP23017;
       else if (!strcmp(text, "PCA9685")) device.type = DEVICE_PCA9685;
       else if (!strcmp(text, "PCF8575")) device.type = DEVICE_PCF8575;
-      else return reader.fail("Expander driver is not supported");
+      else return reader.fail(PSTR(S_EJ_DRIVER));
       return true;
     }
     if (!strcmp(key, "address")) {
       if (!reader.mark(mask, 2) || !reader.string(text, sizeof(text))) return false;
       if (strlen(text) != 4 || strncmp(text, "0x", 2) ||
           !isxdigit(static_cast<unsigned char>(text[2])) || !isxdigit(static_cast<unsigned char>(text[3])))
-        return reader.fail("I2C address must use the form 0x20");
+        return reader.fail(PSTR(S_EJ_ADDRESS));
       device.address = strtoul(text + 2, nullptr, 16); return true;
     }
     if (!strcmp(key, "bus")) {
       if (!reader.mark(mask, 4) || !reader.number(number) || number > 1)
-        return reader.fail("I2C bus must be 0 or 1");
+        return reader.fail(PSTR(S_EJ_BUS));
       device.bus = number;
       return true;
     }
     if (!strcmp(key, "pins")) return reader.mark(mask, 3) && reader.array([&]() {
-      if (config.pinCount >= MAX_PINS) return reader.fail("Too many configured expander pins");
+      if (config.pinCount >= MAX_PINS) return reader.fail(PSTR(S_EJ_TOO_MANY_PINS));
       return parsePin(reader, config.pins[config.pinCount++]);
     });
-    return reader.fail("Unknown expander field or unsupported I2C bus");
+    return reader.fail(PSTR(S_EJ_FIELD));
   })) return false;
-  if ((mask & 15) != 15) return reader.fail("Expander needs slot, type, address and pins");
+  if ((mask & 15) != 15) return reader.fail(PSTR(S_EJ_NEEDS));
   for (uint8_t i = firstPin; i < config.pinCount; ++i) config.pins[i].deviceSlot = device.slot;
   return true;
 }
@@ -1574,50 +1577,50 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
   for (uint8_t i = 0; i < config.deviceCount; ++i) {
     const auto &device = config.devices[i];
     if (!isDeviceTypeEnabled(device.type)) {
-      if (device.type == DEVICE_PCF8575) return reader.fail("PCF8575 requires SUPLA_PCF8575 in firmware");
-      if (device.type == DEVICE_PCF8574) return reader.fail("PCF8574 requires SUPLA_PCF8574 in firmware");
-      if (device.type == DEVICE_MCP23017) return reader.fail("MCP23017 requires SUPLA_MCP23017 in firmware");
-      return reader.fail("PCA9685 requires SUPLA_PCA9685 in firmware");
+      if (device.type == DEVICE_PCF8575) return reader.fail(PSTR(S_EJ_PCF8575));
+      if (device.type == DEVICE_PCF8574) return reader.fail(PSTR(S_EJ_PCF8574));
+      if (device.type == DEVICE_MCP23017) return reader.fail(PSTR(S_EJ_MCP23017));
+      return reader.fail(PSTR(S_EJ_PCA9685));
     }
 #ifndef SUPLA_SECOND_I2C
-    if (device.bus) return reader.fail("Second I2C bus is not available in this firmware");
+    if (device.bus) return reader.fail(PSTR(S_EXP_ERR_NO_I2C2));
 #endif
     if (!isAddressAllowed(device.type, device.address))
-      return reader.fail("Expander I2C address is unavailable");
+      return reader.fail(PSTR(S_EJ_ADDR_UNAVAILABLE));
     for (uint8_t j = 0; j < i; ++j)
       if (device.slot == config.devices[j].slot ||
           (device.bus == config.devices[j].bus && device.address == config.devices[j].address))
-        return reader.fail("Duplicate expander slot or I2C address");
+        return reader.fail(PSTR(S_EJ_DUP_SLOT));
   }
   for (uint8_t i = 0; i < config.pinCount; ++i) {
     auto &pin = config.pins[i];
     const DeviceConfig *device = nullptr;
     for (uint8_t j = 0; j < config.deviceCount; ++j)
       if (config.devices[j].slot == pin.deviceSlot) device = &config.devices[j];
-    if (!device) return reader.fail("Expander pin references an unavailable device");
+    if (!device) return reader.fail(PSTR(S_EJ_NO_DEVICE));
 #ifndef SUPLA_ROLLERSHUTTER
     if (isRollerFunction(pin.function))
-      return reader.fail("Roller outputs require SUPLA_ROLLERSHUTTER in firmware");
+      return reader.fail(PSTR(S_EJ_ROLLER));
 #endif
     if (!isFunctionAllowed(device->type, pin.function))
-      return reader.fail("Pin function is unavailable for this driver or firmware");
+      return reader.fail(PSTR(S_EJ_FUNCTION_UNAVAILABLE));
     if (pin.pin >= (device->type == DEVICE_PCF8574 ? 8 : 16))
-      return reader.fail("Pin number exceeds expander capacity");
+      return reader.fail(PSTR(S_EJ_CAPACITY));
     if (grouped(pin) && !pin.group)
-      return reader.fail("Roller or PWM output requires a nonzero group");
+      return reader.fail(PSTR(S_EJ_GROUP_ZERO));
     for (uint8_t j = 0; j < i; ++j)
       if (pin.deviceSlot == config.pins[j].deviceSlot && pin.pin == config.pins[j].pin)
-        return reader.fail("Duplicate expander pin");
+        return reader.fail(PSTR(S_EJ_DUP_PIN));
     const auto *old = ownedPin(config, pin);
     if (old) {
       if (grouped(pin) && pin.group != old->group)
-        return reader.fail("Existing grouped output must retain its group");
+        return reader.fail(PSTR(S_EJ_KEEP_GROUP));
       if (pin.suplaChannel != 255 && pin.suplaChannel != old->suplaChannel)
-        return reader.fail("Existing expander channel number must be preserved");
+        return reader.fail(PSTR(S_EJ_KEEP_CHANNEL));
       pin.suplaChannel = old->suplaChannel;
     }
     if (!old && pin.suplaChannel != 255 && !isSuplaChannelRangeAvailable(pin.suplaChannel, 1))
-      return reader.fail("Expander channel conflicts with another channel");
+      return reader.fail(PSTR(S_EJ_CH_CONFLICT));
   }
   for (uint8_t i = 0; i < config.pinCount; ++i) {
     auto &pin = config.pins[i];
@@ -1626,7 +1629,7 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
       const uint8_t channel = config.pins[j].suplaChannel;
       if (channel == 255) continue;
       if (pin.suplaChannel != 255 && pin.suplaChannel != channel)
-        return reader.fail("Grouped outputs must share one channel");
+        return reader.fail(PSTR(S_EJ_SHARE_CHANNEL));
       pin.suplaChannel = channel;
     }
   }
@@ -1635,14 +1638,14 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
     if (pin.suplaChannel == 255) continue;
     for (uint8_t j = 0; j < i; ++j)
       if (pin.suplaChannel == config.pins[j].suplaChannel && !sameGroup(pin, config.pins[j]))
-        return reader.fail("Duplicate SUPLA channel number");
+        return reader.fail(PSTR(S_EJ_DUP_CHANNEL));
     reserved[pin.suplaChannel / 8] |= 1u << (pin.suplaChannel % 8);
   }
   for (uint8_t i = 0; i < config.pinCount; ++i) {
     auto &pin = config.pins[i];
     if (pin.suplaChannel != 255) continue;
     pin.suplaChannel = findFreeExpanderTemplateChannel(baseForFunction(pin.function), reserved);
-    if (pin.suplaChannel == 255) return reader.fail("No free SUPLA channel for the expander JSON");
+    if (pin.suplaChannel == 255) return reader.fail(PSTR(S_EJ_NO_CHANNEL));
     reserved[pin.suplaChannel / 8] |= 1u << (pin.suplaChannel % 8);
     for (uint8_t j = i + 1; j < config.pinCount; ++j)
       if (sameGroup(pin, config.pins[j])) config.pins[j].suplaChannel = pin.suplaChannel;
@@ -1700,7 +1703,7 @@ bool commitImport(const ImportConfig &config) {
 }  // namespace
 
 bool importJson(const char *json) {
-  if (jsonRestartPending) { WebMessage::error("Configuration restart pending"); return false; }
+  if (jsonRestartPending) { WebMessage::error(PSTR(S_RESTART_PENDING)); return false; }
   size_t length = 0, contentLength = 0;
   bool inString = false;
   if (json) for (; length <= 4 * kJsonLimit && json[length]; ++length) {
@@ -1709,11 +1712,11 @@ bool importJson(const char *json) {
     if (inString || !strchr(" \t\r\n", value)) ++contentLength;
   }
   if (!contentLength || contentLength > kJsonLimit || length > 4 * kJsonLimit) {
-    WebMessage::error("JSON exceeds 8192 data bytes or 32768 formatted bytes, or is empty");
+    WebMessage::error(PSTR(S_EJ_SIZE));
     return false;
   }
   ImportConfig candidate;
-  if (!candidate.pins) { WebMessage::error("Insufficient memory for expander JSON"); return false; }
+  if (!candidate.pins) { WebMessage::error(PSTR(S_EJ_MEMORY)); return false; }
   JsonReader reader(json);
   uint16_t gpioValues[64] = {};
   uint8_t gpioCount = 0;
@@ -1721,29 +1724,29 @@ bool importJson(const char *json) {
   uint16_t mask = 0;
   const bool parsed = reader.object([&](const char *key) {
     if (!strcmp(key, "NAME")) return reader.mark(mask, 1) && reader.string(name, sizeof(name)) &&
-        (name[0] || reader.fail("Device name cannot be empty"));
+        (name[0] || reader.fail(PSTR(S_EJ_NAME_EMPTY)));
     if (!strcmp(key, "GPIO")) return reader.mark(mask, 2) && reader.array([&]() {
       uint32_t value;
       if (gpioCount >= sizeof(gpioValues) / sizeof(gpioValues[0]) || !reader.number(value) || value > UINT16_MAX)
-        return reader.fail("Invalid GPIO template value");
+        return reader.fail(PSTR(S_EJ_GPIO_VALUE));
       gpioValues[gpioCount++] = value;
       return true;
     });
 #ifdef SUPLA_ADC
     if (!strcmp(key, "ADC")) return reader.mark(mask, 3) && reader.adc();
 #endif
-    if (strcmp(key, "EXPANDERS")) return reader.fail("Device configuration section is not supported; nothing imported");
+    if (strcmp(key, "EXPANDERS")) return reader.fail(PSTR(S_EJ_SECTION));
     return reader.mark(mask, 0) && reader.array([&]() { return parseDevice(reader, candidate); });
   }) && reader.done();
-  if (parsed && !(mask & 1)) { WebMessage::error("JSON profile requires EXPANDERS"); return false; }
+  if (parsed && !(mask & 1)) { WebMessage::error(PSTR(S_EJ_REQUIRES_EXPANDERS)); return false; }
   if (!parsed) { WebMessage::error(reader.error); return false; }
 #ifdef SUPLA_ADC
-  if (!Adc::importJson(json, false)) { WebMessage::error("Invalid ADC GPIO assignments"); return false; }
+  if (!Adc::importJson(json, false)) { WebMessage::error(PSTR(S_EJ_ADC_GPIO)); return false; }
 #endif
   std::unique_ptr<ConfigData> previous;
   if (mask & 4) {
     previous.reset(new (std::nothrow) ConfigData(config));
-    if (!previous) { WebMessage::error("Insufficient memory for GPIO template"); return false; }
+    if (!previous) { WebMessage::error(PSTR(S_EJ_GPIO_MEMORY)); return false; }
   }
   struct RestoreConfig {
     const ConfigData *previous;
@@ -1759,33 +1762,33 @@ bool importJson(const char *json) {
       if (getFunctionByType(channel.type).base == BASE_NONE) continue;
       const uint16_t end = static_cast<uint16_t>(channel.suplaChannelNumber) + getReservedChannelSpan(channel.type);
       if (candidate.pins[i].suplaChannel >= channel.suplaChannelNumber && candidate.pins[i].suplaChannel < end) {
-        WebMessage::error("Expander channel overlaps a GPIO channel range"); return false;
+        WebMessage::error(PSTR(S_EJ_OVERLAP)); return false;
       }
     }
   }
   preservePinOrder(candidate);
-  if (!validateImport(candidate)) { WebMessage::error("Invalid expander pairs, groups or channel configuration"); return false; }
+  if (!validateImport(candidate)) { WebMessage::error(PSTR(S_EJ_PAIRS)); return false; }
   auto storage = Supla::Storage::ConfigInstance();
-  if (!storage) { WebMessage::error("Configuration storage unavailable"); return false; }
+  if (!storage) { WebMessage::error(PSTR(S_EJ_STORAGE)); return false; }
   const bool saved = commitImport(candidate);
-  if (!saved) { WebMessage::error("Could not save expander JSON"); return false; }
+  if (!saved) { WebMessage::error(PSTR(S_EJ_SAVE)); return false; }
 #ifdef SUPLA_ADC
   if (previous) {
     Adc::clear();
     if (!Adc::importJson(json, true) || !Adc::syncAndSave()) {
-      WebMessage::error("ADC save failed; expander data may already be saved"); return false;
+      WebMessage::error(PSTR(S_EJ_ADC_SAVE)); return false;
     }
   }
 #endif
   if (previous && !storage->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(config))) {
-    WebMessage::error("GPIO save failed; expander data may already be saved"); return false;
+    WebMessage::error(PSTR(S_EJ_GPIO_SAVE)); return false;
   }
   if ((mask & 2) && !storage->setDeviceName(name)) {
-    WebMessage::error("Device name save failed; other sections may already be saved"); return false;
+    WebMessage::error(PSTR(S_EJ_NAME_SAVE)); return false;
   }
   storage->saveWithDelay(1000);
   jsonRestartPending = true;
-  WebMessage::success("Expander JSON saved. Restart required.");
+  WebMessage::success(PSTR(S_EJ_SAVED));
   WebMessage::requireRestart();
   return true;
 }
@@ -1796,8 +1799,8 @@ bool sendJson(Supla::WebSender *sender, bool embedded) {
   if (!deviceCount) return false;
   if (embedded) sender->send(",\"EXPANDERS\":[");
   else {
-  sender->tag("h3").body("Current Expander JSON");
-  Supla::sendFlash(sender, PSTR("<p>Paste this JSON into Template Import.</p>"
+  sender->tag("h3").body(flashText(sender, PSTR(S_EJ_CURRENT)));
+  Supla::sendFlash(sender, PSTR("<p>" S_EJ_PASTE_HINT "</p>"
       "<textarea rows='8' readonly style='width:100%;font-family:monospace'>{\"EXPANDERS\":["));
   }
   char text[160];
