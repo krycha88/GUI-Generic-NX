@@ -282,6 +282,193 @@
 #define S_NO_THERMOSTAT_SELECTED "No thermostat selected."
 #endif
 
+// GPIO functions
+#ifndef S_DEVICE_NAME
+#define S_DEVICE_NAME "Device name"
+#endif
+#ifndef S_FN_NONE
+#define S_FN_NONE "None"
+#endif
+#ifndef S_FN_RELAY
+#define S_FN_RELAY "Relay"
+#endif
+#ifndef S_FN_BUTTON
+#define S_FN_BUTTON "Button"
+#endif
+#ifndef S_FN_BUTTON_LADDER
+#define S_FN_BUTTON_LADDER "Button, resistor ladder"
+#endif
+#ifndef S_FN_STATUS_LED
+#define S_FN_STATUS_LED "Status LED"
+#endif
+#ifndef S_FN_HVAC_OUTPUT
+#define S_FN_HVAC_OUTPUT "HVAC thermostat output"
+#endif
+#ifndef S_FN_RED
+#define S_FN_RED "Red"
+#endif
+#ifndef S_FN_GREEN
+#define S_FN_GREEN "Green"
+#endif
+#ifndef S_FN_BLUE
+#define S_FN_BLUE "Blue"
+#endif
+#ifndef S_FN_WARM_WHITE
+#define S_FN_WARM_WHITE "Warm white"
+#endif
+#ifndef S_FN_COLD_WHITE
+#define S_FN_COLD_WHITE "Cold white"
+#endif
+#ifndef S_FN_SHUTTER_UP
+#define S_FN_SHUTTER_UP "Shutter motor up"
+#endif
+#ifndef S_FN_SHUTTER_DOWN
+#define S_FN_SHUTTER_DOWN "Shutter motor down"
+#endif
+#ifndef S_FN_BINARY_SENSOR
+#define S_FN_BINARY_SENSOR "Binary sensor"
+#endif
+#ifndef S_FN_ADC_PIN
+#define S_FN_ADC_PIN "ADC Pin"
+#endif
+#ifndef S_FN_ULTRASONIC_TRIG
+#define S_FN_ULTRASONIC_TRIG "Ultrasonic TRIG"
+#endif
+#ifndef S_FN_ULTRASONIC_ECHO
+#define S_FN_ULTRASONIC_ECHO "Ultrasonic ECHO"
+#endif
+#ifndef S_FN_CSE7761_RX
+#define S_FN_CSE7761_RX "CSE7761 RX (A/B meters)"
+#endif
+#ifndef S_FN_BL0939_RX
+#define S_FN_BL0939_RX "BL0939 RX (meters A/B)"
+#endif
+#ifndef S_PZEM_3F_HINT
+#define S_PZEM_3F_HINT "PZEM 3F: set the three meter addresses to 0x01, 0x02 and 0x03 before connecting them to one RX/TX pair. Select both PZEM pins in the same mode. Tasmota template import selects 1F by default."
+#endif
+#ifndef S_LAN_PIN
+#define S_LAN_PIN "LAN pin"
+#endif
+#ifndef S_LAN_PIN_CONFLICT
+#define S_LAN_PIN_CONFLICT "Conflict: saved function uses this LAN pin."
+#endif
+#ifndef S_ERR_GPIO_RESERVED_LAN
+#define S_ERR_GPIO_RESERVED_LAN "GPIO reserved for LAN"
+#endif
+#ifndef S_ERR_I2C_GROUP
+#define S_ERR_I2C_GROUP "I2C group must be 1 or 2"
+#endif
+#ifndef S_ERR_NO_FREE_CHANNEL
+#define S_ERR_NO_FREE_CHANNEL "No free SUPLA channel"
+#endif
+#ifndef S_ERR_INVALID_TFT_GPIO
+#define S_ERR_INVALID_TFT_GPIO "Invalid TFT/SPI GPIO"
+#endif
+#ifndef S_ERR_TFT_ASSIGNED
+#define S_ERR_TFT_ASSIGNED "TFT/SPI function is already assigned to another GPIO"
+#endif
+#ifndef S_ERR_ADC_PIN
+#define S_ERR_ADC_PIN "ADC Pin requires an ADC input (ADC1 on ESP32)"
+#endif
+#ifndef S_ERR_INVALID_ULTRASONIC_GPIO
+#define S_ERR_INVALID_ULTRASONIC_GPIO "Invalid ultrasonic GPIO"
+#endif
+#ifndef S_ERR_ACS758_ADC
+#define S_ERR_ACS758_ADC "ACS758 requires an ADC pin (ADC1 on ESP32)"
+#endif
+
+// I/O and button parameters
+#ifndef S_PARAMETERS_FMT
+#define S_PARAMETERS_FMT "%s Parameters"
+#endif
+#ifndef S_ROLLER_SHUTTER_UP
+#define S_ROLLER_SHUTTER_UP "Roller shutter UP"
+#endif
+#ifndef S_ROLLER_SHUTTER_DOWN
+#define S_ROLLER_SHUTTER_DOWN "Roller shutter DOWN"
+#endif
+#ifndef S_ACTIVE_STATE
+#define S_ACTIVE_STATE "Active state"
+#endif
+#ifndef S_ACTIVE_LOW
+#define S_ACTIVE_LOW "Active LOW"
+#endif
+#ifndef S_ACTIVE_HIGH
+#define S_ACTIVE_HIGH "Active HIGH"
+#endif
+#ifndef S_INTERNAL_PULLUP
+#define S_INTERNAL_PULLUP "Internal pull-up"
+#endif
+#ifndef S_ENABLED
+#define S_ENABLED "Enabled"
+#endif
+#ifndef S_DISABLED
+#define S_DISABLED "Disabled"
+#endif
+#ifndef S_BUTTON_PARAMETERS
+#define S_BUTTON_PARAMETERS "Button Parameters"
+#endif
+#ifndef S_TYPE
+#define S_TYPE "Type"
+#endif
+#ifndef S_MONOSTABLE
+#define S_MONOSTABLE "Monostable"
+#endif
+#ifndef S_BISTABLE
+#define S_BISTABLE "Bistable"
+#endif
+#ifndef S_MOTION_SENSOR
+#define S_MOTION_SENSOR "Motion sensor"
+#endif
+#ifndef S_FUNCTION
+#define S_FUNCTION "Function"
+#endif
+#ifndef S_LIGHTING_GROUP_ACTIONS
+#define S_LIGHTING_GROUP_ACTIONS "Lighting group actions"
+#endif
+#ifndef S_BUTTON_ROLLER_UP
+#define S_BUTTON_ROLLER_UP "Roller shutter: Up"
+#endif
+#ifndef S_BUTTON_ROLLER_DOWN
+#define S_BUTTON_ROLLER_DOWN "Roller shutter: Down"
+#endif
+#ifndef S_PANEL_MINUS
+#define S_PANEL_MINUS "Minus"
+#endif
+#ifndef S_PANEL_PLUS
+#define S_PANEL_PLUS "Plus"
+#endif
+#ifndef S_PANEL_OK
+#define S_PANEL_OK "Menu / OK (hold 1s: menu)"
+#endif
+#ifndef S_CONFIG_MODE
+#define S_CONFIG_MODE "Config mode"
+#endif
+#ifndef S_RESISTOR_LADDER_PARAMETERS
+#define S_RESISTOR_LADDER_PARAMETERS "Resistor Ladder Parameters"
+#endif
+#ifndef S_LADDER_BUTTON_COUNT_FMT
+#define S_LADDER_BUTTON_COUNT_FMT "Resistor ladder %s button count"
+#endif
+#ifndef S_LADDER_BUTTON_VALUE_FMT
+#define S_LADDER_BUTTON_VALUE_FMT "%s button %u value"
+#endif
+#ifndef S_LADDER_BUTTON_TOLERANCE_FMT
+#define S_LADDER_BUTTON_TOLERANCE_FMT "%s button %u tolerance"
+#endif
+#ifndef S_LADDER_BUTTON_TYPE_FMT
+#define S_LADDER_BUTTON_TYPE_FMT "%s button %u type"
+#endif
+#ifndef S_LADDER_BUTTON_GROUP_FMT
+#define S_LADDER_BUTTON_GROUP_FMT "%s button %u control group"
+#endif
+#ifndef S_LADDER_BUTTON_FUNCTION_FMT
+#define S_LADDER_BUTTON_FUNCTION_FMT "%s button %u function"
+#endif
+#ifndef S_LADDER_BUTTON_CONFIG_FMT
+#define S_LADDER_BUTTON_CONFIG_FMT "%s button %u configuration mode access"
+#endif
+
 // Wi-Fi
 #ifndef S_ENABLE_WIFI
 #define S_ENABLE_WIFI "Enable Wi-Fi"

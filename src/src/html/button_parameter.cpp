@@ -17,19 +17,20 @@
 extern ChannelManager cm;
 #endif
 #include "web_message.h"
+#include "../language/language.h"
 
 namespace Supla {
 namespace Html {
 
 #ifdef SUPLA_DISPLAY
 #ifdef SUPLA_OLED
-constexpr char kPanelMinus[] = "OLED: Minus";
-constexpr char kPanelPlus[] = "OLED: Plus";
-constexpr char kPanelOk[] = "OLED: Menu / OK (hold 1s: menu)";
+constexpr char kPanelMinus[] = "OLED: " S_PANEL_MINUS;
+constexpr char kPanelPlus[] = "OLED: " S_PANEL_PLUS;
+constexpr char kPanelOk[] = "OLED: " S_PANEL_OK;
 #else
-constexpr char kPanelMinus[] = "TFT: Minus";
-constexpr char kPanelPlus[] = "TFT: Plus";
-constexpr char kPanelOk[] = "TFT: Menu / OK (hold 1s: menu)";
+constexpr char kPanelMinus[] = "TFT: " S_PANEL_MINUS;
+constexpr char kPanelPlus[] = "TFT: " S_PANEL_PLUS;
+constexpr char kPanelOk[] = "TFT: " S_PANEL_OK;
 #endif
 #endif
 
@@ -72,7 +73,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   if (anyNormalButton) {
     auto box = sender->tag("div");
     box.attr("class", "box").close();
-    sender->tag("h3").body("Button Parameters");
+    sender->tag("h3").body(S_BUTTON_PARAMETERS);
 
     for (size_t i = 0; i < gpioListSize; i++) {
       const auto g = getGpioInfo(i);
@@ -107,22 +108,22 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
         snprintf(name, sizeof(name), "btnLevel%d", g.gpio);
         sender->labeledField(
-            name, "Active state",
+            name, S_ACTIVE_STATE,
             [&]() {
               sender->selectInput(name, name, [&]() {
-                sender->selectOption(0, "Active LOW", !channelIsInverted(selectedType));
-                sender->selectOption(1, "Active HIGH", channelIsInverted(selectedType));
+                sender->selectOption(0, S_ACTIVE_LOW, !channelIsInverted(selectedType));
+                sender->selectOption(1, S_ACTIVE_HIGH, channelIsInverted(selectedType));
               });
             },
             "form-field button-settings-field");
 
         snprintf(name, sizeof(name), "btnPullup%d", g.gpio);
         sender->labeledField(
-            name, "Internal pull-up",
+            name, S_INTERNAL_PULLUP,
             [&]() {
               sender->selectInput(name, name, [&]() {
-                sender->selectOption(1, "Enabled", channelUsesPullup(selectedType));
-                sender->selectOption(0, "Disabled", !channelUsesPullup(selectedType));
+                sender->selectOption(1, S_ENABLED, channelUsesPullup(selectedType));
+                sender->selectOption(0, S_DISABLED, !channelUsesPullup(selectedType));
               });
             },
             "form-field button-settings-field");
@@ -130,13 +131,13 @@ void ButtonParameter::send(Supla::WebSender *sender) {
         snprintf(name, sizeof(name), "btnType%d", g.gpio);
 
         sender->labeledField(
-            name, "Type",
+            name, S_TYPE,
             [&]() {
               sender->selectInput(name, name, [&]() {
                 const char *names[] = {
-                    "Monostable",
-                    "Bistable",
-                    "Motion sensor",
+                    S_MONOSTABLE,
+                    S_BISTABLE,
+                    S_MOTION_SENSOR,
                 };
                 for (uint8_t k = 0; k < sizeof(names) / sizeof(names[0]); k++) {
                   sender->selectOption(k, names[k], k == selectedButtonType);
@@ -150,14 +151,14 @@ void ButtonParameter::send(Supla::WebSender *sender) {
         if (showButtonFunctions) {
           snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
           sender->labeledField(
-              name, "Function",
+              name, S_FUNCTION,
               [&]() {
                 sender->selectInput(name, name, [&]() {
                   const auto selectedFunction = getButtonFunction(g.gpio);
-                  sender->selectOption(BUTTON_FUNCTION_LEGACY, "Lighting group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+                  sender->selectOption(BUTTON_FUNCTION_LEGACY, S_LIGHTING_GROUP_ACTIONS, selectedFunction == BUTTON_FUNCTION_LEGACY);
 #ifdef SUPLA_ROLLERSHUTTER
-                  sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, "Roller shutter: Up", selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
-                  sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, "Roller shutter: Down", selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
+                  sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, S_BUTTON_ROLLER_UP, selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
+                  sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, S_BUTTON_ROLLER_DOWN, selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
 #ifdef SUPLA_DISPLAY
                   sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, kPanelMinus, selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
@@ -177,11 +178,11 @@ void ButtonParameter::send(Supla::WebSender *sender) {
         if (!panelButton) {
           snprintf(name, sizeof(name), "btnConfig%d", g.gpio);
           sender->labeledField(
-              name, "Config mode",
+              name, S_CONFIG_MODE,
               [&]() {
                 sender->selectInput(name, name, [&]() {
-                  sender->selectOption(1, "Enabled", useConfigMode);
-                  sender->selectOption(0, "Disabled", !useConfigMode);
+                  sender->selectOption(1, S_ENABLED, useConfigMode);
+                  sender->selectOption(0, S_DISABLED, !useConfigMode);
                 });
               },
               "form-field button-settings-field");
@@ -216,7 +217,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 
   auto box = sender->tag("div");
   box.attr("class", "box").close();
-  sender->tag("h3").body("Resistor Ladder Parameters");
+  sender->tag("h3").body(S_RESISTOR_LADDER_PARAMETERS);
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &ch = config.channels[i];
@@ -236,7 +237,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       }
     }
     snprintf(name, sizeof(name), "ladderCount%d", ch.gpio);
-    snprintf(labelBuf, sizeof(labelBuf), "Resistor ladder %s button count", gpioLabel);
+    snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_COUNT_FMT, gpioLabel);
     sender->labeledField(name, labelBuf, [&]() {
       sender->numberInput(
           name, {Supla::fixed(1, 0), Supla::fixed(MAX_LADDER_BUTTONS, 0), Supla::fixed(getLadderButtonCount(ch.gpio), 0), Supla::fixed(1, 0)});
@@ -253,7 +254,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       const uint8_t buttonType = buttonConfig.type & BUTTON_TYPE_MASK;
       const uint8_t buttonGroup = buttonConfig.group >= 1 && buttonConfig.group <= MAX_CONTROL_GROUPS ? buttonConfig.group : ch.group;
       snprintf(name, sizeof(name), "ladderValue%d_%u", ch.gpio, button);
-      snprintf(labelBuf, sizeof(labelBuf), "%s button %u value", gpioLabel, button);
+      snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_VALUE_FMT, gpioLabel, button);
       sender->labeledField(
           name, labelBuf,
           [&]() {
@@ -261,7 +262,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
           },
           "form-field button-settings-field");
       snprintf(name, sizeof(name), "ladderTol%d_%u", ch.gpio, button);
-      snprintf(labelBuf, sizeof(labelBuf), "%s button %u tolerance", gpioLabel, button);
+      snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_TOLERANCE_FMT, gpioLabel, button);
       sender->labeledField(
           name, labelBuf,
           [&]() {
@@ -269,18 +270,18 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
           },
           "form-field button-settings-field");
       snprintf(name, sizeof(name), "ladderType%d_%u", ch.gpio, button);
-      snprintf(labelBuf, sizeof(labelBuf), "%s button %u type", gpioLabel, button);
+      snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_TYPE_FMT, gpioLabel, button);
       sender->labeledField(
           name, labelBuf,
           [&]() {
             sender->selectInput(name, name, [&]() {
-              const char *names[] = {"Monostable", "Bistable", "Motion sensor"};
+              const char *names[] = {S_MONOSTABLE, S_BISTABLE, S_MOTION_SENSOR};
               for (uint8_t type = 0; type < 3; ++type) sender->selectOption(type, names[type], type == buttonType);
             });
           },
           "form-field button-settings-field");
       snprintf(name, sizeof(name), "ladderGroup%d_%u", ch.gpio, button);
-      snprintf(labelBuf, sizeof(labelBuf), "%s button %u control group", gpioLabel, button);
+      snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_GROUP_FMT, gpioLabel, button);
       sender->labeledField(
           name, labelBuf,
           [&]() {
@@ -297,16 +298,16 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 #ifdef SUPLA_BUTTON_FUNCTIONS
       if (showButtonFunctions) {
         snprintf(name, sizeof(name), "ladderFunc%d_%u", ch.gpio, button);
-        snprintf(labelBuf, sizeof(labelBuf), "%s button %u function", gpioLabel, button);
+        snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_FUNCTION_FMT, gpioLabel, button);
         sender->labeledField(
             name, labelBuf,
             [&]() {
               sender->selectInput(name, name, [&]() {
                 const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
-                sender->selectOption(BUTTON_FUNCTION_LEGACY, "Lighting group actions", selectedFunction == BUTTON_FUNCTION_LEGACY);
+                sender->selectOption(BUTTON_FUNCTION_LEGACY, S_LIGHTING_GROUP_ACTIONS, selectedFunction == BUTTON_FUNCTION_LEGACY);
 #ifdef SUPLA_ROLLERSHUTTER
-                sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, "Roller shutter: Up", selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
-                sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, "Roller shutter: Down", selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
+                sender->selectOption(BUTTON_FUNCTION_ROLLER_UP, S_BUTTON_ROLLER_UP, selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
+                sender->selectOption(BUTTON_FUNCTION_ROLLER_DOWN, S_BUTTON_ROLLER_DOWN, selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
 #endif
 #ifdef SUPLA_DISPLAY
                 sender->selectOption(BUTTON_FUNCTION_PANEL_MINUS, kPanelMinus, selectedFunction == BUTTON_FUNCTION_PANEL_MINUS);
@@ -325,13 +326,13 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 #endif
       if (!panelButton) {
         snprintf(name, sizeof(name), "ladderConfig%d_%u", ch.gpio, button);
-        snprintf(labelBuf, sizeof(labelBuf), "%s button %u configuration mode access", gpioLabel, button);
+        snprintf(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_CONFIG_FMT, gpioLabel, button);
         sender->labeledField(
             name, labelBuf,
             [&]() {
               sender->selectInput(name, name, [&]() {
-                sender->selectOption(1, "Enabled", useConfigMode);
-                sender->selectOption(0, "Disabled", !useConfigMode);
+                sender->selectOption(1, S_ENABLED, useConfigMode);
+                sender->selectOption(0, S_DISABLED, !useConfigMode);
               });
             },
             "form-field button-settings-field");
