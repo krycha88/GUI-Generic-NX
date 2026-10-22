@@ -806,6 +806,164 @@
 #define S_TOPIC_PREFIX "Topic prefix"
 #endif
 
+// HVAC
+#ifndef S_HVAC_CHANNEL_FUNCTION
+#define S_HVAC_CHANNEL_FUNCTION "Channel function"
+#endif
+#ifndef S_HVAC_ROOM_THERMOSTAT
+#define S_HVAC_ROOM_THERMOSTAT "Room thermostat"
+#endif
+#ifndef S_HVAC_DHW
+#define S_HVAC_DHW "Domestic hot water"
+#endif
+#ifndef S_HVAC_HEAT_COOL
+#define S_HVAC_HEAT_COOL "Heat + cool"
+#endif
+#ifndef S_HVAC_DIFFERENTIAL
+#define S_HVAC_DIFFERENTIAL "Differential"
+#endif
+#ifndef S_HVAC_ROOM_THERMOSTAT_FUNCTION
+#define S_HVAC_ROOM_THERMOSTAT_FUNCTION "Room thermostat function"
+#endif
+#ifndef S_HVAC_HEAT
+#define S_HVAC_HEAT "Heat"
+#endif
+#ifndef S_HVAC_COOL
+#define S_HVAC_COOL "Cool"
+#endif
+#ifndef S_HVAC_MASTER
+#define S_HVAC_MASTER "Master thermostat"
+#endif
+#ifndef S_NOT_SET
+#define S_NOT_SET "Not set"
+#endif
+#ifndef S_HVAC_MODE
+#define S_HVAC_MODE "Mode"
+#endif
+#ifndef S_HVAC_OFF
+#define S_HVAC_OFF "Off"
+#endif
+#ifndef S_HVAC_TURN_ON
+#define S_HVAC_TURN_ON "Turn on"
+#endif
+#ifndef S_HVAC_WEEKLY
+#define S_HVAC_WEEKLY "Weekly schedule"
+#endif
+#ifndef S_HVAC_HEAT_SETPOINT
+#define S_HVAC_HEAT_SETPOINT "Heating temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_COOL_SETPOINT
+#define S_HVAC_COOL_SETPOINT "Cooling temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_THERMOMETERS
+#define S_HVAC_THERMOMETERS "Thermometers configuration"
+#endif
+#ifndef S_HVAC_MAIN_THERMOMETER
+#define S_HVAC_MAIN_THERMOMETER "Main thermometer channel number"
+#endif
+#ifndef S_THERMOMETER_FMT
+#define S_THERMOMETER_FMT "Thermometer #%d"
+#endif
+#ifndef S_HVAC_AUX_THERMOMETER
+#define S_HVAC_AUX_THERMOMETER "Auxiliary thermometer channel number"
+#endif
+#ifndef S_HVAC_AUX_TYPE
+#define S_HVAC_AUX_TYPE "Auxiliary thermometer type"
+#endif
+#ifndef S_HVAC_FLOOR
+#define S_HVAC_FLOOR "Floor"
+#endif
+#ifndef S_HVAC_WATER
+#define S_HVAC_WATER "Water"
+#endif
+#ifndef S_HVAC_GENERIC_COOLER
+#define S_HVAC_GENERIC_COOLER "Generic cooler"
+#endif
+#ifndef S_HVAC_GENERIC_HEATER
+#define S_HVAC_GENERIC_HEATER "Generic heater"
+#endif
+#ifndef S_HVAC_AUX_MINMAX_ENABLE
+#define S_HVAC_AUX_MINMAX_ENABLE "Enable auxiliary min. and max. setpoints"
+#endif
+#ifndef S_HVAC_AUX_MIN_SETPOINT
+#define S_HVAC_AUX_MIN_SETPOINT "Aux min. temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_AUX_MAX_SETPOINT
+#define S_HVAC_AUX_MAX_SETPOINT "Aux max. temperature setpoint [°C]"
+#endif
+#ifndef S_HVAC_ABS_LIMITS
+#define S_HVAC_ABS_LIMITS "Absolute temperature limits"
+#endif
+#ifndef S_HVAC_ROOM_MIN
+#define S_HVAC_ROOM_MIN "Room min. temperature [°C]"
+#endif
+#ifndef S_HVAC_ROOM_MAX
+#define S_HVAC_ROOM_MAX "Room max. temperature [°C]"
+#endif
+#ifndef S_HVAC_AUX_MIN
+#define S_HVAC_AUX_MIN "Aux min. temperature [°C]"
+#endif
+#ifndef S_HVAC_AUX_MAX
+#define S_HVAC_AUX_MAX "Aux max. temperature [°C]"
+#endif
+#ifndef S_HVAC_ANTIFREEZE_SECTION
+#define S_HVAC_ANTIFREEZE_SECTION "Anti freeze and overheat protection"
+#endif
+#ifndef S_HVAC_ANTIFREEZE_ENABLE
+#define S_HVAC_ANTIFREEZE_ENABLE "Enable anti-freeze and overheat protection"
+#endif
+#ifndef S_HVAC_FREEZE_PROTECTION
+#define S_HVAC_FREEZE_PROTECTION "Freeze protection [°C]"
+#endif
+#ifndef S_HVAC_OVERHEAT_PROTECTION
+#define S_HVAC_OVERHEAT_PROTECTION "Overheat protection [°C]"
+#endif
+#ifndef S_HVAC_BEHAVIOR
+#define S_HVAC_BEHAVIOR "Behavior settings"
+#endif
+#ifndef S_HVAC_SENSOR_OFF
+#define S_HVAC_SENSOR_OFF "Turn off based on sensor state"
+#endif
+#ifndef S_HVAC_USE_SENSOR_FMT
+#define S_HVAC_USE_SENSOR_FMT "Use sensor #%d"
+#endif
+#ifndef S_HVAC_PUMP
+#define S_HVAC_PUMP "Pump switch"
+#endif
+#ifndef S_HVAC_PUMP_FMT
+#define S_HVAC_PUMP_FMT "Pump switch #%d"
+#endif
+#ifndef S_HVAC_HOCS
+#define S_HVAC_HOCS "Heat or cold source switch"
+#endif
+#ifndef S_HVAC_HOCS_FMT
+#define S_HVAC_HOCS_FMT "Heat or cold source switch #%d"
+#endif
+#ifndef S_HVAC_ALGORITHM
+#define S_HVAC_ALGORITHM "Algorithm"
+#endif
+#ifndef S_HVAC_ONOFF_MIDDLE
+#define S_HVAC_ONOFF_MIDDLE "On/Off middle"
+#endif
+#ifndef S_HVAC_ONOFF_AT_MOST
+#define S_HVAC_ONOFF_AT_MOST "On/Off at most"
+#endif
+#ifndef S_HVAC_HISTERESIS
+#define S_HVAC_HISTERESIS "Histeresis [°C]"
+#endif
+#ifndef S_HVAC_MIN_ON
+#define S_HVAC_MIN_ON "Minimum ON time before output can be turned off [s]"
+#endif
+#ifndef S_HVAC_MIN_OFF
+#define S_HVAC_MIN_OFF "Minimum OFF time before output can be turned on [s]"
+#endif
+#ifndef S_HVAC_ERROR_VALUE
+#define S_HVAC_ERROR_VALUE "Output value on error"
+#endif
+#ifndef S_HVAC_SETPOINT_MANUAL
+#define S_HVAC_SETPOINT_MANUAL "Temperature setpoint change switches to manual mode"
+#endif
+
 // Wi-Fi
 #ifndef S_ENABLE_WIFI
 #define S_ENABLE_WIFI "Enable Wi-Fi"

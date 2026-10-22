@@ -8,6 +8,7 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/channels/channel.h>
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
@@ -41,7 +42,7 @@ void emitSelectField(Supla::WebSender* sender,
                      Fn&& fill,
                      bool disabled = false,
                      bool hidden = false) {
-  sender->labeledField(key, label, [&]() {
+  labeledFieldP(sender, key, label, [&]() {
     auto select = sender->selectTag(key, key);
     select.attrIf("disabled", disabled);
     select.attrIf("hidden", hidden);
@@ -57,7 +58,7 @@ void emitSwitchField(Supla::WebSender* sender,
                      const char* onchange) {
   sender->formField(
       [&]() {
-        sender->labelFor(key, label);
+        labelForP(sender, key, label);
         auto wrapper = sender->tag("label");
         wrapper.body([&]() {
           auto switchTag = sender->tag("span");
@@ -87,7 +88,7 @@ void emitNumberField(Supla::WebSender* sender,
                      const char* label,
                      ValueGetter&& valueGetter,
                      bool readonly = false) {
-  sender->labeledField(key, label, [&]() {
+  labeledFieldP(sender, key, label, [&]() {
     auto input = sender->voidTag("input");
     input.attr("type", "number");
     input.attr("step", "0.1");
@@ -110,7 +111,7 @@ void emitIntField(Supla::WebSender* sender,
                   const char* label,
                   ValueGetter&& valueGetter,
                   bool readonly = false) {
-  sender->labeledField(key, label, [&]() {
+  labeledFieldP(sender, key, label, [&]() {
     auto input = sender->voidTag("input");
     input.attr("type", "number");
     input.attrIf("readonly", readonly);
@@ -284,15 +285,17 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
         channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
     auto box = sender->tag("div");
     box.attr("class", "box").close();
-    sender->tag("h3").body("HVAC thermostat output Parameters");
-    char name[20], title[40];
+    char name[20], title[64], typeName[32];
+    Supla::copyFlash(typeName, PSTR(S_FN_HVAC_OUTPUT), sizeof(typeName));
+    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_PARAMETERS_FMT, typeName);
+    sender->tag("h3").body(title);
     snprintf(title, sizeof(title), "GPIO %d", channel.gpio);
     sender->tag("h4").body(title);
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
-    sender->labeledField(name, "Active state", [&]() {
+    labeledFieldP(sender, name, PSTR(S_ACTIVE_STATE), [&]() {
       sender->selectInput(name, name, [&]() {
-        sender->selectOption(0, "Active LOW", !channelIsInverted(channel.type));
-        sender->selectOption(1, "Active HIGH", channelIsInverted(channel.type));
+        selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(channel.type));
+        selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(channel.type));
       });
     }, "form-field");
     box.end();
@@ -303,7 +306,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
   int32_t channelFunc = hvac->getChannel()->getDefaultFunction();
 
   char tmp[100] = {};
-  snprintf(tmp, sizeof(tmp), "Thermostat #%d", hvac->getChannelNumber());
+  SUPLA_WEB_SNPRINTF(tmp, sizeof(tmp), S_THERMOSTAT_FMT, hvac->getChannelNumber());
   char auxSettingsKey[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
   hvac->generateKey(auxSettingsKey, "aux_box");
   char antiFreezeSettingsKey[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
@@ -313,29 +316,29 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
   sender->tag("h3").body(tmp);
 
   hvac->generateKey(key, "fnc");
-  emitSelectField(sender, key, "Channel function", [&]() {
+  emitSelectField(sender, key, PSTR(S_HVAC_CHANNEL_FUNCTION), [&]() {
     if (hvac->isFunctionSupported(SUPLA_CHANNELFNC_HVAC_THERMOSTAT)) {
-      sender->selectOption(SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
-                           "Room thermostat",
+      selectOptionP(sender,SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                           PSTR(S_HVAC_ROOM_THERMOSTAT),
                            channelFunc == SUPLA_CHANNELFNC_HVAC_THERMOSTAT);
     }
     if (hvac->isFunctionSupported(SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER)) {
-      sender->selectOption(
+      selectOptionP(sender,
           SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER,
-          "Domestic hot water",
+          PSTR(S_HVAC_DHW),
           channelFunc == SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER);
     }
     if (hvac->isFunctionSupported(SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL)) {
-      sender->selectOption(
+      selectOptionP(sender,
           SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL,
-          "Heat + cool",
+          PSTR(S_HVAC_HEAT_COOL),
           channelFunc == SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL);
     }
     if (hvac->isFunctionSupported(
             SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL)) {
-      sender->selectOption(
+      selectOptionP(sender,
           SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL,
-          "Differential",
+          PSTR(S_HVAC_DIFFERENTIAL),
           channelFunc == SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL);
     }
   });
@@ -346,13 +349,13 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Room thermostat function",
+        PSTR(S_HVAC_ROOM_THERMOSTAT_FUNCTION),
         [&]() {
-          sender->selectOption(SUPLA_HVAC_SUBFUNCTION_HEAT,
-                               "Heat",
+          selectOptionP(sender,SUPLA_HVAC_SUBFUNCTION_HEAT,
+                               PSTR(S_HVAC_HEAT),
                                hvac->isHeatingSubfunction());
-          sender->selectOption(SUPLA_HVAC_SUBFUNCTION_COOL,
-                               "Cool",
+          selectOptionP(sender,SUPLA_HVAC_SUBFUNCTION_COOL,
+                               PSTR(S_HVAC_COOL),
                                hvac->isCoolingSubfunction());
         },
         hvac->parameterFlags.SubfunctionReadonly);
@@ -381,9 +384,9 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Master thermostat",
+        PSTR(S_HVAC_MASTER),
         [&]() {
-          sender->selectOption(-1, "Not set", !hvac->isMasterThermostatSet());
+          selectOptionP(sender,-1, PSTR(S_NOT_SET), !hvac->isMasterThermostatSet());
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -395,7 +398,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
               auto otherHvac = reinterpret_cast<Supla::Control::HvacBase*>(el);
               if (!otherHvac->isMasterThermostatSet()) {
                 char buf[100] = {};
-                snprintf(buf, sizeof(buf), "Thermostat #%d", channelNumber);
+                SUPLA_WEB_SNPRINTF(buf, sizeof(buf), S_THERMOSTAT_FMT, channelNumber);
                 sender->selectOption(
                     channelNumber,
                     buf,
@@ -409,65 +412,65 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
 
   auto hvacMode = hvac->getChannel()->getHvacMode();
   hvac->generateKey(key, "hvac_mode");
-  emitSelectField(sender, key, "Mode", [&]() {
+  emitSelectField(sender, key, PSTR(S_HVAC_MODE), [&]() {
     if (hvac->isModeSupported(SUPLA_HVAC_MODE_OFF)) {
-      sender->selectOption(SUPLA_HVAC_MODE_OFF,
-                           "Off",
+      selectOptionP(sender,SUPLA_HVAC_MODE_OFF,
+                           PSTR(S_HVAC_OFF),
                            hvacMode == SUPLA_HVAC_MODE_OFF &&
                                !hvac->getChannel()->isHvacFlagWeeklySchedule());
     }
     if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT)) {
-      sender->selectOption(SUPLA_HVAC_MODE_HEAT,
-                           "Heat",
+      selectOptionP(sender,SUPLA_HVAC_MODE_HEAT,
+                           PSTR(S_HVAC_HEAT),
                            hvacMode == SUPLA_HVAC_MODE_HEAT &&
                                !hvac->getChannel()->isHvacFlagWeeklySchedule());
     }
     if (hvac->isModeSupported(SUPLA_HVAC_MODE_COOL)) {
-      sender->selectOption(
-          SUPLA_HVAC_MODE_COOL, "Cool", hvacMode == SUPLA_HVAC_MODE_COOL);
+      selectOptionP(sender,
+          SUPLA_HVAC_MODE_COOL, PSTR(S_HVAC_COOL), hvacMode == SUPLA_HVAC_MODE_COOL);
     }
     if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT_COOL)) {
-      sender->selectOption(SUPLA_HVAC_MODE_HEAT_COOL,
-                           "Heat + cool",
+      selectOptionP(sender,SUPLA_HVAC_MODE_HEAT_COOL,
+                           PSTR(S_HVAC_HEAT_COOL),
                            hvacMode == SUPLA_HVAC_MODE_HEAT_COOL &&
                                !hvac->getChannel()->isHvacFlagWeeklySchedule());
     }
     if (hvac->isModeSupported(SUPLA_HVAC_MODE_CMD_TURN_ON)) {
-      sender->selectOption(SUPLA_HVAC_MODE_CMD_TURN_ON, "Turn on", false);
+      selectOptionP(sender,SUPLA_HVAC_MODE_CMD_TURN_ON, PSTR(S_HVAC_TURN_ON), false);
     }
     if (hvac->isModeSupported(SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE)) {
-      sender->selectOption(SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE,
-                           "Weekly schedule",
+      selectOptionP(sender,SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE,
+                           PSTR(S_HVAC_WEEKLY),
                            hvac->getChannel()->isHvacFlagWeeklySchedule());
     }
   });
 
   if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT)) {
     hvac->generateKey(key, "t_min");
-    emitNumberField(sender, key, "Heating temperature setpoint [°C]", [&]() {
+    emitNumberField(sender, key, PSTR(S_HVAC_HEAT_SETPOINT), [&]() {
       return hvac->getTemperatureSetpointHeat();
     });
   }
 
   if (hvac->isModeSupported(SUPLA_HVAC_MODE_COOL)) {
     hvac->generateKey(key, "t_max");
-    emitNumberField(sender, key, "Cooling temperature setpoint [°C]", [&]() {
+    emitNumberField(sender, key, PSTR(S_HVAC_COOL_SETPOINT), [&]() {
       return hvac->getTemperatureSetpointCool();
     });
   }
 
-  sender->tag("h2").body("Thermometers configuration");
+  sender->tag("h2").body(flashText(sender, PSTR(S_HVAC_THERMOMETERS)));
 
   if (!hvac->parameterFlags.MainThermometerChannelNoHidden) {
     hvac->generateKey(key, "t_main");
     emitSelectField(
         sender,
         key,
-        "Main thermometer channel number",
+        PSTR(S_HVAC_MAIN_THERMOMETER),
         [&]() {
-          sender->selectOption(
+          selectOptionP(sender,
               hvac->getChannelNumber(),
-              "Not set",
+              PSTR(S_NOT_SET),
               hvac->getMainThermometerChannelNo() == hvac->getChannelNumber());
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
@@ -476,7 +479,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
             if (channelType == SUPLA_CHANNELTYPE_THERMOMETER ||
                 channelType == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
               char buf[100] = {};
-              snprintf(buf, sizeof(buf), "Thermometer #%d", channelNumber);
+              SUPLA_WEB_SNPRINTF(buf, sizeof(buf), S_THERMOMETER_FMT, channelNumber);
               sender->selectOption(
                   channelNumber,
                   buf,
@@ -493,11 +496,11 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Auxiliary thermometer channel number",
+        PSTR(S_HVAC_AUX_THERMOMETER),
         [&]() {
-          sender->selectOption(
+          selectOptionP(sender,
               hvac->getChannelNumber(),
-              "Not set",
+              PSTR(S_NOT_SET),
               hvac->getAuxThermometerChannelNo() == hvac->getChannelNumber());
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
@@ -506,7 +509,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
             if (channelType == SUPLA_CHANNELTYPE_THERMOMETER ||
                 channelType == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) {
               char buf[100] = {};
-              snprintf(buf, sizeof(buf), "Thermometer #%d", channelNumber);
+              SUPLA_WEB_SNPRINTF(buf, sizeof(buf), S_THERMOMETER_FMT, channelNumber);
               sender->selectOption(
                   channelNumber,
                   buf,
@@ -524,31 +527,31 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Auxiliary thermometer type",
+        PSTR(S_HVAC_AUX_TYPE),
         [&]() {
-          sender->selectOption(
+          selectOptionP(sender,
               SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET,
-              "Not set",
+              PSTR(S_NOT_SET),
               tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET);
-          sender->selectOption(
+          selectOptionP(sender,
               SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED,
-              "Disabled",
+              PSTR(S_DISABLED),
               tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED);
-          sender->selectOption(
+          selectOptionP(sender,
               SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR,
-              "Floor",
+              PSTR(S_HVAC_FLOOR),
               tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR);
-          sender->selectOption(
+          selectOptionP(sender,
               SUPLA_HVAC_AUX_THERMOMETER_TYPE_WATER,
-              "Water",
+              PSTR(S_HVAC_WATER),
               tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_WATER);
-          sender->selectOption(
+          selectOptionP(sender,
               SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_COOLER,
-              "Generic cooler",
+              PSTR(S_HVAC_GENERIC_COOLER),
               tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_COOLER);
-          sender->selectOption(
+          selectOptionP(sender,
               SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_HEATER,
-              "Generic heater",
+              PSTR(S_HVAC_GENERIC_HEATER),
               tSecType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_GENERIC_HEATER);
         },
         hvac->parameterFlags.AuxThermometerTypeReadonly,
@@ -566,7 +569,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     snprintf(auxOnChange, sizeof(auxOnChange), "%s()", auxChangeFn);
     emitSwitchField(sender,
                     key,
-                    "Enable auxiliary min. and max. setpoints",
+                    PSTR(S_HVAC_AUX_MINMAX_ENABLE),
                     hvac->isAuxMinMaxSetpointEnabled(),
                     hvac->parameterFlags.AuxMinMaxSetpointEnabledReadonly,
                     auxOnChange);
@@ -595,7 +598,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
             emitNumberField(
                 sender,
                 key,
-                "Aux min. temperature setpoint [°C]",
+                PSTR(S_HVAC_AUX_MIN_SETPOINT),
                 [&]() { return hvac->getTemperatureAuxMinSetpoint(); },
                 hvac->parameterFlags.TemperaturesAuxMinSetpointReadonly);
           }
@@ -605,25 +608,25 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
             emitNumberField(
                 sender,
                 key,
-                "Aux max. temperature setpoint [°C]",
+                PSTR(S_HVAC_AUX_MAX_SETPOINT),
                 [&]() { return hvac->getTemperatureAuxMaxSetpoint(); },
                 hvac->parameterFlags.TemperaturesAuxMaxSetpointReadonly);
           }
         });
   }
 
-  sender->tag("h2").body("Absolute temperature limits");
+  sender->tag("h2").body(flashText(sender, PSTR(S_HVAC_ABS_LIMITS)));
   hvac->generateKey(key, "r_lo");
-  emitNumberField(sender, key, "Room min. temperature [°C]", [&]() { return hvac->getTemperatureRoomMin(); });
+  emitNumberField(sender, key, PSTR(S_HVAC_ROOM_MIN), [&]() { return hvac->getTemperatureRoomMin(); });
   hvac->generateKey(key, "r_hi");
-  emitNumberField(sender, key, "Room max. temperature [°C]", [&]() { return hvac->getTemperatureRoomMax(); });
+  emitNumberField(sender, key, PSTR(S_HVAC_ROOM_MAX), [&]() { return hvac->getTemperatureRoomMax(); });
   hvac->generateKey(key, "a_lo");
-  emitNumberField(sender, key, "Aux min. temperature [°C]", [&]() { return hvac->getTemperatureAuxMin(); });
+  emitNumberField(sender, key, PSTR(S_HVAC_AUX_MIN), [&]() { return hvac->getTemperatureAuxMin(); });
   hvac->generateKey(key, "a_hi");
-  emitNumberField(sender, key, "Aux max. temperature [°C]", [&]() { return hvac->getTemperatureAuxMax(); });
+  emitNumberField(sender, key, PSTR(S_HVAC_AUX_MAX), [&]() { return hvac->getTemperatureAuxMax(); });
 
   if (!hvac->parameterFlags.AntiFreezeAndOverheatProtectionEnabledHidden) {
-    sender->tag("h2").body("Anti freeze and overheat protection");
+    sender->tag("h2").body(flashText(sender, PSTR(S_HVAC_ANTIFREEZE_SECTION)));
     hvac->generateKey(key, "anti_freeze");
     char antiFreezeChangeFn[48] = {};
     char antiFreezeOnChange[52] = {};
@@ -638,7 +641,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSwitchField(
         sender,
         key,
-        "Enable anti-freeze and overheat protection",
+        PSTR(S_HVAC_ANTIFREEZE_ENABLE),
         hvac->isAntiFreezeAndHeatProtectionEnabled(),
         hvac->parameterFlags.AntiFreezeAndOverheatProtectionEnabledReadonly,
         antiFreezeOnChange);
@@ -669,7 +672,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
             emitNumberField(
                 sender,
                 key,
-                "Freeze protection [°C]",
+                PSTR(S_HVAC_FREEZE_PROTECTION),
                 [&]() { return hvac->getTemperatureFreezeProtection(); },
                 hvac->parameterFlags.TemperaturesFreezeProtectionReadonly);
           }
@@ -679,14 +682,14 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
             emitNumberField(
                 sender,
                 key,
-                "Overheat protection [°C]",
+                PSTR(S_HVAC_OVERHEAT_PROTECTION),
                 [&]() { return hvac->getTemperatureHeatProtection(); },
                 hvac->parameterFlags.TemperaturesHeatProtectionReadonly);
           }
         });
   }
 
-  sender->tag("h2").body("Behavior settings");
+  sender->tag("h2").body(flashText(sender, PSTR(S_HVAC_BEHAVIOR)));
 
   int countSensors = 0;
   int sensorId = 0;
@@ -703,15 +706,15 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Turn off based on sensor state",
+        PSTR(S_HVAC_SENSOR_OFF),
         [&]() {
-          sender->selectOption(
+          selectOptionP(sender,
               hvac->getChannelNumber(),
-              "Disabled",
+              PSTR(S_DISABLED),
               hvac->getBinarySensorChannelNo() == hvac->getChannelNumber());
           if (countSensors == 1) {
-            sender->selectOption(sensorId,
-                                 "Enabled",
+            selectOptionP(sender,sensorId,
+                                 PSTR(S_ENABLED),
                                  hvac->getBinarySensorChannelNo() == sensorId);
           } else {
             for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
@@ -720,7 +723,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
               if (channelType == SUPLA_CHANNELTYPE_BINARYSENSOR) {
                 char buf[100] = {};
                 auto channelNumber = ch->getChannelNumber();
-                snprintf(buf, sizeof(buf), "Use sensor #%d", channelNumber);
+                SUPLA_WEB_SNPRINTF(buf, sizeof(buf), S_HVAC_USE_SENSOR_FMT, channelNumber);
                 sender->selectOption(
                     channelNumber,
                     buf,
@@ -737,9 +740,9 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Pump switch",
+        PSTR(S_HVAC_PUMP),
         [&]() {
-          sender->selectOption(-1, "Not set", !hvac->isPumpSwitchSet());
+          selectOptionP(sender,-1, PSTR(S_NOT_SET), !hvac->isPumpSwitchSet());
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -748,7 +751,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
               auto relayFunction = ch->getDefaultFunction();
               if (relayFunction == SUPLA_CHANNELFNC_PUMPSWITCH) {
                 char buf[100] = {};
-                snprintf(buf, sizeof(buf), "Pump switch #%d", channelNumber);
+                SUPLA_WEB_SNPRINTF(buf, sizeof(buf), S_HVAC_PUMP_FMT, channelNumber);
                 sender->selectOption(
                     channelNumber,
                     buf,
@@ -765,10 +768,10 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Heat or cold source switch",
+        PSTR(S_HVAC_HOCS),
         [&]() {
-          sender->selectOption(
-              -1, "Not set", !hvac->isHeatOrColdSourceSwitchSet());
+          selectOptionP(sender,
+              -1, PSTR(S_NOT_SET), !hvac->isHeatOrColdSourceSwitchSet());
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -777,9 +780,9 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
               auto relayFunction = ch->getDefaultFunction();
               if (relayFunction == SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH) {
                 char buf[100] = {};
-                snprintf(buf,
+                SUPLA_WEB_SNPRINTF(buf,
                          sizeof(buf),
-                         "Heat or cold source switch #%d",
+                         S_HVAC_HOCS_FMT,
                          channelNumber);
                 sender->selectOption(
                     channelNumber,
@@ -798,28 +801,28 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Algorithm",
+        PSTR(S_HVAC_ALGORITHM),
         [&]() {
           if (hvac->isAlgorithmValid(
                   SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE)) {
-            sender->selectOption(
+            selectOptionP(sender,
                 SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE,
-                "On/Off middle",
+                PSTR(S_HVAC_ONOFF_MIDDLE),
                 hvac->getUsedAlgorithm() ==
                     SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
           }
           if (hvac->isAlgorithmValid(
                   SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST)) {
-            sender->selectOption(
+            selectOptionP(sender,
                 SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST,
-                "On/Off at most",
+                PSTR(S_HVAC_ONOFF_AT_MOST),
                 hvac->getUsedAlgorithm() ==
                     SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST);
           }
           if (hvac->isAlgorithmValid(SUPLA_HVAC_ALGORITHM_PID)) {
-            sender->selectOption(
+            selectOptionP(sender,
                 SUPLA_HVAC_ALGORITHM_PID,
-                "PID",
+                PSTR("PID"),
                 hvac->getUsedAlgorithm() == SUPLA_HVAC_ALGORITHM_PID);
           }
         },
@@ -831,7 +834,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitNumberField(
         sender,
         key,
-        "Histeresis [°C]",
+        PSTR(S_HVAC_HISTERESIS),
         [&]() { return hvac->getTemperatureHisteresis(); },
         hvac->parameterFlags.TemperaturesHisteresisReadonly);
   }
@@ -841,7 +844,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitIntField(
         sender,
         key,
-        "Minimum ON time before output can be turned off [s]",
+        PSTR(S_HVAC_MIN_ON),
         [&]() { return hvac->getMinOnTimeS(); },
         hvac->parameterFlags.MinOnTimeSReadonly);
   }
@@ -851,7 +854,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitIntField(
         sender,
         key,
-        "Minimum OFF time before output can be turned on [s]",
+        PSTR(S_HVAC_MIN_OFF),
         [&]() { return hvac->getMinOffTimeS(); },
         hvac->parameterFlags.MinOffTimeSReadonly);
   }
@@ -862,13 +865,13 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     emitSelectField(
         sender,
         key,
-        "Output value on error",
+        PSTR(S_HVAC_ERROR_VALUE),
         [&]() {
-          sender->selectOption(0, "Off", hvac->getOutputValueOnError() == 0);
-          sender->selectOption(
-              100, "Heat", hvac->getOutputValueOnError() == 100);
-          sender->selectOption(
-              -100, "Cool", hvac->getOutputValueOnError() == -100);
+          selectOptionP(sender,0, PSTR(S_HVAC_OFF), hvac->getOutputValueOnError() == 0);
+          selectOptionP(sender,
+              100, PSTR(S_HVAC_HEAT), hvac->getOutputValueOnError() == 100);
+          selectOptionP(sender,
+              -100, PSTR(S_HVAC_COOL), hvac->getOutputValueOnError() == -100);
         },
         hvac->parameterFlags.OutputValueOnErrorReadonly);
   }
@@ -878,7 +881,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     hvac->generateKey(key, "t_chng_keeps");
     emitSwitchField(sender,
                     key,
-                    "Temperature setpoint change switches to manual mode",
+                    PSTR(S_HVAC_SETPOINT_MANUAL),
                     hvac->isTemperatureSetpointChangeSwitchesToManualMode(),
                     hvac->parameterFlags
                         .TemperatureSetpointChangeSwitchesToManualModeReadonly,
