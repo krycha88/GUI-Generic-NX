@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "output_protection.h"
+#include "../language/language.h"
 
 #if defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)
 
@@ -167,11 +168,11 @@ uint16_t buttonEvent(uint8_t flags) {
 
 const char *triggerLabel(uint8_t flags) {
   switch ((flags & kButtonEventMask) >> kButtonEventShift) {
-    case 1: return "Pressing 1x";
-    case 2: return "press";
-    case 3: return "release";
-    case 4: return "hold";
-    case 5: return "Pressing 2x";
+    case 1: return S_PRESSING_1X;
+    case 2: return S_PRESS;
+    case 3: return S_RELEASE;
+    case 4: return S_HOLD;
+    case 5: return S_PRESSING_2X;
     default: return flags & kTriggerOn ? "ON" : "OFF";
   }
 }
@@ -347,17 +348,17 @@ bool fieldTarget(const char *key, const char *prefix, uint8_t *target) {
 void targetLabel(uint8_t number, char *label, size_t capacity) {
   auto *channel = Supla::Channel::GetByChannelNumber(number);
   if (!channel) {
-    snprintf(label, capacity, "Unavailable output [%u]", number);
+    snprintf(label, capacity, S_UNAVAILABLE_OUTPUT_FMT, number);
     return;
   }
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(number)) {
-    snprintf(label, capacity, "Virtual relay [%u]", number);
+    snprintf(label, capacity, S_VIRTUAL_RELAY_FMT, number);
     return;
   }
 #endif
   const bool relay = channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
-  int used = snprintf(label, capacity, "%s", relay ? "Relay" : "RGBCCT");
+  int used = snprintf(label, capacity, "%s", relay ? S_FN_RELAY : "RGBCCT");
   int group = -1;
   if (!relay) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -379,7 +380,7 @@ void targetLabel(uint8_t number, char *label, size_t capacity) {
     found = true;
   }
   if (!found && used < static_cast<int>(capacity))
-    used += snprintf(label + used, capacity - used, " / Expander output");
+    used += snprintf(label + used, capacity - used, " / " S_EXPANDER_OUTPUT);
   if (used < static_cast<int>(capacity))
     snprintf(label + used, capacity - used, " [%u]", number);
 }
@@ -403,19 +404,19 @@ void stateSourceLabel(uint8_t number, char *label, size_t capacity) {
   for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i)
     if (ZigbeeBridge::getDevice(i, &device) && device.channel == number) {
       if (device.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger) {
-        measurementLabel(number, "Zigbee button", label, capacity);
+        measurementLabel(number, S_ZIGBEE_BUTTON, label, capacity);
         return;
       }
       if (device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
-        measurementLabel(number, "Zigbee binary", label, capacity);
+        measurementLabel(number, S_ZIGBEE_BINARY, label, capacity);
         return;
       }
     }
 #endif
   if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER)
-    measurementLabel(number, "Button", label, capacity);
+    measurementLabel(number, S_FN_BUTTON, label, capacity);
   else if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_BINARYSENSOR)
-    measurementLabel(number, "Binary input", label, capacity);
+    measurementLabel(number, S_BINARY_INPUT, label, capacity);
   else
     targetLabel(number, label, capacity);
 }
@@ -616,46 +617,46 @@ void send(Supla::WebSender *sender) {
       ".output-protection .saved-action .form-field{border-top:0;"
       "border-bottom:1px solid #00d150}"
       ".output-protection .saved-action+.saved-action{margin-top:1em}");
-  sender->tag("h3").body("Advanced output rules");
-  static const char *names[] = {"Temperature (C)", "Current L1 (A)",
-                                "Power L1 (W)", "Voltage L1 (V)",
-                                "Humidity (%RH)", "Source state"};
-  sender->tag("h4").body("Configured rules");
-  if (!count && !timedCount) sender->tag("p").body("No rules configured");
+  sender->tag("h3").body(S_ADVANCED_OUTPUT_RULES);
+  static const char *names[] = {S_MEAS_TEMPERATURE_C, S_MEAS_CURRENT_L1,
+                                S_MEAS_POWER_L1, S_MEAS_VOLTAGE_L1,
+                                S_MEAS_HUMIDITY, S_MEAS_SOURCE_STATE};
+  sender->tag("h4").body(S_CONFIGURED_RULES);
+  if (!count && !timedCount) sender->tag("p").body(S_NO_RULES);
   for (uint8_t i = 0; i < count; ++i) {
     const Record &record = records[i];
     auto rule = sender->tag("div");
     rule.attr("class", "saved-action").close();
     char output[96], source[96], summary[192], name[24], value[20];
     targetLabel(record.target, output, sizeof(output));
-    snprintf(summary, sizeof(summary), "Output: %s", output);
+    snprintf(summary, sizeof(summary), S_RULE_OUTPUT_FMT, output);
     sender->tag("p").body(summary);
     if (record.measure == RelayState)
       stateSourceLabel(record.source, source, sizeof(source));
     else
       measurementLabel(record.source, names[record.measure], source, sizeof(source));
-    snprintf(summary, sizeof(summary), "Source: %s", source);
+    snprintf(summary, sizeof(summary), S_RULE_SOURCE_FMT, source);
     sender->tag("p").body(summary);
     if (record.measure == RelayState)
-      snprintf(summary, sizeof(summary), "When source %s: turn %s",
+      snprintf(summary, sizeof(summary), S_RULE_WHEN_SOURCE_FMT,
                tripsBelow(record.mode) ? "OFF" : "ON",
                turnsOn(record.mode) ? "ON" : "OFF");
     else {
       formatLimit(record.limit100, value, sizeof(value));
-      snprintf(summary, sizeof(summary), "When %s %s: turn %s",
-               tripsBelow(record.mode) ? "below" : "above", value,
+      snprintf(summary, sizeof(summary),
+               tripsBelow(record.mode) ? S_RULE_WHEN_BELOW_FMT : S_RULE_WHEN_ABOVE_FMT, value,
                turnsOn(record.mode) ? "ON" : "OFF");
     }
     sender->tag("p").body(summary);
     if (record.delaySeconds) {
-      snprintf(summary, sizeof(summary), "Delay: %u s", record.delaySeconds);
+      snprintf(summary, sizeof(summary), S_RULE_DELAY_FMT, record.delaySeconds);
       sender->tag("p").body(summary);
     }
     snprintf(name, sizeof(name), "protKeep%u", i);
-    sender->labeledField(name, "Rule", [&]() {
+    sender->labeledField(name, S_RULE, [&]() {
       sender->selectInput(name, name, [&]() {
-        sender->selectOption(1, "Keep", true);
-        sender->selectOption(0, "Remove", false);
+        sender->selectOption(1, S_KEEP, true);
+        sender->selectOption(0, S_REMOVE, false);
       });
     });
     rule.end();
@@ -666,16 +667,16 @@ void send(Supla::WebSender *sender) {
     char output[96], source[96], summary[192], name[24];
     targetLabel(timedRecords[i].target, output, sizeof(output));
     stateSourceLabel(timedRecords[i].source, source, sizeof(source));
-    snprintf(summary, sizeof(summary), "Output: %s", output);
+    snprintf(summary, sizeof(summary), S_RULE_OUTPUT_FMT, output);
     sender->tag("p").body(summary);
     if (buttonEvent(timedRecords[i].flags))
-      snprintf(summary, sizeof(summary), "Trigger: %s: %s", source,
+      snprintf(summary, sizeof(summary), S_RULE_TRIGGER_EVENT_FMT, source,
                triggerLabel(timedRecords[i].flags));
     else
-      snprintf(summary, sizeof(summary), "Trigger: %s turns %s", source,
+      snprintf(summary, sizeof(summary), S_RULE_TRIGGER_TURNS_FMT, source,
                triggerLabel(timedRecords[i].flags));
     sender->tag("p").body(summary);
-    snprintf(summary, sizeof(summary), "Action: turn %s after at least %u s",
+    snprintf(summary, sizeof(summary), S_RULE_ACTION_FMT,
              timedRecords[i].flags & kActionOn ? "ON" : "OFF",
              timedRecords[i].delaySeconds);
     sender->tag("p").body(summary);
@@ -685,23 +686,24 @@ void send(Supla::WebSender *sender) {
                        names[timedRecords[i].measure], measurement,
                        sizeof(measurement));
       formatLimit(timedRecords[i].limit100, limit, sizeof(limit));
-      snprintf(summary, sizeof(summary), "Condition: %s %s %s", measurement,
-               timedRecords[i].flags & kMeasureAbove ? "above" : "below", limit);
+      snprintf(summary, sizeof(summary),
+               timedRecords[i].flags & kMeasureAbove ? S_RULE_CONDITION_ABOVE_FMT : S_RULE_CONDITION_BELOW_FMT,
+               measurement, limit);
       sender->tag("p").body(summary);
     }
     snprintf(name, sizeof(name), "protTimeKeep%u", i);
-    sender->labeledField(name, "Rule", [&]() {
+    sender->labeledField(name, S_RULE, [&]() {
       sender->selectInput(name, name, [&]() {
-        sender->selectOption(1, "Keep", true);
-        sender->selectOption(0, "Remove", false);
+        sender->selectOption(1, S_KEEP, true);
+        sender->selectOption(0, S_REMOVE, false);
       });
     });
     rule.end();
   }
-  sender->tag("h4").body("Add rule");
-  sender->labeledField("protRuleTarget", "Output", [&]() {
+  sender->tag("h4").body(S_ADD_RULE);
+  sender->labeledField("protRuleTarget", S_OUTPUT, [&]() {
     sender->selectInput("protRuleTarget", "protRuleTarget", [&]() {
-      sender->selectOption(-1, "Select output", true);
+      sender->selectOption(-1, S_SELECT_OUTPUT, true);
       for (uint8_t i = 0; i < targetCount; ++i) {
         char label[96];
         targetLabel(targets[i].channel, label, sizeof(label));
@@ -709,9 +711,9 @@ void send(Supla::WebSender *sender) {
       }
     });
   });
-  sender->labeledField("protRuleSource", "Source", [&]() {
+  sender->labeledField("protRuleSource", S_SOURCE, [&]() {
     sender->selectInput("protRuleSource", "protRuleSource", [&]() {
-      sender->selectOption(-1, "Select source", true);
+      sender->selectOption(-1, S_SELECT_SOURCE, true);
       for (auto *source = Supla::Channel::Begin(); source; source = source->next()) {
         const int number = source->getChannelNumber();
         if (number < 0 || number >= 255) continue;
@@ -730,37 +732,37 @@ void send(Supla::WebSender *sender) {
       }
     });
   });
-  sender->labeledField("protRuleTrigger", "When source", [&]() {
+  sender->labeledField("protRuleTrigger", S_WHEN_SOURCE, [&]() {
     sender->selectInput("protRuleTrigger", "protRuleTrigger", [&]() {
-      sender->selectOption(0, "Turns ON", true);
-      sender->selectOption(1, "Turns OFF", false);
-      sender->selectOption(2, "Button: Pressing 1x", false);
-      sender->selectOption(3, "Button: press", false);
-      sender->selectOption(4, "Button: release", false);
-      sender->selectOption(5, "Button: hold", false);
-      sender->selectOption(9, "Button: Pressing 2x", false);
-      sender->selectOption(6, "Measurement above threshold", false);
-      sender->selectOption(7, "Measurement below threshold", false);
-      sender->selectOption(8, "Follow source state (two immediate rules)", false);
+      sender->selectOption(0, S_TURNS_ON, true);
+      sender->selectOption(1, S_TURNS_OFF, false);
+      sender->selectOption(2, S_FN_BUTTON ": " S_PRESSING_1X, false);
+      sender->selectOption(3, S_FN_BUTTON ": " S_PRESS, false);
+      sender->selectOption(4, S_FN_BUTTON ": " S_RELEASE, false);
+      sender->selectOption(5, S_FN_BUTTON ": " S_HOLD, false);
+      sender->selectOption(9, S_FN_BUTTON ": " S_PRESSING_2X, false);
+      sender->selectOption(6, S_MEAS_ABOVE_THRESHOLD, false);
+      sender->selectOption(7, S_MEAS_BELOW_THRESHOLD, false);
+      sender->selectOption(8, S_FOLLOW_SOURCE, false);
     });
   });
-  sender->labeledField("protRuleThreshold", "Source threshold", [&]() {
+  sender->labeledField("protRuleThreshold", S_SOURCE_THRESHOLD, [&]() {
     sender->numberInput("protRuleThreshold", {Supla::fixed(-10000, 0),
         Supla::fixed(100000, 0), Supla::fixed(55, 0), Supla::fixed(1, 2)});
   });
-  sender->labeledField("protRuleAction", "Then set output", [&]() {
+  sender->labeledField("protRuleAction", S_THEN_SET_OUTPUT, [&]() {
     sender->selectInput("protRuleAction", "protRuleAction", [&]() {
       sender->selectOption(0, "OFF", true);
       sender->selectOption(1, "ON", false);
     });
   });
-  sender->labeledField("protRuleDelay", "Delay (s, 0 = none)", [&]() {
+  sender->labeledField("protRuleDelay", S_DELAY_S, [&]() {
     sender->numberInput("protRuleDelay", {Supla::fixed(0, 0),
         Supla::fixed(3600, 0), Supla::fixed(0, 0), Supla::fixed(1, 0)});
   });
-  sender->labeledField("protRuleMeasure", "Optional measurement", [&]() {
+  sender->labeledField("protRuleMeasure", S_OPTIONAL_MEASUREMENT, [&]() {
     sender->selectInput("protRuleMeasure", "protRuleMeasure", [&]() {
-      sender->selectOption(-1, "No measurement condition", true);
+      sender->selectOption(-1, S_NO_MEAS_CONDITION, true);
       for (auto *source = Supla::Channel::Begin(); source; source = source->next()) {
         const int number = source->getChannelNumber();
         if (number < 0 || number >= 255) continue;
@@ -773,17 +775,17 @@ void send(Supla::WebSender *sender) {
       }
     });
   });
-  sender->labeledField("protRuleCompare", "Measurement condition", [&]() {
+  sender->labeledField("protRuleCompare", S_MEAS_CONDITION, [&]() {
     sender->selectInput("protRuleCompare", "protRuleCompare", [&]() {
-      sender->selectOption(0, "Below", true);
-      sender->selectOption(1, "Above", false);
+      sender->selectOption(0, S_BELOW, true);
+      sender->selectOption(1, S_ABOVE, false);
     });
   });
-  sender->labeledField("protRuleLimit", "Measurement threshold", [&]() {
+  sender->labeledField("protRuleLimit", S_MEAS_THRESHOLD, [&]() {
     sender->numberInput("protRuleLimit", {Supla::fixed(-10000, 0),
         Supla::fixed(100000, 0), Supla::fixed(55, 0), Supla::fixed(1, 2)});
   });
-  sender->tag("p").body("Source threshold applies to measurement sources. Optional measurement applies to relay, binary input and button sources.");
+  sender->tag("p").body(S_RULES_HINT);
   box.end();
 }
 
@@ -873,7 +875,7 @@ bool save() {
         ruleDraft.gateSource != 255 ||
         blob[1] + (follow ? 2 : 1) > 2 * MAX_CHANNELS) {
       editError = true;
-      ruleError = "Rule: choose a matching source event; a measurement source cannot use a second measurement";
+      ruleError = S_RULE_ERR_MATCHING;
     }
     for (uint8_t part = 0; !editError && part < (follow ? 2 : 1); ++part) {
       Record next = {ruleDraft.target, ruleDraft.source, ruleDraft.kind,
@@ -890,7 +892,7 @@ bool save() {
         if (existing.target == next.target && existing.source == next.source &&
             existing.measure == next.measure && existing.mode == next.mode) {
           editError = true;
-          ruleError = "Rule: this source, threshold direction and action already exist";
+          ruleError = S_RULE_ERR_DUP_THRESHOLD;
         }
       }
       if (!editError) {
@@ -912,7 +914,7 @@ bool save() {
               (second.mode != OffAbove || first.limit100 > second.limit100) :
               (second.mode != OffBelow || first.limit100 < second.limit100)))) {
         editError = true;
-        ruleError = "Rule: conflicting measurement thresholds";
+        ruleError = S_RULE_ERR_CONFLICT;
       }
     }
   }
@@ -935,7 +937,7 @@ bool save() {
         (ruleDraft.gateSource != 255 &&
          !supportedSource(ruleDraft.gateSource, ruleDraft.gateMeasure)) ||
         blob[2] >= MAX_CHANNELS)
-      ruleError = "Rule: invalid output, source, event or measurement";
+      ruleError = S_RULE_ERR_INVALID;
     uint8_t flags = (ruleDraft.trigger == 0 ? kTriggerOn : 0) |
                     (ruleDraft.action ? kActionOn : 0) |
                     (ruleDraft.gateAbove ? kMeasureAbove : 0);
@@ -950,7 +952,7 @@ bool save() {
                          i * sizeof(TimedRecord), sizeof(existing));
       if (existing.target == next.target && existing.source == next.source &&
           existing.flags == next.flags)
-        ruleError = "Rule: this source, event and action already exist";
+        ruleError = S_RULE_ERR_DUP_EVENT;
     }
     if (ruleError) editError = true;
     if (!editError) {
@@ -985,7 +987,7 @@ bool save() {
         cfg->saveWithDelay(5000);
         load();
         bind();
-        WebMessage::success("Output protection saved");
+        WebMessage::success(S_PROTECTION_SAVED);
       }
     }
   }
@@ -997,7 +999,7 @@ bool save() {
   addRule = false;
   ruleDraft = RuleDraft();
   editError = false;
-  if (!result) WebMessage::error(ruleError ? ruleError : "Protection settings not saved");
+  if (!result) WebMessage::error(ruleError ? ruleError : S_PROTECTION_NOT_SAVED);
   return result;
 }
 }  // namespace OutputProtection

@@ -5,6 +5,7 @@
 #if defined(ARDUINO_ARCH_ESP32) && \
     (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/network/network.h>
 #include <supla/storage/config_tags.h>
 #include <supla/storage/storage.h>
@@ -20,10 +21,10 @@ void SettingsEthernetParameters::send(Supla::WebSender* sender) {
     cfg->getUInt8(Supla::EthDisableTag, &ethDisabled);
 
     Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-    sender->tag("h3").body("Ethernet Settings");
+    sender->tag("h3").body(S_ETHERNET_SETTINGS);
     sender->labeledField(
         ethEn,
-        "Enable Ethernet",
+        S_ENABLE_ETHERNET,
         [&]() {
           sender->tag("label").body([&]() {
             sender->tag("span").attr("class", "switch").body([&]() {
@@ -42,7 +43,7 @@ void SettingsEthernetParameters::send(Supla::WebSender* sender) {
 
 #ifdef SUPLA_LAN_RMII
     sendHardware(sender);
-    sender->tag("h3").body("Ethernet network");
+    sender->tag("h3").body(S_ETHERNET_NETWORK);
 #endif
     sendEthernetNetworkAddress(sender);
     Supla::sendFlash(sender, PSTR("</div>"));

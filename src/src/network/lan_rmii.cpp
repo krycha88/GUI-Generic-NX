@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "lan_rmii.h"
+#include "../language/language.h"
 
 #if defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
 #include <supla/storage/storage.h>
@@ -153,21 +154,21 @@ void Ethernet::setup() {
 namespace Html {
 void LanEthernetParameters::sendHardware(Supla::WebSender *sender) {
   const auto s = Supla::Lan::load();
-  sender->tag("h3").body("Ethernet hardware");
-  sender->tag("p").body("Select a board preset or adjust its settings. Save and restart to apply.");
-  sender->labeledField("lan_preset", "Board preset", [&]() {
+  sender->tag("h3").body(S_ETHERNET_HARDWARE);
+  sender->tag("p").body(S_LAN_PRESET_HINT);
+  sender->labeledField("lan_preset", S_BOARD_PRESET, [&]() {
     sender->selectTag(nullptr, "lan_preset").attr("onchange",
         "var p=[[0,-1,23,18,0],[1,16,23,18,0],[0,5,23,18,0]][this.value];"
         "if(p){['lan_addr','lan_power','lan_mdc','lan_mdio','lan_clock'].forEach("
         "function(k,i){document.getElementById(k).value=p[i];});}").body([&]() {
-      sender->selectOption("custom", "Current / Custom", true);
+      sender->selectOption("custom", S_CURRENT_CUSTOM, true);
       sender->selectOption(0, "LAN8720");
       sender->selectOption(1, "WT32-ETH01");
       sender->selectOption(2, "LAN8710A");
     });
   });
   const char *names[] = {"lan_addr", "lan_power", "lan_mdc", "lan_mdio"};
-  const char *labels[] = {"PHY address", "POWER GPIO (-1: disabled)", "MDC GPIO", "MDIO GPIO"};
+  const char *labels[] = {S_PHY_ADDRESS, S_POWER_GPIO, "MDC GPIO", "MDIO GPIO"};
   const int values[] = {s.address, s.power, s.mdc, s.mdio};
   for (size_t i = 0; i < 4; ++i) {
     sender->labeledField(names[i], labels[i], [&]() {
@@ -177,23 +178,21 @@ void LanEthernetParameters::sendHardware(Supla::WebSender *sender) {
           .attr("value", values[i]).attrIf("required", true).finish();
     });
   }
-  sender->labeledField("lan_clock", "Clock (50 MHz)", [&]() {
+  sender->labeledField("lan_clock", S_CLOCK_50MHZ, [&]() {
     sender->selectInput("lan_clock", "lan_clock", [&]() {
-      sender->selectOption(0, "GPIO0 - external input", s.clock == 0);
-      sender->selectOption(1, "GPIO0 - output", s.clock == 1);
-      sender->selectOption(2, "GPIO16 - output", s.clock == 2);
-      sender->selectOption(3, "GPIO17 - output", s.clock == 3);
+      sender->selectOption(0, "GPIO0 - " S_EXTERNAL_INPUT, s.clock == 0);
+      sender->selectOption(1, "GPIO0 - " S_OUTPUT_LOWER, s.clock == 1);
+      sender->selectOption(2, "GPIO16 - " S_OUTPUT_LOWER, s.clock == 2);
+      sender->selectOption(3, "GPIO17 - " S_OUTPUT_LOWER, s.clock == 3);
     });
   });
-  sender->tag("p").body("For ESP32-PoE with PHY_PWR on GPIO12, set POWER to 12. "
-                        "Use the PHY address and clock specified by the board.");
-  sender->tag("p").body("POWER controls PHY power; separate reset and polarity are not configurable. "
-                        "LAN8710A requires hardware verification.");
+  sender->tag("p").body(S_LAN_POE_HINT);
+  sender->tag("p").body(S_LAN_POWER_HINT);
 }
 
 void LanEthernetParameters::send(Supla::WebSender *sender) {
   sendHardware(sender);
-  sender->tag("h3").body("Ethernet network");
+  sender->tag("h3").body(S_ETHERNET_NETWORK);
   EthernetParameters::send(sender);
 }
 
