@@ -7,6 +7,7 @@
 #include "../io_expander/io_expander.h"
 #include "../network/flash_web.h"
 #include "web_message.h"
+#include "../language/language.h"
 #include "device_parameter.h"
 #include "gpio_parameter.h"
 #ifdef SUPLA_TFT_ILI9341
@@ -92,7 +93,7 @@ void DeviceNameParameter::send(Supla::WebSender *sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg || !cfg->getDeviceName(deviceName))
     strlcpy(deviceName, Supla::RegisterDevice::getName(), sizeof(deviceName));
-  sender->labeledField("device_name", "Device name", [&]() {
+  sender->labeledField("device_name", S_DEVICE_NAME, [&]() {
     sender->textInput("device_name", "device_name", deviceName, SUPLA_DEVICE_NAME_MAXSIZE - 1);
   });
 }
@@ -146,9 +147,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "}"
       "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initUI);}else{initUI();}"
       "</script>"));
-  Supla::sendFlash(sender, PSTR("<h3>GPIO Functions</h3>"));
+  Supla::sendFlash(sender, PSTR("<h3>" S_GPIO_FUNCTIONS "</h3>"));
 #ifdef SUPLA_PZEM
-  Supla::sendFlash(sender, PSTR("<p>PZEM 3F: set the three meter addresses to 0x01, 0x02 and 0x03 before connecting them to one RX/TX pair. Select both PZEM pins in the same mode. Tasmota template import selects 1F by default.</p>"));
+  Supla::sendFlash(sender, PSTR("<p>" S_PZEM_3F_HINT "</p>"));
 #endif
 
   for (size_t i = 0; i < gpioListSize; i++) {
@@ -158,12 +159,12 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     if (lanFunction) {
       Supla::sendFlash(sender, PSTR("<div class=\"form-field\"><label>"));
       Supla::sendFlash(sender, g.label);
-      Supla::sendFlash(sender, PSTR("</label><select disabled aria-label=\"LAN pin\"><option selected>"));
+      Supla::sendFlash(sender, PSTR("</label><select disabled aria-label=\"" S_LAN_PIN "\"><option selected>"));
       sender->send(lanFunction);
       Supla::sendFlash(sender, PSTR("</option></select>"));
       for (uint8_t j = 0; j < config.channelCount; j++) {
         if (config.channels[j].gpio == g.gpio && config.channels[j].type != CHANNEL_NONE) {
-          Supla::sendFlash(sender, PSTR("<span>Conflict: saved function uses this LAN pin.</span>"));
+          Supla::sendFlash(sender, PSTR("<span>" S_LAN_PIN_CONFLICT "</span>"));
           break;
         }
       }
@@ -192,7 +193,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("\" style=\"width:160px;display:inline-block;\">"));
 #ifdef SUPLA_GPIO_CONFIG_LINKS
     bool hasIoParameters = false;
-    const char *linkTitle = "I/O Parameters";
+    const char *linkTitle = S_IO_PARAMETERS;
 #ifdef SUPLA_IO_PARAMETERS
     hasIoParameters = channelBase(selectedType) == CHANNEL_RELAY;
 #ifdef SUPLA_ADC
@@ -216,13 +217,13 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 #ifdef SUPLA_I2C_SENSOR_UI
     const bool hasI2cParameters = selectedType == CHANNEL_I2C_SCL || selectedType == CHANNEL_I2C_SDA;
     hasIoParameters |= hasI2cParameters;
-    if (hasI2cParameters) linkTitle = "I2C Sensors";
+    if (hasI2cParameters) linkTitle = S_I2C_SENSORS;
 #endif
 #ifdef SUPLA_ULTRASONIC
     const bool hasUltrasonicParameters = selectedType == CHANNEL_ULTRASONIC_TRIG ||
                                         selectedType == CHANNEL_ULTRASONIC_ECHO;
     hasIoParameters |= hasUltrasonicParameters;
-    if (hasUltrasonicParameters) linkTitle = "Ultrasonic";
+    if (hasUltrasonicParameters) linkTitle = S_ULTRASONIC;
 #endif
     if (hasIoParameters) {
       char href[40];
@@ -334,7 +335,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   if (strncmp(key, "num", 3) == 0) {
     int16_t gpio = strcmp(key + 3, "A0") == 0 ? 17 : atoi(key + 3);
     if (lanPinFunction(gpio)) {
-      WebMessage::error("GPIO reserved for LAN");
+      WebMessage::error(S_ERR_GPIO_RESERVED_LAN);
       return true;
     }
     int16_t number = atoi(value);
@@ -347,7 +348,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       auto& ch = config.channels[i];
       if (ch.gpio == gpio) {
         if ((ch.type == CHANNEL_I2C_SDA || ch.type == CHANNEL_I2C_SCL) && number > 2) {
-          WebMessage::error("I2C group must be 1 or 2");
+          WebMessage::error(S_ERR_I2C_GROUP);
           return true;
         }
         const uint8_t oldGroup = ch.group;
@@ -363,7 +364,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
           if (ch.suplaChannelNumber == 0xFF) {
             ch.group = oldGroup;
             ch.suplaChannelNumber = oldChannel;
-            WebMessage::error("No free SUPLA channel");
+            WebMessage::error(S_ERR_NO_FREE_CHANNEL);
             return true;
           }
         }
@@ -387,36 +388,36 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
 #ifdef SUPLA_TFT_ILI9341
   if (!TftIli9341::validGpio(funcType, gpio)) {
-    WebMessage::error("Invalid TFT/SPI GPIO");
+    WebMessage::error(S_ERR_INVALID_TFT_GPIO);
     return true;
   }
   if (!TftIli9341::gpioRoleAvailable(funcType, gpio)) {
-    WebMessage::error("TFT/SPI function is already assigned to another GPIO");
+    WebMessage::error(S_ERR_TFT_ASSIGNED);
     return true;
   }
 #endif
 #ifdef SUPLA_ADC
   if (channelBase(funcType) == CHANNEL_ADC && !Adc::validPin(gpio)) {
-    WebMessage::error("ADC Pin requires an ADC input (ADC1 on ESP32)");
+    WebMessage::error(S_ERR_ADC_PIN);
     return true;
   }
 #endif
 #ifdef SUPLA_ULTRASONIC
   if ((channelBase(funcType) == CHANNEL_ULTRASONIC_TRIG && !Ultrasonic::validPin(gpio, true)) ||
       (channelBase(funcType) == CHANNEL_ULTRASONIC_ECHO && !Ultrasonic::validPin(gpio, false))) {
-    WebMessage::error("Invalid ultrasonic GPIO");
+    WebMessage::error(S_ERR_INVALID_ULTRASONIC_GPIO);
     return true;
   }
 #endif
 #ifdef SUPLA_ACS758
   if ((channelBase(funcType) == CHANNEL_ACS758_DC || channelBase(funcType) == CHANNEL_ACS758_AC) &&
       !Supla::Sensor::ACS758::isAdcPin(gpio)) {
-    WebMessage::error("ACS758 requires an ADC pin (ADC1 on ESP32)");
+    WebMessage::error(S_ERR_ACS758_ADC);
     return true;
   }
 #endif
   if (lanPinFunction(gpio) && funcType != CHANNEL_NONE) {
-    WebMessage::error("GPIO reserved for LAN");
+    WebMessage::error(S_ERR_GPIO_RESERVED_LAN);
     return true;
   }
 
@@ -498,7 +499,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       if (newFunc.base != BASE_NONE && ch.suplaChannelNumber == 0xFF) {
         ch.type = oldType;
         ch.suplaChannelNumber = oldChannel;
-        WebMessage::error("No free SUPLA channel");
+        WebMessage::error(S_ERR_NO_FREE_CHANNEL);
         return true;
       }
 
@@ -542,7 +543,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
 
   if (newFunc.base != BASE_NONE && newCh.suplaChannelNumber == 0xFF) {
-    WebMessage::error("No free SUPLA channel");
+    WebMessage::error(S_ERR_NO_FREE_CHANNEL);
     return true;
   }
 

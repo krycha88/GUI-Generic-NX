@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "device_config.h"
+#include "../language/language.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
@@ -23,7 +24,7 @@
 
 // ===================== DEFINICJE GLOBALNE =====================
 
-static const char gpioFunctionsText0[] PROGMEM = "None";
+static const char gpioFunctionsText0[] PROGMEM = S_FN_NONE;
 #ifdef SUPLA_TFT_ILI9341
 static const char gpioSpiMosi[] PROGMEM = "SPI MOSI";
 static const char gpioSpiSck[] PROGMEM = "SPI SCK";
@@ -32,37 +33,37 @@ static const char gpioTftDc[] PROGMEM = "TFT DC";
 static const char gpioTftRst[] PROGMEM = "TFT RST";
 static const char gpioTftBl[] PROGMEM = "TFT BL";
 #endif
-static const char gpioFunctionsText1[] PROGMEM = "Relay";
-static const char gpioFunctionsText3[] PROGMEM = "Button";
-static const char gpioFunctionsText36[] PROGMEM = "Button, resistor ladder";
+static const char gpioFunctionsText1[] PROGMEM = S_FN_RELAY;
+static const char gpioFunctionsText3[] PROGMEM = S_FN_BUTTON;
+static const char gpioFunctionsText36[] PROGMEM = S_FN_BUTTON_LADDER;
 static const char gpioFunctionsText7[] PROGMEM = "LED";
-static const char gpioFunctionsText39[] PROGMEM = "Status LED";
+static const char gpioFunctionsText39[] PROGMEM = S_FN_STATUS_LED;
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
-static const char gpioFunctionsText11[] PROGMEM = "HVAC thermostat output";
+static const char gpioFunctionsText11[] PROGMEM = S_FN_HVAC_OUTPUT;
 static const char gpioFunctionsText12[] PROGMEM = "PZEM TX 1F";
 static const char gpioFunctionsText13[] PROGMEM = "PZEM RX 1F";
 static const char gpioFunctionsText40[] PROGMEM = "PZEM TX 3F";
 static const char gpioFunctionsText41[] PROGMEM = "PZEM RX 3F";
 static const char gpioFunctionsText14[] PROGMEM = "I2C SCL";
 static const char gpioFunctionsText15[] PROGMEM = "I2C SDA";
-static const char gpioFunctionsText16[] PROGMEM = "Red";
-static const char gpioFunctionsText17[] PROGMEM = "Green";
-static const char gpioFunctionsText18[] PROGMEM = "Blue";
-static const char gpioFunctionsText37[] PROGMEM = "Warm white";
-static const char gpioFunctionsText38[] PROGMEM = "Cold white";
-static const char gpioFunctionsText24[] PROGMEM = "Shutter motor up";
-static const char gpioFunctionsText25[] PROGMEM = "Shutter motor down";
+static const char gpioFunctionsText16[] PROGMEM = S_FN_RED;
+static const char gpioFunctionsText17[] PROGMEM = S_FN_GREEN;
+static const char gpioFunctionsText18[] PROGMEM = S_FN_BLUE;
+static const char gpioFunctionsText37[] PROGMEM = S_FN_WARM_WHITE;
+static const char gpioFunctionsText38[] PROGMEM = S_FN_COLD_WHITE;
+static const char gpioFunctionsText24[] PROGMEM = S_FN_SHUTTER_UP;
+static const char gpioFunctionsText25[] PROGMEM = S_FN_SHUTTER_DOWN;
 static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 #ifdef SUPLA_ADC
-static const char gpioFunctionsAdc[] PROGMEM = "ADC Pin";
+static const char gpioFunctionsAdc[] PROGMEM = S_FN_ADC_PIN;
 #endif
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
 #ifdef SUPLA_ULTRASONIC
-static const char gpioFunctionsUltrasonicTrig[] PROGMEM = "Ultrasonic TRIG";
-static const char gpioFunctionsUltrasonicEcho[] PROGMEM = "Ultrasonic ECHO";
+static const char gpioFunctionsUltrasonicTrig[] PROGMEM = S_FN_ULTRASONIC_TRIG;
+static const char gpioFunctionsUltrasonicEcho[] PROGMEM = S_FN_ULTRASONIC_ECHO;
 #endif
 #ifdef SUPLA_ACS758
 static const char gpioFunctionsAcs758Dc[] PROGMEM = "ACS758 DC";
@@ -70,11 +71,11 @@ static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
 #endif
 #ifdef SUPLA_CSE7761
 static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
-static const char gpioFunctionsCse7761Rx[] PROGMEM = "CSE7761 RX (A/B meters)";
+static const char gpioFunctionsCse7761Rx[] PROGMEM = S_FN_CSE7761_RX;
 #endif
 #ifdef SUPLA_BL0939
 static const char gpioFunctionsBl0939Tx[] PROGMEM = "BL0939 TX";
-static const char gpioFunctionsBl0939Rx[] PROGMEM = "BL0939 RX (meters A/B)";
+static const char gpioFunctionsBl0939Rx[] PROGMEM = S_FN_BL0939_RX;
 #if defined(ARDUINO_ARCH_ESP8266)
 constexpr bool bl0939HardwareUart = false;
 #else
@@ -90,7 +91,7 @@ constexpr bool bl0942HardwareUart = false;
 constexpr bool bl0942HardwareUart = true;
 #endif
 #endif
-static const char gpioFunctionsText32[] PROGMEM = "Binary sensor";
+static const char gpioFunctionsText32[] PROGMEM = S_FN_BINARY_SENSOR;
 #ifdef SUPLA_PZEM
 #if defined(ESP32)
 constexpr bool pzemHardwareUart = true;
