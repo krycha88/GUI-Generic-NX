@@ -41,7 +41,7 @@
 #include <supla/device/status_led.h>
 #include <supla/storage/littlefs_config.h>
 #include <supla/storage/eeprom.h>
-#include <supla/network/html/device_info.h>
+#include "src/html/device_info.h"
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
 #ifdef SUPLA_HTTP_UPDATE
@@ -128,7 +128,7 @@ void setup() {
   // cleanupChannelsAndI2C();
 
   // Local web configuration components
-  new Supla::Html::DeviceInfo(&SuplaDevice);
+  new Supla::Html::CustomDeviceInfo(&SuplaDevice);
   // new Supla::Html::I2Cscanner;
   new Supla::Html::FreeMemoryDisplay;
 

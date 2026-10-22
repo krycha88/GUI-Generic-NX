@@ -40,6 +40,47 @@
 #define S_DISABLED_CAPS "DISABLED"
 #endif
 
+// Page header and notices
+#ifndef S_DATA_SAVED
+#define S_DATA_SAVED "Data saved"
+#endif
+#ifndef S_LAST_STATE
+#define S_LAST_STATE "LAST STATE"
+#endif
+#ifndef S_FIRMWARE
+#define S_FIRMWARE "Firmware"
+#endif
+#ifndef S_UPTIME
+#define S_UPTIME "Uptime"
+#endif
+#ifndef S_FREE_MEMORY
+#define S_FREE_MEMORY "Free Memory"
+#endif
+#ifndef S_LARGEST_FREE_BLOCK
+#define S_LARGEST_FREE_BLOCK "Largest Free Block"
+#endif
+#ifndef S_HEAP_FRAGMENTATION
+#define S_HEAP_FRAGMENTATION "Heap Fragmentation"
+#endif
+#ifndef S_BYTES
+#define S_BYTES "bytes"
+#endif
+#ifndef S_RESTART_REQUIRED
+#define S_RESTART_REQUIRED "Settings saved. Restart required to apply all changes."
+#endif
+#ifndef S_RESTART_NOW
+#define S_RESTART_NOW "Restart now"
+#endif
+#ifndef S_RESTARTING
+#define S_RESTARTING "Restarting..."
+#endif
+#ifndef S_RETRY_RESTART
+#define S_RETRY_RESTART "Retry restart"
+#endif
+#ifndef S_TOOLS_BUTTON
+#define S_TOOLS_BUTTON "TOOLS"
+#endif
+
 // Main menu
 #ifndef S_MENU_CONFIGURATION
 #define S_MENU_CONFIGURATION "Configuration"

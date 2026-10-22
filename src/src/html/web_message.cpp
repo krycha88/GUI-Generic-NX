@@ -3,6 +3,7 @@
 
 #include "../network/flash_web.h"
 #include "web_message.h"
+#include "../language/language.h"
 #ifdef SUPLA_ZIGBEE
 #include "../zigbee/zigbee_bridge.h"
 #endif
@@ -63,11 +64,11 @@ void WebMessage::sendRestartNotice(Supla::WebSender *sender) {
 #endif
   if (!restartRequired) return;
   Supla::sendFlash(sender, PSTR("<div class='box' role='status'>"
-      "<p>Settings saved. Restart required to apply all changes.</p>"
+      "<p>" S_RESTART_REQUIRED "</p>"
       "<form id='restart-form' method='post' action='/'>"));
   sender->sendCsrfField();
   Supla::sendFlash(sender, PSTR("<button type='submit' name='rbt' value='1'>"
-      "Restart now</button></form></div>"
+      S_RESTART_NOW "</button></form></div>"
       "<script>document.getElementById('restart-form').addEventListener('submit',async function(e){"
       "e.preventDefault();var form=this,button=form.querySelector('button');"
       "var target=location.pathname+location.search+location.hash;"
@@ -75,11 +76,11 @@ void WebMessage::sendRestartNotice(Supla::WebSender *sender) {
       "button.disabled=true;"
       "try{var response=await fetch('/',{method:'POST',body:data});"
       "if(!response.ok)throw new Error();"
-      "button.textContent='Restarting...';"
+      "button.textContent='" S_RESTARTING "';"
       "var retry=async function(){try{var r=await fetch(target,{cache:'no-store'});"
       "if(r.ok){location.replace(target);return;}}catch(err){}setTimeout(retry,2000);};"
       "setTimeout(retry,7000);"
-      "}catch(err){button.disabled=false;button.textContent='Retry restart';}"
+      "}catch(err){button.disabled=false;button.textContent='" S_RETRY_RESTART "';}"
       "});</script>"));
 }
 

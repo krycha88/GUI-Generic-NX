@@ -16,6 +16,21 @@
 #define S_ENABLED_CAPS                  "AKTIVIERT"
 #define S_DISABLED_CAPS                 "DEAKTIVIERT"
 
+// Page header and notices
+#define S_DATA_SAVED                    "Daten gespeichert"
+#define S_LAST_STATE                    "LETZTER STATUS"
+#define S_FIRMWARE                      "Firmware"
+#define S_UPTIME                        "Laufzeit"
+#define S_FREE_MEMORY                   "Freier Speicher"
+#define S_LARGEST_FREE_BLOCK            "Größter freier Block"
+#define S_HEAP_FRAGMENTATION            "Heap-Fragmentierung"
+#define S_BYTES                         "Bytes"
+#define S_RESTART_REQUIRED              "Einstellungen gespeichert. Für alle Änderungen ist ein Neustart nötig."
+#define S_RESTART_NOW                   "Jetzt neu starten"
+#define S_RESTARTING                    "Neustart..."
+#define S_RETRY_RESTART                 "Neustart wiederholen"
+#define S_TOOLS_BUTTON                  "WERKZEUGE"
+
 // Main menu
 #define S_MENU_CONFIGURATION            "Konfiguration"
 #define S_MENU_CONNECTIVITY             "Verbindung"

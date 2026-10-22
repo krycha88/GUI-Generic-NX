@@ -306,6 +306,27 @@ const char wrapperBegin[] PROGMEM =
     "<div class=\"wrapper\">"
     "<div class=\"content\">";
 
+void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, bool includeSessionLinks) {
+  sendHeaderBegin(sender);
+  sendHeader(sender);
+  sendHeaderEnd(sender);
+  sendBodyBegin(sender);
+  if (dataSaved) sendDataSaved(sender);
+  Supla::sendFlash(sender, wrapperBegin);
+  sendLogo(sender);
+  Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
+  Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
+  sendDeviceInfo(sender);
+  sendForm(sender);
+  if (includeSessionLinks) sendSessionLinks(sender);
+  Supla::sendFlash(sender, PSTR("</div></div></div>"));
+  sendBodyEnd(sender);
+}
+
+void CustomHtmlGenerator::sendDataSaved(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<div id=\"msg\">" S_DATA_SAVED "</div>"));
+}
+
 void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
   sendHeaderBegin(sender);
   sendHeader(sender);

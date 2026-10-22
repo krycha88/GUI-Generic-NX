@@ -14,6 +14,8 @@ class CustomHtmlGenerator : public HtmlGenerator {
 
   virtual void sendPageBegin(Supla::WebSender *sender);
   virtual void sendPageEnd(Supla::WebSender *sender);
+  void sendPage(Supla::WebSender *sender, bool dataSaved = false, bool includeSessionLinks = false) override;
+  void sendDataSaved(Supla::WebSender *sender) override;
   void sendForm(Supla::WebSender *sender) override;
   void sendJavascript(Supla::WebSender *sender) override;
   void sendChannelReadings(Supla::WebSender *sender);
