@@ -44,10 +44,11 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
 - Opieraj każdy punkt na rzeczywistej różnicy kodu, nie samym opisie commita.
 - Opisuj wynik końcowy porównania; pomijaj cofnięte zmiany i łącz duplikaty.
 - Używaj tylko potrzebnych grup: Nowe funkcje, Poprawki, Konfiguracja,
-  Zmiany techniczne, Zmiany wymagające działania.
+  Zmiany techniczne.
 - Wskazuj ograniczenia platformy lub flagi `SUPLA_*`, jeśli wynikają z kodu.
-- Migracje, zmiany niezgodne wstecz i konieczność ponownej konfiguracji
-  opisuj tylko wtedy, gdy potwierdza je implementacja.
+- Nie dodawaj sekcji „Zmiany wymagające działania” ani zaleceń dotyczących
+  migracji, ponownej konfiguracji, sprawdzania pomiarów lub restartu.
+  Opisuj wprowadzone zmiany, bez instrukcji dla użytkownika.
 - Nie wymyślaj numeru wersji, daty wydania, wyników testów ani korzyści.
 - Nie umieszczaj sekretów, danych osobowych ani surowych konfiguracji.
 - Niepotwierdzone wnioski pomiń i zgłoś krótko w odpowiedzi.
@@ -58,8 +59,7 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
   Nie dodawaj widocznych akapitów typu „Zmiany od tagu…” lub „Opis przygotowany
   na podstawie różnic w kodzie…”. Komentarze nie służą do przechowywania sekretów.
 - Ukrywanie metadanych nie dotyczy sekcji „Zmiany techniczne”, ograniczeń
-  platformy, flag funkcji ani instrukcji migracji i konfiguracji potrzebnych
-  użytkownikowi. Te informacje pozostaw widoczne.
+  platformy ani flag funkcji opisujących zmianę. Te informacje pozostaw widoczne.
 
 ## Zapis
 
@@ -80,7 +80,7 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
    nie wykonuj commitów, push, publikacji, instalacji ani kompilacji.
 6. Sprawdź `git diff --check -- CHANGELOG.md` i przeczytaj zapisaną sekcję.
    Sprawdź też, czy metadane generowania są w zamkniętych komentarzach HTML,
-   a opisy zmian i wymagane działania pozostają poza nimi. Przy aktualizacji
+   a opisy zmian pozostają poza nimi. Przy aktualizacji
    wpisu przenieś jego istniejące akapity metadanych do komentarzy bez utraty treści.
    Dla nowego, nieśledzonego pliku dodatkowo sprawdź jego pełną treść;
    sam `git diff` nie obejmuje plików nieśledzonych.

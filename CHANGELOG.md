@@ -41,13 +41,6 @@ Opis przygotowany na podstawie różnic w kodzie, obejmujący zmiany zapisane w 
 - Przeniesiono teksty wielu stron interfejsu WWW do pamięci flash i dodano funkcje ich bezpośredniego wyświetlania, ograniczając zajęcie RAM przez teksty na ESP8266.
 - Dodano własny komponent informacji o urządzeniu korzystający z mechanizmu tłumaczeń.
 
-### Zmiany wymagające działania
-
-- Dla innych urządzeń z BL0939 niż NOUS B3T należy sprawdzić pomiary po zmianie domyślnych współczynników. Własne wartości `SUPLA_BL0939_VOLTAGE_REFERENCE`, `SUPLA_BL0939_CURRENT_REFERENCE` i `SUPLA_BL0939_POWER_REFERENCE` nadal mają pierwszeństwo.
-- MQTT z weryfikacją certyfikatu brokera na ESP8266 wymaga skonfigurowania certyfikatu CA. Włączenie MQTT na tej platformie wyłącza protokół SUPLA i odwrotnie.
-- Dotychczasowa konfiguracja ekranów TFT pozostaje aktywna do edycji i zapisania stron w nowym edytorze. Zapis zastępuje wcześniejsze przypisania; nie są one automatycznie konwertowane.
-- Po zapisie ustawień oznaczonych komunikatem o wymaganym restarcie należy użyć wspólnego przycisku restartu, aby zastosować zmiany.
-
 <!--
 Zakres opracowania: kod projektu i konfiguracja. Pominięto szczegóły zmian w bibliotekach zewnętrznych, w tym `lib/supla-device`, oraz dodane źródła bibliotek Adafruit. Nie wykonywano kompilacji ani testów na urządzeniu.
 -->

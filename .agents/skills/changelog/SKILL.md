@@ -15,6 +15,8 @@ w katalogu głównym tego repozytorium i wykonaj ją.
 - Jeśli użytkownik dopisał zakres, np. `$changelog od v1.0 do v1.1`, użyj go
   zamiast zakresu domyślnego.
 - Zapisz wynik po polsku w `CHANGELOG.md`, zachowując istniejące wpisy.
+- Nie dodawaj sekcji „Zmiany wymagające działania” ani zaleceń i instrukcji
+  dla użytkownika; lista ma opisywać wprowadzone zmiany.
 - Metadane generowania (zakres Git, hashe, źródła opisu, pominięcia i stan
   walidacji) zapisuj w komentarzach HTML, niewidocznych w podglądzie Markdown.
   Widoczne pozostaw opisy zmian i informacje potrzebne użytkownikowi urządzenia.
