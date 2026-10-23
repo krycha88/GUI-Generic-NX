@@ -17,7 +17,7 @@
 
 enum class DisplayKind : uint8_t { Temperature, Humidity, Pressure, Distance, General, Voltage, Current, Power, Thermostat
 #ifdef SUPLA_TFT_ILI9341
-  , Relay, Binary, Clock
+  , Relay, Binary, Clock, ImportedEnergy, Custom, TemperatureHumidity, ElectricitySummary
 #endif
 };
 
@@ -29,6 +29,9 @@ enum class DisplayKind : uint8_t { Temperature, Humidity, Pressure, Distance, Ge
 #define OLED_DEFAULT_SCREEN_TIME 10  // w sekundach
 
 #define MAX_FRAMES 10
+#ifdef SUPLA_TFT_ILI9341
+#define TFT_MAX_FRAMES 32
+#endif
 
 enum customActions
 {
@@ -114,7 +117,8 @@ namespace Supla { namespace Control { class Button; } }
 namespace DisplayCommon {
 Supla::Control::Button* buttonForChannel(uint8_t channel);
 uint8_t panelButtonChannel(uint8_t function);
-uint8_t collectScreens(oledStruct* screens, uint8_t first = 0, bool includeStates = true);
+uint8_t collectScreens(oledStruct* screens, uint8_t first = 0, bool includeStates = true, uint8_t capacity = MAX_FRAMES,
+                       Supla::Channel* onlyChannel = nullptr);
 bool isScreenHidden(int screen);
 void readScreen(const oledStruct& screen, DisplayReading& reading);
 #ifdef SUPLA_HVAC

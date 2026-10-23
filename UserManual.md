@@ -326,6 +326,42 @@ iteration without clearing the screen first. Identical fields are skipped.
 Driver startup occurs during initialization and includes the library's reset
 and power-up waits; ongoing refresh is split across iterations.
 
+TFT Screens includes an optional **Custom Screen**, hidden by default, under
+`SUPLA_TFT_ILI9341`. It is one page in the existing screen list: Screen order
+uses number **12** for Custom Screen, while Clock remains **11** and previous
+screen numbers are unchanged. Its Show/Hide selector and Layout (1/2/4 tiles)
+use the same Save button as the other display settings and apply at runtime.
+Each tile selects a channel measurement or Empty; missing sources show No data
+and --. Tiles retain their positions, including empty fields. Measurements,
+relay/binary states and imported energy (kWh) reuse existing icons, fonts and
+partial updates. HVAC can also be selected as a Custom tile. With one tile, the page shows
+a large current temperature, target temperature and ACTIVE/IDLE/OFF plus
+AUTO/MANUAL status. Existing panel buttons control this explicitly selected
+online thermostat: +/- adjusts the target, OK turns it on or opens the existing
+off confirmation, and held OK opens the menu. Mixed 2/4-tile pages are read-only.
+The ordinary dedicated HVAC screen is unchanged. A source hidden on its ordinary screen can still be used
+in Custom Screen. TFT collects up to 32 measurement/state screens, plus Clock and Custom Screen.
+Existing numbers 1-10, Clock 11 and Custom 12 are preserved; additional
+measurement/state screens use numbers 13-34.
+
+Display mode and the five display profiles have been removed. Old configurations
+still load with their screen order, names and Show/Hide settings unchanged.
+Explicit source assignments from the former profiles are retained for Custom
+Screen, which stays hidden until Show is selected. Old Automatic fields become
+empty; removed profile selection does not filter the ordinary screen list.
+Unavailable saved sources remain selectable in the form, so saving unrelated
+settings does not discard them. The two-byte TFT header and OLED blob are
+unchanged. Optional Custom configuration shares `tftConfig`, with no new key
+or startup rewrite; without custom names its maximum serialized size is 53 bytes including all
+order entries and optional visibility settings. Each of the 32 measurement/state
+screens accepts a name of up to 24 Unicode characters. Only changed names are
+stored, using their actual UTF-8 length plus three bytes per entry, in the same
+`tftConfig` blob. Existing names for the first eight screens are reused without
+a startup migration. Worst case with all names using four-byte UTF-8 characters
+is 3,224 bytes; no maximum-size text array is reserved in RAM. Allocations occur
+only on loading/saving settings, never in the rendering loop. Empty/default settings are omitted; no startup
+migration or rewrite is performed.
+
 GPIO assignments use the existing `cfg` storage: five entries plus an optional
 sixth for BL, with no SUPLA channel allocation or increase in blob size.
 MOSI/SCK are bus assignments, not separate copies for each SPI device; CS/DC/RST/BL

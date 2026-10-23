@@ -51,7 +51,6 @@ constexpr char kDisplayScreens[] = "OLED Screens";
 #else
 constexpr char kDisplayLabel[] = "TFT";
 constexpr char kDisplayGeneral[] = "TFT General";
-constexpr char kDisplayScreens[] = "TFT Screens";
 #endif
 
 }
@@ -158,9 +157,10 @@ void DisplayCommon::readThermostat(Supla::Control::HvacBase* hvac, DisplayThermo
 }
 #endif
 
-uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool includeStates) {
+uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool includeStates, uint8_t capacity,
+                                    Supla::Channel* onlyChannel) {
   uint8_t frameCount = first;
-  for (uint8_t i = first; i < MAX_FRAMES; ++i)
+  for (uint8_t i = first; i < capacity; ++i)
     oled[i] = {};
 #ifdef SUPLA_HVAC
   uint8_t nrRelay = 0;
@@ -168,6 +168,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
   for (uint8_t pass = 0; pass < 2; ++pass) {
     for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
       if (auto channel = element->getChannel()) {
+        if (onlyChannel && channel != onlyChannel) continue;
         // --- tryb z termostatami ---
         if (pass == 0) {
 #ifdef SUPLA_HVAC
@@ -176,7 +177,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
 
           if (channel->getChannelType() == SUPLA_CHANNELTYPE_HVAC) {
             uint8_t idx = frameCount;
-            if (idx >= MAX_FRAMES)
+            if (idx >= capacity)
               break;
             oled[idx].kind = DisplayKind::Thermostat;
             oled[idx].channelSensor = channel->getChannelNumber();
@@ -193,7 +194,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
         // --- tryb tylko sensory ---
         else {
           uint8_t idx = frameCount;
-          if (idx >= MAX_FRAMES)
+          if (idx >= capacity)
             break;
           switch (channel->getChannelType()) {
             case SUPLA_CHANNELTYPE_THERMOMETER:
@@ -213,7 +214,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
 
               idx = frameCount;
 
-              if (idx >= MAX_FRAMES)
+              if (idx >= capacity)
                 break;
               oled[idx].kind = DisplayKind::Humidity;
               oled[idx].channelSensor = channel->getChannelNumber();
@@ -249,7 +250,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
 
               idx = frameCount;
 
-              if (idx >= MAX_FRAMES)
+              if (idx >= capacity)
                 break;
               oled[idx].kind = DisplayKind::Current;
               oled[idx].channelSensor = channel->getChannelNumber();
@@ -259,7 +260,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
 
               idx = frameCount;
 
-              if (idx >= MAX_FRAMES)
+              if (idx >= capacity)
                 break;
               oled[idx].kind = DisplayKind::Power;
               oled[idx].channelSensor = channel->getChannelNumber();
@@ -293,7 +294,7 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
           if (auto secondary = element->getSecondaryChannel()) {
             if (secondary->getChannelType() == SUPLA_CHANNELTYPE_PRESSURESENSOR) {
               idx = frameCount;
-              if (idx >= MAX_FRAMES)
+              if (idx >= capacity)
                 break;
               oled[idx].kind = DisplayKind::Pressure;
               oled[idx].channelSensor = secondary->getChannelNumber();
@@ -309,9 +310,9 @@ uint8_t DisplayCommon::collectScreens(oledStruct* oled, uint8_t first, bool incl
 
 #ifdef SUPLA_TFT_ILI9341
   if (includeStates) {
-    for (auto element = Supla::Element::begin(); element && frameCount < MAX_FRAMES; element = element->next()) {
+    for (auto element = Supla::Element::begin(); element && frameCount < capacity; element = element->next()) {
       auto channel = element->getChannel();
-      if (!channel) continue;
+      if (!channel || (onlyChannel && channel != onlyChannel)) continue;
       const auto type = channel->getChannelType();
       if (type != SUPLA_CHANNELTYPE_RELAY && type != SUPLA_CHANNELTYPE_SENSORNO) continue;
       auto& screen = oled[frameCount++];
@@ -429,9 +430,9 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
   auto screens = sender->tag("div");
   screens.attr("class", "box").close();
-  sender->tag("h3").body(kDisplayScreens);
 #ifdef SUPLA_OLED
   if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
+    sender->tag("h3").body(kDisplayScreens);
     sender->labeledField("oled_channel_view", "Channel view", [&]() {
       sender->selectInput("oled_channel_view", "oled_channel_view", [&]() {
         sender->selectOption(0, "Detailed", (oledConfig.channelView & OLED_OVERVIEW) == 0);
@@ -452,6 +453,9 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     const uint8_t count = DisplayCommon::collectScreens(availableScreens);
     screenCount = count < OLED_MAX_FRAMES ? count : OLED_MAX_FRAMES;
   }
+#ifdef SUPLA_TFT_ILI9341
+  if (oledConfig.type == TFT_ILI9341_2_8) screenCount = 0;
+#endif
   if (screenCount != 0) {
     for (uint8_t i = 0; i < screenCount; i++) {
       uint8_t slot;
@@ -535,7 +539,7 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 
 #ifdef SUPLA_TFT_ILI9341
   if (strcmp(key, "tft_rotation") == 0 || strcmp(key, "tft_layout") == 0 || strcmp(key, "tft_clock") == 0 ||
-      strcmp(key, "tft_connection") == 0 || strcmp(key, "tft_order") == 0)
+      strcmp(key, "tft_connection") == 0 || strcmp(key, "tft_pages") == 0)
     return TftIli9341::handleConfig(key, value);
 #endif
   if (strncmp(key, "oled_show_", 10) == 0) {

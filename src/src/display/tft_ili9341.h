@@ -27,19 +27,24 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
 
  private:
   void bindButtons();
+#ifdef SUPLA_HVAC
+  Supla::Control::HvacBase* selectedHvac();
+#endif
   void handlePanelAction(int event, int action);
   void getPanelText(const char*& title, const char*& value, const char*& hint) const;
   static void getTempString(double value, char* buf, size_t len);
   void power(bool on);
   void drawRow();
   void collectScreens();
+  void preparePage();
+  uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? 24 : 12; }
   int16_t viewHeight() const;
   void drawClockBar();
   uint8_t pageSize(uint8_t frame) const;
   void changePage(int direction);
   void drawPanel();
   void drawScreen(const oledStruct& screen);
-  bool drawValue(const char* value, const char* unit);
+  bool drawValue(const char* value, const char* unit, uint16_t valueColor = 0xFFFF);
   void drawTile(uint8_t mode);
   void drawIcon(const oledStruct& screen, bool active = true);
   void drawText(int16_t y, const char* text, const uint8_t* font, int16_t left = 4, int16_t available = -1);
@@ -48,7 +53,8 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   bool flush();
   Adafruit_ILI9341* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
-  oledStruct screens[MAX_FRAMES + 1] = {};
+  oledStruct screens[TFT_MAX_FRAMES + 2] = {};
+  oledStruct customScreens[4] = {};
   enum class PanelState : uint8_t
   {
     Browse,
@@ -62,6 +68,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   };
   PanelState panelState = PanelState::Browse;
   bool panelActive = false;
+  bool panelNavigationOnly = true;
   bool panelConfirm = false;
   bool panelError = false;
   uint8_t panelSelection = 0;
@@ -80,6 +87,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t orderRevision = 0;
   uint8_t currentFrame = 0;
   uint8_t firstFrame = 0;
+  uint8_t preparedPage = 255;
   uint8_t row = 0;
   uint8_t pendingRow = 0;
   uint16_t width = 120;
@@ -87,7 +95,11 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t scratch[1200] = {};
   uint32_t hashes[4] = {};
   uint32_t valueHashes[4] = {};
+#ifdef SUPLA_HVAC
+  uint32_t thermostatFooterHash = 0;
+#endif
   uint8_t nativeValues = 0;
+  uint8_t namedTiles = 0;
   uint32_t iconKeys[4] = {};
   uint8_t rowModes[4] = {255, 255, 255, 255};
   bool iconValid[4] = {};
@@ -95,6 +107,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint16_t scanLine = 0;
   bool pending = false;
   bool gridLayout = false;
+  bool customStyle = false;
   uint8_t tilesPerPage = 4;
   uint8_t pixelScale = 2;
   bool enabled = true;
