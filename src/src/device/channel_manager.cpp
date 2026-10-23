@@ -1194,7 +1194,11 @@ void ChannelManager::initI2C() {
 
 #ifdef SUPLA_BMP280
       case I2C_SENSOR_BMP280: {
-        auto *s = new Supla::Sensor::BMP280(desc->address);
+        uint8_t address = desc->address;
+        Adafruit_BMP280 probe;
+        if (!probe.begin(address) && probe.begin(0x77))
+          address = 0x77;
+        auto *s = new Supla::Sensor::BMP280(address);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;
