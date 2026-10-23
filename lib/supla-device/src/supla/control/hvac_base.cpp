@@ -2,49 +2,76 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "hvac_base.h"
+#include <supla/control/remote_action.h>
 
 #include <stdint.h>
+#include <math.h>
 #include <string.h>
+#include <supla/actions.h>
+#include <supla/channels/channel.h>
+#include <supla/clock/clock.h>
+#include <supla/events.h>
 #include <supla/log_wrapper.h>
+#include <supla/protocol/protocol_layer.h>
+#include <supla/sensor/thermometer.h>
 #include <supla/storage/config.h>
+#ifndef ARDUINO_ARCH_AVR
+#include <supla/suplan/suplan_server_identity.h>
+#include <supla/suplan/remote_resource_manager.h>
+#endif
+#include <supla/storage/config_tags.h>
+#include <supla/storage/canonical_config.h>
 #include <supla/storage/storage.h>
 #include <supla/time.h>
-#include <supla/clock/clock.h>
-#include <supla/actions.h>
-#include <supla/sensor/thermometer.h>
-#include <supla/events.h>
-#include <supla/channels/channel.h>
-#include <supla/storage/config_tags.h>
-#include <supla/protocol/protocol_layer.h>
 #include <supla/protocol/mqtt/hvac_mqtt.h>
 #include <supla/tools.h>
 
+#include "hvac_weekly_schedule.h"
 #include "output_interface.h"
 #include "relay_hvac_aggregator.h"
+#include "weekly_schedule_common.h"
 
-#define SUPLA_HVAC_DEFAULT_TEMP_HEAT          2100  // 21.00 C
-#define SUPLA_HVAC_DEFAULT_TEMP_COOL          2500  // 25.00 C
-
-#define USE_MAIN_WEEKLYSCHEDULE (false)
-#define USE_ALT_WEEKLYSCHEDULE (true)
+#define SUPLA_HVAC_DEFAULT_TEMP_HEAT 2100  // 21.00 C
+#define SUPLA_HVAC_DEFAULT_TEMP_COOL 2500  // 25.00 C
 
 using Supla::Control::HvacBase;
 
+uint32_t HvacBase::supLanFunction() const {
+#ifndef ARDUINO_ARCH_AVR
+  const auto identity = referenceIdentity();
+  if (identity && identity->identityAvailable() &&
+      serverNoneProjection.rootEpoch != 0 &&
+      serverNoneProjection.rootEpoch == identity->rootEpoch() &&
+      serverNoneProjection.deviceId ==
+          static_cast<uint32_t>(identity->serverDeviceId()) &&
+      serverNoneProjection.channelId == channel.getServerChannelId())
+    return 0;
+#endif
+  return channel.getDefaultFunction();
+}
+
 HvacBase::HvacBase(Supla::Control::OutputInterface *primaryOutput,
-                   Supla::Control::OutputInterface *secondaryOutput) {
+                   Supla::Control::OutputInterface *secondaryOutput,
+                   int channelNumber)
+    : ChannelElement(channelNumber) {
+  auto *nativeWeeklySchedule = new HvacWeeklySchedule(this);
+  setWeeklyScheduleController(
+      nativeWeeklySchedule, nativeWeeklySchedule, nativeWeeklySchedule);
+  weeklyScheduleHelper = nativeWeeklySchedule;
   channel.setType(SUPLA_CHANNELTYPE_HVAC);
   channel.setFlag(SUPLA_CHANNEL_FLAG_WEEKLY_SCHEDULE);
   channel.setFlag(SUPLA_CHANNEL_FLAG_RUNTIME_CHANNEL_CONFIG_UPDATE);
   channel.setFlag(SUPLA_CHANNEL_FLAG_COUNTDOWN_TIMER_SUPPORTED);
+  usedConfigTypes.set(SUPLA_CONFIG_TYPE_DEFAULT);
   addPrimaryOutput(primaryOutput);
   addSecondaryOutput(secondaryOutput);
 
-  setTemperatureHisteresisMin(20);  // 0.2 degree
-  setTemperatureHisteresisMax(1000);  // 10 degree
+  setTemperatureHisteresisMin(20);        // 0.2 degree
+  setTemperatureHisteresisMax(1000);      // 10 degree
   setTemperatureHeatCoolOffsetMin(200);   // 2 degrees
   setTemperatureHeatCoolOffsetMax(1000);  // 10 degrees
-  setTemperatureAuxMin(500);  // 5 degrees
-  setTemperatureAuxMax(7500);  // 75 degrees
+  setTemperatureAuxMin(500);              // 5 degrees
+  setTemperatureAuxMax(7500);             // 75 degrees
   addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
   addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST);
   Supla::Protocol::RegisterHvacMqttHandler();
@@ -54,7 +81,46 @@ HvacBase::HvacBase(Supla::Control::OutputInterface *primaryOutput,
 }
 
 HvacBase::~HvacBase() {
+#ifndef ARDUINO_ARCH_AVR
+  releaseChannelConsumer(getChannelNumber() + 1);
+  for (uint8_t field = 1; field <= 3; ++field)
+    releaseChannelConsumer(0x10000 + (getChannelNumber() + 1) * 4 + field);
+#endif
   Supla::Control::RelayHvacAggregator::UnregisterHvac(this);
+}
+
+bool HvacBase::setWeeklyScheduleController(
+    WeeklyScheduleController *controller,
+    WeeklyScheduleConfigHandler *configHandler,
+    WeeklyScheduleProgramSource *programSource) {
+  bool controllerChanged =
+      controller != weeklyScheduleComponents.getController();
+  if (!weeklyScheduleComponents.set(
+          controller, configHandler, programSource)) {
+    return false;
+  }
+  if (controllerChanged) {
+    weeklyScheduleHelper = nullptr;
+  }
+  if (controller && configHandler &&
+      configHandler->supportsConfigType(SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE)) {
+    channel.setFlag(SUPLA_CHANNEL_FLAG_WEEKLY_SCHEDULE);
+  } else {
+    channel.unsetFlag(SUPLA_CHANNEL_FLAG_WEEKLY_SCHEDULE);
+    channel.setHvacFlagWeeklySchedule(false);
+  }
+  updateWeeklyScheduleConfigTypes();
+  return true;
+}
+
+Supla::ApplyConfigResult HvacBase::applyChannelConfig(
+    TSD_ChannelConfig *config, bool local) {
+  auto *configHandler = weeklyScheduleComponents.getConfigHandler();
+  if (configHandler == nullptr || config == nullptr ||
+      !configHandler->supportsConfigType(config->ConfigType)) {
+    return ApplyConfigResult::NotSupported;
+  }
+  return configHandler->applyChannelConfig(config, local);
 }
 
 void HvacBase::handleAction(int event, int action) {
@@ -155,7 +221,7 @@ bool HvacBase::iterateConnected() {
     updateTimerValue();
     return false;
   }
-  auto result = Element::iterateConnected();
+  auto result = Supla::Element::iterateConnected();
 
   if (!result) {
     SUPLA_LOG_DEBUG(
@@ -176,51 +242,12 @@ bool HvacBase::iterateConnected() {
   }
   lastConfigChangeTimestampMs = 0;
 
-  if (configFinishedReceived && serverChannelFunctionValid) {
-    if (channelConfigChangedOffline == 1) {
-      result = false;
-      for (auto proto = Supla::Protocol::ProtocolLayer::first();
-           proto != nullptr;
-           proto = proto->next()) {
-        config.ParameterFlags = parameterFlags;
-        if (proto->setChannelConfig(getChannelNumber(),
-                                    channel.getDefaultFunction(),
-                                    reinterpret_cast<void *>(&config),
-                                    sizeof(TChannelConfig_HVAC),
-                                    SUPLA_CONFIG_TYPE_DEFAULT)) {
-          SUPLA_LOG_INFO("HVAC[%d]: channel config send",
-                         getChannelNumber());
-          channelConfigChangedOffline = 2;
-        }
-      }
-    }
-    if (channelConfigChangedOffline == 0 && weeklyScheduleChangedOffline == 1) {
-      for (auto proto = Supla::Protocol::ProtocolLayer::first();
-           proto != nullptr;
-           proto = proto->next()) {
-        if (proto->setChannelConfig(getChannelNumber(),
-                                    channel.getDefaultFunction(),
-                                    reinterpret_cast<void *>(&weeklySchedule),
-                                    sizeof(weeklySchedule),
-                                    SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE)) {
-          SUPLA_LOG_INFO("HVAC[%d]: weekly schedule send",
-                         getChannelNumber());
-          result = false;
-          weeklyScheduleChangedOffline = 2;
-          if (isAltWeeklySchedulePossible()) {
-            if (proto->setChannelConfig(
-                    getChannelNumber(),
-                    channel.getDefaultFunction(),
-                    reinterpret_cast<void *>(&altWeeklySchedule),
-                    sizeof(altWeeklySchedule),
-                    SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE)) {
-              SUPLA_LOG_INFO("HVAC[%d]: alt weekly schedule send",
-                             getChannelNumber());
-            }
-          }
-        }
-      }
-    }
+  if (!serverChannelFunctionValid) {
+    return result;
+  }
+
+  if (!Supla::ElementWithChannelActions::iterateConfigExchange()) {
+    return false;
   }
 
   return result;
@@ -228,110 +255,121 @@ bool HvacBase::iterateConnected() {
 
 bool HvacBase::isAltWeeklySchedulePossible() const {
   return (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT &&
-      !(isHeatingSubfunction() && parameterFlags.SubfunctionReadonly));
+          !(isHeatingSubfunction() && parameterFlags.SubfunctionReadonly));
 }
+
+#ifndef ARDUINO_ARCH_AVR
+void HvacBase::onServerScopeMigration() {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return;
+  char key[SUPLA_CONFIG_MAX_KEY_SIZE];
+  generateKey(key, "hvac_cfg2");
+  HvacStoredConfigV2 record;
+  HvacConfiguration next;
+  const int size = cfg->getBlobSize(key);
+  if ((size != sizeof(record) &&
+       size != offsetof(HvacStoredConfigV2, serverNone)) ||
+      !cfg->getBlob(key, reinterpret_cast<char *>(&record), size) ||
+      !restoreHvacConfig(record, &next)) return;
+  const auto before = storeHvacConfig(config, record.function);
+  auto after = storeHvacConfig(next, record.function);
+  if (memcmp(&before, &after, sizeof(before))) {
+    Supla::Control::RelayHvacAggregator::UnregisterHvac(this);
+    registeredInRelayHvacAggregator = false;
+    config = next;
+    synchronizedConfigDurable = false;
+    refreshMainDependency();
+  }
+#ifndef ARDUINO_ARCH_AVR
+  serverNoneProjection = record.serverNone;
+#endif
+}
+
+#endif
 
 void HvacBase::onLoadConfig(SuplaDeviceClass *sdc) {
   (void)(sdc);
+  weeklyScheduleComponents.loadConfig();
   auto cfg = Supla::Storage::ConfigInstance();
+  if (referenceIdentity()) {
+#ifndef ARDUINO_ARCH_AVR
+    synchronizedConfigDurable = !referenceIdentity()->identityTransition();
+#endif
+  }
   if (cfg) {
     char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+#ifndef ARDUINO_ARCH_AVR
+    serverNoneProjection = {};
+#endif
 
     // Read last set channel function
-    loadFunctionFromConfig();
+    const bool wasUncertain = configurationPersistenceUncertain;
+    const int32_t storedFunction = cfg->getChannelFunction(getChannelNumber());
+    if (isFunctionSupported(storedFunction)) setFunction(storedFunction);
+    initDefaultFunction();
+    // Defaults cannot retain stale SERVER references from a prior load.
+    config.referenceNamespace = HvacReferenceNamespace::LOCAL_CHANNEL_NUMBER;
     initDefaultConfig();
 
-    // Generic HVAC configuration
-    generateKey(key, Supla::ConfigTag::HvacCfgTag);
-    TChannelConfig_HVAC storedConfig = {};
-    if (cfg->getBlob(key,
-          reinterpret_cast<char *>(&storedConfig),
-          sizeof(TChannelConfig_HVAC))) {
-      SUPLA_LOG_DEBUG("HVAC[%d]: config in storage:", getChannelNumber());
-      debugPrintConfigStruct(&storedConfig, getChannelNumber());
-      if (isConfigValid(&storedConfig)) {
-        fixReadonlyParameters(&storedConfig);
-        applyAdditionalValidation(&storedConfig);
-        applyConfigWithoutValidation(&storedConfig);
-        fixTemperatureSetpoints();
-        SUPLA_LOG_INFO("HVAC[%d]: config loaded successfully",
-            getChannelNumber());
-      } else {
-        SUPLA_LOG_WARNING(
-            "HVAC[%d]: config invalid in storage. Using SW defaults",
-            getChannelNumber());
-      }
-    } else {
-      SUPLA_LOG_INFO("HVAC[%d]: config missing. Using SW defaults",
-          getChannelNumber());
-    }
-
-    // Weekly schedule configuration
-    generateKey(key, Supla::ConfigTag::HvacWeeklyCfgTag);
-    isWeeklyScheduleConfigured = false;
-    if (cfg->getBlob(key,
-          reinterpret_cast<char *>(&weeklySchedule),
-          sizeof(TChannelConfig_WeeklySchedule))) {
-      if (!isWeeklyScheduleValid(&weeklySchedule)) {
-        SUPLA_LOG_WARNING(
-            "HVAC[%d]: weekly schedule invalid in storage. Using SW "
-            "defaults", getChannelNumber());
-      } else {
-//        SUPLA_LOG_INFO("HVAC[%d]: weekly schedule loaded successfully",
-//                       getChannelNumber());
-        isWeeklyScheduleConfigured = true;
-      }
-    } else {
-      SUPLA_LOG_INFO("HVAC[%d]: weekly schedule missing. Using SW defaults",
-          getChannelNumber());
-    }
-
-    // Alt weekly schedule (only for HVAC_THERMOSTAT function)
-    if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
-      generateKey(key, Supla::ConfigTag::HvacAltWeeklyCfgTag);
-      if (cfg->getBlob(key,
-            reinterpret_cast<char *>(&altWeeklySchedule),
-            sizeof(TChannelConfig_WeeklySchedule))) {
-        if (!isWeeklyScheduleValid(&altWeeklySchedule, true)) {
-          SUPLA_LOG_WARNING(
-              "HVAC[%d]: alt weekly schedule invalid in storage. Using SW "
-              "defaults", getChannelNumber());
-        } else {
-//          SUPLA_LOG_INFO("HVAC[%d]: alt weekly schedule loaded successfully",
-//                         getChannelNumber());
-          isWeeklyScheduleConfigured = true;
+    generateKey(key, "hvac_cfg2");
+    HvacStoredConfigV2 record;
+    const int size = cfg->getBlobSize(key);
+    if (size >= 0) {
+      synchronizedConfigDurable = false;
+      HvacConfiguration loaded;
+      // The original V2 prefix has no accepted-NONE scope.
+      if ((size == sizeof(record) ||
+           size == offsetof(HvacStoredConfigV2, serverNone)) &&
+          cfg->getBlob(key, reinterpret_cast<char *>(&record), size) &&
+          restoreHvacConfig(record, &loaded) &&
+          record.function == channel.getDefaultFunction() &&
+          record.function != 0 &&
+          isFunctionSupported(record.function) &&
+          applyFirmwareConfiguration(&loaded)) {
+        auto wire = loaded.localWire(referenceIdentity(), getChannelNumber());
+        if (isConfigValid(&wire, record.function)) {
+          config = loaded;
+          configurationPersistenceUncertain = wasUncertain ||
+              storedFunction != static_cast<int32_t>(record.function);
+#ifndef ARDUINO_ARCH_AVR
+          synchronizedConfigDurable = !referenceIdentity() ||
+              !referenceIdentity()->identityTransition();
+#else
+          synchronizedConfigDurable = true;
+#endif
+#ifndef ARDUINO_ARCH_AVR
+          serverNoneProjection = record.serverNone;
+#endif
+          fixTemperatureSetpoints();
+          cleanupLegacyConfig();
         }
-      } else {
-        SUPLA_LOG_INFO(
-            "HVAC[%d]: alt weekly schedule missing. Using SW defaults",
-            getChannelNumber());
       }
-    }
-
-    // load config changed offline flags
-    if (cfg->isChannelConfigChangeFlagSet(getChannelNumber())) {
-      SUPLA_LOG_INFO("HVAC[%d]: config changed offline flag is set",
-          getChannelNumber());
-      channelConfigChangedOffline = 1;
     } else {
-      channelConfigChangedOffline = 0;
-    }
-
-    uint8_t flag = 0;
-    generateKey(key, "weekly_chng");
-    cfg->getUInt8(key, &flag);
-    SUPLA_LOG_INFO("HVAC[%d]: weekly schedule config changed offline flag %d",
-        getChannelNumber(),
-        flag);
-    if (flag) {
-      weeklyScheduleChangedOffline = 1;
-    } else {
-      weeklyScheduleChangedOffline = 0;
+      generateKey(key, Supla::ConfigTag::HvacCfgTag);
+      TChannelConfig_HVAC legacy = {};
+      if (cfg->getBlobSize(key) == sizeof(legacy) &&
+          cfg->getBlob(key, reinterpret_cast<char *>(&legacy),
+                       sizeof(legacy)) &&
+          isConfigValid(&legacy)) {
+        fixReadonlyParameters(&legacy);
+        applyAdditionalValidation(&legacy);
+        applyConfigWithoutValidation(&legacy);
+        fixTemperatureSetpoints();
+        if (persistConfiguration(config, channel.getDefaultFunction()))
+          cleanupLegacyConfig();
+      }
     }
 
   } else {
     SUPLA_LOG_ERROR("HVAC[%d]: can't work without config storage",
-        getChannelNumber());
+                    getChannelNumber());
+  }
+  refreshMainDependency();
+  updateWeeklyScheduleConfigTypes();
+  if (cfg) {
+    // Restore pending changes only after the stored function and parameters
+    // determine all supported config types, including the ALT schedule.
+    loadConfigChangeFlag();
   }
 }
 
@@ -346,7 +384,12 @@ void HvacBase::onLoadState() {
     }
     if (!Supla::Channel::isHvacValueValid(hvacValue)) {
       SUPLA_LOG_WARNING("HVAC[%d]: invalid HVAC value in state",
-          getChannelNumber());
+                        getChannelNumber());
+    }
+    auto *weeklyScheduleProvider = weeklyScheduleComponents.getController();
+    if (weeklyScheduleProvider) {
+      weeklyScheduleProvider->restoreWeeklyScheduleMode(
+          channel.isHvacFlagWeeklySchedule());
     }
 
     memset(&lastWorkingMode, 0, sizeof(lastWorkingMode));
@@ -446,47 +489,54 @@ void HvacBase::onSaveState() {
   }
 }
 
+void HvacBase::initDefaultFunction() {
+  if (channel.getDefaultFunction() != 0) return;
+  // Same firmware selection as onInit; never infer it from a V2 marker.
+  if (isHeatCoolSupported()) {
+    setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL);
+  } else if (isHeatingAndCoolingSupported()) {
+    setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_THERMOSTAT);
+  } else if (isDrySupported()) {
+    setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_DRYER);
+  } else if (isFanSupported()) {
+    setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_FAN);
+  }
+}
+
 void HvacBase::onInit() {
-  // init default channel function when it wasn't read from config or
-  // set by user
   if (channel.getDefaultFunction() == 0) {
-    // set default to heat_cool when both heat and cool are supported
-    if (isHeatCoolSupported()) {
-      setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL);
-    } else if (isHeatingAndCoolingSupported()) {
-      setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_THERMOSTAT);
-    } else if (isDrySupported()) {
-      setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_DRYER);
-    } else if (isFanSupported()) {
-      setAndSaveFunction(SUPLA_CHANNELFNC_HVAC_FAN);
-    }
+    initDefaultFunction();
     initDefaultConfig();
   }
 
   initDefaultAlgorithm();
 
-  if (!isWeeklyScheduleConfigured) {
-    initDefaultWeeklySchedule();
-  }
+  updateWeeklyScheduleConfigTypes();
 
   initDone = true;
 
   // validate thermometers channel numbers
-  if (!setMainThermometerChannelNo(getMainThermometerChannelNo())) {
+  if (config.reference(config.MainThermometer).kind !=
+          ChannelReferenceKind::SERVER_CHANNEL &&
+      !setMainThermometerChannelNo(getMainThermometerChannelNo())) {
     SUPLA_LOG_WARNING(
         "HVAC[%d]: main thermometer channel number %d is invalid. Clearing.",
         getChannelNumber(),
         getMainThermometerChannelNo());
     setMainThermometerChannelNo(getChannelNumber());
   }
-  if (!setAuxThermometerChannelNo(getAuxThermometerChannelNo())) {
+  if (config.reference(config.AuxThermometer).kind !=
+          ChannelReferenceKind::SERVER_CHANNEL &&
+      !setAuxThermometerChannelNo(getAuxThermometerChannelNo())) {
     SUPLA_LOG_WARNING(
         "HVAC[%d]: aux thermomter channel number %d is invalid. Clearing.",
         getChannelNumber(),
         getAuxThermometerChannelNo());
     setAuxThermometerChannelNo(getChannelNumber());
   }
-  if (!setBinarySensorChannelNo(getBinarySensorChannelNo())) {
+  if (config.reference(config.BinarySensor).kind !=
+          ChannelReferenceKind::SERVER_CHANNEL &&
+      !setBinarySensorChannelNo(getBinarySensorChannelNo())) {
     if (getBinarySensorChannelNo() == getChannelNumber()) {
       SUPLA_LOG_DEBUG("HVAC[%d]: binary sensor function disabled",
                       getChannelNumber());
@@ -498,14 +548,18 @@ void HvacBase::onInit() {
       setBinarySensorChannelNo(getChannelNumber());
     }
   }
-  if (!setPumpSwitchChannelNo(getPumpSwitchChannelNo())) {
+  if (config.reference(config.PumpSwitch).kind !=
+          ChannelReferenceKind::SERVER_CHANNEL &&
+      !setPumpSwitchChannelNo(getPumpSwitchChannelNo())) {
     SUPLA_LOG_WARNING(
         "HVAC[%d]: pump switch channel number %d is invalid. Clearing.",
         getChannelNumber(),
         getPumpSwitchChannelNo());
     clearPumpSwitchChannelNo();
   }
-  if (!setHeatOrColdSourceSwitchChannelNo(
+  if (config.reference(config.HeatOrColdSourceSwitch).kind !=
+          ChannelReferenceKind::SERVER_CHANNEL &&
+      !setHeatOrColdSourceSwitchChannelNo(
           getHeatOrColdSourceSwitchChannelNo())) {
     SUPLA_LOG_WARNING(
         "HVAC[%d]: heat or cold source switch channel number %d is invalid. "
@@ -514,7 +568,9 @@ void HvacBase::onInit() {
         getHeatOrColdSourceSwitchChannelNo());
     clearHeatOrColdSourceSwitchChannelNo();
   }
-  if (!setMasterThermostatChannelNo(getMasterThermostatChannelNo())) {
+  if (config.reference(config.MasterThermostat).kind !=
+          ChannelReferenceKind::SERVER_CHANNEL &&
+      !setMasterThermostatChannelNo(getMasterThermostatChannelNo())) {
     SUPLA_LOG_WARNING(
         "HVAC[%d]: master thermostat channel number %d is invalid. "
         "Clearing.",
@@ -527,7 +583,8 @@ void HvacBase::onInit() {
   previousSubfunction = config.Subfunction;
 
   if (channel.isHvacFlagWeeklySchedule()) {
-    if (!processWeeklySchedule()) {
+    auto provider = weeklyScheduleComponents.getController();
+    if (provider == nullptr || !provider->processWeeklySchedule()) {
       return;
     }
   } else {
@@ -541,7 +598,6 @@ void HvacBase::onInit() {
   }
 }
 
-
 void HvacBase::onRegistered(Supla::Protocol::SuplaSrpc *suplaSrpc) {
   SUPLA_LOG_DEBUG(
       "HVAC[%d]: onRegistered send: IsOn %d, Mode %s, tHeat %d, tCool %d, "
@@ -552,39 +608,67 @@ void HvacBase::onRegistered(Supla::Protocol::SuplaSrpc *suplaSrpc) {
       channel.getHvacSetpointTemperatureHeat(),
       channel.getHvacSetpointTemperatureCool(),
       channel.getHvacFlags());
-  Supla::Element::onRegistered(suplaSrpc);
+  Supla::ElementWithChannelActions::onRegistered(suplaSrpc);
   configFixAttempt = 0;
   serverChannelFunctionValid = true;
-  configFinishedReceived = false;
-  if (channelConfigChangedOffline) {
-    channelConfigChangedOffline = 1;
-  }
-  if (weeklyScheduleChangedOffline) {
-    weeklyScheduleChangedOffline = 1;
-  }
-  defaultConfigReceived = false;
-  weeklyScheduleReceived = false;
-  altWeeklyScheduleReceived = false;
   timerUpdateTimestamp = 0;
 }
 
 void HvacBase::handleChannelConfigFinished() {
-  configFinishedReceived = true;
-  if (!defaultConfigReceived) {
-    // trigger sending channel config to server
-    channelConfigChangedOffline = 1;
+  Supla::ElementWithChannelActions::handleChannelConfigFinished();
+}
+
+void HvacBase::fillChannelConfig(void *channelConfig,
+                                 int *size,
+                                 uint8_t configType) {
+  if (size) {
+    *size = 0;
+  } else {
+    return;
   }
-  if (!weeklyScheduleReceived) {
-    // trigger sending weekly schedule to server
-    weeklyScheduleChangedOffline = 1;
+
+  if (channelConfig == nullptr) {
+    return;
   }
-  if (isAltWeeklySchedulePossible() && !altWeeklyScheduleReceived) {
-    // trigger sending weekly schedule to server
-    weeklyScheduleChangedOffline = 1;
+
+  if (configType == SUPLA_CONFIG_TYPE_DEFAULT) {
+    *size = sizeof(TChannelConfig_HVAC);
+    auto *hvacConfig = reinterpret_cast<TChannelConfig_HVAC *>(channelConfig);
+    *hvacConfig = config.localWire(referenceIdentity(), getChannelNumber());
+#ifndef ARDUINO_ARCH_AVR
+    if (usesServerReferences() &&
+        !config.serverWire(referenceIdentity(), hvacConfig)) {
+      *size = 0;
+      return;
+    }
+#endif
+    hvacConfig->ParameterFlags = parameterFlags;
+    return;
+  }
+
+  if (configType == SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE) {
+    auto configHandler = weeklyScheduleComponents.getConfigHandler();
+    if (configHandler) {
+      configHandler->fillChannelConfig(channelConfig, size, configType);
+    }
+    return;
+  }
+
+  if (configType == SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE &&
+      isAltWeeklySchedulePossible()) {
+    auto configHandler = weeklyScheduleComponents.getConfigHandler();
+    if (configHandler) {
+      configHandler->fillChannelConfig(channelConfig, size, configType);
+    }
   }
 }
 
 void HvacBase::iterateAlways() {
+  refreshMainDependency();
+  if (legacyCleanupPending &&
+      static_cast<uint32_t>(millis() - legacyCleanupLastMs) >= 60000) {
+    cleanupLegacyConfig();
+  }
   if (getChannelFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
     if (config.Subfunction == SUPLA_HVAC_SUBFUNCTION_NOT_SET) {
       setSubfunction(SUPLA_HVAC_SUBFUNCTION_HEAT);
@@ -611,6 +695,9 @@ void HvacBase::iterateAlways() {
   }
 
   updateChannelState();
+  if (weeklyScheduleHelper) {
+    weeklyScheduleHelper->processCacheRelease();
+  }
 
   if (startupDelay && millis() > 30000) {
     startupDelay = false;
@@ -638,13 +725,17 @@ void HvacBase::iterateAlways() {
   }
 
   if (isMasterThermostatSet()) {
-    auto masterCh =
-        Supla::Channel::GetByChannelNumber(getMasterThermostatChannelNo());
-    if (masterCh) {
-      auto masterMode = masterCh->getHvacMode();
+    THVACValue master = {};
+    if (dependencyState(config.reference(config.MasterThermostat), 3)
+            .hvac(&master)) {
+      auto masterMode = master.Mode;
       auto myMode = channel.getHvacMode();
-      auto masterSetpointHeat = masterCh->getHvacSetpointTemperatureHeat();
-      auto masterSetpointCool = masterCh->getHvacSetpointTemperatureCool();
+      auto masterSetpointHeat =
+          master.Flags & SUPLA_HVAC_VALUE_FLAG_SETPOINT_TEMP_HEAT_SET
+              ? master.SetpointTemperatureHeat : INT16_MIN;
+      auto masterSetpointCool =
+          master.Flags & SUPLA_HVAC_VALUE_FLAG_SETPOINT_TEMP_COOL_SET
+              ? master.SetpointTemperatureCool : INT16_MIN;
       auto mySetpointHeat = channel.getHvacSetpointTemperatureHeat();
       auto mySetpointCool = channel.getHvacSetpointTemperatureCool();
 
@@ -670,12 +761,16 @@ void HvacBase::iterateAlways() {
 
       if (myMode != masterMode || mySetpointHeat != masterSetpointHeat ||
           mySetpointCool != masterSetpointCool) {
-        SUPLA_LOG_INFO("HVAC[%d]: Master thermostat settings changed "
+        SUPLA_LOG_INFO(
+            "HVAC[%d]: Master thermostat settings changed "
             "mode %d->%d, heat %d->%d, cool %d->%d",
-                       getChannelNumber(),
-                       myMode, masterMode,
-                       mySetpointHeat, masterSetpointHeat,
-                       mySetpointCool, masterSetpointCool);
+            getChannelNumber(),
+            myMode,
+            masterMode,
+            mySetpointHeat,
+            masterSetpointHeat,
+            mySetpointCool,
+            masterSetpointCool);
         if (!applyNewRuntimeSettings(
                 masterMode, masterSetpointHeat, masterSetpointCool)) {
           setTargetMode(SUPLA_HVAC_MODE_OFF, false);
@@ -872,7 +967,7 @@ void HvacBase::iterateAlways() {
     default: {
       break;
     }
-    updateChannelState();
+      updateChannelState();
   }
 }
 
@@ -931,19 +1026,106 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
   if (!isFunctionSupported(channelFunction)) {
     serverChannelFunctionValid = false;
     if (channelFunction == 0) {
-      // Channel function set to "none/disabled"
+      // Channel function set to "none/disabled". Retain the historical local
+      // function while durably accepting the reset configuration.
+#ifndef ARDUINO_ARCH_AVR
+      if (!local && usesServerReferences()) {
+        if (newConfig->ConfigType != SUPLA_CONFIG_TYPE_DEFAULT ||
+            (newConfig->ConfigSize != 0 &&
+             newConfig->ConfigSize != sizeof(TChannelConfig_HVAC)))
+          return SUPLA_CONFIG_RESULT_DATA_ERROR;
+        synchronizedConfigDurable = false;
+        auto candidate = defaultConfiguration();
+        TChannelConfig_HVAC server;
+        if (!candidate.serverWire(referenceIdentity(), &server)) {
+          return SUPLA_CONFIG_RESULT_DATA_ERROR;
+        }
+        candidate = HvacConfiguration::fromServer(server);
+        if (!persistConfiguration(candidate, channel.getDefaultFunction(), 1)) {
+          return SUPLA_CONFIG_RESULT_DATA_ERROR;
+        }
+        config = candidate;
+      }
+#endif
       changeFunction(channelFunction, false);
+      serverChannelFunctionValid = false;
+      synchronizedConfigDurable = true;
+      refreshMainDependency();
+      markAllChannelConfigsReceived();
+      for (auto layer = Supla::Protocol::ProtocolLayer::first(); layer;
+           layer = layer->next())
+        layer->sendChannelMetadataChanged(getChannelNumber());
       return SUPLA_CONFIG_RESULT_TRUE;
     }
     return SUPLA_CONFIG_RESULT_FUNCTION_NOT_SUPPORTED;
   }
-  serverChannelFunctionValid = true;
 
-  if (channelConfigChangedOffline && !local) {
+#ifndef ARDUINO_ARCH_AVR
+  if (!local && usesServerReferences() &&
+      newConfig->ConfigType == SUPLA_CONFIG_TYPE_DEFAULT) {
+    synchronizedConfigDurable = false;
+    if (newConfig->ConfigSize != 0 &&
+        newConfig->ConfigSize != sizeof(TChannelConfig_HVAC)) {
+      return SUPLA_CONFIG_RESULT_DATA_ERROR;
+    }
+    TChannelConfig_HVAC wire = {};
+    auto candidate = config;
+    if (newConfig->ConfigSize) {
+      memcpy(&wire, newConfig->Config, sizeof(wire));
+      candidate = HvacConfiguration::fromServer(wire);
+    } else if (channelFunction != channel.getDefaultFunction()) {
+      candidate = defaultConfiguration(channelFunction);
+    }
+    synchronizedConfigDurable = false;
+    if (!candidate.validReferences() ||
+        !applyFirmwareConfiguration(&candidate)) {
+      return SUPLA_CONFIG_RESULT_DATA_ERROR;
+    }
+    auto validation =
+        candidate.localWire(referenceIdentity(), getChannelNumber());
+    if (!isConfigValid(&validation, channelFunction)) {
+      return SUPLA_CONFIG_RESULT_DATA_ERROR;
+    }
+    // Canonical IDs are never copied from the local validation projection.
+    if (!persistConfiguration(candidate, channelFunction, 0)) {
+      return SUPLA_CONFIG_RESULT_DATA_ERROR;
+    }
+    Supla::Control::RelayHvacAggregator::UnregisterHvac(this);
+    registeredInRelayHvacAggregator = false;
+    const bool functionChanged =
+        channelFunction != channel.getDefaultFunction();
+    if (functionChanged) {
+      channel.setDefault(channelFunction);
+      channel.clearHvacState();
+      clearLastOutputValue();
+      setOutput(0, true);
+      lastIterateTimestampMs = 0;
+    }
+    config = candidate;
+    if (functionChanged) {
+      initDefaultWeeklySchedule();
+      updateWeeklyScheduleConfigTypes();
+    }
+    synchronizedConfigDurable = true;
+    refreshMainDependency();
+    if (newConfig->ConfigSize || functionChanged) fixTemperatureSetpoints();
+    cleanupLegacyConfig();
+    if (newConfig->ConfigSize)
+      markChannelConfigReceived(SUPLA_CONFIG_TYPE_DEFAULT);
+    else
+      triggerSetChannelConfig(SUPLA_CONFIG_TYPE_DEFAULT);
+    serverChannelFunctionValid = true;
+    for (auto layer = Supla::Protocol::ProtocolLayer::first(); layer;
+         layer = layer->next())
+      layer->sendChannelMetadataChanged(getChannelNumber());
+    return SUPLA_CONFIG_RESULT_TRUE;
+  }
+#endif
+
+  if (isLocalConfigChangePending(SUPLA_CONFIG_TYPE_DEFAULT) && !local) {
     SUPLA_LOG_INFO(
         "HVAC[%d]: Ignoring channel config (local config changed offline)",
         getChannelNumber());
-    defaultConfigReceived = true;
     return SUPLA_CONFIG_RESULT_TRUE;
   }
 
@@ -952,17 +1134,19 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
   }
 
   if (channelFunction != getChannel()->getDefaultFunction()) {
-    SUPLA_LOG_INFO("HVAC[%d]: function changed to %d",
-                   getChannelNumber(),
+    SUPLA_LOG_INFO("HVAC[%d]: function changed to %d", getChannelNumber(),
                    channelFunction);
     changeFunction(channelFunction, false);
+    triggerSetChannelConfig(SUPLA_CONFIG_TYPE_DEFAULT);
     return SUPLA_CONFIG_RESULT_TRUE;
   }
 
   bool applyServerConfig = (newConfig->ConfigSize > 0);
   if (!applyServerConfig) {
     // server doesn't have channel configuration, so we'll send it
-    channelConfigChangedOffline = 1;
+    triggerSetChannelConfig(SUPLA_CONFIG_TYPE_DEFAULT);
+    serverChannelFunctionValid = true;
+    return SUPLA_CONFIG_RESULT_TRUE;
   }
 
   if (applyServerConfig &&
@@ -977,33 +1161,54 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
     hvacConfig = reinterpret_cast<TChannelConfig_HVAC *>(newConfig->Config);
     readonlyChanged = fixReadonlyParameters(hvacConfig);
     additionalValidationChanged = applyAdditionalValidation(hvacConfig);
-    debugPrintConfigDiff(&config, hvacConfig, getChannelNumber());
+    auto currentWire =
+        config.localWire(referenceIdentity(), getChannelNumber());
+    debugPrintConfigDiff(&currentWire, hvacConfig, getChannelNumber());
   }
 
   if (applyServerConfig && !isConfigValid(hvacConfig)) {
     SUPLA_LOG_DEBUG("HVAC[%d]: invalid config", getChannelNumber());
     // server have invalid channel config
-    if (!configFinishedReceived) {
+    if (!isChannelConfigFinishedReceived()) {
       // if first config after register is invalid, we try to send out config
       // to server in order to fix it. If next channel configs will be also
       // invalid, we reject them without sending out config to server to avoid
       // message infinite loop
-      channelConfigChangedOffline = 1;
+      triggerSetChannelConfig(SUPLA_CONFIG_TYPE_DEFAULT);
     }
     return SUPLA_CONFIG_RESULT_DATA_ERROR;
   }
+  serverChannelFunctionValid = true;
 
-  TChannelConfig_HVAC configCopy;
-  memcpy(&configCopy, &config, sizeof(TChannelConfig_HVAC));
+  auto preparation =
+      prepareChannelConfig(hvacConfig, local, additionalValidationChanged);
+  if (preparation != ApplyConfigResult::Success) {
+    return finishChannelConfig(newConfig, preparation, local);
+  }
+  if (!isConfigValid(hvacConfig)) {
+    return SUPLA_CONFIG_RESULT_DATA_ERROR;
+  }
+
+  if (config.referenceNamespace == HvacReferenceNamespace::SERVER_CHANNEL_ID) {
+    auto decoded = HvacConfiguration::fromLegacy(*hvacConfig,
+                                                  getChannelNumber());
+    TChannelConfig_HVAC server;
+    if (!decoded.serverWire(referenceIdentity(), &server)) {
+      return SUPLA_CONFIG_RESULT_DATA_ERROR;
+    }
+  }
+  const HvacConfiguration configCopy = config;
 
   // Received config looks ok, so we apply it to channel
   if (applyServerConfig) {
-    if (config.PumpSwitchChannelNo != hvacConfig->PumpSwitchChannelNo) {
-      unregisterInAggregator(config.PumpSwitchChannelNo);
+    if (localNumber(config.reference(config.PumpSwitch)) !=
+        hvacConfig->PumpSwitchChannelNo) {
+      unregisterInAggregator(localNumber(config.reference(config.PumpSwitch)));
     }
-    if (config.HeatOrColdSourceSwitchChannelNo !=
+    if (localNumber(config.reference(config.HeatOrColdSourceSwitch)) !=
         hvacConfig->HeatOrColdSourceSwitchChannelNo) {
-      unregisterInAggregator(config.HeatOrColdSourceSwitchChannelNo);
+      unregisterInAggregator(
+          localNumber(config.reference(config.HeatOrColdSourceSwitch)));
     }
     registeredInRelayHvacAggregator = false;
     registerInAggregator(hvacConfig->PumpSwitchChannelNo);
@@ -1016,21 +1221,20 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
     if (local) {
       // when config was changed locally, we have to verify if there is no
       // master thermostat invlid config
-      for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
-          ch = ch->next()) {
+      for (Supla::Channel *ch = Supla::Channel::Begin(); ch != nullptr;
+           ch = ch->next()) {
         int channelNumber = ch->getChannelNumber();
         auto channelType = ch->getChannelType();
         if (channelType == SUPLA_CHANNELTYPE_HVAC &&
             channelNumber != getChannelNumber()) {
           auto el = Supla::Element::getElementByChannelNumber(channelNumber);
-          auto otherHvac = reinterpret_cast<Supla::Control::HvacBase*>(el);
-          if (otherHvac &&
-              otherHvac->isMasterThermostatSet() &&
+          auto otherHvac = reinterpret_cast<Supla::Control::HvacBase *>(el);
+          if (otherHvac && otherHvac->isMasterThermostatSet() &&
               otherHvac->getMasterThermostatChannelNo() == getChannelNumber()) {
             // don't allow to configure master thermostat on channel which
             // is master to another thermostat
-            config.MasterThermostatIsSet = 0;
-            config.MasterThermostatChannelNo = 0;
+            config.setLocalReference(&config.MasterThermostat, -1,
+                                     referenceIdentity());
             break;
           }
         }
@@ -1038,13 +1242,13 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
     }
   }
 
-  defaultConfigReceived = true;
-  if (memcmp(&config, &configCopy, sizeof(TChannelConfig_HVAC)) != 0) {
-    if (local && initDone) {
-      channelConfigChangedOffline = 1;
-    }
-    saveConfig();
+  const auto currentRecord = storeHvacConfig(config);
+  const auto previousRecord = storeHvacConfig(configCopy);
+  if (memcmp(&currentRecord, &previousRecord, sizeof(currentRecord)) != 0) {
+    saveConfig(local && initDone);
   }
+
+  markChannelConfigReceived(SUPLA_CONFIG_TYPE_DEFAULT);
 
   // check if readonly fields have correct values on server
   // if not, then send update to server
@@ -1052,7 +1256,7 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
   if (readonlyChanged || additionalValidationChanged) {
     if (configFixAttempt < 2) {
       configFixAttempt++;
-      channelConfigChangedOffline = 1;
+      triggerSetChannelConfig(SUPLA_CONFIG_TYPE_DEFAULT);
     } else {
       SUPLA_LOG_WARNING("HVAC[%d]: failed to fix config", getChannelNumber());
     }
@@ -1061,19 +1265,48 @@ uint8_t HvacBase::handleChannelConfig(TSD_ChannelConfig *newConfig,
   return SUPLA_CONFIG_RESULT_TRUE;
 }
 
-void HvacBase::applyConfigWithoutValidation(TChannelConfig_HVAC *hvacConfig) {
+Supla::ApplyConfigResult HvacBase::prepareChannelConfig(
+    TChannelConfig_HVAC *hvacConfig, bool local, bool &changed) {
+  (void)hvacConfig;
+  (void)local;
+  (void)changed;
+  return ApplyConfigResult::Success;
+}
+
+bool HvacBase::importRemoteConfig(const TChannelConfig_HVAC &remote,
+                                 bool persist) {
+  if (!isConfigValid(&remote)) {
+    return false;
+  }
+  auto before = config;
+  applyConfigWithoutValidation(&remote);
+  if (persist && memcmp(&before, &config, sizeof(before)) != 0) {
+    saveConfig();
+  }
+  return true;
+}
+
+void HvacBase::applyConfigWithoutValidation(
+    const TChannelConfig_HVAC *hvacConfig) {
   if (hvacConfig == nullptr) {
     return;
   }
-  // We don't use setters here, because they run validation against current
-  // configuration, which may fail. However new config was already validated
-  // so we assign them directly.
-  config.MainThermometerChannelNo = hvacConfig->MainThermometerChannelNo;
-  config.AuxThermometerChannelNo = hvacConfig->AuxThermometerChannelNo;
-  config.BinarySensorChannelNo = hvacConfig->BinarySensorChannelNo;
+  auto decoded = HvacConfiguration::fromLegacy(*hvacConfig, getChannelNumber());
+  if (config.referenceNamespace == HvacReferenceNamespace::SERVER_CHANNEL_ID) {
+    TChannelConfig_HVAC server;
+    if (!decoded.serverWire(referenceIdentity(), &server)) return;
+    decoded = HvacConfiguration::fromServer(server);
+  }
+  config.MainThermometer = decoded.MainThermometer;
+  config.AuxThermometer = decoded.AuxThermometer;
+  config.BinarySensor = decoded.BinarySensor;
+  config.MasterThermostat = decoded.MasterThermostat;
+  config.PumpSwitch = decoded.PumpSwitch;
+  config.HeatOrColdSourceSwitch = decoded.HeatOrColdSourceSwitch;
+  refreshMainDependency();
   config.AuxThermometerType = hvacConfig->AuxThermometerType;
   config.AntiFreezeAndOverheatProtectionEnabled =
-    hvacConfig->AntiFreezeAndOverheatProtectionEnabled;
+      hvacConfig->AntiFreezeAndOverheatProtectionEnabled;
   config.UsedAlgorithm = hvacConfig->UsedAlgorithm;
   config.MinOnTimeS = hvacConfig->MinOnTimeS;
   config.MinOffTimeS = hvacConfig->MinOffTimeS;
@@ -1083,13 +1316,6 @@ void HvacBase::applyConfigWithoutValidation(TChannelConfig_HVAC *hvacConfig) {
       hvacConfig->TemperatureSetpointChangeSwitchesToManualMode;
   config.AuxMinMaxSetpointEnabled = hvacConfig->AuxMinMaxSetpointEnabled;
   config.UseSeparateHeatCoolOutputs = hvacConfig->UseSeparateHeatCoolOutputs;
-  config.PumpSwitchIsSet = hvacConfig->PumpSwitchIsSet;
-  config.PumpSwitchChannelNo = hvacConfig->PumpSwitchChannelNo;
-  config.HeatOrColdSourceSwitchIsSet = hvacConfig->HeatOrColdSourceSwitchIsSet;
-  config.HeatOrColdSourceSwitchChannelNo =
-      hvacConfig->HeatOrColdSourceSwitchChannelNo;
-  config.MasterThermostatIsSet = hvacConfig->MasterThermostatIsSet;
-  config.MasterThermostatChannelNo = hvacConfig->MasterThermostatChannelNo;
   config.LocalUILock = hvacConfig->LocalUILock;
   config.MinAllowedTemperatureSetpointFromLocalUI =
       hvacConfig->MinAllowedTemperatureSetpointFromLocalUI;
@@ -1099,50 +1325,48 @@ void HvacBase::applyConfigWithoutValidation(TChannelConfig_HVAC *hvacConfig) {
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures, TEMPERATURE_ECO)) {
     setTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_ECO,
-        getTemperatureEco(&hvacConfig->Temperatures));
+                           TEMPERATURE_ECO,
+                           getTemperatureEco(&hvacConfig->Temperatures));
   } else {
     clearTemperatureInStruct(&config.Temperatures, TEMPERATURE_ECO);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_COMFORT)) {
+                               TEMPERATURE_COMFORT)) {
     setTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_COMFORT,
-        getTemperatureComfort(&hvacConfig->Temperatures));
+                           TEMPERATURE_COMFORT,
+                           getTemperatureComfort(&hvacConfig->Temperatures));
   } else {
     clearTemperatureInStruct(&config.Temperatures, TEMPERATURE_COMFORT);
   }
 
-  if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_BOOST)) {
+  if (isTemperatureSetInStruct(&hvacConfig->Temperatures, TEMPERATURE_BOOST)) {
     setTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_BOOST,
-        getTemperatureBoost(&hvacConfig->Temperatures));
+                           TEMPERATURE_BOOST,
+                           getTemperatureBoost(&hvacConfig->Temperatures));
   } else {
     clearTemperatureInStruct(&config.Temperatures, TEMPERATURE_BOOST);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_FREEZE_PROTECTION)) {
+                               TEMPERATURE_FREEZE_PROTECTION)) {
     setTemperatureInStruct(
         &config.Temperatures,
         TEMPERATURE_FREEZE_PROTECTION,
         getTemperatureFreezeProtection(&hvacConfig->Temperatures));
   } else {
     clearTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_FREEZE_PROTECTION);
+                             TEMPERATURE_FREEZE_PROTECTION);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_HEAT_PROTECTION)) {
+                               TEMPERATURE_HEAT_PROTECTION)) {
     setTemperatureInStruct(
         &config.Temperatures,
         TEMPERATURE_HEAT_PROTECTION,
         getTemperatureHeatProtection(&hvacConfig->Temperatures));
   } else {
-    clearTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_HEAT_PROTECTION);
+    clearTemperatureInStruct(&config.Temperatures, TEMPERATURE_HEAT_PROTECTION);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
@@ -1153,7 +1377,7 @@ void HvacBase::applyConfigWithoutValidation(TChannelConfig_HVAC *hvacConfig) {
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_AUX_HISTERESIS)) {
+                               TEMPERATURE_AUX_HISTERESIS)) {
     setTemperatureInStruct(
         &config.Temperatures,
         TEMPERATURE_AUX_HISTERESIS,
@@ -1161,52 +1385,58 @@ void HvacBase::applyConfigWithoutValidation(TChannelConfig_HVAC *hvacConfig) {
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_BELOW_ALARM)) {
-    setTemperatureInStruct(
-        &config.Temperatures,
-        TEMPERATURE_BELOW_ALARM,
-        getTemperatureBelowAlarm(&hvacConfig->Temperatures));
+                               TEMPERATURE_BELOW_ALARM)) {
+    setTemperatureInStruct(&config.Temperatures,
+                           TEMPERATURE_BELOW_ALARM,
+                           getTemperatureBelowAlarm(&hvacConfig->Temperatures));
   } else {
-    clearTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_BELOW_ALARM);
+    clearTemperatureInStruct(&config.Temperatures, TEMPERATURE_BELOW_ALARM);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_ABOVE_ALARM)) {
-    setTemperatureInStruct(
-        &config.Temperatures,
-        TEMPERATURE_ABOVE_ALARM,
-        getTemperatureAboveAlarm(&hvacConfig->Temperatures));
+                               TEMPERATURE_ABOVE_ALARM)) {
+    setTemperatureInStruct(&config.Temperatures,
+                           TEMPERATURE_ABOVE_ALARM,
+                           getTemperatureAboveAlarm(&hvacConfig->Temperatures));
   } else {
-    clearTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_ABOVE_ALARM);
+    clearTemperatureInStruct(&config.Temperatures, TEMPERATURE_ABOVE_ALARM);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_AUX_MIN_SETPOINT)) {
+                               TEMPERATURE_AUX_MIN_SETPOINT)) {
     setTemperatureInStruct(
         &config.Temperatures,
         TEMPERATURE_AUX_MIN_SETPOINT,
         getTemperatureAuxMinSetpoint(&hvacConfig->Temperatures));
   } else {
     clearTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_AUX_MIN_SETPOINT);
+                             TEMPERATURE_AUX_MIN_SETPOINT);
   }
 
   if (isTemperatureSetInStruct(&hvacConfig->Temperatures,
-        TEMPERATURE_AUX_MAX_SETPOINT)) {
+                               TEMPERATURE_AUX_MAX_SETPOINT)) {
     setTemperatureInStruct(
         &config.Temperatures,
         TEMPERATURE_AUX_MAX_SETPOINT,
         getTemperatureAuxMaxSetpoint(&hvacConfig->Temperatures));
   } else {
     clearTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_AUX_MAX_SETPOINT);
+                             TEMPERATURE_AUX_MAX_SETPOINT);
   }
 }
 
-bool HvacBase::isConfigValid(TChannelConfig_HVAC *newConfig) const {
+bool HvacBase::isConfigValid(const TChannelConfig_HVAC *newConfig,
+                             uint32_t function) const {
+  if (!function) function = channel.getDefaultFunction();
   if (newConfig == nullptr) {
+    return false;
+  }
+
+  if (newConfig->AntiFreezeAndOverheatProtectionEnabled > 1 ||
+      newConfig->TemperatureSetpointChangeSwitchesToManualMode > 1 ||
+      newConfig->AuxMinMaxSetpointEnabled > 1) {
+    SUPLA_LOG_WARNING("HVAC[%d]: invalid boolean configuration",
+                      channel.getChannelNumber());
     return false;
   }
 
@@ -1231,7 +1461,7 @@ bool HvacBase::isConfigValid(TChannelConfig_HVAC *newConfig) const {
       return false;
     }
     if (newConfig->AuxThermometerChannelNo ==
-        newConfig->MainThermometerChannelNo &&
+            newConfig->MainThermometerChannelNo &&
         newConfig->AuxThermometerChannelNo != getChannelNumber()) {
       SUPLA_LOG_WARNING(
           "HVAC[%d]: aux thermometer channel %d is the same as main "
@@ -1283,7 +1513,7 @@ bool HvacBase::isConfigValid(TChannelConfig_HVAC *newConfig) const {
     return false;
   }
 
-  if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
+  if (function == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
     switch (newConfig->Subfunction) {
       case SUPLA_HVAC_SUBFUNCTION_NOT_SET:
       case SUPLA_HVAC_SUBFUNCTION_COOL:
@@ -1422,8 +1652,7 @@ bool HvacBase::areTemperaturesValid(
     }
   }
 
-  if (isTemperatureSetInStruct(temperatures,
-                               TEMPERATURE_AUX_MIN_SETPOINT)) {
+  if (isTemperatureSetInStruct(temperatures, TEMPERATURE_AUX_MIN_SETPOINT)) {
     if (!isTemperatureAuxMinSetpointValid(temperatures)) {
       SUPLA_LOG_WARNING("HVAC[%d]: invalid aux min setpoint",
                         channel.getChannelNumber());
@@ -1431,8 +1660,7 @@ bool HvacBase::areTemperaturesValid(
     }
   }
 
-  if (isTemperatureSetInStruct(temperatures,
-                               TEMPERATURE_AUX_MAX_SETPOINT)) {
+  if (isTemperatureSetInStruct(temperatures, TEMPERATURE_AUX_MAX_SETPOINT)) {
     if (!isTemperatureAuxMaxSetpointValid(temperatures)) {
       SUPLA_LOG_WARNING("HVAC[%d]: invalid aux max setpoint",
                         channel.getChannelNumber());
@@ -1492,7 +1720,7 @@ bool HvacBase::isTemperatureInMainConstrain(_supla_int16_t temperature) const {
 }
 
 bool HvacBase::isTemperatureInHeatCoolConstrain(_supla_int16_t tHeat,
-                                            _supla_int16_t tCool) const {
+                                                _supla_int16_t tCool) const {
   auto offsetMin = getTemperatureHeatCoolOffsetMin();
   auto offsetMax = getTemperatureHeatCoolOffsetMax();
   return (tCool - tHeat >= offsetMin) && (tCool - tHeat <= offsetMax) &&
@@ -1500,16 +1728,15 @@ bool HvacBase::isTemperatureInHeatCoolConstrain(_supla_int16_t tHeat,
          isTemperatureInMainConstrain(tCool);
 }
 
-bool HvacBase::isTemperatureInAuxConstrain(
-    _supla_int16_t temperature) const {
+bool HvacBase::isTemperatureInAuxConstrain(_supla_int16_t temperature) const {
   if (temperature == SUPLA_TEMPERATURE_INVALID_INT16) {
     return false;
   }
 
-  auto tMin = getTemperatureFromStruct(&config.Temperatures,
-                                       TEMPERATURE_AUX_MIN);
-  auto tMax = getTemperatureFromStruct(&config.Temperatures,
-                                       TEMPERATURE_AUX_MAX);
+  auto tMin =
+      getTemperatureFromStruct(&config.Temperatures, TEMPERATURE_AUX_MIN);
+  auto tMax =
+      getTemperatureFromStruct(&config.Temperatures, TEMPERATURE_AUX_MAX);
 
   return temperature >= tMin && temperature <= tMax;
 }
@@ -1533,7 +1760,7 @@ bool HvacBase::isTemperatureHeatProtectionValid(
 
 bool HvacBase::isTemperatureHeatProtectionValid(
     const THVACTemperatureCfg *temperatures) const {
-  auto  t = getTemperatureFromStruct(temperatures, TEMPERATURE_HEAT_PROTECTION);
+  auto t = getTemperatureFromStruct(temperatures, TEMPERATURE_HEAT_PROTECTION);
   return isTemperatureInMainConstrain(t);
 }
 
@@ -1592,7 +1819,6 @@ bool HvacBase::isTemperatureAuxHisteresisValid(
       getTemperatureFromStruct(temperatures, TEMPERATURE_AUX_HISTERESIS);
   return isTemperatureHisteresisValid(hist);
 }
-
 
 bool HvacBase::isTemperatureAuxMinSetpointValid(
     _supla_int16_t temperature) const {
@@ -1763,81 +1989,6 @@ bool HvacBase::isAlgorithmValid(unsigned _supla_int16_t algorithm) const {
   return (config.AvailableAlgorithms & algorithm) == algorithm;
 }
 
-uint8_t HvacBase::handleWeeklySchedule(TSD_ChannelConfig *newWeeklySchedule,
-                                       bool isAltWeeklySchedule,
-                                       bool local) {
-  SUPLA_LOG_DEBUG("HVAC[%d]: Handling weekly schedule",
-      getChannelNumber());
-  if (weeklyScheduleChangedOffline) {
-    SUPLA_LOG_INFO("HVAC[%d]: Ignoring%s weekly schedule",
-                   getChannelNumber(),
-                   isAltWeeklySchedule ? " alt" : "");
-    if (isAltWeeklySchedule) {
-      altWeeklyScheduleReceived = true;
-    } else {
-      weeklyScheduleReceived = true;
-    }
-    return SUPLA_CONFIG_RESULT_TRUE;
-  }
-
-  if (newWeeklySchedule == nullptr) {
-    return SUPLA_CONFIG_RESULT_DATA_ERROR;
-  }
-
-  if (newWeeklySchedule->ConfigSize == 0) {
-    // Empty config for weekly schedule means that no weekly schedule is
-    // configured
-    SUPLA_LOG_DEBUG(
-        "HVAC[%d]: Missing weekly schedule on server. Sending local schedule",
-        getChannelNumber());
-    if (!isWeeklyScheduleConfigured) {
-      SUPLA_LOG_DEBUG(
-          "HVAC[%d]: No weekly schedule configured. Using SW defaults.",
-          getChannelNumber());
-      initDefaultWeeklySchedule();
-    }
-    weeklyScheduleChangedOffline = 1;
-    return SUPLA_CONFIG_RESULT_TRUE;
-  }
-
-  if (newWeeklySchedule->ConfigSize < sizeof(TChannelConfig_WeeklySchedule)) {
-    SUPLA_LOG_WARNING("HVAC[%d]: Invalid weekly schedule",
-                     getChannelNumber());
-    return SUPLA_CONFIG_RESULT_DATA_ERROR;
-  }
-
-  auto newSchedule = reinterpret_cast<TChannelConfig_WeeklySchedule *>(
-      newWeeklySchedule->Config);
-
-  if (!isWeeklyScheduleValid(newSchedule, isAltWeeklySchedule)) {
-    return SUPLA_CONFIG_RESULT_DATA_ERROR;
-  }
-
-  auto weeklySchedulePtr =
-      (isAltWeeklySchedule ? &altWeeklySchedule : &weeklySchedule);
-
-  if (isAltWeeklySchedule) {
-    altWeeklyScheduleReceived = true;
-  } else {
-    weeklyScheduleReceived = true;
-  }
-
-  if (!isWeeklyScheduleConfigured || memcmp(weeklySchedulePtr,
-             newSchedule,
-             sizeof(TChannelConfig_WeeklySchedule)) != 0) {
-    memcpy(weeklySchedulePtr,
-           newSchedule,
-           sizeof(TChannelConfig_WeeklySchedule));
-    isWeeklyScheduleConfigured = true;
-    if (!local) {
-      weeklyScheduleChangedOffline = 0;
-    }
-    saveWeeklySchedule();
-  }
-
-  return SUPLA_RESULT_TRUE;
-}
-
 bool HvacBase::isFunctionSupported(_supla_int_t channelFunction) const {
   switch (channelFunction) {
     case SUPLA_CHANNELFNC_HVAC_THERMOSTAT:
@@ -1890,9 +2041,9 @@ void HvacBase::setTemperatureInStruct(THVACTemperatureCfg *temperatures,
 }
 
 void HvacBase::clearTemperatureInStruct(THVACTemperatureCfg *temperatures,
-                              unsigned _supla_int_t index) {
-    if (temperatures == nullptr) {
-      return;
+                                        unsigned _supla_int_t index) {
+  if (temperatures == nullptr) {
+    return;
   }
 
   int32_t arrayIndex = getArrayIndex(index);
@@ -1906,7 +2057,7 @@ void HvacBase::clearTemperatureInStruct(THVACTemperatureCfg *temperatures,
 void HvacBase::setTemperatureRoomMin(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_ROOM_MIN, temperature);
+        &initialConfig->Temperatures, TEMPERATURE_ROOM_MIN, temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_ROOM_MIN, temperature);
@@ -1915,7 +2066,7 @@ void HvacBase::setTemperatureRoomMin(_supla_int16_t temperature) {
 void HvacBase::setTemperatureRoomMax(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_ROOM_MAX, temperature);
+        &initialConfig->Temperatures, TEMPERATURE_ROOM_MAX, temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_ROOM_MAX, temperature);
@@ -1924,7 +2075,7 @@ void HvacBase::setTemperatureRoomMax(_supla_int16_t temperature) {
 void HvacBase::setTemperatureAuxMin(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_AUX_MIN, temperature);
+        &initialConfig->Temperatures, TEMPERATURE_AUX_MIN, temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_AUX_MIN, temperature);
@@ -1933,7 +2084,7 @@ void HvacBase::setTemperatureAuxMin(_supla_int16_t temperature) {
 void HvacBase::setTemperatureAuxMax(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_AUX_MAX, temperature);
+        &initialConfig->Temperatures, TEMPERATURE_AUX_MAX, temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_AUX_MAX, temperature);
@@ -1942,7 +2093,7 @@ void HvacBase::setTemperatureAuxMax(_supla_int16_t temperature) {
 void HvacBase::setTemperatureHisteresisMin(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_HISTERESIS_MIN, temperature);
+        &initialConfig->Temperatures, TEMPERATURE_HISTERESIS_MIN, temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_HISTERESIS_MIN, temperature);
@@ -1951,7 +2102,7 @@ void HvacBase::setTemperatureHisteresisMin(_supla_int16_t temperature) {
 void HvacBase::setTemperatureHisteresisMax(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_HISTERESIS_MAX, temperature);
+        &initialConfig->Temperatures, TEMPERATURE_HISTERESIS_MAX, temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_HISTERESIS_MAX, temperature);
@@ -1959,9 +2110,9 @@ void HvacBase::setTemperatureHisteresisMax(_supla_int16_t temperature) {
 
 void HvacBase::setTemperatureHeatCoolOffsetMin(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_HEAT_COOL_OFFSET_MIN,
-      temperature);
+    setTemperatureInStruct(&initialConfig->Temperatures,
+                           TEMPERATURE_HEAT_COOL_OFFSET_MIN,
+                           temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_HEAT_COOL_OFFSET_MIN, temperature);
@@ -1969,14 +2120,13 @@ void HvacBase::setTemperatureHeatCoolOffsetMin(_supla_int16_t temperature) {
 
 void HvacBase::setTemperatureHeatCoolOffsetMax(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(
-      &initialConfig->Temperatures, TEMPERATURE_HEAT_COOL_OFFSET_MAX,
-      temperature);
+    setTemperatureInStruct(&initialConfig->Temperatures,
+                           TEMPERATURE_HEAT_COOL_OFFSET_MAX,
+                           temperature);
   }
   setTemperatureInStruct(
       &config.Temperatures, TEMPERATURE_HEAT_COOL_OFFSET_MAX, temperature);
 }
-
 
 bool HvacBase::setTemperatureFreezeProtection(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
@@ -1991,8 +2141,7 @@ bool HvacBase::setTemperatureFreezeProtection(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_FREEZE_PROTECTION, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2011,8 +2160,7 @@ bool HvacBase::setTemperatureHeatProtection(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_HEAT_PROTECTION, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2020,19 +2168,16 @@ bool HvacBase::setTemperatureHeatProtection(_supla_int16_t temperature) {
 
 bool HvacBase::setTemperatureEco(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(&(initialConfig->Temperatures),
-                           TEMPERATURE_ECO,
-                           temperature);
+    setTemperatureInStruct(
+        &(initialConfig->Temperatures), TEMPERATURE_ECO, temperature);
   }
   if (!isTemperatureEcoValid(temperature)) {
     return false;
   }
   if (temperature != getTemperatureEco()) {
-    setTemperatureInStruct(
-        &config.Temperatures, TEMPERATURE_ECO, temperature);
+    setTemperatureInStruct(&config.Temperatures, TEMPERATURE_ECO, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2040,9 +2185,8 @@ bool HvacBase::setTemperatureEco(_supla_int16_t temperature) {
 
 bool HvacBase::setTemperatureComfort(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(&(initialConfig->Temperatures),
-                           TEMPERATURE_COMFORT,
-                           temperature);
+    setTemperatureInStruct(
+        &(initialConfig->Temperatures), TEMPERATURE_COMFORT, temperature);
   }
   if (!isTemperatureComfortValid(temperature)) {
     return false;
@@ -2051,8 +2195,7 @@ bool HvacBase::setTemperatureComfort(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_COMFORT, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2060,9 +2203,8 @@ bool HvacBase::setTemperatureComfort(_supla_int16_t temperature) {
 
 bool HvacBase::setTemperatureBoost(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(&(initialConfig->Temperatures),
-                           TEMPERATURE_BOOST,
-                           temperature);
+    setTemperatureInStruct(
+        &(initialConfig->Temperatures), TEMPERATURE_BOOST, temperature);
   }
   if (!isTemperatureBoostValid(temperature)) {
     return false;
@@ -2071,8 +2213,7 @@ bool HvacBase::setTemperatureBoost(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_BOOST, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2080,9 +2221,8 @@ bool HvacBase::setTemperatureBoost(_supla_int16_t temperature) {
 
 bool HvacBase::setTemperatureHisteresis(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(&(initialConfig->Temperatures),
-                           TEMPERATURE_HISTERESIS,
-                           temperature);
+    setTemperatureInStruct(
+        &(initialConfig->Temperatures), TEMPERATURE_HISTERESIS, temperature);
   }
   if (!isTemperatureHisteresisValid(temperature)) {
     return false;
@@ -2091,8 +2231,7 @@ bool HvacBase::setTemperatureHisteresis(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_HISTERESIS, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2111,8 +2250,7 @@ bool HvacBase::setTemperatureAuxHisteresis(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_AUX_HISTERESIS, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2120,9 +2258,8 @@ bool HvacBase::setTemperatureAuxHisteresis(_supla_int16_t temperature) {
 
 bool HvacBase::setTemperatureBelowAlarm(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(&(initialConfig->Temperatures),
-                           TEMPERATURE_BELOW_ALARM,
-                           temperature);
+    setTemperatureInStruct(
+        &(initialConfig->Temperatures), TEMPERATURE_BELOW_ALARM, temperature);
   }
   if (!isTemperatureBelowAlarmValid(temperature)) {
     return false;
@@ -2131,8 +2268,7 @@ bool HvacBase::setTemperatureBelowAlarm(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_BELOW_ALARM, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2140,9 +2276,8 @@ bool HvacBase::setTemperatureBelowAlarm(_supla_int16_t temperature) {
 
 bool HvacBase::setTemperatureAboveAlarm(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
-    setTemperatureInStruct(&(initialConfig->Temperatures),
-                           TEMPERATURE_ABOVE_ALARM,
-                           temperature);
+    setTemperatureInStruct(
+        &(initialConfig->Temperatures), TEMPERATURE_ABOVE_ALARM, temperature);
   }
   if (!isTemperatureAboveAlarmValid(temperature)) {
     return false;
@@ -2151,15 +2286,13 @@ bool HvacBase::setTemperatureAboveAlarm(_supla_int16_t temperature) {
     setTemperatureInStruct(
         &config.Temperatures, TEMPERATURE_ABOVE_ALARM, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
 }
 
-bool HvacBase::setTemperatureAuxMinSetpoint(
-    _supla_int16_t temperature) {
+bool HvacBase::setTemperatureAuxMinSetpoint(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(&(initialConfig->Temperatures),
                            TEMPERATURE_AUX_MIN_SETPOINT,
@@ -2169,19 +2302,16 @@ bool HvacBase::setTemperatureAuxMinSetpoint(
     return false;
   }
   if (temperature != getTemperatureAuxMinSetpoint()) {
-    setTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_AUX_MIN_SETPOINT,
-        temperature);
+    setTemperatureInStruct(
+        &config.Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
 }
 
-bool HvacBase::setTemperatureAuxMaxSetpoint(
-    _supla_int16_t temperature) {
+bool HvacBase::setTemperatureAuxMaxSetpoint(_supla_int16_t temperature) {
   if (initialConfig && !initDone) {
     setTemperatureInStruct(&(initialConfig->Temperatures),
                            TEMPERATURE_AUX_MAX_SETPOINT,
@@ -2191,12 +2321,10 @@ bool HvacBase::setTemperatureAuxMaxSetpoint(
     return false;
   }
   if (temperature != getTemperatureAuxMaxSetpoint()) {
-    setTemperatureInStruct(&config.Temperatures,
-        TEMPERATURE_AUX_MAX_SETPOINT,
-        temperature);
+    setTemperatureInStruct(
+        &config.Temperatures, TEMPERATURE_AUX_MAX_SETPOINT, temperature);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2323,14 +2451,12 @@ _supla_int16_t HvacBase::getTemperatureAboveAlarm(
 
 _supla_int16_t HvacBase::getTemperatureAuxMinSetpoint(
     const THVACTemperatureCfg *temperatures) const {
-  return getTemperatureFromStruct(temperatures,
-                                  TEMPERATURE_AUX_MIN_SETPOINT);
+  return getTemperatureFromStruct(temperatures, TEMPERATURE_AUX_MIN_SETPOINT);
 }
 
 _supla_int16_t HvacBase::getTemperatureAuxMaxSetpoint(
     const THVACTemperatureCfg *temperatures) const {
-  return getTemperatureFromStruct(temperatures,
-                                  TEMPERATURE_AUX_MAX_SETPOINT);
+  return getTemperatureFromStruct(temperatures, TEMPERATURE_AUX_MAX_SETPOINT);
 }
 
 _supla_int16_t HvacBase::getTemperatureFreezeProtection() const {
@@ -2385,8 +2511,7 @@ bool HvacBase::setUsedAlgorithm(unsigned _supla_int16_t newAlgorithm) {
     if (config.UsedAlgorithm != newAlgorithm) {
       config.UsedAlgorithm = newAlgorithm;
       if (initDone) {
-        channelConfigChangedOffline = 1;
-        saveConfig();
+        saveConfig(true);
       }
     }
     return true;
@@ -2401,10 +2526,10 @@ void HvacBase::setSubfunction(uint8_t subfunction) {
   if (config.Subfunction != subfunction) {
     config.Subfunction = subfunction;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
+  updateWeeklyScheduleConfigTypes();
 }
 
 unsigned _supla_int16_t HvacBase::getUsedAlgorithm(bool forAux) const {
@@ -2417,100 +2542,69 @@ unsigned _supla_int16_t HvacBase::getUsedAlgorithm(bool forAux) const {
 }
 
 bool HvacBase::setMainThermometerChannelNo(int16_t newChannelNo) {
-  SUPLA_LOG_DEBUG("Hvac[%d]: setMainThermometerChannelNo %d",
-                  getChannelNumber(),
-                  newChannelNo);
-  uint8_t channelNo = getChannelNumber();
-  if (newChannelNo >= 0 && newChannelNo <= 255) {
-    channelNo = newChannelNo;
-  }
-  if (initialConfig && !initDone) {
-    initialConfig->MainThermometerChannelNo = channelNo;
-  }
+  const int16_t number = newChannelNo == getChannelNumber() ? -1 : newChannelNo;
+  if (number < -1 || number >= 255) return false;
+  if (initDone && number >= 0 && !isChannelThermometer(number)) return false;
+  if (initDone && number >= 0 &&
+      getAuxThermometerType() != SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET &&
+      number == getAuxThermometerChannelNo()) return false;
+  auto replacement = config.MainThermometer;
+  if (!config.setLocalReference(&replacement, number, referenceIdentity()))
+    return false;
+  if (initialConfig && !initDone &&
+      !initialConfig->setLocalReference(&initialConfig->MainThermometer, number,
+                                       referenceIdentity())) return false;
   if (!initDone) {
-    config.MainThermometerChannelNo = channelNo;
+    config.MainThermometer = replacement;
+    rememberReadonlyLocalReferences();
     defaultMainThermometer = newChannelNo;
     return true;
   }
-  if (newChannelNo == -1 || newChannelNo == getChannelNumber()) {
-    if (config.MainThermometerChannelNo != channelNo) {
-      config.MainThermometerChannelNo = channelNo;
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
+  if (memcmp(&replacement, &config.MainThermometer, sizeof(replacement)) == 0)
     return true;
-  } else if (isChannelThermometer(newChannelNo)) {
-    if (getAuxThermometerType() !=
-        SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET) {
-      if (channelNo == getAuxThermometerChannelNo()) {
-        return false;
-      }
-    }
-    if (config.MainThermometerChannelNo != channelNo) {
-      config.MainThermometerChannelNo = channelNo;
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
-    return true;
-  }
-  return false;
+  config.MainThermometer = replacement;
+  refreshMainDependency();
+  saveConfig(true);
+  return true;
 }
 
 int16_t HvacBase::getMainThermometerChannelNo() const {
-  if (config.MainThermometerChannelNo == getChannelNumber()) {
-    return -1;
-  }
-  return config.MainThermometerChannelNo;
+  return localNumber(config.reference(config.MainThermometer));
 }
 
 bool HvacBase::setAuxThermometerChannelNo(int16_t newChannelNo) {
-  uint8_t channelNo = getChannelNumber();
-  if (newChannelNo >= 0 && newChannelNo <= 255) {
-    channelNo = newChannelNo;
-  }
-  if (initialConfig && !initDone) {
-    initialConfig->AuxThermometerChannelNo = channelNo;
-  }
+  const int16_t number = newChannelNo == getChannelNumber() ? -1 : newChannelNo;
+  if (number < -1 || number >= 255) return false;
+  if (initDone && number >= 0 && !isChannelThermometer(number)) return false;
+  if (initDone && number >= 0 &&
+      number == getMainThermometerChannelNo()) return false;
+  auto replacement = config.AuxThermometer;
+  if (!config.setLocalReference(&replacement, number, referenceIdentity()))
+    return false;
+  if (initialConfig && !initDone &&
+      !initialConfig->setLocalReference(&initialConfig->AuxThermometer, number,
+                                       referenceIdentity())) return false;
   if (!initDone) {
-    config.AuxThermometerChannelNo = channelNo;
+    config.AuxThermometer = replacement;
+    refreshMainDependency();
+    rememberReadonlyLocalReferences();
     defaultAuxThermometer = newChannelNo;
     return true;
   }
-  if (isChannelThermometer(newChannelNo)) {
-    if (getMainThermometerChannelNo() == channelNo) {
-      return false;
-    }
-    if (config.AuxThermometerChannelNo != channelNo) {
-      config.AuxThermometerChannelNo = channelNo;
-      if (getAuxThermometerType() ==
-          SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET) {
-        setAuxThermometerType(
-            SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED);
-        channelConfigChangedOffline = 1;
-        saveConfig();
-      }
-    }
+  if (memcmp(&replacement, &config.AuxThermometer, sizeof(replacement)) == 0)
     return true;
-  }
-
-  if (newChannelNo == -1 || newChannelNo == getChannelNumber()) {
-    if (config.AuxThermometerChannelNo != channelNo) {
-      config.AuxThermometerChannelNo = channelNo;
-      setAuxThermometerType(
-          SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET);
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
-    return true;
-  }
-  return false;
+  config.AuxThermometer = replacement;
+  refreshMainDependency();
+  rememberReadonlyLocalReferences();
+  setAuxThermometerType(number < 0 ? SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET
+      : getAuxThermometerType() == SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET
+          ? SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED : getAuxThermometerType());
+  saveConfig(true);
+  return true;
 }
 
 int16_t HvacBase::getAuxThermometerChannelNo() const {
-  if (config.AuxThermometerChannelNo == getChannelNumber()) {
-    return -1;
-  }
-  return config.AuxThermometerChannelNo;
+  return localNumber(config.reference(config.AuxThermometer));
 }
 
 void HvacBase::setAuxThermometerType(uint8_t type) {
@@ -2520,10 +2614,10 @@ void HvacBase::setAuxThermometerType(uint8_t type) {
   if (config.AuxThermometerType != type) {
     config.AuxThermometerType = type;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
+  updateWeeklyScheduleConfigTypes();
 }
 
 uint8_t HvacBase::getAuxThermometerType() const {
@@ -2537,8 +2631,7 @@ void HvacBase::setAntiFreezeAndHeatProtectionEnabled(bool enabled) {
   if (config.AntiFreezeAndOverheatProtectionEnabled != enabled) {
     config.AntiFreezeAndOverheatProtectionEnabled = enabled;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
 }
@@ -2565,8 +2658,7 @@ void HvacBase::setAuxMinMaxSetpointEnabled(bool enabled) {
   if (config.AuxMinMaxSetpointEnabled != enabled) {
     config.AuxMinMaxSetpointEnabled = enabled;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
 }
@@ -2593,8 +2685,7 @@ void HvacBase::setTemperatureSetpointChangeSwitchesToManualMode(bool enabled) {
   if (config.TemperatureSetpointChangeSwitchesToManualMode != enabled) {
     config.TemperatureSetpointChangeSwitchesToManualMode = enabled;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
 }
@@ -2610,8 +2701,7 @@ void HvacBase::setUseSeparateHeatCoolOutputs(bool enabled) {
   if (config.UseSeparateHeatCoolOutputs != enabled) {
     config.UseSeparateHeatCoolOutputs = enabled;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
 }
@@ -2632,8 +2722,7 @@ bool HvacBase::setMinOnTimeS(uint16_t seconds) {
     if (config.MinOnTimeS != seconds) {
       config.MinOnTimeS = seconds;
       if (initDone) {
-        channelConfigChangedOffline = 1;
-        saveConfig();
+        saveConfig(true);
       }
     }
     return true;
@@ -2653,8 +2742,7 @@ bool HvacBase::setMinOffTimeS(uint16_t seconds) {
     if (config.MinOffTimeS != seconds) {
       config.MinOffTimeS = seconds;
       if (initDone) {
-        channelConfigChangedOffline = 1;
-        saveConfig();
+        saveConfig(true);
       }
     }
     return true;
@@ -2680,8 +2768,7 @@ bool HvacBase::setOutputValueOnError(signed char value) {
   if (config.OutputValueOnError != value) {
     config.OutputValueOnError = value;
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -2691,72 +2778,31 @@ signed char HvacBase::getOutputValueOnError() const {
   return config.OutputValueOnError;
 }
 
-void HvacBase::saveConfig() {
+void HvacBase::saveConfig(bool localChange) {
   auto cfg = Supla::Storage::ConfigInstance();
   lastConfigChangeTimestampMs = millis();
+  if (localChange) {
+    triggerSetChannelConfig(SUPLA_CONFIG_TYPE_DEFAULT, true);
+  }
   if (cfg) {
-    // Generic HVAC configuration
-    char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-    generateKey(key, Supla::ConfigTag::HvacCfgTag);
-    if (cfg->setBlob(key,
-                     reinterpret_cast<char *>(&config),
-                     sizeof(TChannelConfig_HVAC))) {
-      SUPLA_LOG_INFO("HVAC[%d]: config saved successfully", getChannelNumber());
+    if (!persistConfiguration(config, channel.getDefaultFunction())) {
+      SUPLA_LOG_WARNING("HVAC[%d]: failed V2 persistence", getChannelNumber());
     } else {
-      SUPLA_LOG_WARNING("HVAC[%d]: failed to save config", getChannelNumber());
+      cleanupLegacyConfig();
     }
 
-    if (channelConfigChangedOffline) {
-      cfg->setChannelConfigChangeFlag(getChannelNumber());
-    } else {
-      cfg->clearChannelConfigChangeFlag(getChannelNumber());
-    }
-
+    saveConfigChangeFlag();
     cfg->saveWithDelay(5000);
   }
-  for (auto proto = Supla::Protocol::ProtocolLayer::first();
-      proto != nullptr; proto = proto->next()) {
+  for (auto proto = Supla::Protocol::ProtocolLayer::first(); proto != nullptr;
+       proto = proto->next()) {
     proto->notifyConfigChange(getChannelNumber());
   }
 }
 
 void HvacBase::saveWeeklySchedule() {
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) {
-    char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-    // Weekly schedule configuration
-    generateKey(key, "hvac_weekly");
-    if (cfg->setBlob(key,
-                     reinterpret_cast<char *>(&weeklySchedule),
-                     sizeof(TChannelConfig_WeeklySchedule))) {
-      SUPLA_LOG_INFO("HVAC[%d]: weekly schedule saved successfully",
-                     getChannelNumber());
-    } else {
-      SUPLA_LOG_WARNING("HVAC[%d]: failed to save weekly schedule",
-                     getChannelNumber());
-    }
-
-    // for standard thermosat function, save also alternative schedule
-    if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
-      generateKey(key, "hvac_aweekly");
-      if (cfg->setBlob(key,
-                       reinterpret_cast<char *>(&altWeeklySchedule),
-                       sizeof(TChannelConfig_WeeklySchedule))) {
-        SUPLA_LOG_INFO("HVAC[%d]: alt weekly schedule saved successfully",
-                       getChannelNumber());
-      } else {
-        SUPLA_LOG_WARNING("HVAC[%d]: failed to save alt weekly schedule",
-                       getChannelNumber());
-      }
-    }
-
-    generateKey(key, "weekly_chng");
-    if (weeklyScheduleChangedOffline) {
-      cfg->setUInt8(key, 1);
-    } else {
-      cfg->setUInt8(key, 0);
-    }
-    cfg->saveWithDelay(5000);
+  if (weeklyScheduleHelper) {
+    weeklyScheduleHelper->saveWeeklySchedule();
   }
 }
 
@@ -2766,61 +2812,29 @@ void HvacBase::handleSetChannelConfigResult(
     return;
   }
 
-  bool success = (result->Result == SUPLA_CONFIG_RESULT_TRUE);
-  (void)(success);
+  Supla::ElementWithChannelActions::handleSetChannelConfigResult(result);
 
-  switch (result->ConfigType) {
-    case SUPLA_CONFIG_TYPE_DEFAULT: {
-      SUPLA_LOG_INFO("HVAC[%d]: set channel config %s (%d)",
-                     getChannelNumber(),
-                     success ? "succeeded" : "failed",
-                     result->Result);
-      clearChannelConfigChangedFlag();
-      break;
-    }
-    case SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE: {
-      SUPLA_LOG_INFO("HVAC[%d]: set weekly schedule config %s (%d)",
-                     getChannelNumber(),
-                     success ? "succeeded" : "failed",
-                     result->Result);
-      clearWeeklyScheduleChangedFlag();
-      break;
-    }
-    case SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE: {
-      SUPLA_LOG_INFO("HVAC[%d]: set alt weekly schedule config %s (%d)",
-                     getChannelNumber(),
-                     success ? "succeeded" : "failed",
-                     result->Result);
-      clearWeeklyScheduleChangedFlag();
-      break;
-    }
-    default:
-      break;
+  if (result->ConfigType == SUPLA_CONFIG_TYPE_DEFAULT) {
+    SUPLA_LOG_INFO("HVAC[%d]: set channel config %s (%d)",
+                   getChannelNumber(),
+                   result->Result == SUPLA_CONFIG_RESULT_TRUE
+                       ? "succeeded" : "failed",
+                   result->Result);
+    return;
+  }
+  if (result->ConfigType == SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE ||
+      result->ConfigType == SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE) {
+    updateWeeklyScheduleConfigTypes();
   }
 }
 
 void HvacBase::clearChannelConfigChangedFlag() {
-  if (channelConfigChangedOffline) {
-    channelConfigChangedOffline = 0;
-    auto cfg = Supla::Storage::ConfigInstance();
-    if (cfg) {
-      cfg->clearChannelConfigChangeFlag(getChannelNumber());
-      cfg->saveWithDelay(1000);
-    }
-  }
+  clearLocalConfigChanges(SUPLA_CONFIG_TYPE_DEFAULT);
 }
 
 void HvacBase::clearWeeklyScheduleChangedFlag() {
-  if (weeklyScheduleChangedOffline) {
-    weeklyScheduleChangedOffline = 0;
-    auto cfg = Supla::Storage::ConfigInstance();
-    if (cfg) {
-      char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-      generateKey(key, "weekly_chng");
-      cfg->setUInt8(key, 0);
-      cfg->saveWithDelay(1000);
-    }
-  }
+  clearLocalConfigChanges(SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE,
+                          SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE);
 }
 
 void HvacBase::debugPrintProgram(const TWeeklyScheduleProgram *program,
@@ -2834,123 +2848,31 @@ void HvacBase::debugPrintProgram(const TWeeklyScheduleProgram *program,
 
 bool HvacBase::isWeeklyScheduleValid(TChannelConfig_WeeklySchedule *newSchedule,
                                      bool isAltWeeklySchedule) const {
-  bool programIsUsed[SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE] = {};
-
-  // check if programs are valid
-  for (int i = 0; i < SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE; i++) {
-    debugPrintProgram(&(newSchedule->Program[i]), i);
-    if (!isProgramValid(newSchedule->Program[i], isAltWeeklySchedule)) {
-      SUPLA_LOG_WARNING(
-          "HVAC[%d]: weekly schedule validation failed: invalid program %d",
-          getChannelNumber(),
-          i);
-      return false;
-    }
-    if (newSchedule->Program[i].Mode != SUPLA_HVAC_MODE_NOT_SET) {
-      programIsUsed[i] = true;
-    }
-  }
-
-  // check if only used programs are configured in the schedule
-  for (int i = 0; i < SUPLA_WEEKLY_SCHEDULE_VALUES_SIZE; i++) {
-    int programId = getWeeklyScheduleProgramId(newSchedule, i);
-    if (programId != 0 && !programIsUsed[programId - 1]) {
-      SUPLA_LOG_WARNING(
-          "HVAC[%d]: weekly schedule validation failed: not configured program "
-          "used in schedule %d",
-          getChannelNumber(),
-          i);
-      return false;
-    }
-  }
-
-  return true;
+  return weeklyScheduleHelper &&
+         weeklyScheduleHelper->isWeeklyScheduleValid(newSchedule,
+                                                      isAltWeeklySchedule);
 }
 
 int HvacBase::getWeeklyScheduleProgramId(
     const TChannelConfig_WeeklySchedule *schedule, int index) const {
-  if (schedule == nullptr) {
-    // use main weekly schedule
-    schedule = &weeklySchedule;
-  }
-  if (index < 0 || index > SUPLA_WEEKLY_SCHEDULE_VALUES_SIZE) {
-    return 0;
-  }
-
-  return (schedule->Quarters[index / 2] >> (index % 2 * 4)) & 0xF;
+  return weeklyScheduleHelper
+             ? weeklyScheduleHelper->getWeeklyScheduleProgramId(schedule,
+                                                                 index)
+             : -1;
 }
 
 int HvacBase::calculateIndex(enum DayOfWeek dayOfWeek,
                              int hour,
                              int quarter) const {
-  if (dayOfWeek < DayOfWeek_Sunday || dayOfWeek > DayOfWeek_Saturday) {
-    return -1;
-  }
-  if (hour < 0 || hour > 23) {
-    return -1;
-  }
-  if (quarter < 0 || quarter > 3) {
-    return -1;
-  }
-
-  return (dayOfWeek * 24 + hour) * 4 + quarter;
+  return weeklyScheduleHelper
+             ? weeklyScheduleHelper->calculateIndex(dayOfWeek, hour, quarter)
+             : -1;
 }
 
 bool HvacBase::isProgramValid(const TWeeklyScheduleProgram &program,
-    bool isAltWeeklySchedule) const {
-  if (program.Mode == SUPLA_HVAC_MODE_NOT_SET) {
-    return true;
-  }
-
-  if (program.Mode != SUPLA_HVAC_MODE_COOL
-      && program.Mode != SUPLA_HVAC_MODE_HEAT
-      && program.Mode != SUPLA_HVAC_MODE_HEAT_COOL) {
-    return false;
-  }
-
-  auto channelFunction = channel.getDefaultFunction();
-//  SUPLA_LOG_DEBUG("HVAC: channel function %d", channelFunction);
-  if (channelFunction == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
-    if (program.Mode == SUPLA_HVAC_MODE_HEAT) {
-      if (isAltWeeklySchedule) {
-        return false;
-      }
-      if (!isHeatingAndCoolingSupported()) {
-        return false;
-      }
-    } else if (program.Mode == SUPLA_HVAC_MODE_COOL) {
-      if (!isAltWeeklySchedule) {
-        return false;
-      }
-      if (!isHeatingAndCoolingSupported()) {
-        return false;
-      }
-    } else if (program.Mode != SUPLA_HVAC_MODE_NOT_SET &&
-               program.Mode != SUPLA_HVAC_MODE_OFF) {
-      return false;
-    }
-  } else if (!isModeSupported(program.Mode)) {
-    return false;
-  }
-
-  // check tempreatures
-  switch (program.Mode) {
-    case SUPLA_HVAC_MODE_HEAT: {
-      return isTemperatureInMainConstrain(program.SetpointTemperatureHeat);
-    }
-    case SUPLA_HVAC_MODE_COOL: {
-      return isTemperatureInMainConstrain(program.SetpointTemperatureCool);
-    }
-    case SUPLA_HVAC_MODE_HEAT_COOL: {
-      return isTemperatureInHeatCoolConstrain(program.SetpointTemperatureHeat,
-                                          program.SetpointTemperatureCool);
-    }
-    default: {
-      return false;
-    }
-  }
-
-  return true;
+                              bool isAltWeeklySchedule) const {
+  return weeklyScheduleHelper &&
+         weeklyScheduleHelper->isProgramValid(program, isAltWeeklySchedule);
 }
 
 bool HvacBase::isModeSupported(int mode) const {
@@ -3012,7 +2934,8 @@ bool HvacBase::isModeSupported(int mode) const {
       return onOffSupported;
     }
     case SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE: {
-      return isWeeklyScheduleConfigured;
+      auto provider = weeklyScheduleComponents.getController();
+      return provider && provider->canActivate();
     }
   }
 
@@ -3022,46 +2945,8 @@ bool HvacBase::isModeSupported(int mode) const {
 bool HvacBase::setWeeklySchedule(int index,
                                  int programId,
                                  bool isAltWeeklySchedule) {
-  if (index < 0 || index >= SUPLA_WEEKLY_SCHEDULE_VALUES_SIZE) {
-    SUPLA_LOG_DEBUG("HVAC[%d]: invalid index %d", getChannelNumber(), index);
-    return false;
-  }
-  if (programId < 0 || programId > SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE) {
-    SUPLA_LOG_DEBUG(
-        "HVAC[%d]: invalid programId %d", getChannelNumber(), programId);
-    return false;
-  }
-
-  auto weeklySchedulePtr =
-      (isAltWeeklySchedule ? &altWeeklySchedule : &weeklySchedule);
-
-  if (programId > 0 &&
-      (weeklySchedulePtr->Program[programId - 1].Mode ==
-           SUPLA_HVAC_MODE_NOT_SET ||
-       weeklySchedulePtr->Program[programId - 1].Mode > SUPLA_HVAC_MODE_DRY)) {
-    SUPLA_LOG_DEBUG("HVAC[%d]: invalid mode %d for programId %d",
-                    getChannelNumber(),
-                    weeklySchedulePtr->Program[programId - 1].Mode,
-                    programId);
-    return false;
-  }
-
-  if (index % 2) {
-    weeklySchedulePtr->Quarters[index / 2] =
-        (weeklySchedulePtr->Quarters[index / 2] & 0x0F) | (programId << 4);
-  } else {
-    weeklySchedulePtr->Quarters[index / 2] =
-        (weeklySchedulePtr->Quarters[index / 2] & 0xF0) | programId;
-  }
-
-  if (initDone) {
-    weeklyScheduleChangedOffline = 1;
-    isWeeklyScheduleConfigured = true;
-    saveWeeklySchedule();
-  }
-
-  isWeeklyScheduleConfigured = true;
-  return true;
+  return weeklyScheduleHelper && weeklyScheduleHelper->setWeeklySchedule(
+                                     index, programId, isAltWeeklySchedule);
 }
 
 bool HvacBase::setWeeklySchedule(enum DayOfWeek dayOfWeek,
@@ -3074,33 +2959,8 @@ bool HvacBase::setWeeklySchedule(enum DayOfWeek dayOfWeek,
 }
 
 TWeeklyScheduleProgram HvacBase::getProgramAt(int quarterIndex) const {
-  int programId = 1;
-
-  auto weeklySchedulePtr = &weeklySchedule;
-  if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
-    if (config.Subfunction == SUPLA_HVAC_SUBFUNCTION_COOL) {
-      weeklySchedulePtr = &altWeeklySchedule;
-    }
-  }
-
-  if (quarterIndex >= 0) {
-    programId = getWeeklyScheduleProgramId(weeklySchedulePtr, quarterIndex);
-  }
-
-  TWeeklyScheduleProgram program = {};
-  program.SetpointTemperatureCool = INT16_MIN;
-  program.SetpointTemperatureHeat = INT16_MIN;
-
-  if (programId == 0) {
-    program.Mode = SUPLA_HVAC_MODE_OFF;
-    return program;
-  }
-  if (programId < 0 || programId > SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE) {
-    // return "NOT_SET", which will be considered as an error
-    return program;
-  }
-
-  return weeklySchedulePtr->Program[programId - 1];
+  return weeklyScheduleHelper ? weeklyScheduleHelper->getProgramAt(quarterIndex)
+                              : TWeeklyScheduleProgram{};
 }
 
 int HvacBase::getCurrentQuarter() const {
@@ -3108,32 +2968,20 @@ int HvacBase::getCurrentQuarter() const {
 
   if (Supla::Clock::IsReady()) {
     quarterIndex = calculateIndex(Supla::Clock::GetHvacDayOfWeek(),
-        Supla::Clock::GetHour(), Supla::Clock::GetQuarter());
+                                  Supla::Clock::GetHour(),
+                                  Supla::Clock::GetQuarter());
   }
   return quarterIndex;
 }
 
 TWeeklyScheduleProgram HvacBase::getCurrentProgram() const {
-  return getProgramAt(getCurrentQuarter());
+  return weeklyScheduleHelper ? weeklyScheduleHelper->getCurrentProgram()
+                              : TWeeklyScheduleProgram{};
 }
 
 int HvacBase::getCurrentProgramId() const {
-  int quarterIndex = getCurrentQuarter();
-
-  int programId = 1;
-
-  auto weeklySchedulePtr = &weeklySchedule;
-  if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
-    if (config.Subfunction == SUPLA_HVAC_SUBFUNCTION_COOL) {
-      weeklySchedulePtr = &altWeeklySchedule;
-    }
-  }
-
-  if (quarterIndex >= 0) {
-    programId = getWeeklyScheduleProgramId(weeklySchedulePtr, quarterIndex);
-  }
-
-  return programId;
+  return weeklyScheduleHelper ? weeklyScheduleHelper->getCurrentProgramId()
+                              : -1;
 }
 
 bool HvacBase::setProgram(int programId,
@@ -3141,56 +2989,46 @@ bool HvacBase::setProgram(int programId,
                           _supla_int16_t tHeat,
                           _supla_int16_t tCool,
                           bool isAltWeeklySchedule) {
-  SUPLA_LOG_DEBUG("HVAC[%d]: set %s program(%d, %d, %d, %d)",
-                  channel.getChannelNumber(),
-                  isAltWeeklySchedule ? "Alt" : "Main",
-                  programId,
-                  mode,
-                  tHeat,
-                  tCool);
-
-  TWeeklyScheduleProgram program = {mode, {tHeat}, {tCool}};
-
-  if (!isProgramValid(program, isAltWeeklySchedule)) {
-    return false;
-  }
-
-  auto schedule = (isAltWeeklySchedule ? &altWeeklySchedule : &weeklySchedule);
-
-  schedule->Program[programId - 1].Mode = mode;
-  schedule->Program[programId - 1].SetpointTemperatureHeat = tHeat;
-  schedule->Program[programId - 1].SetpointTemperatureCool = tCool;
-
-  if (initDone) {
-    weeklyScheduleChangedOffline = 1;
-    isWeeklyScheduleConfigured = true;
-    saveWeeklySchedule();
-  }
-  return true;
+  return weeklyScheduleHelper && weeklyScheduleHelper->setProgram(
+                                     programId,
+                                     mode,
+                                     tHeat,
+                                     tCool,
+                                     isAltWeeklySchedule);
 }
 
 TWeeklyScheduleProgram HvacBase::getProgramById(
     int programId, bool isAltWeeklySchedule) const {
-  if (programId < 1 || programId > SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE) {
-    return {};
-  }
-
-  if (isAltWeeklySchedule) {
-    return altWeeklySchedule.Program[programId - 1];
-  } else {
-    return weeklySchedule.Program[programId - 1];
-  }
+  return weeklyScheduleHelper
+             ? weeklyScheduleHelper->getProgramById(programId,
+                                                     isAltWeeklySchedule)
+             : TWeeklyScheduleProgram{};
 }
 
 _supla_int16_t HvacBase::getPrimaryTemp() {
-  return getTemperature(config.MainThermometerChannelNo);
+  const double temperature = mainThermometerState().temperature();
+  if (!isfinite(temperature) || temperature <= TEMPERATURE_NOT_AVAILABLE) {
+    return INT16_MIN;
+  }
+  const double scaled = temperature * 100;
+  if (scaled > INT16_MAX) return INT16_MAX;
+  if (scaled <= INT16_MIN) return INT16_MIN + 1;
+  return scaled;
 }
 
 _supla_int16_t HvacBase::getSecondaryTemp() {
   auto type = getAuxThermometerType();
   if (type != SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET &&
       type != SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED) {
-    return getTemperature(getAuxThermometerChannelNo());
+    const auto temperature =
+        dependencyState(config.reference(config.AuxThermometer), 1)
+            .temperature();
+    if (!isfinite(temperature) || temperature <= TEMPERATURE_NOT_AVAILABLE)
+      return INT16_MIN;
+    const auto scaled = temperature * 100;
+    if (scaled > INT16_MAX) return INT16_MAX;
+    if (scaled <= INT16_MIN) return INT16_MIN + 1;
+    return scaled;
   }
 
   return INT16_MIN;
@@ -3340,10 +3178,10 @@ void HvacBase::setOutput(int value, bool force) {
 }
 
 void HvacBase::setTargetMode(int mode, bool keepScheduleOn) {
-//  SUPLA_LOG_DEBUG("HVAC[%d]: set target mode %s, keepScheduleOn %d",
-//                  getChannelNumber(),
-//                  channel.getHvacModeCstr(mode),
-//                  keepScheduleOn);
+  //  SUPLA_LOG_DEBUG("HVAC[%d]: set target mode %s, keepScheduleOn %d",
+  //                  getChannelNumber(),
+  //                  channel.getHvacModeCstr(mode),
+  //                  keepScheduleOn);
   channel.setHvacFlagCountdownTimer(false);
   if (channel.getHvacMode() == mode) {
     if (!(!keepScheduleOn && channel.isHvacFlagWeeklySchedule())) {
@@ -3357,7 +3195,8 @@ void HvacBase::setTargetMode(int mode, bool keepScheduleOn) {
 
   SUPLA_LOG_INFO("HVAC[%d]: set target mode %s requested (%d)",
                  getChannelNumber(),
-                 channel.getHvacModeCstr(mode), mode);
+                 channel.getHvacModeCstr(mode),
+                 mode);
 
   if (isModeSupported(mode)) {
     if (mode == SUPLA_HVAC_MODE_OFF) {
@@ -3561,7 +3400,7 @@ void HvacBase::copyFullChannelConfigTo(TChannelConfig_HVAC *hvac) const {
     return;
   }
 
-  memcpy(hvac, &config, sizeof(TChannelConfig_HVAC));
+  *hvac = config.localWire(referenceIdentity(), getChannelNumber());
   hvac->ParameterFlags = parameterFlags;
 }
 
@@ -3648,7 +3487,7 @@ bool HvacBase::applyNewRuntimeSettings(int mode,
   setTargetMode(mode, false);
 
   if ((mode != SUPLA_HVAC_MODE_CMD_WEEKLY_SCHEDULE &&
-        !isWeeklyScheduleEnabled()) ||
+       !isWeeklyScheduleEnabled()) ||
       isWeelkySchedulManualOverrideMode()) {
     setSetpointTemperaturesForCurrentMode(tHeat, tCool);
   }
@@ -3673,6 +3512,29 @@ bool HvacBase::applyNewRuntimeSettings(int mode,
   }
 
   return true;
+}
+
+uint8_t HvacBase::handleRemoteAction(uint32_t actionId, const uint8_t *params,
+                                     size_t length) {
+  if (!isFunctionSupported(channel.getDefaultFunction()) ||
+      actionId != ACTION_HVAC_SET_PARAMETERS)
+    return SUPLA_RESULTCODE_ACTION_UNSUPPORTED;
+  if (length != 11 || !params) return SUPLA_RESULTCODE_INCORRECT_PARAMETERS;
+  TSD_SuplaChannelNewValue command = {};
+  command.ChannelNumber = getChannelNumber();
+  command.DurationSec = actionUint32(params);
+  THVACValue value = {};
+  value.Mode = params[4];
+  value.SetpointTemperatureHeat = actionInt16(params + 5);
+  value.SetpointTemperatureCool = actionInt16(params + 7);
+  value.Flags = static_cast<uint16_t>(params[9]) |
+                (static_cast<uint16_t>(params[10]) << 8);
+  if (value.Mode > SUPLA_HVAC_MODE_CMD_SWITCH_TO_MANUAL || value.Mode == 5 ||
+      (value.Flags & ~(SUPLA_HVAC_VALUE_FLAG_SETPOINT_TEMP_HEAT_SET |
+                       SUPLA_HVAC_VALUE_FLAG_SETPOINT_TEMP_COOL_SET)))
+    return SUPLA_RESULTCODE_INCORRECT_PARAMETERS;
+  memcpy(command.value, &value, sizeof(value));
+  return actionValueResult(handleRemoteNewValue(&command));
 }
 
 int32_t HvacBase::handleNewValueFromServer(TSD_SuplaChannelNewValue *newValue) {
@@ -3710,7 +3572,7 @@ int32_t HvacBase::handleNewValueFromServer(TSD_SuplaChannelNewValue *newValue) {
   }
 
   if (applyNewRuntimeSettings(
-      hvacValue->Mode, tHeat, tCool, newValue->DurationSec)) {
+          hvacValue->Mode, tHeat, tCool, newValue->DurationSec)) {
     // clear flag, so iterateAlways method will apply new config instantly
     // instead of waiting few seconds
     lastConfigChangeTimestampMs = 0;
@@ -3770,22 +3632,22 @@ int HvacBase::getTemperatureSetpointCool() {
 }
 
 int HvacBase::getDefaultManualMode() {
-    switch (channel.getDefaultFunction()) {
-      case SUPLA_CHANNELFNC_HVAC_THERMOSTAT: {
-        if (isHeatingSubfunction()) {
-          return SUPLA_HVAC_MODE_HEAT;
-        } else if (isCoolingSubfunction()) {
-          return SUPLA_HVAC_MODE_COOL;
-        }
-        break;
-      }
-      case SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER: {
+  switch (channel.getDefaultFunction()) {
+    case SUPLA_CHANNELFNC_HVAC_THERMOSTAT: {
+      if (isHeatingSubfunction()) {
         return SUPLA_HVAC_MODE_HEAT;
+      } else if (isCoolingSubfunction()) {
+        return SUPLA_HVAC_MODE_COOL;
       }
-      case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL: {
-        return SUPLA_HVAC_MODE_HEAT_COOL;
-      }
+      break;
     }
+    case SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER: {
+      return SUPLA_HVAC_MODE_HEAT;
+    }
+    case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL: {
+      return SUPLA_HVAC_MODE_HEAT_COOL;
+    }
+  }
   return SUPLA_HVAC_MODE_OFF;
 }
 
@@ -3816,87 +3678,62 @@ void HvacBase::turnOn() {
 }
 
 bool HvacBase::turnOnWeeklySchedlue() {
-  if (!isWeeklyScheduleConfigured) {
+  auto controller = weeklyScheduleComponents.getController();
+  if (controller == nullptr || !controller->switchToWeeklySchedule()) {
     return false;
   }
-
-  channel.setHvacFlagWeeklySchedule(true);
-  return processWeeklySchedule();
+  channel.setHvacFlagWeeklySchedule(controller->isActive());
+  return true;
 }
 
 bool HvacBase::processWeeklySchedule() {
-  if (!channel.isHvacFlagWeeklySchedule()) {
-    SUPLA_LOG_WARNING(
-        "HVAC[%d]: processs weekly schedule failed - it is not enabled",
-        getChannelNumber());
-    return false;
-  }
+  auto controller = weeklyScheduleComponents.getController();
+  return controller && controller->processWeeklySchedule();
+}
 
-  if (!Supla::Clock::IsReady()) {
-    if (startupDelay) {
-      SUPLA_LOG_DEBUG(
-          "HVAC[%d]: Weekly schedule enabled, clock not ready -> startup "
-          "delay...",
-          getChannelNumber());
-      return false;
-    }
-
-    if (!channel.isHvacFlagClockError()) {
-      // print only on first error
-      SUPLA_LOG_WARNING(
-          "HVAC[%d]: processs weekly schedule failed - clock is not ready",
-          getChannelNumber());
-    }
-    channel.setHvacFlagClockError(true);
-  } else {
-    channel.setHvacFlagClockError(false);
-  }
-
-  TWeeklyScheduleProgram program = getCurrentProgram();
+bool HvacBase::applyWeeklyScheduleProgram(
+    const TWeeklyScheduleProgram &program, int currentProgramId) {
   if (program.Mode == SUPLA_HVAC_MODE_NOT_SET) {
-    SUPLA_LOG_INFO(
-        "HVAC[%d]: Invalid program mode. Disabling schedule.",
-        getChannelNumber());
+    SUPLA_LOG_INFO("HVAC[%d]: Invalid program mode. Disabling schedule.",
+                   getChannelNumber());
     setTargetMode(SUPLA_HVAC_MODE_OFF, false);
     return false;
-  } else {
-    if (isWeelkySchedulManualOverrideMode()) {
-      int currentProgramId = getCurrentProgramId();
-      if (currentProgramId != lastProgramManualOverride) {
-        SUPLA_LOG_DEBUG("HVAC[%d]: leaving manual override mode",
-                        getChannelNumber());
-        lastProgramManualOverride = -1;
-      } else {
-        if (getMode() == SUPLA_HVAC_MODE_OFF) {
-          int mode = lastManualMode;
-          if (mode == 0) {
-            mode = getDefaultManualMode();
-          }
-          SUPLA_LOG_DEBUG("HVAC[%d]: Manual override mode %d",
-                          getChannelNumber(),
-                          mode);
-          setTargetMode(mode, true);
-        }
-        if (!channel.isHvacFlagWeeklyScheduleTemporalOverride()) {
-          // print only on first entry
-          SUPLA_LOG_DEBUG("HVAC[%d]: Manual override mode", getChannelNumber());
-        }
-        channel.setHvacFlagWeeklyScheduleTemporalOverride(true);
-        return true;
-      }
-    }
-    channel.setHvacFlagWeeklyScheduleTemporalOverride(false);
-    setTargetMode(program.Mode, true);
-    int16_t tHeat = program.SetpointTemperatureHeat;
-    int16_t tCool = program.SetpointTemperatureCool;
-    if (program.Mode == SUPLA_HVAC_MODE_HEAT) {
-      tCool = INT16_MIN;
-    }
-    if (program.Mode == SUPLA_HVAC_MODE_COOL) {
-      tHeat = INT16_MIN;
-    }
-    setSetpointTemperaturesForCurrentMode(tHeat, tCool);
   }
+
+  if (isWeelkySchedulManualOverrideMode()) {
+    if (currentProgramId != getWeeklyScheduleLastProgramManualOverride()) {
+      SUPLA_LOG_DEBUG("HVAC[%d]: leaving manual override mode",
+                      getChannelNumber());
+      setWeeklyScheduleLastProgramManualOverride(-1);
+    } else {
+      if (getMode() == SUPLA_HVAC_MODE_OFF) {
+        int mode = getWeeklyScheduleLastManualMode();
+        if (mode == 0) {
+          mode = getDefaultManualMode();
+        }
+        SUPLA_LOG_DEBUG("HVAC[%d]: Manual override mode %d",
+                        getChannelNumber(),
+                        mode);
+        setTargetMode(mode, true);
+      }
+      if (!isWeeklyScheduleTemporalOverride()) {
+        SUPLA_LOG_DEBUG("HVAC[%d]: Manual override mode", getChannelNumber());
+      }
+      setWeeklyScheduleTemporalOverride(true);
+      return true;
+    }
+  }
+  setWeeklyScheduleTemporalOverride(false);
+  setTargetMode(program.Mode, true);
+  int16_t tHeat = program.SetpointTemperatureHeat;
+  int16_t tCool = program.SetpointTemperatureCool;
+  if (program.Mode == SUPLA_HVAC_MODE_HEAT) {
+    tCool = INT16_MIN;
+  }
+  if (program.Mode == SUPLA_HVAC_MODE_COOL) {
+    tHeat = INT16_MIN;
+  }
+  applyWeeklyScheduleSetpoints(tHeat, tCool);
   return true;
 }
 
@@ -3941,6 +3778,70 @@ void HvacBase::addSecondaryOutput(Supla::Control::OutputInterface *output) {
   if (primaryOutput != nullptr) {
     setHeatCoolSupported(true);
   }
+}
+
+bool HvacBase::isWeeklyScheduleEnabled() const {
+  return channel.isHvacFlagWeeklySchedule();
+}
+
+void HvacBase::setWeeklyScheduleEnabled(bool enabled) {
+  channel.setHvacFlagWeeklySchedule(enabled);
+  auto controller = weeklyScheduleComponents.getController();
+  if (controller) {
+    controller->restoreWeeklyScheduleMode(enabled);
+  }
+}
+
+bool HvacBase::isWeeklyScheduleClockError() const {
+  return channel.isHvacFlagClockError();
+}
+
+void HvacBase::setWeeklyScheduleClockError(bool enabled) {
+  channel.setHvacFlagClockError(enabled);
+}
+
+bool HvacBase::isWeeklyScheduleTemporalOverride() const {
+  return channel.isHvacFlagWeeklyScheduleTemporalOverride();
+}
+
+void HvacBase::setWeeklyScheduleTemporalOverride(bool enabled) {
+  channel.setHvacFlagWeeklyScheduleTemporalOverride(enabled);
+}
+
+bool HvacBase::isWeeklyScheduleStartupDelay() const {
+  return startupDelay;
+}
+
+void HvacBase::setWeeklyScheduleStartupDelay(bool enabled) {
+  startupDelay = enabled;
+}
+
+int8_t HvacBase::getWeeklyScheduleLastProgramManualOverride() const {
+  return lastProgramManualOverride;
+}
+
+void HvacBase::setWeeklyScheduleLastProgramManualOverride(int8_t programId) {
+  lastProgramManualOverride = programId;
+}
+
+uint8_t HvacBase::getWeeklyScheduleLastManualMode() const {
+  return lastManualMode;
+}
+
+void HvacBase::setWeeklyScheduleLastManualMode(uint8_t mode) {
+  lastManualMode = mode;
+}
+
+void HvacBase::applyWeeklyScheduleSetpoints(int16_t tHeat, int16_t tCool) {
+  setSetpointTemperaturesForCurrentMode(tHeat, tCool);
+}
+
+bool HvacBase::isInitDone() const {
+  return initDone;
+}
+
+void HvacBase::setInitDone(bool enabled) {
+  initDone = enabled;
 }
 
 bool HvacBase::isSensorTempValid(_supla_int16_t temperature) const {
@@ -3992,7 +3893,8 @@ int16_t HvacBase::getCurrentHysteresis(bool forAux) const {
 }
 
 int HvacBase::evaluateHeatOutputValue(_supla_int16_t tMeasured,
-                                  _supla_int16_t tTarget, bool forAux) {
+                                      _supla_int16_t tTarget,
+                                      bool forAux) {
   if (!isSensorTempValid(tMeasured)) {
     SUPLA_LOG_DEBUG("HVAC[%d]: tMeasured not valid", getChannelNumber());
     channel.setHvacFlagThermometerError(true);
@@ -4065,7 +3967,8 @@ int HvacBase::evaluateHeatOutputValue(_supla_int16_t tMeasured,
 }
 
 int HvacBase::evaluateCoolOutputValue(_supla_int16_t tMeasured,
-                                  _supla_int16_t tTarget, bool forAux) {
+                                      _supla_int16_t tTarget,
+                                      bool forAux) {
   if (!isSensorTempValid(tMeasured)) {
     SUPLA_LOG_DEBUG("HVAC[%d]: tMeasured not valid", getChannelNumber());
     channel.setHvacFlagThermometerError(true);
@@ -4137,14 +4040,23 @@ int HvacBase::evaluateCoolOutputValue(_supla_int16_t tMeasured,
 
 void HvacBase::changeFunction(uint32_t newFunction, bool changedLocally) {
   auto currentFunction = channel.getDefaultFunction();
+#ifndef ARDUINO_ARCH_AVR
+  if (changedLocally && isFunctionSupported(newFunction) &&
+      serverNoneProjection.rootEpoch) {
+    if (!persistConfiguration(config, newFunction, 0)) return;
+    if (currentFunction == newFunction) {
+      for (auto layer = Supla::Protocol::ProtocolLayer::first(); layer;
+           layer = layer->next())
+        layer->sendChannelMetadataChanged(getChannelNumber());
+    }
+  }
+#endif
   if (currentFunction == newFunction) {
     return;
   }
 
   SUPLA_LOG_DEBUG("HVAC[%d]: changing function from %d to %d",
-                  getChannelNumber(),
-                  currentFunction,
-                  newFunction);
+                  getChannelNumber(), currentFunction, newFunction);
 
   if (newFunction == 0) {
     // for "none/disbled" function we keep internal setting and then we
@@ -4166,14 +4078,46 @@ void HvacBase::changeFunction(uint32_t newFunction, bool changedLocally) {
 
   initDefaultWeeklySchedule();
 
-  if (changedLocally) {
-    channelConfigChangedOffline = 1;
-  }
-  saveConfig();
+  saveConfig(changedLocally);
 
   clearLastOutputValue();
   setOutput(0, true);
   lastIterateTimestampMs = 0;
+  updateWeeklyScheduleConfigTypes();
+}
+
+void HvacBase::requestWeeklyScheduleResend(bool isAltWeeklySchedule,
+                                           bool localChange) {
+  triggerSetChannelConfig(isAltWeeklySchedule
+                             ? SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE
+                             : SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE,
+                          localChange);
+}
+
+bool HvacBase::isLocalConfigChangePending(int configType) const {
+  return isLocalChannelConfigChangePending(configType);
+}
+
+void HvacBase::persistChannelConfigChangeState() {
+  saveConfigChangeFlag();
+}
+
+void HvacBase::updateWeeklyScheduleConfigTypes() {
+  usedConfigTypes.set(SUPLA_CONFIG_TYPE_DEFAULT);
+  auto provider = weeklyScheduleComponents.getConfigHandler();
+  usedConfigTypes.set(
+      SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE,
+      provider &&
+          provider->supportsConfigType(SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE));
+  usedConfigTypes.set(
+      SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE,
+      provider && isAltWeeklySchedulePossible() &&
+          provider->supportsConfigType(
+              SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE));
+}
+
+void HvacBase::syncWeeklyScheduleConfigTypes() {
+  updateWeeklyScheduleConfigTypes();
 }
 
 void HvacBase::enableDifferentialFunctionSupport() {
@@ -4311,7 +4255,8 @@ void HvacBase::debugPrintConfigStruct(const TChannelConfig_HVAC *config,
                   config->AuxThermometerType);
   SUPLA_LOG_DEBUG("  AntiFreezeAndOverheatProtectionEnabled: %d",
                   config->AntiFreezeAndOverheatProtectionEnabled);
-  SUPLA_LOG_DEBUG("  Sensor: %d%s", config->BinarySensorChannelNo,
+  SUPLA_LOG_DEBUG("  Sensor: %d%s",
+                  config->BinarySensorChannelNo,
                   (config->BinarySensorChannelNo == id ? " (disabled)" : ""));
   SUPLA_LOG_DEBUG("  Algorithms: %d (used: %d)",
                   config->AvailableAlgorithms,
@@ -4321,8 +4266,9 @@ void HvacBase::debugPrintConfigStruct(const TChannelConfig_HVAC *config,
                   config->MinOffTimeS);
   SUPLA_LOG_DEBUG("  OutputValueOnError: %d", config->OutputValueOnError);
   SUPLA_LOG_DEBUG("  Subfunction: %s (%d)",
-                  (config->Subfunction == 1) ? "HEAT" :
-                  (config->Subfunction == 2) ? "COOL" : "N/A",
+                  (config->Subfunction == 1)   ? "HEAT"
+                  : (config->Subfunction == 2) ? "COOL"
+                                               : "N/A",
                   config->Subfunction);
   SUPLA_LOG_DEBUG("  Setpoint change in weekly schedule: %s",
                   (config->TemperatureSetpointChangeSwitchesToManualMode == 1)
@@ -4332,14 +4278,15 @@ void HvacBase::debugPrintConfigStruct(const TChannelConfig_HVAC *config,
                   config->UseSeparateHeatCoolOutputs);
   SUPLA_LOG_DEBUG("  AuxMinMaxSetpointEnabled: %d",
                   config->AuxMinMaxSetpointEnabled);
-  SUPLA_LOG_DEBUG("  Master thermostat: %d", config->MasterThermostatIsSet ?
-                  config->MasterThermostatChannelNo : -1);
+  SUPLA_LOG_DEBUG(
+      "  Master thermostat: %d",
+      config->MasterThermostatIsSet ? config->MasterThermostatChannelNo : -1);
   SUPLA_LOG_DEBUG("  Heat or cold source switch channel: %d",
                   config->HeatOrColdSourceSwitchIsSet
                       ? config->HeatOrColdSourceSwitchChannelNo
                       : -1);
-  SUPLA_LOG_DEBUG("  Pump switch channel: %d", config->PumpSwitchIsSet ?
-                  config->PumpSwitchChannelNo : -1);
+  SUPLA_LOG_DEBUG("  Pump switch channel: %d",
+                  config->PumpSwitchIsSet ? config->PumpSwitchChannelNo : -1);
   if (config->LocalUILockingCapabilities) {
     SUPLA_LOG_DEBUG(
         "  Local UI lock: 0x%X (capabilities: 0x%X), temp range: %d..%d",
@@ -4367,34 +4314,31 @@ void HvacBase::debugPrintConfigStruct(const TChannelConfig_HVAC *config,
 }
 
 void HvacBase::debugPrintConfigDiff(const TChannelConfig_HVAC *configCurrent,
-                                   const TChannelConfig_HVAC *configNew,
-                                   int id) {
+                                    const TChannelConfig_HVAC *configNew,
+                                    int id) {
   SUPLA_LOG_DEBUG("HVAC[%d]: config diff:", id);
   bool changed = false;
   if (configCurrent->MainThermometerChannelNo !=
       configNew->MainThermometerChannelNo) {
-    SUPLA_LOG_DEBUG("  Main: %d%s -> %d%s",
-                    configCurrent->MainThermometerChannelNo,
-                    (configCurrent->MainThermometerChannelNo == id
-                     ? " (disabled)" : ""),
-                    configNew->MainThermometerChannelNo,
-                    (configNew->MainThermometerChannelNo == id
-                     ? " (disabled)" : ""));
+    SUPLA_LOG_DEBUG(
+        "  Main: %d%s -> %d%s",
+        configCurrent->MainThermometerChannelNo,
+        (configCurrent->MainThermometerChannelNo == id ? " (disabled)" : ""),
+        configNew->MainThermometerChannelNo,
+        (configNew->MainThermometerChannelNo == id ? " (disabled)" : ""));
     changed = true;
   }
   if (configCurrent->AuxThermometerChannelNo !=
       configNew->AuxThermometerChannelNo) {
-    SUPLA_LOG_DEBUG("  Aux: %d%s -> %d%s",
-                    configCurrent->AuxThermometerChannelNo,
-                    (configCurrent->AuxThermometerChannelNo == id
-                     ? " (disabled)" : ""),
-                    configNew->AuxThermometerChannelNo,
-                    (configNew->AuxThermometerChannelNo == id
-                     ? " (disabled)" : ""));
+    SUPLA_LOG_DEBUG(
+        "  Aux: %d%s -> %d%s",
+        configCurrent->AuxThermometerChannelNo,
+        (configCurrent->AuxThermometerChannelNo == id ? " (disabled)" : ""),
+        configNew->AuxThermometerChannelNo,
+        (configNew->AuxThermometerChannelNo == id ? " (disabled)" : ""));
     changed = true;
   }
-  if (configCurrent->AuxThermometerType !=
-      configNew->AuxThermometerType) {
+  if (configCurrent->AuxThermometerType != configNew->AuxThermometerType) {
     SUPLA_LOG_DEBUG("  Aux type: %d -> %d",
                     configCurrent->AuxThermometerType,
                     configNew->AuxThermometerType);
@@ -4409,13 +4353,12 @@ void HvacBase::debugPrintConfigDiff(const TChannelConfig_HVAC *configCurrent,
   }
   if (configCurrent->BinarySensorChannelNo !=
       configNew->BinarySensorChannelNo) {
-    SUPLA_LOG_DEBUG("  BinarySensor: %d%s -> %d%s",
-                    configCurrent->BinarySensorChannelNo,
-                    (configCurrent->BinarySensorChannelNo == id
-                     ? " (disabled)" : ""),
-                    configNew->BinarySensorChannelNo,
-                    (configNew->BinarySensorChannelNo == id
-                     ? " (disabled)" : ""));
+    SUPLA_LOG_DEBUG(
+        "  BinarySensor: %d%s -> %d%s",
+        configCurrent->BinarySensorChannelNo,
+        (configCurrent->BinarySensorChannelNo == id ? " (disabled)" : ""),
+        configNew->BinarySensorChannelNo,
+        (configNew->BinarySensorChannelNo == id ? " (disabled)" : ""));
     changed = true;
   }
   if (configCurrent->AvailableAlgorithms != configNew->AvailableAlgorithms) {
@@ -4450,11 +4393,13 @@ void HvacBase::debugPrintConfigDiff(const TChannelConfig_HVAC *configCurrent,
   }
   if (configCurrent->Subfunction != configNew->Subfunction) {
     SUPLA_LOG_DEBUG("  Subfunction: %s (%d) -> %s (%d)",
-                    (configCurrent->Subfunction == 1) ? "HEAT" :
-                    (configCurrent->Subfunction == 2) ? "COOL" : "N/A",
+                    (configCurrent->Subfunction == 1)   ? "HEAT"
+                    : (configCurrent->Subfunction == 2) ? "COOL"
+                                                        : "N/A",
                     configCurrent->Subfunction,
-                    (configNew->Subfunction == 1) ? "HEAT" :
-                    (configNew->Subfunction == 2) ? "COOL" : "N/A",
+                    (configNew->Subfunction == 1)   ? "HEAT"
+                    : (configNew->Subfunction == 2) ? "COOL"
+                                                    : "N/A",
                     configNew->Subfunction);
     changed = true;
   }
@@ -4485,42 +4430,35 @@ void HvacBase::debugPrintConfigDiff(const TChannelConfig_HVAC *configCurrent,
     changed = true;
   }
   if (configCurrent->MasterThermostatIsSet !=
-      configNew->MasterThermostatIsSet ||
+          configNew->MasterThermostatIsSet ||
       configCurrent->MasterThermostatChannelNo !=
-      configNew->MasterThermostatChannelNo) {
+          configNew->MasterThermostatChannelNo) {
     SUPLA_LOG_DEBUG("  MasterThermostat: %d%s -> %d%s",
                     configCurrent->MasterThermostatChannelNo,
-                    (configCurrent->MasterThermostatIsSet ?
-                     "": " (disabled)"),
+                    (configCurrent->MasterThermostatIsSet ? "" : " (disabled)"),
                     configNew->MasterThermostatChannelNo,
-                    configNew->MasterThermostatIsSet ?
-                    "": " (disabled)");
+                    configNew->MasterThermostatIsSet ? "" : " (disabled)");
     changed = true;
   }
   if (configCurrent->HeatOrColdSourceSwitchIsSet !=
-      configNew->HeatOrColdSourceSwitchIsSet ||
+          configNew->HeatOrColdSourceSwitchIsSet ||
       configCurrent->HeatOrColdSourceSwitchChannelNo !=
-      configNew->HeatOrColdSourceSwitchChannelNo) {
-    SUPLA_LOG_DEBUG("  HeatOrColdSourceSwitch: %d%s -> %d%s",
-                    configCurrent->HeatOrColdSourceSwitchChannelNo,
-                    (configCurrent->HeatOrColdSourceSwitchIsSet ?
-                     "": " (disabled)"),
-                    configNew->HeatOrColdSourceSwitchChannelNo,
-                    configNew->HeatOrColdSourceSwitchIsSet ?
-                    "": " (disabled)");
+          configNew->HeatOrColdSourceSwitchChannelNo) {
+    SUPLA_LOG_DEBUG(
+        "  HeatOrColdSourceSwitch: %d%s -> %d%s",
+        configCurrent->HeatOrColdSourceSwitchChannelNo,
+        (configCurrent->HeatOrColdSourceSwitchIsSet ? "" : " (disabled)"),
+        configNew->HeatOrColdSourceSwitchChannelNo,
+        configNew->HeatOrColdSourceSwitchIsSet ? "" : " (disabled)");
     changed = true;
   }
-  if (configCurrent->PumpSwitchIsSet !=
-      configNew->PumpSwitchIsSet ||
-      configCurrent->PumpSwitchChannelNo !=
-      configNew->PumpSwitchChannelNo) {
+  if (configCurrent->PumpSwitchIsSet != configNew->PumpSwitchIsSet ||
+      configCurrent->PumpSwitchChannelNo != configNew->PumpSwitchChannelNo) {
     SUPLA_LOG_DEBUG("  PumpSwitch: %d%s -> %d%s",
                     configCurrent->PumpSwitchChannelNo,
-                    (configCurrent->PumpSwitchIsSet ?
-                     "": " (disabled)"),
+                    (configCurrent->PumpSwitchIsSet ? "" : " (disabled)"),
                     configNew->PumpSwitchChannelNo,
-                    configNew->PumpSwitchIsSet ?
-                    "": " (disabled)");
+                    configNew->PumpSwitchIsSet ? "" : " (disabled)");
     changed = true;
   }
 
@@ -4559,7 +4497,7 @@ void HvacBase::debugPrintConfigDiff(const TChannelConfig_HVAC *configCurrent,
           (configCurrent->Temperatures.Index & (1 << i)) ? "" : " (not set)",
           configNew->Temperatures.Temperature[i],
           (configNew->Temperatures.Index & (1 << i)) ? "" : " (not set)");
-    changed = true;
+      changed = true;
     }
   }
   if (!changed) {
@@ -4567,7 +4505,7 @@ void HvacBase::debugPrintConfigDiff(const TChannelConfig_HVAC *configCurrent,
   }
 }
 
-const char* HvacBase::temperatureName(int32_t index) {
+const char *HvacBase::temperatureName(int32_t index) {
   switch (index) {
     case TEMPERATURE_FREEZE_PROTECTION: {
       return "Freeze protection setpoint";
@@ -4649,21 +4587,21 @@ int32_t HvacBase::channelFunctionToIndex(int32_t channelFunction) const {
 }
 
 void HvacBase::setDefaultTemperatureRoomMin(int32_t channelFunction,
-    _supla_int16_t temperature) {
+                                            _supla_int16_t temperature) {
   defaultTemperatureRoomMin[channelFunctionToIndex(channelFunction)] =
       temperature;
 }
 
 void HvacBase::setDefaultTemperatureRoomMax(int32_t channelFunction,
-                                    _supla_int16_t temperature) {
+                                            _supla_int16_t temperature) {
   defaultTemperatureRoomMax[channelFunctionToIndex(channelFunction)] =
       temperature;
 }
 
 _supla_int16_t HvacBase::getDefaultTemperatureRoomMin() const {
   auto channelFunction = channel.getDefaultFunction();
-  auto defaultTemperature = defaultTemperatureRoomMin[channelFunctionToIndex(
-      channelFunction)];
+  auto defaultTemperature =
+      defaultTemperatureRoomMin[channelFunctionToIndex(channelFunction)];
   if (defaultTemperature == INT16_MIN) {
     defaultTemperature = defaultTemperatureRoomMin[0];
   }
@@ -4675,8 +4613,8 @@ _supla_int16_t HvacBase::getDefaultTemperatureRoomMin() const {
 
 _supla_int16_t HvacBase::getDefaultTemperatureRoomMax() const {
   auto channelFunction = channel.getDefaultFunction();
-  auto defaultTemperature = defaultTemperatureRoomMax[channelFunctionToIndex(
-      channelFunction)];
+  auto defaultTemperature =
+      defaultTemperatureRoomMax[channelFunctionToIndex(channelFunction)];
   if (defaultTemperature == INT16_MIN) {
     defaultTemperature = defaultTemperatureRoomMax[0];
   }
@@ -4691,23 +4629,24 @@ _supla_int16_t HvacBase::getDefaultTemperatureRoomMax() const {
 // assignement is not modified here, while in factory default config it is
 // set to predefined values.
 void HvacBase::initDefaultConfig() {
-  if (initialConfig) {
-    memcpy(&config, initialConfig, sizeof(config));
-    return;
+  if (!initialConfig) {
+    Supla::Control::RelayHvacAggregator::UnregisterHvac(this);
+    registeredInRelayHvacAggregator = false;
   }
+  config = defaultConfiguration();
+}
 
-  // unregister in all aggregators
-  Supla::Control::RelayHvacAggregator::UnregisterHvac(this);
-  registeredInRelayHvacAggregator = false;
-
+Supla::Control::HvacConfiguration HvacBase::defaultConfiguration(
+    uint32_t function) {
+  if (!function) function = channel.getDefaultFunction();
   TChannelConfig_HVAC newConfig = {};
   // init new config with current configuration values
-  memcpy(&newConfig, &config, sizeof(newConfig));
+  newConfig = config.localWire(referenceIdentity(), getChannelNumber());
 
   newConfig.AntiFreezeAndOverheatProtectionEnabled = 0;
   newConfig.AuxMinMaxSetpointEnabled = 0;
 
-  switch (channel.getDefaultFunction()) {
+  switch (function) {
     default: {
       if (isAlgorithmValid(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE)) {
         newConfig.UsedAlgorithm = SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE;
@@ -4733,7 +4672,7 @@ void HvacBase::initDefaultConfig() {
     }
   }
 
-  if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
+  if (function == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
     if (defaultSubfunction != SUPLA_HVAC_SUBFUNCTION_NOT_SET) {
       newConfig.Subfunction = defaultSubfunction;
     } else {
@@ -4759,10 +4698,12 @@ void HvacBase::initDefaultConfig() {
   clearTemperatureInStruct(&newConfig.Temperatures, TEMPERATURE_ROOM_MIN);
   clearTemperatureInStruct(&newConfig.Temperatures, TEMPERATURE_ROOM_MAX);
 
-  setTemperatureInStruct(&newConfig.Temperatures, TEMPERATURE_ROOM_MIN,
-      getDefaultTemperatureRoomMin());
-  setTemperatureInStruct(&newConfig.Temperatures, TEMPERATURE_ROOM_MAX,
-      getDefaultTemperatureRoomMax());
+  setTemperatureInStruct(&newConfig.Temperatures,
+                         TEMPERATURE_ROOM_MIN,
+                         getDefaultTemperatureRoomMin());
+  setTemperatureInStruct(&newConfig.Temperatures,
+                         TEMPERATURE_ROOM_MAX,
+                         getDefaultTemperatureRoomMax());
 
   if (defaultMainThermometer >= 0 &&
       isChannelThermometer(defaultMainThermometer)) {
@@ -4780,8 +4721,7 @@ void HvacBase::initDefaultConfig() {
     newConfig.AuxThermometerChannelNo = getChannelNumber();
   }
 
-  if (defaultBinarySensor >= 0 &&
-      isChannelBinarySensor(defaultBinarySensor)) {
+  if (defaultBinarySensor >= 0 && isChannelBinarySensor(defaultBinarySensor)) {
     newConfig.BinarySensorChannelNo = defaultBinarySensor;
   } else {
     // disable
@@ -4818,127 +4758,112 @@ void HvacBase::initDefaultConfig() {
     newConfig.MasterThermostatIsSet = 0;
   }
 
-  memcpy(&config, &newConfig, sizeof(config));
+  auto defaults = initialConfig ? *initialConfig :
+      HvacConfiguration::fromLegacy(newConfig, getChannelNumber());
+  if (config.referenceNamespace == HvacReferenceNamespace::SERVER_CHANNEL_ID) {
+    TChannelConfig_HVAC server;
+    if (defaults.serverWire(referenceIdentity(), &server)) {
+      return HvacConfiguration::fromServer(server);
+    }
+    // A defaults reset cannot change namespace or discard an unresolved
+    // SERVER dependency. Defer reference changes until identities are usable.
+    auto preserved = config;
+    static_cast<HvacScalars &>(preserved) = defaults;
+    return preserved;
+  }
+  return defaults;
 }
 
 void HvacBase::initDefaultWeeklySchedule() {
-  isWeeklyScheduleConfigured = true;
-  // init weekly schedule to zeros. It will just have program "off" for whole
-  // time.
-  // We define default values for HEAT, COOL, HEAT_COOL, DOMESTIC_HOT_WATER
-  // later
-  memset(&weeklySchedule, 0, sizeof(weeklySchedule));
-  memset(&altWeeklySchedule, 0, sizeof(altWeeklySchedule));
-  bool prevInitDone = initDone;
-  if (initDone) {
-    weeklyScheduleChangedOffline = 1;
-    initDone = false;
+  if (weeklyScheduleHelper) {
+    weeklyScheduleHelper->initDefaultWeeklySchedule();
+  }
+}
+
+void HvacBase::fillDefaultWeeklySchedule(
+    TChannelConfig_WeeklySchedule *schedule, bool isAltWeeklySchedule) {
+  if (schedule == nullptr) {
+    return;
   }
 
-  // first we init Program in schedule
-  switch (getChannel()->getDefaultFunction()) {
-    default: {
-      SUPLA_LOG_WARNING(
-          "HVAC[%d]: no default weekly schedule defined for function %d",
-          getChannelNumber(),
-          getChannel()->getDefaultFunction());
-      break;
+  auto setProgram = [this, schedule, isAltWeeklySchedule](
+                        int id, uint8_t mode, int16_t heat, int16_t cool) {
+    TWeeklyScheduleProgram program = {};
+    program.Mode = mode;
+    program.SetpointTemperatureHeat = heat;
+    program.SetpointTemperatureCool = cool;
+    if (weeklyScheduleHelper != nullptr &&
+        weeklyScheduleHelper->isProgramValid(program, isAltWeeklySchedule)) {
+      schedule->Program[id - 1] = program;
     }
-    case SUPLA_CHANNELFNC_HVAC_THERMOSTAT: {
-      setProgram(1, SUPLA_HVAC_MODE_HEAT, 1900, 0, USE_MAIN_WEEKLYSCHEDULE);
-      setProgram(2, SUPLA_HVAC_MODE_HEAT, 2100, 0, USE_MAIN_WEEKLYSCHEDULE);
-      setProgram(3, SUPLA_HVAC_MODE_HEAT, 3000, 0, USE_MAIN_WEEKLYSCHEDULE);
-      setProgram(4, SUPLA_HVAC_MODE_HEAT, 1200, 0, USE_MAIN_WEEKLYSCHEDULE);
+  };
 
-      setProgram(1, SUPLA_HVAC_MODE_COOL, 0, 2400, USE_ALT_WEEKLYSCHEDULE);
-      setProgram(2, SUPLA_HVAC_MODE_COOL, 0, 2100, USE_ALT_WEEKLYSCHEDULE);
-      setProgram(3, SUPLA_HVAC_MODE_COOL, 0, 1800, USE_ALT_WEEKLYSCHEDULE);
-      setProgram(4, SUPLA_HVAC_MODE_COOL, 0, 2800, USE_ALT_WEEKLYSCHEDULE);
-      break;
+  auto channelFunction = getChannel()->getDefaultFunction();
+  if (isAltWeeklySchedule) {
+    if (channelFunction != SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
+      return;
     }
-
-    case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL: {
-      setProgram(1, SUPLA_HVAC_MODE_HEAT_COOL, 1800, 2500);
-      setProgram(2, SUPLA_HVAC_MODE_HEAT_COOL, 2100, 2400);
-      setProgram(3, SUPLA_HVAC_MODE_HEAT, 2300, 0);
-      setProgram(4, SUPLA_HVAC_MODE_COOL, 0, 2400);
-      break;
-    }
-    case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL: {
-      setProgram(1, SUPLA_HVAC_MODE_HEAT, -500, 0);
-      setProgram(2, SUPLA_HVAC_MODE_HEAT, -200, 0);
-      setProgram(3, SUPLA_HVAC_MODE_HEAT, -1000, 0);
-      setProgram(4, SUPLA_HVAC_MODE_HEAT, -1500, 0);
-      break;
-    }
-    case SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER: {
-      setProgram(1, SUPLA_HVAC_MODE_HEAT, 4000, 0);
-      setProgram(2, SUPLA_HVAC_MODE_HEAT, 5000, 0);
-      setProgram(3, SUPLA_HVAC_MODE_HEAT, 3000, 0);
-      setProgram(4, SUPLA_HVAC_MODE_HEAT, 6000, 0);
-      break;
-    }
-  }
-
-  // then we init Quarters in schedule
-  auto channelFunction = channel.getDefaultFunction();
-    // default schedule for heating mode
-  if (channelFunction == SUPLA_CHANNELFNC_HVAC_THERMOSTAT ||
-      channelFunction == SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER ||
-      channelFunction == SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL) {
-    for (int dayOfAWeek = 0; dayOfAWeek < 7; dayOfAWeek++) {
-      int program = 1;
-      for (int hour = 0; hour < 24; hour++) {
-        if (hour >= 6 && hour < 21) {
-          program = 2;
-        } else {
-          program = 1;
-        }
-        for (int quarter = 0; quarter < 4; quarter++) {
-          setWeeklySchedule(
-              static_cast<enum DayOfWeek>(dayOfAWeek), hour, quarter, program,
-              USE_MAIN_WEEKLYSCHEDULE);
-        }
+    setProgram(1, SUPLA_HVAC_MODE_COOL, 0, 2400);
+    setProgram(2, SUPLA_HVAC_MODE_COOL, 0, 2100);
+    setProgram(3, SUPLA_HVAC_MODE_COOL, 0, 1800);
+    setProgram(4, SUPLA_HVAC_MODE_COOL, 0, 2800);
+  } else {
+    switch (channelFunction) {
+      case SUPLA_CHANNELFNC_HVAC_THERMOSTAT: {
+        setProgram(1, SUPLA_HVAC_MODE_HEAT, 1900, 0);
+        setProgram(2, SUPLA_HVAC_MODE_HEAT, 2100, 0);
+        setProgram(3, SUPLA_HVAC_MODE_HEAT, 3000, 0);
+        setProgram(4, SUPLA_HVAC_MODE_HEAT, 1200, 0);
+        break;
       }
-    }
-  }
-  if (channelFunction == SUPLA_CHANNELFNC_HVAC_THERMOSTAT) {
-    for (int dayOfAWeek = 0; dayOfAWeek < 7; dayOfAWeek++) {
-      int program = 0;  // off
-      for (int hour = 0; hour < 24; hour++) {
-        if (hour >= 6 && hour < 21) {
-          program = 1;  // cool to 24.0
-        } else {
-          program = 0;
-        }
-        for (int quarter = 0; quarter < 4; quarter++) {
-          setWeeklySchedule(
-              static_cast<enum DayOfWeek>(dayOfAWeek), hour, quarter, program,
-              USE_ALT_WEEKLYSCHEDULE);
-        }
+      case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL: {
+        setProgram(1, SUPLA_HVAC_MODE_HEAT_COOL, 1800, 2500);
+        setProgram(2, SUPLA_HVAC_MODE_HEAT_COOL, 2100, 2400);
+        setProgram(3, SUPLA_HVAC_MODE_HEAT, 2300, 0);
+        setProgram(4, SUPLA_HVAC_MODE_COOL, 0, 2400);
+        break;
       }
-    }
-  }
-  if (channelFunction == SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL) {
-    for (int dayOfAWeek = 0; dayOfAWeek < 7; dayOfAWeek++) {
-      int program = 1;
-      for (int hour = 0; hour < 24; hour++) {
-        if (hour >= 6 && hour < 21) {
-          program = 2;
-        } else {
-          program = 1;
-        }
-        for (int quarter = 0; quarter < 4; quarter++) {
-          setWeeklySchedule(
-              static_cast<enum DayOfWeek>(dayOfAWeek), hour, quarter, program,
-              USE_MAIN_WEEKLYSCHEDULE);
-        }
+      case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL: {
+        setProgram(1, SUPLA_HVAC_MODE_HEAT, -500, 0);
+        setProgram(2, SUPLA_HVAC_MODE_HEAT, -200, 0);
+        setProgram(3, SUPLA_HVAC_MODE_HEAT, -1000, 0);
+        setProgram(4, SUPLA_HVAC_MODE_HEAT, -1500, 0);
+        break;
+      }
+      case SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER: {
+        setProgram(1, SUPLA_HVAC_MODE_HEAT, 4000, 0);
+        setProgram(2, SUPLA_HVAC_MODE_HEAT, 5000, 0);
+        setProgram(3, SUPLA_HVAC_MODE_HEAT, 3000, 0);
+        setProgram(4, SUPLA_HVAC_MODE_HEAT, 6000, 0);
+        break;
+      }
+      default: {
+        SUPLA_LOG_WARNING(
+            "HVAC[%d]: no default weekly schedule defined for "
+            "function %d",
+            getChannelNumber(),
+            channelFunction);
+        return;
       }
     }
   }
 
-  initDone = prevInitDone;
-  saveWeeklySchedule();
+  int dayProgram = isAltWeeklySchedule ? 1 : 2;
+  int nightProgram = isAltWeeklySchedule ? 0 : 1;
+  for (int dayOfWeek = 0; dayOfWeek < 7; dayOfWeek++) {
+    for (int hour = 0; hour < 24; hour++) {
+      int program = hour >= 6 && hour < 21 ? dayProgram : nightProgram;
+      if (program > 0 &&
+          schedule->Program[program - 1].Mode == SUPLA_HVAC_MODE_NOT_SET) {
+        continue;
+      }
+      for (int quarter = 0; quarter < 4; quarter++) {
+        int index = Supla::Control::calculateWeeklyScheduleIndex(
+            static_cast<enum Supla::DayOfWeek>(dayOfWeek), hour, quarter);
+        Supla::Control::setWeeklyScheduleProgramId(schedule, index, program);
+      }
+    }
+  }
 }
 
 void HvacBase::initDefaultAlgorithm() {
@@ -4969,59 +4894,39 @@ void HvacBase::setDefaultSubfunction(uint8_t subfunction) {
 }
 
 bool HvacBase::getForcedOffSensorState() {
-  if (config.BinarySensorChannelNo != getChannelNumber()) {
-    auto element =
-        Supla::Element::getElementByChannelNumber(config.BinarySensorChannelNo);
-    if (element == nullptr) {
-      SUPLA_LOG_WARNING("HVAC[%d]: sensor not found for channel %d",
-                        getChannelNumber(),
-                        config.BinarySensorChannelNo);
-      return false;
-    }
-    if (element->getChannel()->isStateOnline() == false) {
-      return false;
-    }
-    auto elementType = element->getChannel()->getChannelType();
-    if (elementType == SUPLA_CHANNELTYPE_BINARYSENSOR) {
-      // open window == false
-      // missing hotel card == false
-      // etc
-      return element->getChannel()->getValueBool() == false;
-    }
-  }
-  return false;
+  bool value = false;
+  return dependencyState(config.reference(config.BinarySensor), 2)
+             .binary(&value) && !value;
 }
 
 bool HvacBase::setBinarySensorChannelNo(int16_t newChannelNo) {
-  uint8_t channelNo = getChannelNumber();
-  if (newChannelNo >= 0 && newChannelNo <= 255) {
-    channelNo = newChannelNo;
-  }
-  if (initialConfig && !initDone) {
-    initialConfig->BinarySensorChannelNo = channelNo;
-  }
+  const int16_t number = newChannelNo == getChannelNumber() ? -1 : newChannelNo;
+  if (number < -1 || number >= 255) return false;
+  if (initDone && number >= 0 && !isChannelBinarySensor(number)) return false;
+  auto replacement = config.BinarySensor;
+  if (!config.setLocalReference(&replacement, number, referenceIdentity()))
+    return false;
+  if (initialConfig && !initDone &&
+      !initialConfig->setLocalReference(&initialConfig->BinarySensor, number,
+                                       referenceIdentity())) return false;
   if (!initDone) {
-    config.BinarySensorChannelNo = channelNo;
+    config.BinarySensor = replacement;
+    refreshMainDependency();
+    rememberReadonlyLocalReferences();
     defaultBinarySensor = newChannelNo;
     return true;
   }
-  if (newChannelNo == -1 || newChannelNo == getChannelNumber() ||
-      isChannelBinarySensor(newChannelNo)) {
-    if (config.BinarySensorChannelNo != channelNo) {
-      config.BinarySensorChannelNo = channelNo;
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
+  if (memcmp(&replacement, &config.BinarySensor, sizeof(replacement)) == 0)
     return true;
-  }
-  return false;
+  config.BinarySensor = replacement;
+  refreshMainDependency();
+  rememberReadonlyLocalReferences();
+  saveConfig(true);
+  return true;
 }
 
 int16_t HvacBase::getBinarySensorChannelNo() const {
-  if (config.BinarySensorChannelNo == getChannelNumber()) {
-    return -1;
-  }
-  return config.BinarySensorChannelNo;
+  return localNumber(config.reference(config.BinarySensor));
 }
 
 bool HvacBase::isWeelkySchedulManualOverrideMode() const {
@@ -5055,28 +4960,20 @@ void HvacBase::changeTemperatureSetpointsBy(int16_t tHeat, int16_t tCool) {
   switch (function) {
     case SUPLA_CHANNELFNC_HVAC_THERMOSTAT: {
       if (isHeatingSubfunction()) {
-        applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET,
-                                newHeat,
-                                INT16_MIN);
+        applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET, newHeat, INT16_MIN);
       }
       if (isCoolingSubfunction()) {
-        applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET,
-                                INT16_MIN,
-                                newCool);
+        applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET, INT16_MIN, newCool);
       }
       break;
     }
     case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL:
     case SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER: {
-      applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET,
-                              newHeat,
-                              INT16_MIN);
+      applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET, newHeat, INT16_MIN);
       break;
     }
     case SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL: {
-      applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET,
-                              newHeat,
-                              newCool);
+      applyNewRuntimeSettings(SUPLA_HVAC_MODE_NOT_SET, newHeat, newCool);
       break;
     }
   }
@@ -5102,9 +4999,9 @@ bool HvacBase::fixTempearturesConfig() {
           if (!setTemperatureAuxMinSetpoint(tAuxSetpointMax - tOffsetMin) &&
               !setTemperatureAuxMaxSetpoint(tAuxSetpointMin + tOffsetMin)) {
             clearTemperatureInStruct(&config.Temperatures,
-                TEMPERATURE_AUX_MIN_SETPOINT);
+                                     TEMPERATURE_AUX_MIN_SETPOINT);
             clearTemperatureInStruct(&config.Temperatures,
-                TEMPERATURE_AUX_MAX_SETPOINT);
+                                     TEMPERATURE_AUX_MAX_SETPOINT);
             setTemperatureAuxMinSetpoint(getTemperatureAuxMin());
             setTemperatureAuxMaxSetpoint(getTemperatureAuxMax());
             result = true;
@@ -5127,9 +5024,9 @@ bool HvacBase::fixTempearturesConfig() {
         if (!setTemperatureFreezeProtection(tOverheat - tOffsetMin) &&
             !setTemperatureHeatProtection(tAntiFreeze + tOffsetMin)) {
           clearTemperatureInStruct(&config.Temperatures,
-              TEMPERATURE_FREEZE_PROTECTION);
+                                   TEMPERATURE_FREEZE_PROTECTION);
           clearTemperatureInStruct(&config.Temperatures,
-              TEMPERATURE_HEAT_PROTECTION);
+                                   TEMPERATURE_HEAT_PROTECTION);
           setTemperatureFreezeProtection(getTemperatureMainMin());
           setTemperatureHeatProtection(getTemperatureMainMax());
           result = true;
@@ -5179,12 +5076,12 @@ void HvacBase::updateTimerValue() {
       countdownTimerEnds,
       now);
 
-  for (auto proto = Supla::Protocol::ProtocolLayer::first();
-      proto != nullptr; proto = proto->next()) {
+  for (auto proto = Supla::Protocol::ProtocolLayer::first(); proto != nullptr;
+       proto = proto->next()) {
     proto->sendRemainingTimeValue(
         getChannelNumber(),
         remainingTimeS,
-        reinterpret_cast<unsigned char*>(&lastWorkingMode),
+        reinterpret_cast<unsigned char *>(&lastWorkingMode),
         senderId,
         true);
   }
@@ -5237,10 +5134,10 @@ void HvacBase::allowWrapAroundTemperatureSetpoints() {
 
 void HvacBase::enableInitialConfig() {
   if (initialConfig == nullptr) {
-    initialConfig = new TChannelConfig_HVAC;
+    initialConfig = new HvacConfiguration;
   }
   if (initialConfig != nullptr) {
-    memset(initialConfig, 0, sizeof(TChannelConfig_HVAC));
+    *initialConfig = {};
     setTemperatureInStruct(&initialConfig->Temperatures,
                            TEMPERATURE_ROOM_MIN,
                            getDefaultTemperatureRoomMin());
@@ -5248,27 +5145,33 @@ void HvacBase::enableInitialConfig() {
                            TEMPERATURE_ROOM_MAX,
                            getDefaultTemperatureRoomMax());
 
-    initialConfig->MainThermometerChannelNo = defaultMainThermometer;
-    initialConfig->AuxThermometerChannelNo = defaultAuxThermometer;
-    initialConfig->BinarySensorChannelNo = defaultBinarySensor;
+    initialConfig->setLocalReference(
+        &initialConfig->MainThermometer,
+        defaultMainThermometer == getChannelNumber() ? -1
+                                                     : defaultMainThermometer);
+    initialConfig->setLocalReference(&initialConfig->AuxThermometer,
+                                     defaultAuxThermometer == getChannelNumber()
+                                         ? -1
+                                         : defaultAuxThermometer);
+    initialConfig->setLocalReference(&initialConfig->BinarySensor,
+        defaultBinarySensor == getChannelNumber() ? -1 : defaultBinarySensor);
     if (defaultPumpSwitch >= 0) {
-      initialConfig->PumpSwitchChannelNo = defaultPumpSwitch;
-      if (defaultPumpSwitch != getChannelNumber()) {
-        initialConfig->PumpSwitchIsSet = 1;
-      }
+      initialConfig->setLocalReference(&initialConfig->PumpSwitch,
+        defaultPumpSwitch == getChannelNumber() ? -1 : defaultPumpSwitch);
     }
     if (defaultHeatOrColdSourceSwitch >= 0) {
-      initialConfig->HeatOrColdSourceSwitchChannelNo =
-        defaultHeatOrColdSourceSwitch;
-      if (defaultHeatOrColdSourceSwitch != getChannelNumber()) {
-        initialConfig->HeatOrColdSourceSwitchIsSet = 1;
-      }
+      initialConfig->setLocalReference(
+          &initialConfig->HeatOrColdSourceSwitch,
+          defaultHeatOrColdSourceSwitch == getChannelNumber()
+              ? -1
+              : defaultHeatOrColdSourceSwitch);
     }
     if (defaultMasterThermostat >= 0) {
-      initialConfig->MasterThermostatChannelNo = defaultMasterThermostat;
-      if (defaultMasterThermostat != getChannelNumber()) {
-        initialConfig->MasterThermostatIsSet = 1;
-      }
+      initialConfig->setLocalReference(
+          &initialConfig->MasterThermostat,
+          defaultMasterThermostat == getChannelNumber()
+              ? -1
+              : defaultMasterThermostat);
     }
   }
 }
@@ -5444,6 +5347,8 @@ void HvacBase::updateChannelState() {
 
 // returns true if readonly params were modified and fixed
 bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
+  const auto current =
+      config.localWire(referenceIdentity(), getChannelNumber());
   if (hvacConfig == nullptr) {
     return false;
   }
@@ -5455,92 +5360,94 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
   };
 
   if (parameterFlags.MainThermometerChannelNoReadonly) {
-    if (config.MainThermometerChannelNo !=
+    if (current.MainThermometerChannelNo !=
         hvacConfig->MainThermometerChannelNo) {
       SUPLA_LOG_DEBUG(
           "HVAC[%d] MainThermometerChannelNo change from %d to %d not allowed "
           "(readonly)",
           getChannelNumber(),
-          config.MainThermometerChannelNo,
+          current.MainThermometerChannelNo,
           hvacConfig->MainThermometerChannelNo);
-      hvacConfig->MainThermometerChannelNo = config.MainThermometerChannelNo;
+      hvacConfig->MainThermometerChannelNo =
+          current.MainThermometerChannelNo;
       readonlyViolation = true;
     }
   }
 
   if (parameterFlags.AuxThermometerChannelNoReadonly) {
-    if (config.AuxThermometerChannelNo !=
+    if (current.AuxThermometerChannelNo !=
         hvacConfig->AuxThermometerChannelNo) {
       SUPLA_LOG_DEBUG(
           "HVAC[%d] AuxThermometerChannelNo change from %d to %d not allowed "
           "(readonly)",
           getChannelNumber(),
-          config.AuxThermometerChannelNo,
+          current.AuxThermometerChannelNo,
           hvacConfig->AuxThermometerChannelNo);
-      hvacConfig->AuxThermometerChannelNo = config.AuxThermometerChannelNo;
+      hvacConfig->AuxThermometerChannelNo = current.AuxThermometerChannelNo;
       readonlyViolation = true;
     }
   }
 
   if (parameterFlags.BinarySensorChannelNoReadonly) {
-    if (config.BinarySensorChannelNo != hvacConfig->BinarySensorChannelNo) {
+    if (current.BinarySensorChannelNo != hvacConfig->BinarySensorChannelNo) {
       SUPLA_LOG_DEBUG(
           "HVAC[%d] BinarySensorChannelNo change from %d to %d not allowed "
           "(readonly)",
           getChannelNumber(),
-          config.BinarySensorChannelNo,
+          current.BinarySensorChannelNo,
           hvacConfig->BinarySensorChannelNo);
-      hvacConfig->BinarySensorChannelNo = config.BinarySensorChannelNo;
+      hvacConfig->BinarySensorChannelNo = current.BinarySensorChannelNo;
       readonlyViolation = true;
     }
   }
 
   if (parameterFlags.PumpSwitchReadonly) {
-    if (config.PumpSwitchChannelNo != hvacConfig->PumpSwitchChannelNo ||
-        config.PumpSwitchIsSet != hvacConfig->PumpSwitchIsSet) {
+    if (current.PumpSwitchChannelNo != hvacConfig->PumpSwitchChannelNo ||
+        current.PumpSwitchIsSet != hvacConfig->PumpSwitchIsSet) {
       SUPLA_LOG_DEBUG(
           "HVAC[%d] PumpSwitch change from %d to %d not allowed (readonly)",
           getChannelNumber(),
-          config.PumpSwitchChannelNo,
+          current.PumpSwitchChannelNo,
           hvacConfig->PumpSwitchChannelNo);
-      hvacConfig->PumpSwitchChannelNo = config.PumpSwitchChannelNo;
-      hvacConfig->PumpSwitchIsSet = config.PumpSwitchIsSet;
+      hvacConfig->PumpSwitchChannelNo = current.PumpSwitchChannelNo;
+      hvacConfig->PumpSwitchIsSet = current.PumpSwitchIsSet;
       readonlyViolation = true;
     }
   }
 
   if (parameterFlags.HeatOrColdSourceSwitchReadonly) {
-    if (config.HeatOrColdSourceSwitchChannelNo !=
+    if (current.HeatOrColdSourceSwitchChannelNo !=
             hvacConfig->HeatOrColdSourceSwitchChannelNo ||
-        config.HeatOrColdSourceSwitchIsSet !=
+        current.HeatOrColdSourceSwitchIsSet !=
             hvacConfig->HeatOrColdSourceSwitchIsSet) {
       SUPLA_LOG_DEBUG(
           "HVAC[%d] HeatOrColdSourceSwitch change from %d to %d not allowed "
           "(readonly)",
           getChannelNumber(),
-          config.HeatOrColdSourceSwitchChannelNo,
+          current.HeatOrColdSourceSwitchChannelNo,
           hvacConfig->HeatOrColdSourceSwitchChannelNo);
       hvacConfig->HeatOrColdSourceSwitchChannelNo =
-          config.HeatOrColdSourceSwitchChannelNo;
+          current.HeatOrColdSourceSwitchChannelNo;
       hvacConfig->HeatOrColdSourceSwitchIsSet =
-          config.HeatOrColdSourceSwitchIsSet;
+          current.HeatOrColdSourceSwitchIsSet;
       readonlyViolation = true;
     }
   }
 
   if (parameterFlags.MasterThermostatChannelNoReadonly) {
-    if (config.MasterThermostatChannelNo !=
-        hvacConfig->MasterThermostatChannelNo ||
-        config.MasterThermostatIsSet != hvacConfig->MasterThermostatIsSet) {
+    if (current.MasterThermostatChannelNo !=
+            hvacConfig->MasterThermostatChannelNo ||
+        current.MasterThermostatIsSet != hvacConfig->MasterThermostatIsSet) {
       SUPLA_LOG_DEBUG(
           "HVAC[%d] MasterThermostatChannelNo change from %d to %d not "
           "allowed "
           "(readonly)",
           getChannelNumber(),
-          config.MasterThermostatChannelNo,
+          current.MasterThermostatChannelNo,
           hvacConfig->MasterThermostatChannelNo);
-      hvacConfig->MasterThermostatChannelNo = config.MasterThermostatChannelNo;
-      hvacConfig->MasterThermostatIsSet = config.MasterThermostatIsSet;
+      hvacConfig->MasterThermostatChannelNo =
+          current.MasterThermostatChannelNo;
+      hvacConfig->MasterThermostatIsSet = current.MasterThermostatIsSet;
       readonlyViolation = true;
     }
   }
@@ -5748,8 +5655,7 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
         getChannelNumber(),
         config.LocalUILockingCapabilities,
         hvacConfig->LocalUILockingCapabilities);
-    hvacConfig->LocalUILockingCapabilities =
-        config.LocalUILockingCapabilities;
+    hvacConfig->LocalUILockingCapabilities = config.LocalUILockingCapabilities;
     readonlyViolation = true;
   }
 
@@ -5793,7 +5699,7 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
         getChannelNumber(),
         currentFlagsHex,
         expectedFlagsHex);
-    config.ParameterFlags = parameterFlags;
+    hvacConfig->ParameterFlags = parameterFlags;
     readonlyViolation = true;
   }
 
@@ -5801,9 +5707,9 @@ bool HvacBase::fixReadonlyParameters(TChannelConfig_HVAC *hvacConfig) {
 }
 
 bool HvacBase::fixReadonlyTemperature(int32_t temperatureIndex,
-                              THVACTemperatureCfg *newTemps) {
-  auto currentTemperature = getTemperatureFromStruct(&config.Temperatures,
-      temperatureIndex);
+                                      THVACTemperatureCfg *newTemps) {
+  auto currentTemperature =
+      getTemperatureFromStruct(&config.Temperatures, temperatureIndex);
   auto newTemperature = getTemperatureFromStruct(newTemps, temperatureIndex);
   if (currentTemperature != newTemperature) {
     SUPLA_LOG_DEBUG(
@@ -5855,185 +5761,113 @@ int32_t HvacBase::getRemainingCountDownTimeSec() const {
 }
 
 bool HvacBase::setPumpSwitchChannelNo(int16_t newChannelNo) {
-  uint8_t channelNo = getChannelNumber();
-  if (newChannelNo >= 0 && newChannelNo <= 255) {
-    channelNo = newChannelNo;
-  }
-  if (initialConfig && !initDone) {
-    initialConfig->PumpSwitchChannelNo = channelNo;
-    if (newChannelNo == -1 || channelNo == getChannelNumber()) {
-      initialConfig->PumpSwitchIsSet = 0;
-    } else {
-      initialConfig->PumpSwitchIsSet = 1;
-    }
-  }
+  const int16_t number = newChannelNo == getChannelNumber() ? -1 : newChannelNo;
+  if (number < -1 || number >= 255) return false;
+  if (initDone && number >= 0 && !isChannelRelay(number)) return false;
+  auto replacement = config.PumpSwitch;
+  if (!config.setLocalReference(&replacement, number, referenceIdentity()))
+    return false;
+  if (initialConfig && !initDone &&
+      !initialConfig->setLocalReference(&initialConfig->PumpSwitch, number,
+                                       referenceIdentity())) return false;
   if (!initDone) {
-    config.PumpSwitchChannelNo = channelNo;
-    config.PumpSwitchIsSet =
-        newChannelNo == -1 || channelNo == getChannelNumber() ? 0 : 1;
+    config.PumpSwitch = replacement;
+    rememberReadonlyLocalReferences();
     defaultPumpSwitch = newChannelNo;
     return true;
   }
-
-  if (newChannelNo == -1 || newChannelNo == getChannelNumber()) {
-    if (config.PumpSwitchChannelNo != channelNo ||
-        config.PumpSwitchIsSet != 0) {
-      unregisterInAggregator(config.PumpSwitchChannelNo);
-      registeredInRelayHvacAggregator = false;
-      config.PumpSwitchChannelNo = channelNo;
-      config.PumpSwitchIsSet = 0;
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
+  if (memcmp(&replacement, &config.PumpSwitch, sizeof(replacement)) == 0)
     return true;
-  }
-
-  if (!isChannelRelay(newChannelNo)) {
-    return false;
-  }
-
-  if (config.PumpSwitchChannelNo != channelNo ||
-      config.PumpSwitchIsSet == 0) {
-    unregisterInAggregator(config.PumpSwitchChannelNo);
-    registeredInRelayHvacAggregator = false;
-    config.PumpSwitchChannelNo = channelNo;
-    config.PumpSwitchIsSet = 1;
-    registerInAggregator(channelNo);
-    channelConfigChangedOffline = 1;
-    saveConfig();
-  }
+  unregisterInAggregator(getPumpSwitchChannelNo());
+  registeredInRelayHvacAggregator = false;
+  config.PumpSwitch = replacement;
+  rememberReadonlyLocalReferences();
+  if (number >= 0) registerInAggregator(number);
+  saveConfig(true);
   return true;
 }
 
 int16_t HvacBase::getPumpSwitchChannelNo() const {
-  if (config.PumpSwitchIsSet == 0) {
-    return -1;
-  }
-  return config.PumpSwitchChannelNo;
+  return localNumber(config.reference(config.PumpSwitch));
 }
 
 bool HvacBase::isPumpSwitchSet() const {
-  return config.PumpSwitchIsSet != 0;
+  return (config.reference(config.PumpSwitch).kind !=
+          ChannelReferenceKind::NONE) != 0;
 }
 
 bool HvacBase::setHeatOrColdSourceSwitchChannelNo(int16_t newChannelNo) {
-  uint8_t channelNo = getChannelNumber();
-  if (newChannelNo >= 0 && newChannelNo <= 255) {
-    channelNo = newChannelNo;
-  }
-  if (initialConfig && !initDone) {
-    initialConfig->HeatOrColdSourceSwitchChannelNo = channelNo;
-    if (newChannelNo == -1 || channelNo == getChannelNumber()) {
-      initialConfig->HeatOrColdSourceSwitchIsSet = 0;
-    } else {
-      initialConfig->HeatOrColdSourceSwitchIsSet = 1;
-    }
-  }
+  const int16_t number = newChannelNo == getChannelNumber() ? -1 : newChannelNo;
+  if (number < -1 || number >= 255) return false;
+  if (initDone && number >= 0 && !isChannelRelay(number)) return false;
+  auto replacement = config.HeatOrColdSourceSwitch;
+  if (!config.setLocalReference(&replacement, number, referenceIdentity()))
+    return false;
+  if (initialConfig && !initDone &&
+      !initialConfig->setLocalReference(&initialConfig->HeatOrColdSourceSwitch,
+                                        number, referenceIdentity()))
+    return false;
   if (!initDone) {
-    config.HeatOrColdSourceSwitchChannelNo = channelNo;
-    config.HeatOrColdSourceSwitchIsSet =
-        newChannelNo == -1 || channelNo == getChannelNumber() ? 0 : 1;
+    config.HeatOrColdSourceSwitch = replacement;
+    rememberReadonlyLocalReferences();
     defaultHeatOrColdSourceSwitch = newChannelNo;
     return true;
   }
-
-  if (newChannelNo == -1 || newChannelNo == getChannelNumber()) {
-    if (config.HeatOrColdSourceSwitchChannelNo != channelNo ||
-        config.HeatOrColdSourceSwitchIsSet != 0) {
-      unregisterInAggregator(config.HeatOrColdSourceSwitchChannelNo);
-      registeredInRelayHvacAggregator = false;
-      config.HeatOrColdSourceSwitchChannelNo = channelNo;
-      config.HeatOrColdSourceSwitchIsSet = 0;
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
+  if (memcmp(&replacement, &config.HeatOrColdSourceSwitch,
+             sizeof(replacement)) == 0)
     return true;
-  }
-
-  if (!isChannelRelay(newChannelNo)) {
-    return false;
-  }
-
-  if (config.HeatOrColdSourceSwitchChannelNo != channelNo ||
-      config.HeatOrColdSourceSwitchIsSet == 0) {
-    unregisterInAggregator(config.HeatOrColdSourceSwitchChannelNo);
-    registeredInRelayHvacAggregator = false;
-    config.HeatOrColdSourceSwitchChannelNo = channelNo;
-    config.HeatOrColdSourceSwitchIsSet = 1;
-    registerInAggregator(channelNo);
-    channelConfigChangedOffline = 1;
-    saveConfig();
-  }
+  unregisterInAggregator(getHeatOrColdSourceSwitchChannelNo());
+  registeredInRelayHvacAggregator = false;
+  config.HeatOrColdSourceSwitch = replacement;
+  rememberReadonlyLocalReferences();
+  if (number >= 0) registerInAggregator(number);
+  saveConfig(true);
   return true;
 }
 
 int16_t HvacBase::getHeatOrColdSourceSwitchChannelNo() const {
-  if (config.HeatOrColdSourceSwitchIsSet == 0) {
-    return -1;
-  }
-  return config.HeatOrColdSourceSwitchChannelNo;
+  return localNumber(config.reference(config.HeatOrColdSourceSwitch));
 }
 
 bool HvacBase::isHeatOrColdSourceSwitchSet() const {
-  return config.HeatOrColdSourceSwitchIsSet != 0;
+  return (config.reference(config.HeatOrColdSourceSwitch).kind !=
+          ChannelReferenceKind::NONE) != 0;
 }
 
 bool HvacBase::setMasterThermostatChannelNo(int16_t newChannelNo) {
-  uint8_t channelNo = getChannelNumber();
-  if (newChannelNo >= 0 && newChannelNo <= 255) {
-    channelNo = newChannelNo;
-  }
-  if (initialConfig && !initDone) {
-    initialConfig->MasterThermostatChannelNo = channelNo;
-    if (newChannelNo == -1 || channelNo == getChannelNumber()) {
-      initialConfig->MasterThermostatIsSet = 0;
-    } else {
-      initialConfig->MasterThermostatIsSet = 1;
-    }
-  }
+  const int16_t number = newChannelNo == getChannelNumber() ? -1 : newChannelNo;
+  if (number < -1 || number >= 255) return false;
+  if (initDone && number >= 0 && !isChannelHvac(number)) return false;
+  auto replacement = config.MasterThermostat;
+  if (!config.setLocalReference(&replacement, number, referenceIdentity()))
+    return false;
+  if (initialConfig && !initDone &&
+      !initialConfig->setLocalReference(&initialConfig->MasterThermostat,
+                                        number, referenceIdentity()))
+    return false;
   if (!initDone) {
-    config.MasterThermostatChannelNo = channelNo;
-    config.MasterThermostatIsSet =
-        newChannelNo == -1 || channelNo == getChannelNumber() ? 0 : 1;
+    config.MasterThermostat = replacement;
+    refreshMainDependency();
+    rememberReadonlyLocalReferences();
     defaultMasterThermostat = newChannelNo;
     return true;
   }
-
-  if (newChannelNo != -1 && newChannelNo != getChannelNumber() &&
-      !isChannelHvac(newChannelNo)) {
-    return false;
-  }
-
-  if (newChannelNo == -1 || newChannelNo == getChannelNumber()) {
-    if (config.MasterThermostatChannelNo != channelNo ||
-        config.MasterThermostatIsSet != 0) {
-      config.MasterThermostatChannelNo = channelNo;
-      config.MasterThermostatIsSet = 0;
-      channelConfigChangedOffline = 1;
-      saveConfig();
-    }
+  if (memcmp(&replacement, &config.MasterThermostat, sizeof(replacement)) == 0)
     return true;
-  }
-
-  if (config.MasterThermostatChannelNo != channelNo ||
-      config.MasterThermostatIsSet != 1) {
-    config.MasterThermostatChannelNo = channelNo;
-    config.MasterThermostatIsSet = 1;
-    channelConfigChangedOffline = 1;
-    saveConfig();
-  }
+  config.MasterThermostat = replacement;
+  refreshMainDependency();
+  rememberReadonlyLocalReferences();
+  saveConfig(true);
   return true;
 }
 
 int16_t HvacBase::getMasterThermostatChannelNo() const {
-  if (config.MasterThermostatIsSet == 0) {
-    return -1;
-  }
-  return config.MasterThermostatChannelNo;
+  return localNumber(config.reference(config.MasterThermostat));
 }
 
 bool HvacBase::isMasterThermostatSet() const {
-  return config.MasterThermostatIsSet != 0;
+  return (config.reference(config.MasterThermostat).kind !=
+          ChannelReferenceKind::NONE) != 0;
 }
 
 void HvacBase::clearPumpSwitchChannelNo() {
@@ -6056,8 +5890,7 @@ bool HvacBase::ignoreAggregatorForRelay(int32_t relayChannelNumber) const {
     return false;
   }
   if (defaultChannelsFlags & HVAC_BASE_FLAG_IGNORE_DEFAULT_PUMP &&
-      defaultPumpSwitch >= 0 &&
-      relayChannelNumber == defaultPumpSwitch) {
+      defaultPumpSwitch >= 0 && relayChannelNumber == defaultPumpSwitch) {
     return true;
   }
   if (defaultChannelsFlags & HVAC_BASE_FLAG_IGNORE_DEFAULT_HEAT_OR_COLD &&
@@ -6108,11 +5941,20 @@ void HvacBase::unregisterInAggregator(int16_t channelNo) {
 
 void HvacBase::purgeConfig() {
   Supla::ElementWithChannelActions::purgeConfig();
+  auto *configHandler = weeklyScheduleComponents.getConfigHandler();
+  if (configHandler) {
+    configHandler->purgeConfig();
+  }
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg) {
     return;
   }
   char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+  generateKey(key, "hvac_cfg2");
+  cfg->eraseKey(key);
+#ifndef ARDUINO_ARCH_AVR
+  serverNoneProjection = {};
+#endif
   generateKey(key, Supla::ConfigTag::HvacCfgTag);
   cfg->eraseKey(key);
   generateKey(key, Supla::ConfigTag::HvacWeeklyCfgTag);
@@ -6121,14 +5963,12 @@ void HvacBase::purgeConfig() {
   cfg->eraseKey(key);
 }
 
-
 void HvacBase::addLocalUILockCapability(enum LocalUILock capability) {
   config.LocalUILockingCapabilities |= static_cast<uint8_t>(capability);
 }
 
 void HvacBase::removeLocalUILockCapability(enum LocalUILock capability) {
-  config.LocalUILockingCapabilities &=
-      ~static_cast<uint8_t>(capability);
+  config.LocalUILockingCapabilities &= ~static_cast<uint8_t>(capability);
 }
 
 bool HvacBase::isLocalUILockCapabilitySupported(
@@ -6144,17 +5984,15 @@ bool HvacBase::isLocalUILockCapabilitySupported(
 
 bool HvacBase::setLocalUILock(enum LocalUILock lock) {
   if (!isLocalUILockCapabilitySupported(lock)) {
-    SUPLA_LOG_WARNING("HVAC[%d]: LocalUILock 0x%X not supported",
-                      getChannelNumber(),
-                      lock);
+    SUPLA_LOG_WARNING(
+        "HVAC[%d]: LocalUILock 0x%X not supported", getChannelNumber(), lock);
     return false;
   }
 
   if (lock != getLocalUILock()) {
     config.LocalUILock = static_cast<uint8_t>(lock);
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
   return true;
@@ -6179,8 +6017,7 @@ void HvacBase::setLocalUILockTemperatureMin(int16_t min) {
   }
   config.MinAllowedTemperatureSetpointFromLocalUI = min;
   if (initDone) {
-    channelConfigChangedOffline = 1;
-    saveConfig();
+    saveConfig(true);
   }
 }
 
@@ -6214,8 +6051,7 @@ void HvacBase::setLocalUILockTemperatureMax(int16_t max) {
 
   config.MaxAllowedTemperatureSetpointFromLocalUI = max;
   if (initDone) {
-    channelConfigChangedOffline = 1;
-    saveConfig();
+    saveConfig(true);
   }
 }
 
@@ -6281,8 +6117,7 @@ void HvacBase::setTemperatureControlType(uint8_t type) {
     config.TemperatureControlType = type;
     fixTemperatureSetpoints();
     if (initDone) {
-      channelConfigChangedOffline = 1;
-      saveConfig();
+      saveConfig(true);
     }
   }
 }
@@ -6335,4 +6170,206 @@ int16_t HvacBase::getClosestValidTemperature(int16_t temperature) const {
 
 bool HvacBase::isHvacFlagForcedOffBySensor() const {
   return channel.isHvacFlagForcedOffBySensor();
+}
+
+const Supla::Device::ServerIdentity *HvacBase::referenceIdentity() const {
+#ifndef ARDUINO_ARCH_AVR
+  return Supla::Device::ServerIdentity::current();
+#else
+  return nullptr;
+#endif
+}
+
+int16_t HvacBase::localNumber(const ChannelReference &reference) const {
+  if (reference.kind == ChannelReferenceKind::LOCAL_CHANNEL_NUMBER) {
+    return reference.id;
+  }
+  const auto resolved = resolveChannelReference(reference, referenceIdentity());
+  return resolved.channel ? resolved.channel->getChannelNumber()
+                          : -1;
+}
+
+void HvacBase::rememberReadonlyLocalReferences() {
+  const HvacReferenceValue *values[] = {
+      &config.MainThermometer, &config.AuxThermometer, &config.BinarySensor,
+      &config.MasterThermostat, &config.PumpSwitch,
+      &config.HeatOrColdSourceSwitch};
+  const bool readonly[] = {parameterFlags.MainThermometerChannelNoReadonly != 0,
+      parameterFlags.AuxThermometerChannelNoReadonly != 0,
+      parameterFlags.BinarySensorChannelNoReadonly != 0,
+      parameterFlags.MasterThermostatChannelNoReadonly != 0,
+      parameterFlags.PumpSwitchReadonly != 0,
+      parameterFlags.HeatOrColdSourceSwitchReadonly != 0};
+  for (int i = 0; i < 6; ++i) {
+    const auto ref = config.reference(*values[i]);
+    if (!readonly[i] || ref.kind == ChannelReferenceKind::NONE) {
+      readonlyLocalChannels[i] = 0xff;
+    } else if (ref.kind == ChannelReferenceKind::LOCAL_CHANNEL_NUMBER) {
+      readonlyLocalChannels[i] = ref.id;
+    } else {
+#ifndef ARDUINO_ARCH_AVR
+      auto identity = referenceIdentity();
+      // The accepted map may have changed already. Retain only a binding
+      // proven before the transition, without resolving an old ID in the new
+      // map or guessing that a remote ID identifies a firmware-local channel.
+      if (identity && identity->identityTransition()) continue;
+#endif
+      const auto local = localNumber(ref);
+      readonlyLocalChannels[i] = local >= 0 ? local : 0xff;
+    }
+  }
+}
+
+bool HvacBase::applyFirmwareConfiguration(HvacConfiguration *candidate) {
+  rememberReadonlyLocalReferences();
+  auto wire = candidate->localWire(referenceIdentity(), getChannelNumber());
+  const uint8_t before[] = {wire.MainThermometerChannelNo,
+      wire.AuxThermometerChannelNo, wire.BinarySensorChannelNo,
+      wire.MasterThermostatChannelNo, wire.PumpSwitchChannelNo,
+      wire.HeatOrColdSourceSwitchChannelNo};
+  const bool beforeSet[] = {true, true, true, wire.MasterThermostatIsSet != 0,
+      wire.PumpSwitchIsSet != 0, wire.HeatOrColdSourceSwitchIsSet != 0};
+  fixReadonlyParameters(&wire);
+  applyAdditionalValidation(&wire);
+  const uint8_t after[] = {wire.MainThermometerChannelNo,
+      wire.AuxThermometerChannelNo, wire.BinarySensorChannelNo,
+      wire.MasterThermostatChannelNo, wire.PumpSwitchChannelNo,
+      wire.HeatOrColdSourceSwitchChannelNo};
+  const bool afterSet[] = {after[0] != getChannelNumber(),
+      after[1] != getChannelNumber(), after[2] != getChannelNumber(),
+      wire.MasterThermostatIsSet != 0, wire.PumpSwitchIsSet != 0,
+      wire.HeatOrColdSourceSwitchIsSet != 0};
+  HvacReferenceValue *references[] = {
+      &candidate->MainThermometer, &candidate->AuxThermometer,
+      &candidate->BinarySensor, &candidate->MasterThermostat,
+      &candidate->PumpSwitch, &candidate->HeatOrColdSourceSwitch};
+  const HvacReferenceValue *firmware[] = {
+      &config.MainThermometer, &config.AuxThermometer, &config.BinarySensor,
+      &config.MasterThermostat, &config.PumpSwitch,
+      &config.HeatOrColdSourceSwitch};
+  const bool readonly[] = {parameterFlags.MainThermometerChannelNoReadonly != 0,
+      parameterFlags.AuxThermometerChannelNoReadonly != 0,
+      parameterFlags.BinarySensorChannelNoReadonly != 0,
+      parameterFlags.MasterThermostatChannelNoReadonly != 0,
+      parameterFlags.PumpSwitchReadonly != 0,
+      parameterFlags.HeatOrColdSourceSwitchReadonly != 0};
+  const auto assign = [this, candidate](HvacReferenceValue *value,
+                                        ChannelReference ref) {
+#ifndef ARDUINO_ARCH_AVR
+    const auto identity = referenceIdentity();
+    if (candidate->referenceNamespace ==
+            HvacReferenceNamespace::SERVER_CHANNEL_ID &&
+        ref.kind == ChannelReferenceKind::LOCAL_CHANNEL_NUMBER && identity &&
+        identity->identityTransition()) {
+      // An authoritative sync may encode firmware-local references using the
+      // accepted map. Runtime resolution and local setters remain barred.
+      auto local = Channel::GetByChannelNumber(ref.id);
+      if (!identity->identityAvailable() ||
+          !identity->registrationContextValid() || !local ||
+          !local->getServerChannelId()) return false;
+      ref = ChannelReference::server(local->getServerChannelId());
+    }
+#endif
+    return candidate->setReference(value, ref, referenceIdentity());
+  };
+  for (int i = 0; i < 6; ++i) {
+    if (readonly[i]) {
+      const auto ref = readonlyLocalChannels[i] != 0xff
+          ? ChannelReference::local(readonlyLocalChannels[i])
+          : config.reference(*firmware[i]);
+      if (!assign(references[i], ref)) return false;
+    } else if (before[i] != after[i] ||
+               (i >= 3 && beforeSet[i] != afterSet[i])) {
+      if (!assign(references[i], afterSet[i] ? ChannelReference::local(after[i])
+                                           : ChannelReference{})) return false;
+    }
+  }
+  static_cast<HvacScalars &>(*candidate) =
+      HvacConfiguration::fromLegacy(wire, getChannelNumber());
+  return true;
+}
+
+bool HvacBase::persistConfiguration(const HvacConfiguration &candidate,
+                                   uint32_t function, int8_t serverNone) {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg || !candidate.validReferences()) return false;
+  char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+  generateKey(key, "hvac_cfg2");
+  auto record = storeHvacConfig(candidate, function);
+#ifndef ARDUINO_ARCH_AVR
+  record.serverNone = serverNoneProjection;
+  if (serverNone == 0) record.serverNone = {};
+  if (serverNone == 1) {
+    const auto identity = referenceIdentity();
+    if (!identity || !identity->identityAvailable() ||
+        !channel.getServerChannelId()) return false;
+    record.serverNone.rootEpoch = identity->rootEpoch();
+    record.serverNone.deviceId = identity->serverDeviceId();
+    record.serverNone.channelId = channel.getServerChannelId();
+  }
+#else
+  (void)serverNone;
+#endif
+  // Local setters retain the existing function API and staged save ordering.
+  // Authoritative Server acceptance explicitly includes both required keys.
+  const bool persisted = Supla::StorageDetail::persistCanonicalConfig(
+      key, record, &configurationPersistenceUncertain,
+      serverNone < 0 ? -1 : getChannelNumber());
+  if (!persisted) return false;
+#ifndef ARDUINO_ARCH_AVR
+  serverNoneProjection = record.serverNone;
+#endif
+  return true;
+}
+
+void HvacBase::cleanupLegacyConfig() {
+  legacyCleanupLastMs = millis();
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return;
+  char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+  generateKey(key, Supla::ConfigTag::HvacCfgTag);
+  const bool present = cfg->getBlobSize(key) >= 0;
+  legacyCleanupPending = legacyCleanupPending || present;
+  if (legacyCleanupPending && (!present || cfg->eraseKey(key)) &&
+      cfg->commit()) {
+    legacyCleanupPending = false;
+  }
+}
+
+#ifndef ARDUINO_ARCH_AVR
+Supla::Device::RemoteResourceManager *HvacBase::remoteManager() const {
+  for (auto layer = Supla::Protocol::ProtocolLayer::first(); layer;
+       layer = layer->next()) {
+    if (auto manager = layer->remoteResources()) return manager;
+  }
+  return nullptr;
+}
+#endif
+
+Supla::ChannelState HvacBase::dependencyState(ChannelReference reference,
+                                              uint8_t field) {
+  const uint32_t consumer = field == 0 ? getChannelNumber() + 1
+      : 0x10000 + (getChannelNumber() + 1) * 4 + field;
+  const auto resolved = resolveChannelReference(reference, referenceIdentity());
+  if (resolved.channel == getChannel()) {
+    releaseChannelConsumer(consumer);
+    return ChannelState();
+  }
+  return consumeChannelState(reference, consumer);
+}
+
+void HvacBase::refreshMainDependency() {
+  rememberReadonlyLocalReferences();
+  dependencyState(config.reference(config.MainThermometer), 0);
+  const auto auxType = getAuxThermometerType();
+  dependencyState(auxType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET ||
+                  auxType == SUPLA_HVAC_AUX_THERMOMETER_TYPE_DISABLED
+                      ? ChannelReference{} : config.reference(
+                          config.AuxThermometer), 1);
+  dependencyState(config.reference(config.BinarySensor), 2);
+  dependencyState(config.reference(config.MasterThermostat), 3);
+}
+
+Supla::ChannelState HvacBase::mainThermometerState() {
+  return dependencyState(config.reference(config.MainThermometer), 0);
 }

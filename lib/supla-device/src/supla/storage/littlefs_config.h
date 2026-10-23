@@ -14,11 +14,14 @@ namespace Supla {
 
 class LittleFsConfig : public KeyValue {
  public:
+  ConfigIterationResult forEachKey(const char *filter,
+      ConfigKeyCallback callback, void *context) override;
   explicit LittleFsConfig(int configMaxSize = SUPLA_LITTLEFS_CONFIG_BUF_SIZE);
   virtual ~LittleFsConfig();
   bool init() override;
-  void commit() override;
+  bool commit() override;
   void removeAll() override;
+  bool removeAllChecked() override;
 
   bool getCustomCA(char* result, int maxSize) override;
   int getCustomCASize() override;
@@ -34,7 +37,8 @@ class LittleFsConfig : public KeyValue {
 
  protected:
   int getBlobSize(const char* key) override;
-  bool initLittleFs();
+  bool initLittleFs(bool allowFormat = true);
+  bool verifyFile(const char* filename, const uint8_t* data, size_t size);
   int configMaxSize = SUPLA_LITTLEFS_CONFIG_BUF_SIZE;
 };
 };  // namespace Supla

@@ -3,6 +3,8 @@
 
 #include "channel.h"
 
+#include <supla/channels/channel_state.h>
+#include <supla/element.h>
 #include <supla/log_wrapper.h>
 #include <supla/protocol/protocol_layer.h>
 #include <supla-common/srpc.h>
@@ -11,6 +13,9 @@
 #include <supla/correction.h>
 #include <math.h>
 #include <supla/device/register_device.h>
+#ifndef ARDUINO_ARCH_AVR
+#include <supla/device/server_identity.h>
+#endif  // !ARDUINO_ARCH_AVR
 
 #include <string.h>
 
@@ -23,6 +28,24 @@ using Supla::Channel;
 
 Channel *Channel::firstPtr = nullptr;
 int Channel::startingChannelNumber = 0;
+
+namespace {
+
+void logRelayChannelValue(int channelNumber, const char *reason,
+                          const TRelayChannel_Value *relay) {
+  SUPLA_LOG_INFO(
+      "Channel[%d] relay %s: value=%u mode=%u flags=0x%04X "
+      "forced_on=%d forced_off=%d weekly=%d overcurrent_cutoff=%d",
+      channelNumber, reason, static_cast<unsigned char>(relay->hi),
+      relay->RelayMode, relay->flags,
+      relay->RelayMode == SUPLA_RELAY_MODE_FORCED_ON,
+      relay->RelayMode == SUPLA_RELAY_MODE_FORCED_OFF,
+      (relay->flags & SUPLA_RELAY_FLAG_WEEKLY_SCHEDULE_ENABLED) != 0,
+      (relay->flags & SUPLA_RELAY_FLAG_OVERCURRENT_RELAY_OFF) != 0);
+}
+
+}  // namespace
+
 
 #ifdef SUPLA_TEST
 // Method used in tests to restore default values for static members
@@ -38,6 +61,30 @@ void Supla::Channel::setStartingChannelNumber(int channelNumber) {
 
 int Supla::Channel::getStartingChannelNumber() {
   return startingChannelNumber;
+}
+
+uint32_t Channel::registrationChanges = 0;
+uint32_t Channel::identityChanges = 0;
+
+Supla::ChannelState Channel::channelState() {
+  return Supla::ChannelState(this);
+}
+bool Channel::setValue(const uint8_t input[8], uint32_t durationMs) {
+  if (!input) return false;
+  auto element = Supla::Element::getElementByChannelNumber(channelNumber);
+  if (!element) return false;
+  TSD_SuplaChannelNewValue command = {};
+  command.ChannelNumber = channelNumber;
+  command.DurationMS = durationMs;
+  memcpy(command.value, input, 8);
+  return element->handleRemoteNewValue(&command) > 0;
+}
+bool Channel::executeAction(uint32_t actionId, const uint8_t *params,
+                            size_t length) {
+  if (length > 16 || (length && !params)) return false;
+  auto element = Supla::Element::getElementByChannelNumber(channelNumber);
+  return element && element->handleRemoteAction(actionId, params, length) ==
+                        SUPLA_RESULTCODE_TRUE;
 }
 
 Channel::Channel(int number) {
@@ -68,7 +115,26 @@ Channel::Channel(int number) {
   setFlag(SUPLA_CHANNEL_FLAG_CHANNELSTATE);
 }
 
+bool Channel::prepareForRemoval() {
+#ifndef ARDUINO_ARCH_AVR
+  return Supla::Device::ServerIdentity::channelChanging(channelNumber);
+#else
+  return true;
+#endif
+}
+
 Channel::~Channel() {
+#ifndef ARDUINO_ARCH_AVR
+  if (!Supla::Device::ServerIdentity::channelChanging(channelNumber, true)) {
+    SUPLA_LOG_ERROR("Cannot persist removed SERVER Channel identity");
+  }
+#endif  // !ARDUINO_ARCH_AVR
+  ++registrationChanges;
+#ifndef ARDUINO_ARCH_AVR
+  if (serverChannelId) {
+    ++identityChanges;
+  }
+#endif
   Supla::RegisterDevice::removeChannel(channelNumber);
   if (initialCaption != nullptr) {
     delete[] initialCaption;
@@ -113,6 +179,14 @@ Channel *Channel::next() {
 }
 
 bool Channel::setChannelNumber(int newChannelNumber) {
+  return changeChannelNumber(newChannelNumber, false);
+}
+
+bool Channel::restoreChannelNumber(int newChannelNumber) {
+  return changeChannelNumber(newChannelNumber, true);
+}
+
+bool Channel::changeChannelNumber(int newChannelNumber, bool restore) {
   int oldChannelNumber = channelNumber;
 
   if (newChannelNumber < 0 || newChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
@@ -122,11 +196,30 @@ bool Channel::setChannelNumber(int newChannelNumber) {
   if (newChannelNumber == oldChannelNumber) {
     return true;
   }
+#ifndef ARDUINO_ARCH_AVR
+  if (!restore) {
+    auto conflict = GetByChannelNumber(newChannelNumber);
+    if (conflict && conflict != this && conflict->serverChannelId &&
+        !Supla::Device::ServerIdentity::channelChanging(newChannelNumber)) {
+      return false;
+    }
+    if (!Supla::Device::ServerIdentity::channelChanging(oldChannelNumber)) {
+      return false;
+    }
+  }
+#endif  // !ARDUINO_ARCH_AVR
+  ++registrationChanges;
+#ifndef ARDUINO_ARCH_AVR
+  if (serverChannelId) {
+    ++identityChanges;
+    serverChannelId = 0;
+  }
+#endif
   if (!Supla::RegisterDevice::isChannelNumberFree(newChannelNumber)) {
     channelNumber = -1;
     auto conflictChannel = GetByChannelNumber(newChannelNumber);
     if (conflictChannel) {
-      conflictChannel->setChannelNumber(oldChannelNumber);
+      conflictChannel->changeChannelNumber(oldChannelNumber, restore);
     }
   }
 
@@ -301,6 +394,10 @@ void Channel::setNewValue(
 bool Channel::setNewValue(const char *newValue) {
   if (memcmp(value, newValue, SUPLA_CHANNELVALUE_SIZE) != 0) {
     memcpy(value, newValue, SUPLA_CHANNELVALUE_SIZE);
+    if (channelType == ChannelType::RELAY) {
+      logRelayChannelValue(channelNumber, "value changed",
+          reinterpret_cast<const TRelayChannel_Value *>(value));
+    }
     setSendValue();
     return true;
   }
@@ -308,7 +405,11 @@ bool Channel::setNewValue(const char *newValue) {
 }
 
 void Channel::setType(uint32_t type) {
-  channelType = protoTypeToChannelType(type);
+  const auto replacement = protoTypeToChannelType(type);
+  if (channelType == replacement) return;
+  channelType = replacement;
+  for (auto p = Protocol::ProtocolLayer::first(); p; p = p->next())
+    p->sendChannelMetadataChanged(channelNumber);
 }
 
 void Channel::setDefault(uint32_t value) {
@@ -325,6 +426,8 @@ void Channel::setDefault(uint32_t value) {
 
   defaultFunction = value;
   runAction(ON_CHANNEL_FUNCTION_CHANGE);
+  for (auto p = Protocol::ProtocolLayer::first(); p; p = p->next())
+    p->sendChannelMetadataChanged(channelNumber);
 }
 
 void Channel::setDefaultFunction(uint32_t function) {
@@ -426,6 +529,10 @@ bool Channel::isStateInfoUpdateReady() const {
 
 void Channel::sendUpdate() {
   if (isValueUpdateReady()) {
+    if (channelType == ChannelType::RELAY) {
+      logRelayChannelValue(channelNumber, "sending update",
+          reinterpret_cast<const TRelayChannel_Value *>(value));
+    }
     clearSendValue();
     for (auto proto = Supla::Protocol::ProtocolLayer::first();
         proto != nullptr; proto = proto->next()) {
@@ -744,6 +851,18 @@ double Channel::getLastTemperature() {
 
 void Channel::setValidityTimeSec(uint32_t timeSec) {
   validityTimeSec = timeSec;
+}
+
+void Channel::setSupLanValidityTimeSec(uint32_t timeSec) {
+  if (supLanValidityTimeSec == timeSec) return;
+  supLanValidityTimeSec = timeSec;
+  // Existing metadata hook is D2D-only; do not mark the common value dirty.
+  for (auto p = Protocol::ProtocolLayer::first(); p; p = p->next())
+    p->sendChannelMetadataChanged(channelNumber);
+}
+
+uint32_t Channel::getSupLanValidityTimeSec() const {
+  return supLanValidityTimeSec;
 }
 
 void Channel::clearValue() {
@@ -2034,6 +2153,7 @@ void Channel::setRelayOvercurrentCutOff(bool overcurrent) {
         overcurrent) {
       relay->flags = (relay->flags & ~SUPLA_RELAY_FLAG_OVERCURRENT_RELAY_OFF) |
                      (overcurrent ? SUPLA_RELAY_FLAG_OVERCURRENT_RELAY_OFF : 0);
+      logRelayChannelValue(channelNumber, "overcurrent flag changed", relay);
       setSendValue();
     }
   }
@@ -2043,6 +2163,50 @@ bool Channel::isRelayOvercurrentCutOff() const {
   if (channelType == ChannelType::RELAY) {
     auto relay = reinterpret_cast<const TRelayChannel_Value *>(value);
     return relay->flags & SUPLA_RELAY_FLAG_OVERCURRENT_RELAY_OFF;
+  }
+  return false;
+}
+
+void Channel::setRelayMode(uint8_t mode) {
+  if (channelType != ChannelType::RELAY) {
+    return;
+  }
+  auto relay = reinterpret_cast<TRelayChannel_Value *>(value);
+  if (relay->RelayMode == mode) {
+    return;
+  }
+  relay->RelayMode = mode;
+  logRelayChannelValue(channelNumber, "mode changed", relay);
+  setSendValue();
+}
+
+uint8_t Channel::getRelayMode() const {
+  if (channelType == ChannelType::RELAY) {
+    auto relay = reinterpret_cast<const TRelayChannel_Value *>(value);
+    return relay->RelayMode;
+  }
+  return SUPLA_RELAY_MODE_NOT_SET;
+}
+
+void Channel::setRelayWeeklyScheduleEnabled(bool enabled) {
+  if (channelType != ChannelType::RELAY) {
+    return;
+  }
+  auto relay = reinterpret_cast<TRelayChannel_Value *>(value);
+  bool current = (relay->flags & SUPLA_RELAY_FLAG_WEEKLY_SCHEDULE_ENABLED) != 0;
+  if (current == enabled) {
+    return;
+  }
+  relay->flags = (relay->flags & ~SUPLA_RELAY_FLAG_WEEKLY_SCHEDULE_ENABLED) |
+                 (enabled ? SUPLA_RELAY_FLAG_WEEKLY_SCHEDULE_ENABLED : 0);
+  logRelayChannelValue(channelNumber, "weekly flag changed", relay);
+  setSendValue();
+}
+
+bool Channel::isRelayWeeklyScheduleEnabled() const {
+  if (channelType == ChannelType::RELAY) {
+    auto relay = reinterpret_cast<const TRelayChannel_Value *>(value);
+    return relay->flags & SUPLA_RELAY_FLAG_WEEKLY_SCHEDULE_ENABLED;
   }
   return false;
 }

@@ -3,6 +3,9 @@
 
 #include "SuplaDevice.h"
 
+#include <supla/crypto.h>
+#include <supla/channels/channel_handle.h>
+
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -18,6 +21,10 @@
 #include <supla/device/register_device.h>
 #include <supla/device/remote_device_config.h>
 #include <supla/device/security_logger.h>
+#ifndef ARDUINO_ARCH_AVR
+#include <supla/device/server_identity.h>
+#include <supla/suplan/bootstrap.h>
+#endif  // !ARDUINO_ARCH_AVR
 #include <supla/device/status_led.h>
 #include <supla/device/subdevice_pairing_handler.h>
 #include <supla/device/sw_update.h>
@@ -105,11 +112,15 @@ bool SuplaDeviceClass::prepareLastStateLog() {
   return false;
 }
 
-SuplaDeviceClass::SuplaDeviceClass() {
+SuplaDeviceClass::SuplaDeviceClass()
+    : triggerResetToFactorySettings(false), factoryResetAttempted(false) {
   timerAccessMutex = Supla::Mutex::Create();
 }
 
 SuplaDeviceClass::~SuplaDeviceClass() {
+#ifndef ARDUINO_ARCH_AVR
+  Supla::Device::releaseSupLan(this);
+#endif
   if (srpcLayer) {
     delete srpcLayer;
     srpcLayer = nullptr;
@@ -184,6 +195,13 @@ bool SuplaDeviceClass::begin(unsigned char protoVersion) {
   createSrpcLayerIfNeeded();
   srpcLayer->setVersion(protoVersion);
 
+#ifndef ARDUINO_ARCH_AVR
+  if (!Supla::Device::startSupLan(this, protoVersion)) {
+    status(STATUS_UNKNOWN_ERROR, F("SupLAN initialization failed"));
+    return false;
+  }
+#endif
+
   storageInitResult = Supla::Storage::Init();
 
   if (Supla::Storage::IsConfigStorageAvailable()) {
@@ -232,7 +250,21 @@ bool SuplaDeviceClass::begin(unsigned char protoVersion) {
     }
 
     loadSupletRuntime();
+  }
 
+  // Elements append to the list in construction order. Read next AFTER the
+  // hook, so appended children are visited once in this same forward traversal.
+  for (auto element = Supla::Element::begin(); element != nullptr;
+       element = element->next()) {
+    element->onLoadTopology(this);
+    delay(0);
+  }
+  for (auto proto = Supla::Protocol::ProtocolLayer::first(); proto != nullptr;
+       proto = proto->next()) {
+    proto->restoreServerIdentity();
+  }
+
+  if (Supla::Storage::IsConfigStorageAvailable()) {
     SUPLA_LOG_INFO("");
     SUPLA_LOG_INFO(" *** Supla - Config load for elements");
     // Load elements configuration
@@ -549,7 +581,21 @@ void SuplaDeviceClass::iterate(void) {
           iterateConnected = true;
         }
         if (proto->isNetworkRestartRequested()) {
-          requestNetworkLayerRestart = true;
+          bool independentTransportActive = false;
+          for (auto peer = Supla::Protocol::ProtocolLayer::first();
+               peer != nullptr; peer = peer->next()) {
+            if (peer != proto && peer->protectsNetworkFromPeerRestart()) {
+              independentTransportActive = true;
+              break;
+            }
+          }
+          if (independentTransportActive) {
+            SUPLA_LOG_DEBUG(
+                "Protocol requested a network restart; preserving an active "
+                "independent transport");
+          } else {
+            requestNetworkLayerRestart = true;
+          }
         }
         delay(0);
       }
@@ -816,6 +862,17 @@ void SuplaDeviceClass::setEmail(const char *email) {
 }
 
 void SuplaDeviceClass::setServer(const char *server) {
+#ifndef ARDUINO_ARCH_AVR
+  const auto identity = Supla::Device::ServerIdentity::current();
+  const auto previous = Supla::RegisterDevice::getServerName();
+  if (identity && server && previous && *previous &&
+      strcmp(previous, server) &&
+      !Supla::Device::ServerIdentity::configuredServerChanged(
+          Supla::Storage::ConfigInstance())) {
+    SUPLA_LOG_ERROR("SupLAN: cannot persist SERVER scope reset");
+    return;
+  }
+#endif
   Supla::RegisterDevice::setServerName(server);
 }
 
@@ -947,6 +1004,9 @@ void SuplaDeviceClass::iterateAlwaysElements(uint32_t _millis) {
     delay(0);
   }
 
+#ifndef ARDUINO_ARCH_AVR
+  Supla::ChannelHandle::iterateAll();
+#endif
   // Iterate all elements and saves state
   if (Supla::Storage::SaveStateAllowed(_millis)) {
     saveStateToStorage();
@@ -1052,6 +1112,17 @@ void SuplaDeviceClass::leaveConfigModeWithoutRestart() {
 
 void SuplaDeviceClass::softRestart() {
   status(STATUS_SOFTWARE_RESET, F("Software reset"));
+  if (!prepareForShutdown()) {
+    SUPLA_LOG_ERROR("Configuration save failed before software reset");
+  }
+  SUPLA_LOG_INFO("Resetting in 0.5s...");
+  delay(500);
+  SUPLA_LOG_INFO("See you soon!");
+  deviceSoftwareReset();
+}
+
+bool SuplaDeviceClass::prepareForShutdown() {
+  bool saved = true;
   if (statusLed) {
     statusLed->setAlwaysOffSequence();
   }
@@ -1062,12 +1133,12 @@ void SuplaDeviceClass::softRestart() {
     delay(0);
   }
 
-  if (!triggerResetToFactorySettings) {
-    // skip writing to storage if reset is because of factory reset
+  if (!triggerResetToFactorySettings && !factoryResetAttempted) {
+    // Skip pre-reset state writes after any factory reset attempt.
     saveStateToStorage();
     auto cfg = Supla::Storage::ConfigInstance();
     if (cfg) {
-      cfg->commit();
+      saved = cfg->commitWithResult();
     }
   }
   deviceMode = Supla::DEVICE_MODE_NORMAL;
@@ -1079,10 +1150,7 @@ void SuplaDeviceClass::softRestart() {
   }
 
   Supla::Network::Uninit();
-  SUPLA_LOG_INFO("Resetting in 0.5s...");
-  delay(500);
-  SUPLA_LOG_INFO("See you soon!");
-  deviceSoftwareReset();
+  return saved;
 }
 
 void SuplaDeviceClass::enterNormalMode() {
@@ -1352,7 +1420,7 @@ int SuplaDeviceClass::handleCalcfgFromServer(TSD_DeviceCalCfgRequest *request,
 }
 
 void SuplaDeviceClass::saveStateToStorage() {
-  if (triggerResetToFactorySettings) {
+  if (triggerResetToFactorySettings || factoryResetAttempted) {
     return;
   }
   Supla::Storage::WriteStateStorage();
@@ -1556,17 +1624,56 @@ void SuplaDeviceClass::handleAction(int event, int action) {
 }
 
 void SuplaDeviceClass::resetToFactorySettings() {
+  (void)resetToFactorySettingsChecked();
+}
+bool SuplaDeviceClass::resetToFactorySettingsChecked() {
+  // Keep pre-reset runtime state from being saved while awaiting a restart.
+  factoryResetAttempted = true;
   // cleanup device's configuration, but keep GUID and AuthKey
   SUPLA_LOG_DEBUG("Reset to factory settings");
   auto cfg = Supla::Storage::ConfigInstance();
+  bool durable = true;
   if (cfg) {
     SUPLA_LOG_DEBUG("Clearing configuration...");
-    cfg->removeAll();
-    cfg->setGUID(Supla::RegisterDevice::getGUID());
-    cfg->setAuthKey(Supla::RegisterDevice::getAuthKey());
-    cfg->initDefaultDeviceConfig();
-    cfg->commit();
+    for (uint8_t attempt = 0; attempt < 2; ++attempt) {
+      durable = cfg->removeAllChecked();
+      if (durable) {
+        bool guid, auth;
+        if (cfg->isDeviceDataPartitionAvailable()) {
+          char storedGuid[SUPLA_GUID_SIZE], storedAuth[SUPLA_AUTHKEY_SIZE];
+          Supla::Crypto::ScopedWipe<decltype(storedAuth)> wipeAuth(storedAuth);
+          guid = cfg->getGUID(storedGuid) && Supla::Crypto::constantTimeEqual(
+              storedGuid, Supla::RegisterDevice::getGUID(), sizeof(storedGuid));
+          auth = cfg->getAuthKey(storedAuth) &&
+              Supla::Crypto::constantTimeEqual(
+                  storedAuth, Supla::RegisterDevice::getAuthKey(),
+                  sizeof(storedAuth));
+        } else {
+          guid = cfg->setGUID(Supla::RegisterDevice::getGUID());
+          auth = cfg->setAuthKey(Supla::RegisterDevice::getAuthKey());
+        }
+        cfg->initDefaultDeviceConfig();
+        const bool committed = cfg->commit();
+        durable = guid && auth && committed;
+      }
+      if (durable) break;
+      if (attempt == 0) {
+        SUPLA_LOG_WARNING("Factory reset persistence failed, retrying once");
+      }
+    }
   }
+
+#ifndef ARDUINO_ARCH_AVR
+  Supla::Device::ServerIdentity::factoryReset();
+  for (auto proto = Supla::Protocol::ProtocolLayer::first(); proto;
+       proto = proto->next()) {
+    if (proto->getSdc() == this) proto->onFactoryReset();
+  }
+  if (!durable && getSrpcLayer()) {
+    // Do not permit new registration to reuse an unconfirmed storage reset.
+    getSrpcLayer()->serverIdentity().load(nullptr);
+  }
+#endif  // !ARDUINO_ARCH_AVR
 
   // cleanup state storage data
   // TODO(klew): add handling of persistant data (like energy counters)
@@ -1580,6 +1687,8 @@ void SuplaDeviceClass::resetToFactorySettings() {
     SUPLA_LOG_DEBUG("Clearing security log...");
     securityLogger->deleteAll();
   }
+  if (!durable) SUPLA_LOG_ERROR("Factory reset persistence failed");
+  return durable;
 }
 
 void SuplaDeviceClass::handleLocalActionTriggers() {
@@ -1589,7 +1698,9 @@ void SuplaDeviceClass::handleLocalActionTriggers() {
   }
 
   if (triggerResetToFactorySettings) {
-    resetToFactorySettings();
+    (void)resetToFactorySettingsChecked();
+    // A storage failure must not strand an installed device in config mode.
+    // Keep the reset flag set so softRestart skips saving pre-reset state.
     softRestart();
   }
 

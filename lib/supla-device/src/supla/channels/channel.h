@@ -4,6 +4,7 @@
 #ifndef SRC_SUPLA_CHANNELS_CHANNEL_H_
 #define SRC_SUPLA_CHANNELS_CHANNEL_H_
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include <supla-common/proto.h>
@@ -23,16 +24,37 @@ enum class BatteryState : uint8_t {
   NotSet = 0xFF,
 };
 
+namespace Device { class ServerIdentity; }
+
+class ChannelState;
 class Channel : public LocalAction {
  public:
   explicit Channel(int number = -1);
+  ChannelState channelState();
+  bool setValue(const uint8_t value[8], uint32_t durationMs = 0);
+  bool executeAction(uint32_t actionId, const uint8_t *params = nullptr,
+                     size_t length = 0);
   virtual ~Channel();
+  // Call before deleting persistent device/configuration; abort on failure.
+  // Explicit SupLAN channel grants/bindings are removed before number reuse.
+  // Device-wide allow-all grants also cover future channels.
+  // Regrant in the same peer context requires a newer ACL revision.
+  bool prepareForRemoval();
   static void setStartingChannelNumber(int channelNumber);
   static int getStartingChannelNumber();
   static Channel *Begin();
   static Channel *Last();
   static Channel *GetByChannelNumber(int channelNumber);
   Channel *next();
+  uint32_t getServerChannelId() const {
+#ifndef ARDUINO_ARCH_AVR
+    return serverChannelId;
+#else
+    return 0;
+#endif
+  }
+  static uint32_t registrationGeneration() { return registrationChanges; }
+  static uint32_t identityGeneration() { return identityChanges; }
 
 #ifdef SUPLA_TEST
   static void resetToDefaults();
@@ -41,6 +63,8 @@ class Channel : public LocalAction {
   void fillDeviceChannelStruct(TDS_SuplaDeviceChannel_E *deviceChannelStruct);
 
   bool setChannelNumber(int newChannelNumber);
+  // Only for cold-start reconstruction before SERVER identity restoration.
+  bool restoreChannelNumber(int newChannelNumber);
 
   void setNewValue(double dbl);
   void setNewValue(double temp, double humi);
@@ -249,7 +273,7 @@ class Channel : public LocalAction {
   virtual bool isExtended() const;
   bool isUpdateReady() const;
   int getChannelNumber() const;
-  uint32_t getChannelType() const;
+  virtual uint32_t getChannelType() const;
 
   void setType(uint32_t type);
 
@@ -277,6 +301,10 @@ class Channel : public LocalAction {
   uint32_t getActionTriggerCaps();
 
   void setValidityTimeSec(uint32_t timeSec);
+  // D2D snapshot lease, independent of D2S validity/sleep.
+  // Zero disables expiry.
+  void setSupLanValidityTimeSec(uint32_t timeSec);
+  uint32_t getSupLanValidityTimeSec() const;
   void clearValue();
   virtual void sendUpdate();
   virtual TSuplaChannelExtendedValue *getExtValue();
@@ -354,6 +382,10 @@ class Channel : public LocalAction {
   bool isRollerShutterRelayType() const;
   void setRelayOvercurrentCutOff(bool value);
   bool isRelayOvercurrentCutOff() const;
+  void setRelayMode(uint8_t mode);
+  uint8_t getRelayMode() const;
+  void setRelayWeeklyScheduleEnabled(bool enabled);
+  bool isRelayWeeklyScheduleEnabled() const;
 
   void onRegistered();
   void setSendGetConfig();
@@ -362,6 +394,7 @@ class Channel : public LocalAction {
   void clearSendValue();
 
  protected:
+  bool changeChannelNumber(int newChannelNumber, bool restore);
   void setSendValue();
   bool isValueUpdateReady() const;
 
@@ -376,6 +409,9 @@ class Channel : public LocalAction {
   void clearSendStateInfo();
   bool isStateInfoUpdateReady() const;
 
+  friend class Device::ServerIdentity;
+  static uint32_t registrationChanges;
+  static uint32_t identityChanges;
   static Channel *firstPtr;
   static int startingChannelNumber;
   Channel *nextPtr = nullptr;
@@ -383,6 +419,7 @@ class Channel : public LocalAction {
   char *initialCaption = nullptr;
 
   uint32_t functionsBitmap = 0;
+  uint32_t supLanValidityTimeSec = 180;
 
   uint64_t channelFlags = 0;
   uint32_t validityTimeSec = 0;
@@ -413,6 +450,10 @@ class Channel : public LocalAction {
     TActionTriggerProperties actionTriggerProperties;
     THVACValue hvacValue;
   };
+
+#ifndef ARDUINO_ARCH_AVR
+  uint32_t serverChannelId = 0;
+#endif
 };
 
 };  // namespace Supla

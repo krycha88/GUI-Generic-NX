@@ -137,6 +137,16 @@ void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
   (void)loginError;
 }
 
+void Supla::HtmlGenerator::sendLoginBlockedPage(Supla::WebSender *sender) {
+  (void)sender;
+}
+
+void Supla::HtmlGenerator::sendLoginPageWithError(Supla::WebSender *sender,
+                                                  const char *error) {
+  (void)sender;
+  (void)error;
+}
+
 void Supla::HtmlGenerator::sendSetupPage(
     Supla::WebSender *sender,
     bool changePassword,
@@ -174,7 +184,9 @@ void Supla::HtmlGenerator::sendDataSaved(Supla::WebSender *sender) {
 }
 
 void Supla::HtmlGenerator::sendLogo(Supla::WebSender *sender) {
+  sender->send("<a href=\"/\" aria-label=\"SUPLA\">");
   sender->sendStatic(logoSvg, sizeof(logoSvg) - 1);
+  sender->send("</a>");
 }
 
 void Supla::HtmlGenerator::sendDeviceInfo(Supla::WebSender *sender) {

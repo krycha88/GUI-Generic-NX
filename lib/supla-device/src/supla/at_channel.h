@@ -13,10 +13,19 @@ class AtChannel : public Channel {
  public:
   void sendUpdate() override;
   void pushAction(uint32_t action);
+  void emitAction(uint32_t action, bool publishToServer);
   void activateAction(uint32_t action);
   uint32_t popAction();
   void setRelatedChannel(uint8_t channelNumber);
+  // Protocol encoding: zero means unrelated, otherwise channel number + 1.
+  uint8_t getRelatedChannelNumber() const {
+    return actionTriggerProperties.relatedChannelNumber;
+  }
   void setDisablesLocalOperation(uint32_t actions);
+  void setButtonMode(uint8_t mode);
+  uint8_t getButtonMode() const;
+  void setWeeklyScheduleEnabled(bool enabled);
+  bool isWeeklyScheduleEnabled() const;
   void enableValueUpdates();
 
  protected:

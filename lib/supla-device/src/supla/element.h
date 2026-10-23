@@ -4,6 +4,7 @@
 #ifndef SRC_SUPLA_ELEMENT_H_
 #define SRC_SUPLA_ELEMENT_H_
 
+#include <stddef.h>
 #include <stdint.h>
 #include <supla-common/proto.h>
 
@@ -12,6 +13,13 @@ class SuplaDeviceClass;
 namespace Supla {
 
 class Channel;
+namespace Sensor {
+class GeneralPurposeChannelBase;
+}
+namespace Control {
+class ActionTrigger;
+class HvacBase;
+}
 namespace Protocol {
 class SuplaSrpc;
 }  // namespace Protocol
@@ -28,6 +36,18 @@ class Element {
  public:
   explicit Element(ElementMode mode = ElementMode::Registered);
   virtual ~Element();
+  virtual bool isChannelConfigDurable() const { return true; }
+  virtual void onServerIdentityTransition() {}
+#ifndef ARDUINO_ARCH_AVR
+  virtual void onServerScopeMigration() {}
+#endif
+  virtual void reconcileChannelDependencies() {}
+  virtual Control::HvacBase *getHvacBase() { return nullptr; }
+  // Typed access without RTTI, including ATs whose button is not initialized.
+  virtual Control::ActionTrigger *getActionTrigger() { return nullptr; }
+  virtual Sensor::GeneralPurposeChannelBase *getGeneralPurposeChannel() {
+    return nullptr;
+  }
   /**
    * Returns first Element (based on creation order)
    *
@@ -103,7 +123,14 @@ class Element {
   Element *next();
 
   /**
-   * First method called on element in SuplaDevice.begin().
+   * Reconstruct startup Channels and restore their final numbers.
+   * Newly appended Elements also receive this hook exactly once.
+   * Do not activate configuration, runtime or SERVER references here.
+   */
+  virtual void onLoadTopology(SuplaDeviceClass *sdc);
+
+  /**
+   * Called after topology reconstruction and SERVER identity restoration.
    *
    * Called only if Config Storage class is configured.
    * Element should read its configration in this method.
@@ -219,6 +246,11 @@ class Element {
    *         1 - success==true
    */
   virtual int32_t handleNewValueFromServer(TSD_SuplaChannelNewValue *newValue);
+  // Result-bearing protected/local SDK command boundary. Legacy overrides
+  // remain the default implementation for value commands.
+  virtual int32_t handleRemoteNewValue(TSD_SuplaChannelNewValue *newValue);
+  virtual uint8_t handleRemoteAction(uint32_t actionId, const uint8_t *params,
+                                     size_t length);
 
   /**
    * Fills TSD_SuplaChannelNewValue based on current state.

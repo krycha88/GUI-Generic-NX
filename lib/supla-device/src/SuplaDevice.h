@@ -7,6 +7,7 @@
 #include <supla-common/log.h>
 #include <supla-common/proto.h>
 #include <supla/action_handler.h>
+#include <supla/channels/channel_handle.h>
 #include <supla/device/device_mode.h>
 #include <supla/local_action.h>
 #include <supla/suplet/config.h>
@@ -181,6 +182,11 @@ class SuplaDeviceClass : public Supla::ActionHandler,
 
   bool begin(unsigned char protoVersion = 23);
 
+  // Opt-in before begin(29). True records intent (idempotent); begin confirms
+  // initialization. Late calls/unsupported platforms return false with a log.
+  // A complete manual SERVER stack takes precedence and remains caller-owned.
+  bool enableSupLan();
+
   // Use ASCII only in name
   void setName(const char *Name);
 
@@ -227,9 +233,12 @@ class SuplaDeviceClass : public Supla::ActionHandler,
   void scheduleSoftRestart(int timeout = 0);
   void scheduleProtocolsRestart(int timeout = 0);
   void softRestart();
+  // Shared reset/stop preparation; the caller selects the platform action.
+  bool prepareForShutdown();
   void saveStateToStorage();
   void restartCfgModeTimeout(bool requireRestart);
   void resetToFactorySettings();
+  bool resetToFactorySettingsChecked();
   void disableLocalActionsIfNeeded();
   void restoreLocalActionsAfterConfigMode();
   void requestCfgMode();
@@ -527,7 +536,8 @@ class SuplaDeviceClass : public Supla::ActionHandler,
   uint32_t sleepDeferDurationMs = 0;
 
   enum Supla::DeviceMode deviceMode = Supla::DEVICE_MODE_NOT_SET;
-  bool triggerResetToFactorySettings = false;
+  bool triggerResetToFactorySettings : 1;
+  bool factoryResetAttempted : 1;
   bool triggerStartLocalWebServer = false;
   bool triggerStopLocalWebServer = false;
   bool triggerCheckSwUpdate = false;

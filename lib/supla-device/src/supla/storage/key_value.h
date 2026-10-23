@@ -16,15 +16,18 @@ class KeyValueElement;
 
 class KeyValue : public Config {
  public:
+  ConfigIterationResult forEachKey(const char *filter,
+      ConfigKeyCallback callback, void *context) override;
   ~KeyValue();
   bool initFromMemory(uint8_t* input, size_t inputSize);
-  // returns size of written structure
+  // Returns size of written structure, or SIZE_MAX if any element does not fit.
   size_t serializeToMemory(uint8_t* output, size_t outputMaxSize);
   void removeAllMemory();
 
   bool generateGuidAndAuthkey() override;
 
   void removeAll() override;
+  bool removeAllChecked() override;
   bool setString(const char* key, const char* value) override;
   bool getString(const char* key, char* value, size_t maxSize) override;
   int getStringSize(const char* key) override;
@@ -64,6 +67,8 @@ class KeyValueElement {
  public:
   explicit KeyValueElement(const char* keyName);
   ~KeyValueElement();
+  const char *getKey() const { return key; }
+  ConfigValueType getValueType() const;
   bool isKeyEqual(const char* keyToCheck);
   KeyValueElement* getNext();
   bool hasNext();

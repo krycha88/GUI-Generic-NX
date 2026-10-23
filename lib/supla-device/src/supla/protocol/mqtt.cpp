@@ -555,7 +555,7 @@ void Supla::Protocol::Mqtt::unsubscribe(const char *topic) {
 
 void Supla::Protocol::Mqtt::publishChannelState(int channel) {
   SUPLA_LOG_DEBUG("Mqtt: publish channel %d state", channel);
-  if (channel < 0 || channel >= channelsCount) {
+  if (channel < 0 || static_cast<unsigned int>(channel) >= channelsCount) {
     SUPLA_LOG_WARNING("Mqtt: invalid channel %d for publish", channel);
     return;
   }
@@ -771,7 +771,7 @@ using Supla::Sensor::ElectricityMeter;
 
 void Supla::Protocol::Mqtt::publishExtendedChannelState(int channel) {
   SUPLA_LOG_DEBUG("Mqtt: publish extended channel %d state", channel);
-  if (channel < 0 || channel >= channelsCount) {
+  if (channel < 0 || static_cast<unsigned int>(channel) >= channelsCount) {
     SUPLA_LOG_WARNING("Mqtt: invalid channel %d for publish", channel);
     return;
   }
@@ -993,7 +993,7 @@ void Supla::Protocol::Mqtt::publishExtendedChannelState(int channel) {
 
 void Supla::Protocol::Mqtt::subscribeChannel(int channel) {
   SUPLA_LOG_DEBUG("Mqtt: subscribe channel %d", channel);
-  if (channel < 0 || channel >= channelsCount) {
+  if (channel < 0 || static_cast<unsigned int>(channel) >= channelsCount) {
     SUPLA_LOG_WARNING("Mqtt: invalid channel %d for subscribe", channel);
     return;
   }
@@ -1071,7 +1071,7 @@ void Supla::Protocol::Mqtt::subscribeChannel(int channel) {
 
 void Supla::Protocol::Mqtt::unsubscribeChannel(int channel) {
   SUPLA_LOG_DEBUG("Mqtt: unsubscribe channel %d", channel);
-  if (channel < 0 || channel >= channelsCount) {
+  if (channel < 0 || static_cast<unsigned int>(channel) >= channelsCount) {
     SUPLA_LOG_WARNING("Mqtt: invalid channel %d for unsubscribe", channel);
     return;
   }
@@ -1137,12 +1137,18 @@ bool Supla::Protocol::Mqtt::processData(const char *topic,
     return false;
   }
 
+  size_t topicLen = strnlen(topic, MAX_TOPIC_LEN);
+  if (topicLen >= MAX_TOPIC_LEN ||
+      strnlen(payload, MQTT_MAX_PAYLOAD_LEN) >= MQTT_MAX_PAYLOAD_LEN) {
+    SUPLA_LOG_WARNING("Mqtt: ignoring oversized topic or payload");
+    return false;
+  }
+
   SUPLA_LOG_DEBUG(
       "Mqtt data received, topic: \"%s\", payload: \"%s\"", topic, payload);
 
-  int topicLen = strlen(topic);
   char channelsString[] = "/channels/";
-  int channelsStringLen = strlen(channelsString);
+  size_t channelsStringLen = strlen(channelsString);
 
   if (topicLen <= prefixLen || strncmp(topic, prefix, prefixLen) != 0) {
     SUPLA_LOG_DEBUG("Mqtt: topic doesn't match device's prefix");
@@ -1156,7 +1162,8 @@ bool Supla::Protocol::Mqtt::processData(const char *topic,
   }
 
   char topicCopy[MAX_TOPIC_LEN] = {};
-  strncpy(topicCopy, topic, MAX_TOPIC_LEN);
+  memcpy(topicCopy, topic, topicLen);
+  topicCopy[topicLen] = '\0';
 
   char *savePtr;
   char *part =
@@ -1249,7 +1256,7 @@ bool Supla::Protocol::Mqtt::isPayloadOn(const char *payload) {
 
 void Supla::Protocol::Mqtt::publishHADiscovery(int channel) {
   SUPLA_LOG_DEBUG("Mqtt: publish HA discovery for channel %d", channel);
-  if (channel < 0 || channel >= channelsCount) {
+  if (channel < 0 || static_cast<unsigned int>(channel) >= channelsCount) {
     SUPLA_LOG_WARNING("Mqtt: invalid channel %d for publish", channel);
     return;
   }
@@ -3147,9 +3154,9 @@ void Mqtt::notifyConfigChange(int channelNumber) {
     configChangedBit[channelNumber / 8] |= (1U << (channelNumber % 8));
   }
 }
-
 void Mqtt::publishChannelSetup(int channelNumber) {
-  if (channelNumber < 0 || channelNumber >= channelsCount) {
+  if (channelNumber < 0 ||
+      static_cast<unsigned int>(channelNumber) >= channelsCount) {
     return;
   }
   if (Supla::Element::getElementByChannelNumber(channelNumber) == nullptr) {
@@ -3183,7 +3190,7 @@ void Mqtt::processConfigChanges() {
     return;
   }
 
-  for (int channel = 0; channel < channelsCount; channel++) {
+  for (uint16_t channel = 0; channel < channelsCount; channel++) {
     if (configChangedBit[channel / 8] & (1U << (channel % 8))) {
       publishChannelSetup(channel);
     }
