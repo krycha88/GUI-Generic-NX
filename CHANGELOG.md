@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.10.23.2
+
+<!-- codex-changelog: ca782670634a2cdfce5bcc45d1ac74ad951b0be9..d8435751662acfd54c5dc306bc650c38bccd70b9 -->
+<!-- Szkic na podstawie różnic kodu po ostatnim opisanym wydaniu, z lokalnym podbiciem BUILD_VERSION do NX26.10.23.2. Pominięto zmiany procedury generowania changeloga i redakcję wcześniejszego wpisu. Nie wykonywano kompilacji ani testów na urządzeniu. -->
+
+### Poprawki
+
+- BMP280 (`SUPLA_BMP280`): dodano wykrywanie czujnika pod adresem I2C `0x77`, gdy inicjalizacja pod `0x76` się nie powiedzie. Etykieta w konfiguracji wskazuje oba obsługiwane adresy.
+- W środowiskach ESP32C3, ESP32C5, ESP32S2, ESP32S3 i ESP32-SINGLE-CORE dodano `lib_ignore = Zigbee`, aby zapobiec błędom linkowania powodowanym przez automatyczne dołączanie biblioteki Zigbee z rdzenia Arduino. Środowiska ESP32C6 z Zigbee pozostają bez zmian.
+
 ## NX26.10.23.1
 
 <!-- codex-changelog: 078055f749afb05adc54904088ed0b90cfb8f779..ca782670634a2cdfce5bcc45d1ac74ad951b0be9 -->
