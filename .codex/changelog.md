@@ -37,6 +37,9 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
    zewnętrznych bibliotek. Zmianę wersji zależności opisz na podstawie
    deklaracji w konfiguracji, bez przypisywania jej niezweryfikowanych efektów.
    Jeśli pominięcie ogranicza kompletność, zgłoś to w odpowiedzi.
+   Pomiń też zmiany bez wpływu na firmware: `.github/`, `builder.yaml`,
+   `builder.schema.json`, `.agents/`, `.codex/` i `AGENTS.md`. Nową opcję
+   w `builder.yaml` dodaną razem z funkcją firmware opisz jako tę funkcję.
 
 ## Treść
 
