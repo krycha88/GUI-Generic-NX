@@ -4,14 +4,6 @@
 
 <!-- codex-changelog: 078055f749afb05adc54904088ed0b90cfb8f779..ca782670634a2cdfce5bcc45d1ac74ad951b0be9 -->
 
-### Zmiany techniczne
-
-- Zmieniono oznaczenie kompilacji `BUILD_VERSION` z `NX26.10.23` na `NX26.10.23.1`. W tym zakresie nie zmieniono działania firmware.
-
-## NX26.10.23
-
-<!-- codex-changelog: c09a26a3d3227455e182eaa59587ce9b02047fc7..f1eaabab1e312dd56fcb6d73d622a360f6541bfb -->
-
 Zmiany od tagu `ci-sources-NEW26.10.20.2` do commita `f1eaabab`.
 Opis przygotowany na podstawie różnic w kodzie, obejmujący zmiany zapisane w commicie `f1eaabab`.
 
