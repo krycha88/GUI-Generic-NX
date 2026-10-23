@@ -37,8 +37,8 @@ constexpr uint16_t kCustomTile = 0x1082;
 constexpr uint16_t kCustomValue = 0xFFFF;
 constexpr uint16_t kCustomLabel = 0xDEFB;
 constexpr uint16_t kCustomUnit = 0xDEFB;
-constexpr uint16_t kCustomOn = 0x9635;
-constexpr uint16_t kCustomOff = 0x8472;
+constexpr uint16_t kCustomOn = ILI9341_GREEN;
+constexpr uint16_t kCustomOff = 0xAD96;
 constexpr uint16_t kBackground = 0x0000;
 constexpr uint16_t kTile = 0x1082;
 constexpr uint16_t kOfflineTile = 0x0841;
@@ -51,30 +51,75 @@ constexpr uint16_t kAccent = 0x35B8;
 constexpr uint16_t kSelection = 0x1B4B;
 
 void drawMeasurementIcon(Adafruit_ILI9341* tft, bool humidity, int16_t x, int16_t y,
-                         uint8_t scale, uint16_t color, uint16_t background) {
+                         float scale, uint16_t color, uint16_t background) {
   if (!humidity) {
-    tft->drawRoundRect(x - 3 * scale, y - 13 * scale, 6 * scale, 16 * scale, 3 * scale, color);
-    tft->drawCircle(x, y + 8 * scale, 5 * scale, color);
-    if (scale > 1) {
-      tft->drawRoundRect(x - 3 * scale + 1, y - 13 * scale + 1, 6 * scale - 2, 16 * scale - 2, 3 * scale - 1, color);
-      tft->drawCircle(x, y + 8 * scale, 5 * scale - 1, color);
+    const auto coverage = [](float distance) -> float {
+      const float value = 0.5f - distance;
+      return value <= 0.0f ? 0.0f : value >= 1.0f ? 1.0f : value;
+    };
+    const int16_t left = -5 * scale, right = 7 * scale + 1;
+    uint16_t pixels[32];
+    tft->startWrite();
+    for (int16_t dy = -13 * scale; dy <= 13 * scale; ++dy) {
+      const float py = float(dy) / scale;
+      const float stemY = py < -10.0f ? py + 10.0f : py > 8.0f ? py - 8.0f : 0.0f;
+      const float liquidY = py < -5.5f ? py + 5.5f : py > 8.0f ? py - 8.0f : 0.0f;
+      const float bulbY = py - 8.0f;
+      const float tickY = py < -6.0f ? py + 8.0f : py < -2.0f ? py + 4.0f : py;
+      for (int16_t dx = left; dx <= right; ++dx) {
+        const float px = float(dx) / scale;
+        const float bulbDistance = sqrtf(px * px + bulbY * bulbY);
+        const float outline = fminf(sqrtf(px * px + stemY * stemY) - 3.0f, bulbDistance - 5.0f);
+        const float liquid = fminf(sqrtf(px * px + liquidY * liquidY) - 0.65f, bulbDistance - 2.2f);
+        const float tickX = px < 5.0f ? px - 5.0f : px > 7.0f ? px - 7.0f : 0.0f;
+        const float ticks = sqrtf(tickX * tickX + tickY * tickY) - 0.6f;
+        float amount = coverage(outline * scale) - coverage((outline + 1.3f) * scale);
+        amount = fmaxf(amount, coverage(liquid * scale));
+        amount = fmaxf(amount, coverage(ticks * scale));
+        uint16_t pixel = background;
+        if (amount >= 1.0f) pixel = color;
+        else if (amount > 0.0f) {
+          const uint16_t alpha = lroundf(amount * 255), inverse = 255 - alpha;
+          const uint16_t red = ((color >> 11) * alpha + (background >> 11) * inverse + 127) / 255;
+          const uint16_t green = (((color >> 5) & 63) * alpha + ((background >> 5) & 63) * inverse + 127) / 255;
+          const uint16_t blue = ((color & 31) * alpha + (background & 31) * inverse + 127) / 255;
+          pixel = (red << 11) | (green << 5) | blue;
+        }
+        pixels[dx - left] = pixel;
+      }
+      tft->setAddrWindow(x + left, y + dy, right - left + 1, 1);
+      tft->writePixels(pixels, right - left + 1);
     }
-    tft->fillRect(x - scale / 2, y - 6 * scale, scale + 1, 14 * scale + 1, color);
-    tft->fillCircle(x, y + 8 * scale, 2 * scale, color);
-    tft->drawFastHLine(x + 4 * scale + 1, y - 9 * scale, 3 * scale + 1, color);
-    tft->drawFastHLine(x + 4 * scale + 1, y - 3 * scale, 2 * scale + 1, color);
+    tft->endWrite();
   } else {
-    tft->drawCircle(x, y + 3 * scale, 8 * scale, color);
-    if (scale > 1) tft->drawCircle(x, y + 3 * scale, 8 * scale - 1, color);
-    tft->fillRect(x - 8 * scale - 1, y - 6 * scale + 1, 16 * scale + 3, 8 * scale + 1, background);
-    tft->drawLine(x, y - 12 * scale, x - 8 * scale, y + 3 * scale, color);
-    tft->drawLine(x, y - 12 * scale, x + 8 * scale, y + 3 * scale, color);
-    tft->drawLine(x + 3 * scale, y + 3 * scale, x + scale, y + 7 * scale, color);
-    if (scale > 1) {
-      tft->drawLine(x - 1, y - 12 * scale + 1, x - 8 * scale + 1, y + 3 * scale, color);
-      tft->drawLine(x + 1, y - 12 * scale + 1, x + 8 * scale - 1, y + 3 * scale, color);
-      tft->drawLine(x + 3 * scale - 1, y + 3 * scale, x + scale - 1, y + 7 * scale, color);
+    const auto coverage = [](float distance) -> float {
+      const float value = 0.5f - distance;
+      return value <= 0.0f ? 0.0f : value >= 1.0f ? 1.0f : value;
+    };
+    const int16_t extent = ceilf(7.5f * scale);
+    const int16_t top = floorf(-11.5f * scale - 0.5f);
+    uint16_t pixels[32];
+    tft->startWrite();
+    for (int16_t dy = top; dy <= 11 * scale; ++dy) {
+      const float py = float(dy) / scale;
+      for (int16_t dx = -extent; dx <= extent; ++dx) {
+        const float px = float(dx) / scale;
+        const float bulb = sqrtf(px * px + (py - 4.0f) * (py - 4.0f)) - 7.0f;
+        const float tip = fmaxf((fabsf(px) - (py + 11.5f) * 0.5061f) * 0.8922f, py - 0.8387f);
+        const float outline = fminf(bulb, tip);
+        const float highlight = sqrtf((px - 2.5f) * (px - 2.5f) + (py - 4.0f) * (py - 4.0f)) - 1.1f;
+        float amount = coverage(outline * scale) - coverage((outline + 1.5f) * scale);
+        amount = fmaxf(amount, coverage(highlight * scale));
+        const uint16_t alpha = lroundf(amount * 255), inverse = 255 - alpha;
+        const uint16_t red = ((color >> 11) * alpha + (background >> 11) * inverse + 127) / 255;
+        const uint16_t green = (((color >> 5) & 63) * alpha + ((background >> 5) & 63) * inverse + 127) / 255;
+        const uint16_t blue = ((color & 31) * alpha + (background & 31) * inverse + 127) / 255;
+        pixels[dx + extent] = (red << 11) | (green << 5) | blue;
+      }
+      tft->setAddrWindow(x - extent, y + dy, extent * 2 + 1, 1);
+      tft->writePixels(pixels, extent * 2 + 1);
     }
+    tft->endWrite();
   }
 }
 
@@ -252,6 +297,11 @@ bool saveTftConfig() {
 bool connectionIndicatorEnabled() {
   return !(tftConfig.rotation & 0x80);
 }
+#ifdef SUPLA_HVAC
+bool thermostatMenuEnabled() {
+  return tftConfig.rotation & 0x04;
+}
+#endif
 uint8_t configuredTiles() {
   return (tftConfig.versionAndLayout & 0x30) == 0x10 ? 1 :
          (tftConfig.versionAndLayout & 0x30) == 0x20 ? 2 : 4;
@@ -287,7 +337,7 @@ bool readTftPins(int8_t (&pins)[6]) {
         return false;
     }
   }
-  return (tftConfig.rotation & 0x7C) == 0;
+  return (tftConfig.rotation & 0x78) == 0;
 }
 }
 
@@ -675,12 +725,23 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active) {
                       (portrait ? tileWidth / 2 : (tileWidth - (radius * 2 + 6 + valueWidth)) / 2 + radius);
     const int16_t y = clockBarHeight + (row / columns) * (viewHeight() / rows) +
                       (portrait ? 10 : 12 + bodyHeight / 2 - 22);
-    if ((!portrait && !customStyle && tilesPerPage != 4) || (radius >= 30 && (icon == 1 || icon == 2)))
+    const int16_t stateScale = tilesPerPage == 2 && (icon == 7 || icon == 8) ? 2 : 1;
+    const int16_t symbolScale = tilesPerPage == 2 ? 2 : 1;
+    const int16_t stateY = y + 20;
+    if (stateScale == 2)
+      tft->fillRect(x - 30, stateY - 20, 60, 40, background);
+    else if (tilesPerPage == 2 && (icon == 1 || icon == 2 || icon == 6))
+      tft->fillRect(x - 20, stateY - (portrait ? 21 : 28), 40, portrait ? 43 : 56, background);
+    else if (tilesPerPage == 2)
+      tft->fillRect(x - (icon == 5 ? 24 : 30), stateY - 22, icon == 5 ? 48 : 60, 45, background);
+    else if ((!portrait && !customStyle && tilesPerPage != 4) || (radius >= 30 && (icon == 1 || icon == 2)))
       tft->fillRect(x - 20, y - 8, 40, 56, background);
     else
       tft->fillRect(x - 16, y + 8, 32, 28, background);
-    if (((!portrait && !customStyle && tilesPerPage != 4) || (radius >= 30)) && (icon == 1 || icon == 2)) {
-      drawMeasurementIcon(tft, icon == 2, x, y + 20, 2, color, background);
+    if ((tilesPerPage == 2 && (icon == 1 || icon == 2 || icon == 6)) ||
+        (((!portrait && !customStyle && tilesPerPage != 4) || radius >= 30) && (icon == 1 || icon == 2))) {
+      drawMeasurementIcon(tft, icon == 2, x, stateY + (portrait ? 1 : 0),
+                          portrait ? 1.5f : 2.0f, color, background);
       return;
     }
     switch (icon) {
@@ -689,44 +750,73 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active) {
       case 2:
         drawMeasurementIcon(tft, icon == 2, x, y + 21, 1, color, background);
         break;
-      case 3:
-        tft->drawCircle(x, y + 20, 11, color);
-        tft->drawLine(x, y + 20, x + 6, y + 14, color);
-        tft->fillCircle(x, y + 20, 2, color);
-        tft->drawFastHLine(x - 5, y + 27, 10, color);
+      case 3: {
+        const int16_t gaugeRadius = symbolScale == 2 ? 20 : 11;
+        tft->drawCircle(x, stateY, gaugeRadius, color);
+        tft->drawCircle(x, stateY, gaugeRadius - 1, color);
+        for (int angle = 210; angle <= 330; angle += 60) {
+          const float a = angle * 0.0174532925f;
+          tft->drawLine(x + lroundf(cosf(a) * (gaugeRadius - 4)), stateY + lroundf(sinf(a) * (gaugeRadius - 4)),
+                        x + lroundf(cosf(a) * (gaugeRadius - 2)), stateY + lroundf(sinf(a) * (gaugeRadius - 2)), color);
+        }
+        tft->drawLine(x, stateY, x + 6 * symbolScale, stateY - 6 * symbolScale, color);
+        tft->drawLine(x, stateY + 1, x + 6 * symbolScale, stateY - 6 * symbolScale + 1, color);
+        tft->fillCircle(x, stateY, 2 * symbolScale, color);
+        tft->fillRect(x - 5 * symbolScale, stateY + 7 * symbolScale, 10 * symbolScale, symbolScale, color);
         break;
+      }
       case 4:
-        tft->drawRoundRect(x - 13, y + 13, 26, 14, 2, color);
+        tft->fillRoundRect(x - 13 * symbolScale, stateY - 7 * symbolScale,
+                           26 * symbolScale, 14 * symbolScale, 2 * symbolScale, color);
+        tft->fillRoundRect(x - 12 * symbolScale, stateY - 6 * symbolScale,
+                           24 * symbolScale, 12 * symbolScale, symbolScale, background);
         for (uint8_t i = 0; i < 4; ++i)
-          tft->drawFastVLine(x - 9 + i * 6, y + 13, i & 1 ? 5 : 8, color);
+          tft->fillRect(x - 9 * symbolScale + i * 6 * symbolScale, stateY - 6 * symbolScale,
+                         symbolScale, (i & 1 ? 5 : 8) * symbolScale, color);
         break;
-      case 5:
-        tft->drawLine(x + 2, y + 8, x - 9, y + 22, color);
-        tft->drawLine(x - 9, y + 22, x + 1, y + 22, color);
-        tft->drawLine(x + 1, y + 22, x - 2, y + 32, color);
-        tft->drawLine(x - 2, y + 32, x + 10, y + 17, color);
-        tft->drawLine(x + 10, y + 17, x, y + 17, color);
-        tft->drawLine(x, y + 17, x + 2, y + 8, color);
+      case 5: {
+        constexpr int8_t boltX[] = {1, -8, -1, -3, 8, 1};
+        constexpr int8_t boltY[] = {-10, 2, 2, 10, -3, -3};
+        for (uint8_t i = 0; i < 6; ++i) {
+          const uint8_t next = (i + 1) % 6;
+          tft->fillTriangle(x, stateY, x + boltX[i] * symbolScale, stateY + boltY[i] * symbolScale,
+                            x + boltX[next] * symbolScale, stateY + boltY[next] * symbolScale, color);
+        }
         break;
+      }
       case 7:
-        tft->fillCircle(x, y + 20, 9, color);
+        tft->fillRoundRect(x - 14 * stateScale, stateY - 7 * stateScale,
+                           28 * stateScale, 14 * stateScale, 7 * stateScale, color);
+        if (!active)
+          tft->fillRoundRect(x - 12 * stateScale, stateY - 5 * stateScale,
+                             24 * stateScale, 10 * stateScale, 5 * stateScale, background);
+        tft->fillCircle(x + (active ? 7 : -7) * stateScale, stateY,
+                        5 * stateScale, active ? ILI9341_WHITE : color);
         break;
       case 8:
-        tft->drawRoundRect(x - 11, y + 9, 22, 22, 4, color);
-        if (active) {
-          tft->drawLine(x - 6, y + 20, x - 1, y + 25, color);
-          tft->drawLine(x - 1, y + 25, x + 7, y + 15, color);
-        } else tft->drawFastHLine(x - 5, y + 20, 10, color);
+        tft->fillRect(x - 14 * stateScale, stateY - stateScale, 7 * stateScale, 2 * stateScale, color);
+        tft->fillRect(x + 7 * stateScale, stateY - stateScale, 7 * stateScale, 2 * stateScale, color);
+        tft->drawCircle(x - 6 * stateScale, stateY, 2 * stateScale, color);
+        tft->drawCircle(x + 6 * stateScale, stateY, 2 * stateScale, color);
+        for (int16_t offset = 0; offset < 2 * stateScale; ++offset)
+          tft->drawLine(x - 4 * stateScale, stateY + offset, x + (active ? 4 : 2) * stateScale,
+                        stateY + (active ? 0 : -8) * stateScale + offset, color);
         break;
-      case 9:
-        tft->drawCircle(x, y + 20, 11, color);
-        tft->drawFastVLine(x, y + 13, 8, color);
-        tft->drawLine(x, y + 20, x + 6, y + 24, color);
+      case 9: {
+        const int16_t clockRadius = symbolScale == 2 ? 20 : 11;
+        tft->drawCircle(x, stateY, clockRadius, color);
+        tft->drawCircle(x, stateY, clockRadius - 1, color);
+        tft->fillRect(x, stateY - 7 * symbolScale, symbolScale, 8 * symbolScale, color);
+        for (int16_t offset = 0; offset < symbolScale; ++offset)
+          tft->drawLine(x, stateY + offset, x + 6 * symbolScale, stateY + 4 * symbolScale + offset, color);
+        tft->fillCircle(x, stateY, symbolScale, color);
         break;
+      }
       default:
-        tft->drawCircle(x, y + 20, 10, color);
-        tft->drawFastVLine(x, y + 16, 10, color);
-        tft->fillCircle(x, y + 12, 1, color);
+        tft->drawCircle(x, stateY, 10 * symbolScale, color);
+        tft->drawCircle(x, stateY, 10 * symbolScale - 1, color);
+        tft->fillRect(x - symbolScale / 2, stateY - 2 * symbolScale, symbolScale + 1, 8 * symbolScale, color);
+        tft->fillCircle(x, stateY - 6 * symbolScale, symbolScale, color);
         break;
     }
     return;
@@ -844,8 +934,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
   }
   const uint8_t* titleFont = ArialMT_Win1250_Plain_10;
   if (screen.kind == DisplayKind::Thermostat && tilesPerPage == 1)
-    titleFont = textWidth(title, ArialMT_Win1250_Plain_24) <= width - 12 ?
-                  ArialMT_Win1250_Plain_24 : ArialMT_Win1250_Plain_16;
+    titleFont = textWidth(title, ArialMT_Win1250_Plain_16) <= width - 12 ?
+                  ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_10;
   drawText(5, title, titleFont, 6, width - 12);
   if (screen.kind == DisplayKind::ElectricitySummary) {
     const bool offline = rowModes[row] == kOfflineMode;
@@ -1053,74 +1143,152 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
   if (rowModes[row] != kOfflineMode && screen.kind == DisplayKind::Thermostat && screen.hvac) {
     DisplayThermostat reading;
     DisplayCommon::readThermostat(screen.hvac, reading);
-    if (tilesPerPage == 1 && gridLayout) {
+    if ((tilesPerPage == 1 || tilesPerPage == 2) && gridLayout) {
       constexpr uint16_t tileBackground = 0x1082;
-      constexpr uint16_t dialBackground = 0x18C3;
-      constexpr uint16_t trackColor = 0x7BEF;
+      constexpr uint16_t dialBackground = tileBackground;
+      constexpr uint16_t trackColor = 0x4AAB;
       constexpr uint16_t labelColor = 0xDEFB;
+      constexpr uint16_t toolbarColor = 0x18C3;
+      constexpr uint16_t selectedColor = 0x2925;
       char current[16], target[16];
       getTempString(reading.current, current, sizeof(current));
       getTempString(reading.setpoint == INT16_MIN ? TEMPERATURE_NOT_AVAILABLE : reading.setpoint * 0.01f,
                     target, sizeof(target));
       const bool landscape = tft->width() > tft->height();
-      const int16_t titleHeight = (namedTiles & (1U << row)) ? 24 : 0;
-      const int16_t radius = (tft->width() - 40) / 2 < (viewHeight() - 44 - titleHeight) / 2 ?
-                             (tft->width() - 40) / 2 : (viewHeight() - 44 - titleHeight) / 2;
-      const int16_t cx = landscape ? radius + 16 : tft->width() / 2;
-      const int16_t cy = clockBarHeight + 28 + titleHeight + radius;
-      const int16_t targetCenter = landscape ? (cx + radius + 20 + tft->width() - 16) / 2 : cx;
+      const bool compact = tilesPerPage == 2;
+      const int16_t tileHeight = compact ? viewHeight() / 2 : viewHeight();
+      const int16_t tileTop = clockBarHeight + (compact ? row * tileHeight : 0);
+      const bool showMenu = !compact && thermostatMenuEnabled();
+      const int16_t titleHeight = (namedTiles & (1U << row)) ? 18 : 0;
+      const int16_t toolbarY = tileTop + tileHeight - (compact ? tileFooterHeight(row) : showMenu ? 40 : 12);
+      const int16_t contentTop = tileTop + (compact ? 12 : 17 + titleHeight);
+      const int16_t maxRadius = compact ? (tft->width() / 2 - 24) / 2 :
+                                landscape ? (tft->width() * 3 / 5 - 24) / 2 : (tft->width() - 40) / 2;
+      const int16_t availableRadius = (toolbarY - contentTop - (compact ? 8 : landscape ? 24 : 62)) * 100 / 164;
+      const int16_t radius = maxRadius < availableRadius ? maxRadius : availableRadius;
+      const int16_t thickness = compact ? 5 : radius >= 80 ? 10 : 8;
+      const int16_t cx = compact ? radius + 20 : landscape ? radius + 18 : tft->width() / 2;
+      const int16_t cy = compact ? contentTop + (toolbarY - contentTop + radius * 35 / 100) / 2 : contentTop + radius;
+      const int16_t currentAreaLeft = cx + radius + 14;
+      const int16_t currentAreaWidth = tft->width() - currentAreaLeft - 16;
+      const int16_t targetCenter = compact || landscape ? (currentAreaLeft + tft->width() - 16) / 2 + (compact ? 10 : 0) : 76;
       const auto channel = screen.hvac->getChannel();
       const bool heating = channel && channel->isHvacFlagHeating();
       const bool cooling = channel && channel->isHvacFlagCooling();
       const uint8_t activity = heating ? 2 : cooling ? 3 : reading.mode == SUPLA_HVAC_MODE_OFF ? 0 : 1;
-      const uint16_t accent = heating ? 0xFC20 : cooling ? 0x3DDF : kAccent;
+      const uint16_t accent = activity == 0 ? trackColor : cooling || reading.mode == SUPLA_HVAC_MODE_COOL ?
+                                0x3DDF : reading.weekly ? 0x4EE8 : 0xFC20;
       const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
       const int16_t currentStep = !hasCurrent ? -1 : reading.current <= 5 ? 0 :
                                   reading.current >= 40 ? 260 : lroundf((reading.current - 5) * (260.0f / 35));
       const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : reading.setpoint <= 500 ? 0 :
                                  reading.setpoint >= 4000 ? 260 : lroundf((reading.setpoint - 500) * (260.0f / 3500));
       const uint32_t arcKey = (uint32_t(activity) << 18) | (uint32_t(reading.mode == SUPLA_HVAC_MODE_COOL) << 20) |
+                              (uint32_t(reading.weekly) << 21) |
                               (uint32_t(currentStep + 1) << 9) | uint32_t(targetStep + 1);
-      if (!iconValid[row]) {
+      if (!iconValid[row] && !compact) {
         tft->fillRoundRect(8, clockBarHeight + 8, tft->width() - 16, viewHeight() - 16, 6, tileBackground);
-        tft->fillCircle(cx, cy, radius - 12, dialBackground);
+        if (showMenu)
+          tft->fillRoundRect(12, toolbarY, tft->width() - 24, 28, 9, toolbarColor);
       }
       if (!iconValid[row] || iconKeys[row] != arcKey) {
-        if (iconValid[row]) {
-          for (uint8_t marker = 0; marker < 2; ++marker) {
-            const int16_t previous = int16_t((iconKeys[row] >> (marker == 0 ? 9 : 0)) & 511) - 1;
-            if (previous < 0) continue;
-            const float a = (140 + previous) * 0.0174532925f;
-            tft->fillCircle(cx + lroundf(cosf(a) * (radius - 5)),
-                            cy + lroundf(sinf(a) * (radius - 5)), 5, tileBackground);
-          }
-        }
-        for (int step = 0; step < 260; ++step) {
-          const float a = (140 + step) * 0.0174532925f;
-          const float b = (141 + step) * 0.0174532925f;
-          const int16_t x1 = cx + lroundf(cosf(a) * radius), y1 = cy + lroundf(sinf(a) * radius);
-          const int16_t x2 = cx + lroundf(cosf(b) * radius), y2 = cy + lroundf(sinf(b) * radius);
-          const int16_t x3 = cx + lroundf(cosf(a) * (radius - 10)), y3 = cy + lroundf(sinf(a) * (radius - 10));
-          const int16_t x4 = cx + lroundf(cosf(b) * (radius - 10)), y4 = cy + lroundf(sinf(b) * (radius - 10));
-          tft->fillTriangle(x1, y1, x2, y2, x3, y3, trackColor);
-          tft->fillTriangle(x2, y2, x3, y3, x4, y4, trackColor);
-        }
-        for (int step = 0; step <= 260; step += 260)
-          tft->fillCircle(cx + lroundf(cosf((140 + step) * 0.0174532925f) * (radius - 5)),
-                          cy + lroundf(sinf((140 + step) * 0.0174532925f) * (radius - 5)), 5, trackColor);
-        for (uint8_t marker = 0; marker < 2; ++marker) {
-          const int16_t step = marker == 0 ? currentStep : targetStep;
+        const float halfThickness = thickness * 0.5f;
+        const float midRadius = radius - halfThickness;
+        const float markerRadius = halfThickness + (compact ? 1.5f : 2.0f);
+        const float startX = cosf(140 * 0.0174532925f), startY = sinf(140 * 0.0174532925f);
+        const float targetAngle = (140 + targetStep) * 0.0174532925f;
+        const float targetX = cosf(targetAngle), targetY = sinf(targetAngle);
+        float markerX[4] = {}, markerY[4] = {};
+        bool markerValid[4] = {};
+        for (uint8_t marker = 0; marker < 4; ++marker) {
+          const bool currentMarker = (marker & 1) == 0;
+          const int16_t step = marker < 2 ? (currentMarker ? currentStep : targetStep) :
+              iconValid[row] ? int16_t((iconKeys[row] >> (currentMarker ? 9 : 0)) & 511) - 1 : -1;
           if (step < 0) continue;
           const float a = (140 + step) * 0.0174532925f;
-          const int16_t mx = cx + lroundf(cosf(a) * (radius - 5));
-          const int16_t my = cy + lroundf(sinf(a) * (radius - 5));
-          const uint16_t color = marker == 0 ? 0x4EE8 : reading.mode == SUPLA_HVAC_MODE_COOL ? 0x3DDF : 0xFC20;
-          tft->fillCircle(mx, my, 4, ILI9341_WHITE);
-          tft->fillCircle(mx, my, 3, color);
+          markerX[marker] = cosf(a) * midRadius;
+          markerY[marker] = sinf(a) * midRadius;
+          markerValid[marker] = true;
         }
+        const auto circleCoverage = [](float x, float y, float r) -> float {
+          if (fabsf(x) >= r + 0.5f || fabsf(y) >= r + 0.5f) return 0.0f;
+          const float squared = x * x + y * y;
+          if (squared >= (r + 0.5f) * (r + 0.5f)) return 0.0f;
+          if (squared <= (r - 0.5f) * (r - 0.5f)) return 1.0f;
+          return r + 0.5f - sqrtf(squared);
+        };
+        const auto blend = [](uint16_t background, uint16_t foreground, float coverage) -> uint16_t {
+          if (coverage <= 0.0f) return background;
+          if (coverage >= 1.0f) return foreground;
+          const uint16_t alpha = lroundf(coverage * 255);
+          const uint16_t inverse = 255 - alpha;
+          const uint16_t red = ((foreground >> 11) * alpha + (background >> 11) * inverse + 127) / 255;
+          const uint16_t green = (((foreground >> 5) & 63) * alpha + ((background >> 5) & 63) * inverse + 127) / 255;
+          const uint16_t blue = ((foreground & 31) * alpha + (background & 31) * inverse + 127) / 255;
+          return (red << 11) | (green << 5) | blue;
+        };
+        const int16_t extent = radius + 3;
+        const int16_t bottom = ceilf(startY * midRadius + markerRadius + 0.5f);
+        const float inner = midRadius - markerRadius - 1.0f;
+        uint16_t pixels[208];
+        tft->startWrite();
+        for (int16_t dy = -extent; dy <= bottom; ++dy) {
+          int16_t runStart = -1;
+          for (int16_t dx = -extent; dx <= extent + 1; ++dx) {
+            const int32_t squared = int32_t(dx) * dx + int32_t(dy) * dy;
+            bool covered = false;
+            uint16_t color = tileBackground;
+            if (dx <= extent && squared >= inner * inner && squared <= int32_t(extent) * extent) {
+              const bool inArc = dy <= 0 || fabsf(float(dx)) * 0.8390996f >= dy;
+              float ringCoverage = inArc ? halfThickness + 0.5f - fabsf(sqrtf(float(squared)) - midRadius) : 0.0f;
+              if (ringCoverage < 0.0f) ringCoverage = 0.0f;
+              else if (ringCoverage > 1.0f) ringCoverage = 1.0f;
+              const float startCoverage = circleCoverage(dx - startX * midRadius, dy - startY * midRadius, halfThickness);
+              const float endCoverage = circleCoverage(dx + startX * midRadius, dy - startY * midRadius, halfThickness);
+              float trackCoverage = ringCoverage > startCoverage ? ringCoverage : startCoverage;
+              if (endCoverage > trackCoverage) trackCoverage = endCoverage;
+              if (trackCoverage > 0.0f) {
+                const float afterStart = startX * dy - startY * dx;
+                const float beforeTarget = dx * targetY - dy * targetX;
+                const bool inActiveArc = targetStep <= 180 ? afterStart >= 0 && beforeTarget >= 0 :
+                                                            afterStart >= 0 || beforeTarget >= 0;
+                float activeCoverage = inActiveArc ? ringCoverage : 0.0f;
+                if (startCoverage > activeCoverage) activeCoverage = startCoverage;
+                if (activity == 0 || targetStep <= 0) activeCoverage = 0.0f;
+                color = blend(tileBackground, blend(trackColor, accent, activeCoverage / trackCoverage), trackCoverage);
+                covered = true;
+              }
+              for (uint8_t marker = 0; marker < 4; ++marker) {
+                if (!markerValid[marker]) continue;
+                const bool currentMarker = (marker & 1) == 0;
+                const float r = currentMarker ? (compact ? 2.5f : 3.5f) : markerRadius;
+                const float x = dx - markerX[marker], y = dy - markerY[marker];
+                const float coverage = circleCoverage(x, y, r);
+                if (coverage <= 0.0f) continue;
+                covered = true;
+                if (marker >= 2) continue;
+                color = blend(color, currentMarker ? ILI9341_WHITE : accent, coverage);
+                color = blend(color, currentMarker ? uint16_t(0x4EE8) : uint16_t(ILI9341_WHITE),
+                              circleCoverage(x, y, r - (currentMarker ? 1.2f : compact ? 1.5f : 2.0f)));
+              }
+            }
+            const int16_t index = dx + extent;
+            if (covered) {
+              if (runStart < 0) runStart = index;
+              pixels[index] = color;
+            } else if (runStart >= 0) {
+              tft->setAddrWindow(cx + runStart - extent, cy + dy, index - runStart, 1);
+              tft->writePixels(pixels + runStart, index - runStart);
+              runStart = -1;
+            }
+          }
+        }
+        tft->endWrite();
         tft->setFont(); tft->setTextSize(1); tft->setTextColor(labelColor);
-        tft->setCursor(cx - radius * 77 / 100 - 9, cy + radius * 72 / 100 + 4); tft->print("5.0");
-        tft->setCursor(cx + radius * 77 / 100 - 12, cy + radius * 72 / 100 + 4); tft->print("40.0");
+        if (!compact) {
+          tft->setCursor(cx - radius * 77 / 100 - 9, cy + radius * 72 / 100 + 4); tft->print("5.0");
+          tft->setCursor(cx + radius * 77 / 100 - 12, cy + radius * 72 / 100 + 4); tft->print("40.0");
+        }
         iconKeys[row] = arcKey;
         iconValid[row] = true;
       }
@@ -1130,9 +1298,29 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       contentKey = (contentKey ^ accent) * 16777619UL;
       contentKey = (contentKey ^ activity) * 16777619UL;
       if (!valid[row] || !(nativeValues & (1U << row)) || valueHashes[row] != contentKey) {
-        const int16_t statusY = cy - radius * 3 / 5;
-        tft->fillRect(cx - 11, statusY - 11, 22, 22, dialBackground);
-        if (heating) {
+        const int16_t statusY = cy - radius * (compact ? 5 : 6) / 10;
+        const int16_t statusSize = compact ? 6 : 11;
+        tft->fillRect(cx - statusSize, statusY - statusSize, statusSize * 2, statusSize * 2, dialBackground);
+        if (compact) {
+          if (heating) {
+            tft->fillTriangle(cx + 1, statusY - 5, cx - 3, statusY + 1, cx + 3, statusY + 1, accent);
+            tft->fillCircle(cx, statusY + 1, 3, accent);
+            tft->fillCircle(cx, statusY + 2, 1, dialBackground);
+          } else if (cooling) {
+            for (int angle = 0; angle < 180; angle += 60) {
+              const float a = angle * 0.0174532925f;
+              tft->drawLine(cx - lroundf(cosf(a) * 4), statusY - lroundf(sinf(a) * 4),
+                            cx + lroundf(cosf(a) * 4), statusY + lroundf(sinf(a) * 4), accent);
+            }
+          } else if (activity == 0) {
+            tft->drawCircle(cx, statusY, 4, labelColor);
+            tft->fillRect(cx - 1, statusY - 5, 3, 3, dialBackground);
+            tft->drawFastVLine(cx, statusY - 5, 5, labelColor);
+          } else {
+            tft->fillRect(cx - 3, statusY - 4, 2, 8, labelColor);
+            tft->fillRect(cx + 1, statusY - 4, 2, 8, labelColor);
+          }
+        } else if (heating) {
           tft->fillTriangle(cx + 2, statusY - 8, cx - 6, statusY + 2, cx + 6, statusY + 2, accent);
           tft->fillCircle(cx, statusY + 2, 6, accent);
           tft->fillTriangle(cx + 1, statusY - 1, cx - 3, statusY + 4, cx + 3, statusY + 4, dialBackground);
@@ -1155,10 +1343,15 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
           tft->fillRect(cx - 5, statusY - 6, 3, 12, labelColor);
           tft->fillRect(cx + 2, statusY - 6, 3, 12, labelColor);
         }
-        const int16_t areaWidth = radius * 15 / 10;
-        const int16_t areaHeight = radius * 7 / 10;
-        const int16_t valueY = cy + 2;
-        tft->fillRect(cx - areaWidth / 2, valueY - areaHeight / 2, areaWidth, areaHeight, dialBackground);
+        const int16_t areaWidth = radius * (compact ? 15 : 16) / 10;
+        const int16_t areaHeight = radius * (compact ? 5 : 6) / 10;
+        const int16_t valueY = cy + (compact ? 3 : 5);
+        const int16_t clearPadding = compact ? 1 : 3;
+        const int16_t unitWidth = compact ? 12 : 15;
+        const int16_t unitDotOffset = compact ? 3 : 4;
+        const int16_t unitTextOffset = compact ? 6 : 8;
+        tft->fillRect(cx - areaWidth / 2, valueY - areaHeight / 2 - clearPadding,
+                      areaWidth, areaHeight + clearPadding * 2, dialBackground);
         tft->setTextWrap(false);
         int16_t x, y; uint16_t w, h;
         const GFXfont* fonts[] = {&FreeSans24pt7b, &FreeSans18pt7b, &FreeSans12pt7b, nullptr};
@@ -1166,53 +1359,170 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         for (uint8_t i = 0; i < 4; ++i) {
           tft->setFont(fonts[i]);
           tft->getTextBounds(target, 0, 0, &x, &y, &w, &h);
-          if (w <= areaWidth && h <= areaHeight) break;
+          if (w + unitWidth <= areaWidth && h <= areaHeight) break;
         }
-        if (w > areaWidth) {
+        if (w + unitWidth > areaWidth) {
           strlcpy(target, "--.-", sizeof(target));
           tft->getTextBounds(target, 0, 0, &x, &y, &w, &h);
         }
         tft->setTextColor(reading.setpoint == INT16_MIN ? labelColor : ILI9341_WHITE);
         const int16_t baseline = valueY - h / 2 - y;
-        const int16_t numberLeft = cx - w / 2;
+        const int16_t numberLeft = cx - (w + unitWidth) / 2;
         tft->setCursor(numberLeft - x, baseline);
         tft->print(target);
         tft->setTextSize(1); tft->setFont();
-        const int16_t targetY = landscape ? cy + 4 : cy + radius / 2 + 17;
-        const int16_t targetWidth = landscape ? tft->width() - (cx + radius + 20) - 16 : 100;
-        tft->fillRect(targetCenter - targetWidth / 2, targetY - 30, targetWidth, 34, landscape ? tileBackground : dialBackground);
-        tft->setFont(&FreeSans18pt7b);
+        const int16_t unitY = valueY - h / 2;
+        tft->drawCircle(numberLeft + w + unitDotOffset, unitY + 2, 2, labelColor);
+        tft->setCursor(numberLeft + w + unitTextOffset, unitY); tft->print("C");
+        const int16_t targetY = compact ? cy - 13 : landscape ? cy + 5 : toolbarY - 27;
+        const int16_t targetWidth = compact ? currentAreaWidth - 22 : landscape ? currentAreaWidth : 90;
+        tft->fillRect(compact ? currentAreaLeft : targetCenter - targetWidth / 2, targetY - 16,
+                      compact ? currentAreaWidth : targetWidth, 32, tileBackground);
+        tft->setFont(compact || landscape ? &FreeSans18pt7b : &FreeSans12pt7b);
         tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
-        if (w > targetWidth) {
+        if (w + unitWidth > targetWidth) {
           tft->setFont(&FreeSans12pt7b);
           tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
         }
-        const bool smallTarget = w > targetWidth;
+        const bool smallTarget = w + unitWidth > targetWidth;
         if (smallTarget) {
           tft->setFont();
           tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
         }
-        const int16_t targetLeft = targetCenter - w / 2;
+        const int16_t targetLeft = targetCenter - (w + unitWidth) / 2;
         tft->setTextColor(ILI9341_WHITE);
-        tft->setCursor(targetLeft - x, targetY - (smallTarget ? 8 : 0)); tft->print(current);
+        tft->setCursor(targetLeft - x, targetY - h / 2 - y); tft->print(current);
         tft->setFont();
-        if (landscape)
-          drawMeasurementIcon(tft, false, targetCenter, targetY - 46, 1, ILI9341_ORANGE, tileBackground);
+        tft->drawCircle(targetLeft + w + unitDotOffset, targetY - h / 2 + 2, 2, labelColor);
+        tft->setCursor(targetLeft + w + unitTextOffset, targetY - h / 2); tft->print("C");
+        if (compact)
+          drawMeasurementIcon(tft, false, targetLeft - 14, targetY, 1, ILI9341_ORANGE, tileBackground);
+        else if (landscape)
+          drawMeasurementIcon(tft, false, targetCenter, targetY - 39, 1, ILI9341_ORANGE, tileBackground);
+        else
+          drawMeasurementIcon(tft, false, 22, targetY - 2, 1, ILI9341_ORANGE, tileBackground);
         tft->setTextWrap(true);
         valueHashes[row] = contentKey;
       }
-      const uint32_t modeKey = uint32_t(reading.mode) * 4 + (reading.weekly ? 2 : 0) + (reading.active ? 1 : 0);
-      if (!valid[row] || !(nativeValues & (1U << row)) || thermostatFooterHash != modeKey) {
-        const char* mode = reading.mode == SUPLA_HVAC_MODE_OFF ? S_HVAC_OFF : reading.weekly ? "Auto" : S_MANUAL;
-        const int16_t badgeWidth = strlen(mode) * 6 + 28;
-        const int16_t badgeY = landscape ? cy + 32 : clockBarHeight + viewHeight() - 30;
-        tft->fillRect(targetCenter - 48, badgeY, 96, 20, tileBackground);
-        tft->fillRoundRect(targetCenter - badgeWidth / 2, badgeY, badgeWidth, 20, 10, dialBackground);
+      const uint32_t modeKey = (uint32_t(reading.mode) << 5) | (uint32_t(activity) << 2) |
+                               (reading.weekly ? 2 : 0) | (reading.active ? 1 : 0);
+      if (!valid[row] || !(nativeValues & (1U << row)) || thermostatFooterHash[row] != modeKey) {
+        const char* mode = reading.mode == SUPLA_HVAC_MODE_OFF ? S_HVAC_OFF : reading.weekly ? S_PROGRAM : S_MANUAL;
+        const uint8_t* font = ArialMT_Win1250_Plain_10;
+        const int16_t badgeWidth = textWidth(mode, font) + 16;
+        const int16_t badgeY = compact ? cy + 10 : landscape ? cy + 35 : toolbarY - 41;
+        const int16_t badgeCenter = compact ? targetCenter - 10 : landscape ? targetCenter : tft->width() - 62;
+        tft->fillRect(badgeCenter - 48, badgeY, 96, 20, tileBackground);
         tft->setFont(); tft->setTextSize(1); tft->setTextColor(labelColor);
-        tft->fillCircle(targetCenter - badgeWidth / 2 + 10, badgeY + 10, 3,
-                        reading.weekly ? kCustomOn : accent);
-        tft->setCursor(targetCenter - badgeWidth / 2 + 20, badgeY + 6); tft->print(mode);
-        thermostatFooterHash = modeKey;
+        tft->fillCircle(badgeCenter - badgeWidth / 2 + 4, badgeY + 10, 3, accent);
+        const uint8_t first = pgm_read_byte(font + 2);
+        const uint16_t chars = pgm_read_byte(font + 3);
+        const uint8_t glyphHeight = pgm_read_byte(font + 1);
+        const uint8_t pages = (glyphHeight + 7) / 8;
+        int16_t textX = badgeCenter - badgeWidth / 2 + 14;
+        const int16_t textY = badgeY + (20 - glyphHeight) / 2;
+        utf8win1250(0);
+        for (const uint8_t* ch = reinterpret_cast<const uint8_t*>(mode); *ch; ++ch) {
+          const uint8_t code = static_cast<uint8_t>(utf8win1250(*ch));
+          if (code < first || code - first >= chars) continue;
+          const uint8_t* entry = font + 4 + (code - first) * 4;
+          const uint16_t offset = (pgm_read_byte(entry) << 8) | pgm_read_byte(entry + 1);
+          const uint8_t bytes = pgm_read_byte(entry + 2);
+          if (offset != 0xFFFF) {
+            const uint8_t* pixels = font + 4 + chars * 4 + offset;
+            for (uint16_t i = 0; i < bytes; ++i) {
+              const uint8_t bits = pgm_read_byte(pixels + i);
+              for (uint8_t bit = 0; bit < 8; ++bit)
+                if (bits & (1U << bit))
+                  tft->drawPixel(textX + i / pages, textY + (i % pages) * 8 + bit, labelColor);
+            }
+          }
+          textX += pgm_read_byte(entry + 3);
+        }
+        utf8win1250(0);
+        if (showMenu) {
+          const int16_t buttonWidth = (tft->width() - 24) / 3;
+          const int16_t buttonY = toolbarY + 14;
+          tft->fillRoundRect(12 + buttonWidth, toolbarY, buttonWidth, 28, 9, selectedColor);
+          const auto stroke = [](float x, float y, float ax, float ay, float bx, float by, float r) -> bool {
+            const float vx = bx - ax, vy = by - ay;
+            float position = ((x - ax) * vx + (y - ay) * vy) / (vx * vx + vy * vy);
+            if (position < 0.0f) position = 0.0f;
+            else if (position > 1.0f) position = 1.0f;
+            const float dx = x - ax - position * vx, dy = y - ay - position * vy;
+            return dx * dx + dy * dy <= r * r;
+          };
+          constexpr float gearX[] = {1.0f, 0.7071068f, 0.0f, -0.7071068f};
+          constexpr float gearY[] = {0.0f, 0.7071068f, 1.0f, 0.7071068f};
+          constexpr float snowX[] = {1.0f, 0.5f, -0.5f};
+          constexpr float snowY[] = {0.0f, 0.8660254f, 0.8660254f};
+          uint16_t pixels[25];
+          tft->startWrite();
+          for (uint8_t icon = 0; icon < 3; ++icon) {
+            const int16_t iconX = 12 + buttonWidth * icon + buttonWidth / 2;
+            const uint16_t background = icon == 1 ? selectedColor : toolbarColor;
+            const uint16_t foreground = icon == 0 ? (activity == 0 ? kMuted : ILI9341_WHITE) :
+                                        icon == 1 && (heating || cooling) ? accent : labelColor;
+            for (int16_t dy = -12; dy <= 12; ++dy) {
+              for (int16_t dx = -12; dx <= 12; ++dx) {
+                uint8_t covered = 0;
+                for (uint8_t sy = 0; sy < 4; ++sy) {
+                  const float py = dy + (sy + 0.5f) * 0.25f - 0.5f;
+                  for (uint8_t sx = 0; sx < 4; ++sx) {
+                    const float px = dx + (sx + 0.5f) * 0.25f - 0.5f;
+                    const float squared = px * px + py * py;
+                    bool inside = false;
+                    if (icon == 0) {
+                      inside = (squared >= 6.8f * 6.8f && squared <= 9.2f * 9.2f &&
+                                (py >= 0.0f || fabsf(px) * 1.428148f >= -py)) ||
+                               stroke(px, py, 0.0f, -9.0f, 0.0f, -1.5f, 1.2f);
+                      const float capX = fabsf(px) - 4.588612f, capY = py + 6.553216f;
+                      inside |= capX * capX + capY * capY <= 1.2f * 1.2f;
+                    } else if (icon == 2) {
+                      inside = squared <= 7.4f * 7.4f;
+                      for (uint8_t axis = 0; axis < 4 && !inside; ++axis) {
+                        const float radial = fabsf(px * gearX[axis] + py * gearY[axis]);
+                        const float tangent = fabsf(-px * gearY[axis] + py * gearX[axis]);
+                        const float qx = fmaxf(fabsf(radial - 8.25f) - 1.15f, 0.0f);
+                        const float qy = fmaxf(tangent - 1.4f, 0.0f);
+                        inside = qx * qx + qy * qy <= 0.6f * 0.6f;
+                      }
+                      inside &= squared >= 3.6f * 3.6f;
+                    } else if (heating) {
+                      const float taper = (py + 9.0f) / 11.0f;
+                      inside = (taper >= 0.0f && taper <= 1.0f &&
+                                px >= 1.5f - 7.0f * taper && px <= 1.5f + 4.0f * taper) ||
+                               px * px + (py - 2.0f) * (py - 2.0f) <= 36.0f;
+                      inside &= px * px + (py - 4.0f) * (py - 4.0f) >= 2.7f * 2.7f;
+                    } else if (cooling) {
+                      for (uint8_t axis = 0; axis < 3 && !inside; ++axis) {
+                        const float radial = fabsf(px * snowX[axis] + py * snowY[axis]);
+                        const float tangent = fabsf(-px * snowY[axis] + py * snowX[axis]);
+                        const float beyondTip = fmaxf(radial - 8.5f, 0.0f);
+                        inside = tangent * tangent + beyondTip * beyondTip <= 0.65f * 0.65f ||
+                                 stroke(radial, tangent, 8.0f, 0.0f, 5.2f, 2.2f, 0.55f);
+                      }
+                    } else {
+                      const float barX = fabsf(px) - 4.0f;
+                      const float barY = fmaxf(fabsf(py) - 5.0f, 0.0f);
+                      inside = barX * barX + barY * barY <= 4.0f;
+                    }
+                    if (inside) ++covered;
+                  }
+                }
+                const uint16_t inverse = 16 - covered;
+                const uint16_t red = ((foreground >> 11) * covered + (background >> 11) * inverse + 8) >> 4;
+                const uint16_t green = (((foreground >> 5) & 63) * covered + ((background >> 5) & 63) * inverse + 8) >> 4;
+                const uint16_t blue = ((foreground & 31) * covered + (background & 31) * inverse + 8) >> 4;
+                pixels[dx + 12] = (red << 11) | (green << 5) | blue;
+              }
+              tft->setAddrWindow(iconX - 12, buttonY + dy, 25, 1);
+              tft->writePixels(pixels, 25);
+            }
+          }
+          tft->endWrite();
+        }
+        thermostatFooterHash[row] = modeKey;
       }
       nativeValues |= 1U << row;
       return;
@@ -1394,8 +1704,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
               screen.kind == DisplayKind::Voltage || screen.kind == DisplayKind::Current ||
               screen.kind == DisplayKind::Power || screen.kind == DisplayKind::ImportedEnergy ? "--" : "-1", sizeof(text[i]));
     else if (stateScreen)
-      strlcpy(text[i], screen.kind == DisplayKind::Relay ? (reading.numbers[0] ? S_ON : S_OFF) :
-                                                       (reading.numbers[0] ? S_ACTIVE : S_INACTIVE), sizeof(text[i]));
+      strlcpy(text[i], reading.numbers[0] ? "ON" : "OFF", sizeof(text[i]));
     else
       snprintf(text[i], sizeof(text[i]), "%.*f", precision, reading.numbers[i]);
   }
@@ -1637,7 +1946,7 @@ bool TftIli9341::flush() {
     const bool thermostat = customStyle ? customScreens[pendingRow].kind == DisplayKind::Thermostat :
                             gridLayout && firstFrame < count && screens[firstFrame].kind == DisplayKind::Thermostat;
     const bool portrait = tft->height() > tft->width() && tilesPerPage != 1;
-    const uint8_t titleEnd = thermostat && single ? 5 + pgm_read_byte(ArialMT_Win1250_Plain_24 + 1) : 18;
+    const uint8_t titleEnd = thermostat && single ? 5 + pgm_read_byte(ArialMT_Win1250_Plain_16 + 1) : 18;
     if (gridLayout && scanLine >= 5 && scanLine < titleEnd) {
       if (!(namedTiles & (1U << pendingRow))) continue;
       const uint16_t lineWidth = width - 12;
@@ -1817,6 +2126,14 @@ void TftIli9341::sendConfig(Supla::WebSender* sender) {
       selectOptionP(sender, 0, PSTR(S_HIDE), !connectionIndicatorEnabled());
     });
   });
+#ifdef SUPLA_HVAC
+  labeledFieldP(sender, "tft_thermostat_menu", PSTR(S_HVAC_ROOM_THERMOSTAT " - " S_MENU), [&]() {
+    sender->selectInput("tft_thermostat_menu", "tft_thermostat_menu", [&]() {
+      selectOptionP(sender, 0, PSTR(S_HIDE), !thermostatMenuEnabled());
+      selectOptionP(sender, 1, PSTR(S_SHOW), thermostatMenuEnabled());
+    });
+  });
+#endif
   if (pagesEnabled) sender->tag("p").body(S_TFT_LAYOUT_HINT);
   sender->tag("p").body(flashText(sender, PSTR(S_TFT_GPIO_HINT)));
   spi.end();
@@ -2028,15 +2345,23 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
   const bool layout = strcmp(key, "tft_layout") == 0;
   const bool clock = strcmp(key, "tft_clock") == 0;
   const bool connection = strcmp(key, "tft_connection") == 0;
-  if (layout || clock || connection || strcmp(key, "tft_rotation") == 0) {
+#ifdef SUPLA_HVAC
+  const bool thermostatMenu = strcmp(key, "tft_thermostat_menu") == 0;
+#else
+  constexpr bool thermostatMenu = false;
+#endif
+  if (layout || clock || connection || thermostatMenu || strcmp(key, "tft_rotation") == 0) {
     if (oledConfig.type != TFT_ILI9341_2_8)
       return false;
     char* end = nullptr;
     const long number = strtol(value, &end, 10);
-    if (end == value || *end || (layout ? number != 1 && number != 2 && number != 4 : number < 0 || number > (connection ? 1 : clock ? 2 : 3)))
+    if (end == value || *end || (layout ? number != 1 && number != 2 && number != 4 : number < 0 || number > (connection || thermostatMenu ? 1 : clock ? 2 : 3)))
       return false;
+    const uint8_t previousRotation = tftConfig.rotation;
     if (connection)
-      tftConfig.rotation = (tftConfig.rotation & 3) | (number ? 0 : 0x80);
+      tftConfig.rotation = (tftConfig.rotation & 0x07) | (number ? 0 : 0x80);
+    else if (thermostatMenu)
+      tftConfig.rotation = (tftConfig.rotation & 0x83) | (number ? 0x04 : 0);
     else if (clock)
       tftConfig.versionAndLayout = (tftConfig.versionAndLayout & 0x3F) | (number << 6);
     else if (layout && !pagesEnabled)
@@ -2044,8 +2369,14 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     else if (layout)
       return true;
     else
-      tftConfig.rotation = (tftConfig.rotation & 0x80) | number;
-    return saveTftConfig();
+      tftConfig.rotation = (tftConfig.rotation & 0x84) | number;
+    if (thermostatMenu && previousRotation == tftConfig.rotation) return true;
+    const bool saved = saveTftConfig();
+    if (thermostatMenu) {
+      if (saved) ++screenOrderRevision;
+      else tftConfig.rotation = previousRotation;
+    }
+    return saved;
   }
   return false;
 }
@@ -2070,7 +2401,7 @@ void TftIli9341::loadConfig() {
   memcpy(&stored, data.get(), sizeof(stored));
   if ((stored.versionAndLayout & 0x0F) == 2) {
     if ((stored.versionAndLayout & 0x30) || (stored.versionAndLayout & 0xC0) == 0xC0 ||
-        (stored.rotation & 0x7C)) return;
+        (stored.rotation & 0x78)) return;
     const int bytes = validatePages(data.get() + 2, size - 2);
     if (bytes < 0) return;
     const uint16_t namesSize = bytes + 2 < size ? size - bytes - 5 : 0;
@@ -2086,7 +2417,7 @@ void TftIli9341::loadConfig() {
     return;
   }
   if ((stored.versionAndLayout & 0x0F) != 1 || (stored.versionAndLayout & 0x30) == 0x30 ||
-      (stored.versionAndLayout & 0xC0) == 0xC0 || (stored.rotation & 0x7C) != 0) return;
+      (stored.versionAndLayout & 0xC0) == 0xC0 || (stored.rotation & 0x78) != 0) return;
   int orderEnd = sizeof(stored);
   for (; orderEnd < size && data[orderEnd] != 254 && data[orderEnd] != 253; ++orderEnd) {}
   if (orderEnd - int(sizeof(stored)) > TFT_MAX_FRAMES + 2) return;

@@ -260,6 +260,12 @@ or four tiles in a 2 x 2 grid (default). Layout changes apply after saving,
 once the current display transfer finishes. Orientation changes require a restart.
 Navigation follows the selected page size; HVAC and menus keep their own layout.
 
+With `SUPLA_HVAC`, TFT General includes **Room thermostat - Menu** (hidden by
+default). It shows the bottom icon bar on a single-tile thermostat screen and
+applies after saving without a restart. The icons are visual; control uses the
+existing hardware buttons. The option uses a spare bit in the existing tftConfig
+header, without additional storage keys or bytes.
+
 TFT also displays relay states (ON/OFF) and binary input states (ACTIVE/INACTIVE).
 State screens follow measurement screens within the existing ten-screen limit;
 their icons change with the reported channel state. This does not add relay control.

@@ -1,29 +1,47 @@
 # Lista zmian
 
-## NX26.10.23.4
+## NX26.10.23.5
 
-<!-- codex-changelog: 0a271a094d6bc5c868a4d29029c8ca171c1140b6..674afa48627109e9483f0d7f7e2f042d7230b362 -->
-<!-- Szkic obejmuje powyższy zakres Git oraz lokalne zmiany: nowe słowniki src/src/language/it.h i cs.h, komentarz w src/src/language/language.h i BUILD_VERSION. Lokalne zmiany nie są zawarte w końcowym hashu. Commit 4a15ddc pominięto, bo jego zmiany opisuje już wpis NX26.10.23.3 (jako lokalne). Pominięto zmiany bez wpływu na firmware: builder.yaml, builder.schema.json, .github/workflows/bump-version.yml, .codex/changelog.md. Kompilacje: GUI-Generic-NX-ESP8266 z UI_LANGUAGE=it i cs, GUI-Generic-NX-ESP32 z UI_LANGUAGE=cs; bez testów na urządzeniu. -->
+<!-- codex-changelog: c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45..3df55676e264c15309071670c3a78442d3cdd572 -->
+<!-- Szkic obejmuje powyższy zakres Git (wyłącznie podbicie wersji i wpis changeloga NX26.10.23.4) oraz lokalne zmiany: nowe słowniki src/src/language/it.h i cs.h, komentarz w src/src/language/language.h i BUILD_VERSION. Lokalne zmiany nie są zawarte w końcowym hashu. Kompilacje: GUI-Generic-NX-ESP8266 z UI_LANGUAGE=it i cs, GUI-Generic-NX-ESP32 z UI_LANGUAGE=cs (przed scaleniem NX26.10.23.4); bez testów na urządzeniu. -->
 
 ### Nowe funkcje
 
 - Dodano włoski i czeski język interfejsu WWW (`UI_LANGUAGE=it`, `UI_LANGUAGE=cs`), obejmujący także teksty menu i ustawień wyświetlaczy OLED i TFT. Brakujące tłumaczenia korzystają z tekstów angielskich.
 
+## NX26.10.23.4
+
+<!-- codex-changelog: 0a271a094d6bc5c868a4d29029c8ca171c1140b6..c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45 -->
+
+<!-- Szkic na podstawie różnic kodu w powyższym zakresie oraz lokalnego podbicia BUILD_VERSION do NX26.10.23.4, którego końcowy hash jeszcze nie zawiera. Nie powtórzono zmian tłumaczeń TFT i komunikatów OLED/TFT opisanych już w NX26.10.23.3. Pominięto zmiany .codex/, .github/, builder.yaml, builder.schema.json oraz redakcję wcześniejszego wpisu changeloga. Nie wykonywano kompilacji ani testów na urządzeniu. -->
+
+### Poprawki
+
+- TFT ILI9341 na ESP32 (`SUPLA_TFT_ILI9341`, termostat z `SUPLA_HVAC`): odświeżono widok termostatu w układzie jednego i dwóch kafelków. Nastawa jest wyświetlana wewnątrz łuku, a aktualna temperatura obok ikony termometru. Poprawiono polskie znaki w opisie trybu i niezależne odświeżanie oznaczeń obu kafelków.
+- TFT: wygładzono łuk, znaczniki temperatury i ikony menu termostatu. Kolor łuku rozróżnia tryb ręczny, program i chłodzenie.
+- TFT: poprawiono wygląd termometru, kropli wilgotności, manometru, linijki, błyskawicy i zegara. W układzie dwóch kafelków powiększono symbole pomiarów, przekaźnika i wejścia binarnego, dopasowując je do orientacji ekranu.
+- TFT: przywrócono krótkie oznaczenia `ON/OFF` dla przekaźników i czujników binarnych. Stan aktywny jest zielony, nieaktywny jasnoszary; przekaźnik ma ikonę przełącznika, a wejście binarne otwartego lub zamkniętego styku.
+
+### Konfiguracja
+
+- TFT z `SUPLA_HVAC`: dodano opcję „Termostat pokojowy – Menu”, domyślnie ukrytą. Włącza dolny pasek ikon w widoku jednego kafelka termostatu i działa po zapisaniu bez restartu. Pasek prezentuje funkcje i stan pracy; sterowanie korzysta z istniejących przycisków sprzętowych.
+
 ## NX26.10.23.3
 
 <!-- codex-changelog: d8435751662acfd54c5dc306bc650c38bccd70b9..0a271a094d6bc5c868a4d29029c8ca171c1140b6 -->
+
 <!-- Szkic obejmuje powyższy zakres Git oraz lokalne zmiany src/src/display/oled.cpp, src/src/display/tft_ili9341.cpp, słowników src/src/language/{en,pl,de,fr,es}.h i BUILD_VERSION. Lokalne poprawki nie są zawarte w końcowym hashu. Pominięto procedurę wydania i wcześniejszy wpis changeloga. Nie wykonywano kompilacji ani testów na urządzeniu. -->
 
 ### Poprawki
 
 - TFT ILI9341 (`SUPLA_TFT_ILI9341`): podłączono etykiety edytora stron, źródeł danych i menu wyświetlacza do wybranego języka interfejsu. Skrócono opisy i wykorzystano wspólne etykiety tłumaczeń.
-- TFT: przetłumaczono stany przekaźników i wejść binarnych; po polsku wyświetlane są „WŁ.” / „WYŁ.” oraz „Aktywny” / „Nieaktywny”.
 - TFT: usunięto nieaktualną wskazówkę o konieczności restartu po zmianie orientacji oraz zbędny komunikat o zapisywaniu ustawień.
 - OLED i TFT: ujednolicono komunikat błędu zapisu za pomocą wspólnego klucza tłumaczenia.
 
 ## NX26.10.23.2
 
 <!-- codex-changelog: ca782670634a2cdfce5bcc45d1ac74ad951b0be9..d8435751662acfd54c5dc306bc650c38bccd70b9 -->
+
 <!-- Szkic na podstawie różnic kodu po ostatnim opisanym wydaniu, z lokalnym podbiciem BUILD_VERSION do NX26.10.23.2. Pominięto zmiany procedury generowania changeloga i redakcję wcześniejszego wpisu. Nie wykonywano kompilacji ani testów na urządzeniu. -->
 
 ### Poprawki
