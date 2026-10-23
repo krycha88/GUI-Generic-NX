@@ -15,4 +15,7 @@ w katalogu głównym tego repozytorium i wykonaj ją.
 - Jeśli użytkownik dopisał zakres, np. `$changelog od v1.0 do v1.1`, użyj go
   zamiast zakresu domyślnego.
 - Zapisz wynik po polsku w `CHANGELOG.md`, zachowując istniejące wpisy.
+- Metadane generowania (zakres Git, hashe, źródła opisu, pominięcia i stan
+  walidacji) zapisuj w komentarzach HTML, niewidocznych w podglądzie Markdown.
+  Widoczne pozostaw opisy zmian i informacje potrzebne użytkownikowi urządzenia.
 - Samo wywołanie skilla nie upoważnia do commitowania ani publikacji zmian.

@@ -51,6 +51,15 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
 - Nie wymyślaj numeru wersji, daty wydania, wyników testów ani korzyści.
 - Nie umieszczaj sekretów, danych osobowych ani surowych konfiguracji.
 - Niepotwierdzone wnioski pomiń i zgłoś krótko w odpowiedzi.
+- Informacje o generowaniu listy (tagi i hashe porównania, zakres Git,
+  opis źródeł, status szkicu, pominięcia oraz wykonanie lub brak testów)
+  umieszczaj wyłącznie w komentarzach HTML `<!-- ... -->`.
+  Zachowaj osobny identyfikator `codex-changelog` w dotychczasowym formacie.
+  Nie dodawaj widocznych akapitów typu „Zmiany od tagu…” lub „Opis przygotowany
+  na podstawie różnic w kodzie…”. Komentarze nie służą do przechowywania sekretów.
+- Ukrywanie metadanych nie dotyczy sekcji „Zmiany techniczne”, ograniczeń
+  platformy, flag funkcji ani instrukcji migracji i konfiguracji potrzebnych
+  użytkownikowi. Te informacje pozostaw widoczne.
 
 ## Zapis
 
@@ -70,6 +79,9 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
 5. Modyfikuj wyłącznie `CHANGELOG.md`. Nie zmieniaj firmware, wersji ani tagów;
    nie wykonuj commitów, push, publikacji, instalacji ani kompilacji.
 6. Sprawdź `git diff --check -- CHANGELOG.md` i przeczytaj zapisaną sekcję.
+   Sprawdź też, czy metadane generowania są w zamkniętych komentarzach HTML,
+   a opisy zmian i wymagane działania pozostają poza nimi. Przy aktualizacji
+   wpisu przenieś jego istniejące akapity metadanych do komentarzy bez utraty treści.
    Dla nowego, nieśledzonego pliku dodatkowo sprawdź jego pełną treść;
    sam `git diff` nie obejmuje plików nieśledzonych.
 7. W odpowiedzi podaj plik, porównany zakres, dokładną komendę walidacji
