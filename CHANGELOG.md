@@ -2,10 +2,10 @@
 
 ## Niewydane
 
-<!-- codex-changelog: c09a26a3d3227455e182eaa59587ce9b02047fc7..93f2121f4f5c3806d84a744de0852554179f2148 -->
+<!-- codex-changelog: c09a26a3d3227455e182eaa59587ce9b02047fc7..f1eaabab1e312dd56fcb6d73d622a360f6541bfb -->
 
-Zmiany od tagu `ci-sources-NEW26.10.20.2` do commita `93f2121`.
-Szkic przygotowany na podstawie różnic w kodzie; bez lokalnych zmian niezacommitowanych.
+Zmiany od tagu `ci-sources-NEW26.10.20.2` do commita `f1eaabab`.
+Szkic przygotowany na podstawie różnic w kodzie, obejmujący także zapisane w commicie `f1eaabab` zmiany robocze.
 
 ### Nowe funkcje
 
@@ -18,6 +18,8 @@ Szkic przygotowany na podstawie różnic w kodzie; bez lokalnych zmian niezacomm
 
 ### Poprawki
 
+- TFT ILI9341: zwiększono miejsce na wartości liczników i oddzielono ich jednostki od liczb. W układach dwóch i czterech kafelków jednostki osobnych pomiarów są pod wartościami, a grupowane W/V/A korzystają ze wspólnego rozmiaru fontu. Brak danych oznaczany jest przez `--`, a komunikat offline ma mniejszą czcionkę; fonty są dobierane bez skalowania.
+- Poprawiono przydzielanie kanałów dla grup sterowania i walidację ekspanderów, uwzględniając całe zakresy zarezerwowane przez urządzenia wielokanałowe. Wielokanałowe czujniki temperatury mogą korzystać z wolnego ciągłego zakresu także poza podstawowymi pulami, a przydział ekspanderów wykorzystuje wspólne sprawdzanie dostępności kanałów.
 - Zigbee (`SUPLA_ZIGBEE`): dodano początkowe zapytania o temperaturę, wilgotność i stan czujników IAS po ustaleniu adresu urządzenia. Kanały temperatury i wilgotności oczekują na pierwsze wymagane odczyty przed oznaczeniem ich jako dostępne.
 - Zigbee: zapisuje się zmieniony stan czujników binarnych, a poprawne odczyty liczników przywracają ich kanałom status online. Dodano okres tolerancji błędów transmisji, gdy urządzenie było niedawno widziane.
 - Ekspandery I/O (`SUPLA_IO_EXPANDER`): poprawiono przydzielanie kanałów dla poszczególnych funkcji i ochronę zakresu kanałów termostatów. Nieprawidłowy zapis przywraca wcześniejszą konfigurację w pamięci; walidacja sprawdza także wymagane piny i dostępność magistrali I2C.
@@ -29,7 +31,8 @@ Szkic przygotowany na podstawie różnic w kodzie; bez lokalnych zmian niezacomm
 - Zwiększono maksymalną liczbę grup sterowania z 32 do 64, również w konfiguracji ekspanderów.
 - Rozszerzono eksport JSON ekspanderów o typ przycisku, jego funkcję i obsługę trybu konfiguracji. Import akceptuje tekstowe nazwy typów i funkcji oraz dotychczasowe wartości liczbowe.
 - Dodano filtrowanie nieużywanych pinów na stronie ekspanderów; pola grup dla nieprzypisanych pinów pozostają puste i wyłączone.
-- W domyślnej konfiguracji `platformio.ini` włączono `SUPLA_ROLLERSHUTTER` i zmieniono oznaczenie kompilacji na `NX26.10.23`. Obsługa BL0942 pozostaje domyślnie wyłączona.
+- W domyślnej konfiguracji `platformio.ini` włączono `SUPLA_ROLLERSHUTTER`, `SUPLA_DS18B20` i polski język WWW (`UI_LANGUAGE=pl`); oznaczenie kompilacji to `NX26.10.23`. Obsługa BL0942 pozostaje domyślnie wyłączona.
+- Domyślne współczynniki pomiarów BL0939 dostosowano do kalibracji NOUS B3T.
 
 ### Zmiany techniczne
 
@@ -38,6 +41,7 @@ Szkic przygotowany na podstawie różnic w kodzie; bez lokalnych zmian niezacomm
 
 ### Zmiany wymagające działania
 
+- Dla innych urządzeń z BL0939 niż NOUS B3T należy sprawdzić pomiary po zmianie domyślnych współczynników. Własne wartości `SUPLA_BL0939_VOLTAGE_REFERENCE`, `SUPLA_BL0939_CURRENT_REFERENCE` i `SUPLA_BL0939_POWER_REFERENCE` nadal mają pierwszeństwo.
 - MQTT z weryfikacją certyfikatu brokera na ESP8266 wymaga skonfigurowania certyfikatu CA. Włączenie MQTT na tej platformie wyłącza protokół SUPLA i odwrotnie.
 - Dotychczasowa konfiguracja ekranów TFT pozostaje aktywna do edycji i zapisania stron w nowym edytorze. Zapis zastępuje wcześniejsze przypisania; nie są one automatycznie konwertowane.
 - Po zapisie ustawień oznaczonych komunikatem o wymaganym restarcie należy użyć wspólnego przycisku restartu, aby zastosować zmiany.
