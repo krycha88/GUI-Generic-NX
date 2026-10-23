@@ -77,6 +77,9 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_DIRECT_LINKS
       + 1
 #endif
+#ifdef SUPLA_SUPLAN
+      + 1
+#endif
 #ifdef SUPLA_HLW8012
       + 1
 #endif

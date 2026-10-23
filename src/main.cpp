@@ -84,6 +84,9 @@
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
 #endif
+#ifdef SUPLA_SUPLAN
+#include "src/suplan/suplan_links.h"
+#endif
 #ifdef SUPLA_DISPLAY
 #include "src/display/display_common.h"
 #endif
@@ -234,15 +237,25 @@ void setup() {
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();
 #endif
+#ifdef SUPLA_SUPLAN
+  setupSupLanLinks();
+#endif
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
-#ifdef ARDUINO_ARCH_ESP8266
+#if defined(ARDUINO_ARCH_ESP8266) && !defined(SUPLA_SUPLAN)
   wifi.setSSLEnabled(false);
 #endif
 
   SuplaDevice.setSwVersion(BUILD_VERSION);
   
+#ifdef SUPLA_SUPLAN
+  // SupLAN wymaga TLS i protokołu w wersji 29
+  if (!SuplaDevice.enableSupLan())
+    SUPLA_LOG_ERROR("SupLAN: initialization failed");
+  SuplaDevice.begin(29);
+#else
   SuplaDevice.begin(25);
+#endif
 
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::bind();
