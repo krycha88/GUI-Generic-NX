@@ -4,8 +4,10 @@
 
 <!-- codex-changelog: 078055f749afb05adc54904088ed0b90cfb8f779..ca782670634a2cdfce5bcc45d1ac74ad951b0be9 -->
 
+<!--
 Zmiany od tagu `ci-sources-NEW26.10.20.2` do commita `f1eaabab`.
 Opis przygotowany na podstawie różnic w kodzie, obejmujący zmiany zapisane w commicie `f1eaabab`.
+-->
 
 ### Nowe funkcje
 
@@ -46,4 +48,6 @@ Opis przygotowany na podstawie różnic w kodzie, obejmujący zmiany zapisane w 
 - Dotychczasowa konfiguracja ekranów TFT pozostaje aktywna do edycji i zapisania stron w nowym edytorze. Zapis zastępuje wcześniejsze przypisania; nie są one automatycznie konwertowane.
 - Po zapisie ustawień oznaczonych komunikatem o wymaganym restarcie należy użyć wspólnego przycisku restartu, aby zastosować zmiany.
 
+<!--
 Zakres opracowania: kod projektu i konfiguracja. Pominięto szczegóły zmian w bibliotekach zewnętrznych, w tym `lib/supla-device`, oraz dodane źródła bibliotek Adafruit. Nie wykonywano kompilacji ani testów na urządzeniu.
+-->
