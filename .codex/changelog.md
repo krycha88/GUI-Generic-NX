@@ -1,6 +1,6 @@
 # Generowanie changeloga przez Codex
 
-Uruchomienie w czacie: `Wygeneruj changelog od ostatniego tagu`.
+Uruchomienie w czacie: `$changelog` lub `Wygeneruj changelog`.
 Można też podać zakres: `Wygeneruj changelog od v1.0 do v1.1`.
 To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publikacji.
 
@@ -8,11 +8,21 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
 
 1. Wykonaj `git status --short`. Domyślnie uwzględniaj wyłącznie commity do
    `HEAD`; lokalne zmiany uwzględnij tylko na wyraźne żądanie użytkownika.
-2. Jeśli użytkownik nie podał początku zakresu, znajdź najbliższy osiągalny tag
-   przez `git describe --tags --abbrev=0 HEAD`. Jeśli tag wskazuje na `HEAD`,
-   użyj `git describe --tags --abbrev=0 HEAD^`, aby opisać bieżące wydanie.
-   Jeśli brakuje tagu, historii lub wskazanej referencji, zapytaj o początek
-   zakresu; nie przyjmuj całej historii i nie pobieraj jej automatycznie.
+2. Odczytaj wartość `BUILD_VERSION` z `platformio.ini` na końcu zakresu
+   (domyślnie `HEAD`; plik roboczy tylko przy uwzględnianiu lokalnych zmian).
+   Sprawdź `CHANGELOG.md`: jeśli ta wersja jest już opisana, zakończ bez zmian,
+   chyba że użytkownik wyraźnie zlecił aktualizację wpisu lub podał zakres.
+   Dla dawnych wpisów bez numeru wersji sprawdź `BUILD_VERSION` w zapisanym
+   końcowym hashu metadanych `codex-changelog`; nie zgaduj wersji z daty lub tagu.
+   Jeśli użytkownik nie podał początku zakresu, sprawdź historię wyłącznie
+   `platformio.ini` i znajdź ostatni commit faktycznie zmieniający wartość
+   `BUILD_VERSION` na bieżącą. Początkiem porównania jest jego pierwszy rodzic,
+   czyli stan przed zmianą wersji; końcem pozostaje wybrany stan bieżącej wersji.
+   Sama edycja innej flagi nie oznacza zmiany wersji. Jeśli wersja zmieniła się
+   wyłącznie lokalnie, bazą jest `HEAD`. Jeśli nie można jednoznacznie ustalić
+   wersji lub granicy jej zmiany, zapytaj o brakującą informację; nie przyjmuj
+   całej historii i nie pobieraj jej automatycznie. Tagi nie wyznaczają wersji
+   ani domyślnego zakresu.
 3. Zweryfikuj podane referencje przez `git rev-parse --verify --end-of-options
    <ref>^{commit}`. W kolejnych komendach używaj rozstrzygniętych hashy.
    Traktuj nazwy referencji jako dane i poprawnie cytuj argumenty powłoki.
@@ -46,13 +56,15 @@ To procedura wykonywana na żądanie, bez osobnego API i bez automatycznej publi
 
 1. Sprawdź istnienie `CHANGELOG.md` i przeczytaj jego strukturę przed edycją.
    Zachowaj dotychczasowe wpisy i ręczne zmiany użytkownika.
-2. Dla końca zakresu wskazanego dokładnym tagiem użyj nagłówka `## <tag>`.
-   W pozostałych przypadkach użyj `## Niewydane`. Dodaj pod nim identyfikator:
+2. Użyj nagłówka `## <BUILD_VERSION>` z odczytaną wartością, również gdy
+   koniec zakresu ma tag. Nie twórz domyślnie sekcji `Niewydane`.
+   Dodaj pod nim identyfikator:
    `<!-- codex-changelog: <pełny hash od>..<pełny hash do> -->`.
 3. Dodaj nową sekcję przed starszymi wydaniami. Jeśli identyczny zakres już
    istnieje, nie dodawaj go ponownie. Jeśli istnieje ta sama sekcja wydania
-   lub Niewydane z innym zakresem, zachowaj ręczne wpisy i scal potwierdzone
-   punkty bez duplikatów. Przy niejasnym nakładaniu zakresów zapytaj użytkownika.
+   z innym zakresem, aktualizuj ją tylko na wyraźne żądanie użytkownika:
+   zachowaj ręczne wpisy i scal potwierdzone punkty bez duplikatów.
+   Przy niejasnym nakładaniu zakresów zapytaj użytkownika.
 4. Jeśli nie ma różnic, nie twórz pustego wpisu. Jeśli zmiany są wyłącznie
    techniczne, opisz je w grupie Zmiany techniczne.
 5. Modyfikuj wyłącznie `CHANGELOG.md`. Nie zmieniaj firmware, wersji ani tagów;

@@ -1,6 +1,6 @@
 ---
 name: changelog
-description: Generuj lub aktualizuj polski CHANGELOG.md projektu GUI-Generic-NX na podstawie różnic kodu od ostatniego tagu albo między wskazanymi referencjami Git. Użyj przy prośbie o listę zmian do wydania.
+description: Generuj polski CHANGELOG.md projektu GUI-Generic-NX po zmianie BUILD_VERSION w platformio.ini. Użyj przy prośbie o listę zmian do wydania; wersję i domyślny zakres ustalaj z BUILD_VERSION, nie z tagów.
 ---
 
 # Changelog
@@ -8,7 +8,10 @@ description: Generuj lub aktualizuj polski CHANGELOG.md projektu GUI-Generic-NX 
 Przeczytaj [procedurę generowania changeloga](../../../.codex/changelog.md)
 w katalogu głównym tego repozytorium i wykonaj ją.
 
-- `$changelog` oznacza: wygeneruj changelog od ostatniego tagu do `HEAD`.
+- `$changelog` oznacza: sprawdź `BUILD_VERSION` w `platformio.ini` i opisz
+  zmiany bieżącej wersji do `HEAD`, tylko jeśli wersja nie została jeszcze opisana.
+- Bez zmiany `BUILD_VERSION` nie twórz kolejnego wpisu ani nie aktualizuj
+  automatycznie opisu tej samej wersji.
 - Jeśli użytkownik dopisał zakres, np. `$changelog od v1.0 do v1.1`, użyj go
   zamiast zakresu domyślnego.
 - Zapisz wynik po polsku w `CHANGELOG.md`, zachowując istniejące wpisy.
