@@ -419,6 +419,13 @@ SUPLA_LOG_ERROR("OTA update failed");
 
 ## Tryb analityczny
 
+### Generowanie changeloga
+
+Na polecenie wygenerowania lub aktualizacji changeloga stosuj
+`.codex/changelog.md`. Jest to zadanie redakcyjne z zapisem do `CHANGELOG.md`;
+nie uruchamiaj dla niego procedury raportu analitycznego poniżej.
+Odczyt historii Git w podanym przez tę procedurę zakresie jest dozwolony.
+
 Jeżeli użytkownik prosi o analizę, audyt, diagnostykę,
 analizę git diff lub raport, zastosuj procedurę analityczną
 opisaną w `.codex/analyst.md`.
