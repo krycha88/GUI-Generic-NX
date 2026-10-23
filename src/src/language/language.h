@@ -4,7 +4,7 @@
 #pragma once
 
 // Web UI language, selected at build time with -D UI_LANGUAGE=<code>
-// (en, pl, de, fr, es). Without the flag the UI is in English.
+// (en, pl, de, fr, es, it, cs). Without the flag the UI is in English.
 // A text missing in a translation falls back to en.h, so new texts only
 // have to be added to en.h.
 #ifndef UI_LANGUAGE

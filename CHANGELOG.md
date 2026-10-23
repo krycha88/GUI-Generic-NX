@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.10.23.5
+
+<!-- codex-changelog: c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45..3df55676e264c15309071670c3a78442d3cdd572 -->
+<!-- Szkic obejmuje powyższy zakres Git (wyłącznie podbicie wersji i wpis changeloga NX26.10.23.4) oraz lokalne zmiany: nowe słowniki src/src/language/it.h i cs.h, komentarz w src/src/language/language.h i BUILD_VERSION. Lokalne zmiany nie są zawarte w końcowym hashu. Kompilacje: GUI-Generic-NX-ESP8266 z UI_LANGUAGE=it i cs, GUI-Generic-NX-ESP32 z UI_LANGUAGE=cs (przed scaleniem NX26.10.23.4); bez testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano włoski i czeski język interfejsu WWW (`UI_LANGUAGE=it`, `UI_LANGUAGE=cs`), obejmujący także teksty menu i ustawień wyświetlaczy OLED i TFT. Brakujące tłumaczenia korzystają z tekstów angielskich.
+
 ## NX26.10.23.4
 
 <!-- codex-changelog: 0a271a094d6bc5c868a4d29029c8ca171c1140b6..c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45 -->
