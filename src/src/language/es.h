@@ -720,7 +720,60 @@
 #define S_TOP_BAR                       "Barra superior fija"
 #define S_CONN_INDICATOR                "Indicador de conexión"
 #define S_SHOW_CONN_STATUS              "Mostrar estado Wi-Fi / SUPLA"
-#define S_TFT_APPLY_HINT                "Los cambios de diseño, reloj e indicador se aplican al guardar. Cambiar la orientación requiere reiniciar."
-#define S_TFT_GPIO_HINT                 "Asigne SPI MOSI/SCK y TFT CS/DC/RST en Funciones GPIO. Asigne TFT BL solo si el ESP32 controla la retroiluminación; si no, aliméntela por separado."
+#define S_TFT_GPIO_HINT                 "GPIO: SPI MOSI/SCK, TFT CS/DC/RST. BL: solo para control por ESP32; si no, alimentación separada."
 #define S_SCREEN_ORDER                  "Orden de pantallas"
 #define S_SCREEN_ORDER_HINT             "Introduzca los números de pantalla separados por comas, p. ej. 3,1,2. Las pantallas no indicadas siguen en el orden predeterminado. Mosaico de reloj: 11. Deje vacío para el orden predeterminado."
+
+#define S_NAME "Nombre"
+
+#define S_ENERGY "Energía"
+
+#define S_CUSTOM "Personalizado"
+
+#define S_EMPTY_TILE "Vacío"
+
+#define S_VISIBILITY "Visibilidad"
+
+#define S_MOVE_UP "Subir"
+
+#define S_MOVE_DOWN "Bajar"
+
+#define S_PAGE "Página"
+
+#define S_PAGES "Páginas"
+
+#define S_ADD_PAGE "Añadir página"
+
+#define S_TILES "Mosaicos"
+
+#define S_TFT_PAGES_HINT "Hasta 32 páginas y 32 mosaicos asignados (incluidos los ocultos). Nombres: hasta 24 caracteres."
+
+#define S_TFT_LEGACY_HINT "Guardar páginas sustituye el diseño anterior."
+
+#define S_TFT_LAYOUT_HINT "Configure cada página abajo. Elija Reloj como fuente."
+
+#define S_TFT_TILE_LIMIT "Máximo 32 mosaicos asignados, incluidos los ocultos."
+
+#define S_MENU "Menú"
+
+#define S_EXIT "Salir"
+
+#define S_MANUAL "Manual"
+
+#define S_PROGRAM "Programa"
+
+#define S_TURN_OFF_CONFIRM "¿Apagar?"
+
+#define S_SAVE_FAILED "Error al guardar"
+
+#define S_SELECT "Elegir"
+
+#define S_NO_DATA "Sin datos"
+
+#define S_ON "Encendido"
+
+#define S_OFF "Apagado"
+
+#define S_ACTIVE "Activo"
+
+#define S_INACTIVE "Inactivo"

@@ -720,7 +720,60 @@
 #define S_TOP_BAR                       "Stały pasek u góry"
 #define S_CONN_INDICATOR                "Wskaźnik połączenia"
 #define S_SHOW_CONN_STATUS              "Pokaż stan Wi-Fi / SUPLA"
-#define S_TFT_APPLY_HINT                "Zmiany układu, zegara i wskaźnika połączenia działają po zapisaniu. Zmiana orientacji wymaga restartu."
-#define S_TFT_GPIO_HINT                 "Przypisz SPI MOSI/SCK i TFT CS/DC/RST w Funkcjach GPIO. TFT BL przypisz tylko wtedy, gdy ESP32 steruje podświetleniem; w przeciwnym razie zasil podświetlenie osobno."
+#define S_TFT_GPIO_HINT                 "GPIO: SPI MOSI/SCK, TFT CS/DC/RST. BL: tylko do sterowania podświetleniem przez ESP32; inaczej zasil osobno."
 #define S_SCREEN_ORDER                  "Kolejność ekranów"
 #define S_SCREEN_ORDER_HINT             "Podaj numery ekranów rozdzielone przecinkami, np. 3,1,2. Pominięte ekrany pojawią się w domyślnej kolejności. Kafelek zegara: 11. Puste = domyślna kolejność."
+
+#define S_NAME "Nazwa"
+
+#define S_ENERGY "Energia"
+
+#define S_CUSTOM "Własny"
+
+#define S_EMPTY_TILE "Pusty"
+
+#define S_VISIBILITY "Widoczność"
+
+#define S_MOVE_UP "W górę"
+
+#define S_MOVE_DOWN "W dół"
+
+#define S_PAGE "Strona"
+
+#define S_PAGES "Strony"
+
+#define S_ADD_PAGE "Dodaj stronę"
+
+#define S_TILES "Kafelki"
+
+#define S_TFT_PAGES_HINT "Do 32 stron i 32 przypisanych kafelków (także ukrytych). Nazwy: do 24 znaków."
+
+#define S_TFT_LEGACY_HINT "Zapis stron zastępuje poprzedni układ."
+
+#define S_TFT_LAYOUT_HINT "Układ ustaw poniżej dla każdej strony. Zegar wybierz jako źródło."
+
+#define S_TFT_TILE_LIMIT "Maksymalnie 32 przypisane kafelki, także ukryte."
+
+#define S_MENU "Menu"
+
+#define S_EXIT "Wyjście"
+
+#define S_MANUAL "Ręczny"
+
+#define S_PROGRAM "Program"
+
+#define S_TURN_OFF_CONFIRM "Wyłączyć?"
+
+#define S_SAVE_FAILED "Błąd zapisu"
+
+#define S_SELECT "Wybierz"
+
+#define S_NO_DATA "Brak danych"
+
+#define S_ON "WŁ."
+
+#define S_OFF "WYŁ."
+
+#define S_ACTIVE "Aktywny"
+
+#define S_INACTIVE "Nieaktywny"

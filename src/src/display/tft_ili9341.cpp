@@ -830,13 +830,13 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
   char name[kMaxNameBytes + 16];
   const char* title = screenName(screen.screenIndex);
   if (!title[0] && !pagesEnabled) {
-    if (!screen.channel && screen.kind != DisplayKind::Clock) snprintf(name, sizeof(name), "No data");
-    else if (screen.kind == DisplayKind::Clock) snprintf(name, sizeof(name), "Zegar");
-    else snprintf(name, sizeof(name), "Channel #%d", screen.channelSensor);
+    if (!screen.channel && screen.kind != DisplayKind::Clock) snprintf(name, sizeof(name), "%s", S_NO_DATA);
+    else if (screen.kind == DisplayKind::Clock) snprintf(name, sizeof(name), "%s", S_CLOCK);
+    else snprintf(name, sizeof(name), S_CHANNEL_FMT, screen.channelSensor);
     title = name;
   }
   if (screen.kind == DisplayKind::ImportedEnergy && !pagesEnabled) {
-    const char* metric = "Energy";
+    const char* metric = S_ENERGY;
     const char* custom = screenName(screen.screenIndex);
     if (custom[0]) snprintf(name, sizeof(name), "%s / %s", metric, custom);
     else snprintf(name, sizeof(name), "%s #%u", metric, screen.channelSensor);
@@ -1203,7 +1203,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       }
       const uint32_t modeKey = uint32_t(reading.mode) * 4 + (reading.weekly ? 2 : 0) + (reading.active ? 1 : 0);
       if (!valid[row] || !(nativeValues & (1U << row)) || thermostatFooterHash != modeKey) {
-        const char* mode = reading.mode == SUPLA_HVAC_MODE_OFF ? "OFF" : reading.weekly ? "Auto" : "Manual";
+        const char* mode = reading.mode == SUPLA_HVAC_MODE_OFF ? S_HVAC_OFF : reading.weekly ? "Auto" : S_MANUAL;
         const int16_t badgeWidth = strlen(mode) * 6 + 28;
         const int16_t badgeY = landscape ? cy + 32 : clockBarHeight + viewHeight() - 30;
         tft->fillRect(targetCenter - 48, badgeY, 96, 20, tileBackground);
@@ -1394,8 +1394,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
               screen.kind == DisplayKind::Voltage || screen.kind == DisplayKind::Current ||
               screen.kind == DisplayKind::Power || screen.kind == DisplayKind::ImportedEnergy ? "--" : "-1", sizeof(text[i]));
     else if (stateScreen)
-      strlcpy(text[i], screen.kind == DisplayKind::Relay ? (reading.numbers[0] ? "ON" : "OFF") :
-                                                       (reading.numbers[0] ? "ACTIVE" : "INACTIVE"), sizeof(text[i]));
+      strlcpy(text[i], screen.kind == DisplayKind::Relay ? (reading.numbers[0] ? S_ON : S_OFF) :
+                                                       (reading.numbers[0] ? S_ACTIVE : S_INACTIVE), sizeof(text[i]));
     else
       snprintf(text[i], sizeof(text[i]), "%.*f", precision, reading.numbers[i]);
   }
@@ -1588,7 +1588,7 @@ void TftIli9341::drawRow() {
            (offline ? kOfflineMode : screen->kind == DisplayKind::Thermostat ? kThermostatMode : 0) : 3);
   if (configMode) {
     if (row == 0) {
-      drawText(5, "Configuration mode", ArialMT_Win1250_Plain_10);
+      drawText(5, S_CONFIG_MODE, ArialMT_Win1250_Plain_10);
       drawText(height < 56 ? 18 : height - 34, WiFi.softAPSSID().c_str(), ArialMT_Win1250_Plain_10);
       drawText(height - 17, "192.168.4.1", ArialMT_Win1250_Plain_10);
     }
@@ -1817,8 +1817,7 @@ void TftIli9341::sendConfig(Supla::WebSender* sender) {
       selectOptionP(sender, 0, PSTR(S_HIDE), !connectionIndicatorEnabled());
     });
   });
-  if (pagesEnabled) sender->tag("p").body("Set the layout on each page below. To display a clock tile, select Clock as a tile source.");
-  sender->tag("p").body(flashText(sender, PSTR(S_TFT_APPLY_HINT)));
+  if (pagesEnabled) sender->tag("p").body(S_TFT_LAYOUT_HINT);
   sender->tag("p").body(flashText(sender, PSTR(S_TFT_GPIO_HINT)));
   spi.end();
   sender->tag("script").body([&]() {
@@ -1828,17 +1827,17 @@ void TftIli9341::sendConfig(Supla::WebSender* sender) {
 }
 
 void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
-  const char* kinds[] = {"Temperature", "Humidity", "Pressure", "Distance", "Measurement",
-                         "Voltage", "Current", "Power", "Thermostat", "Relay", "Binary", "Clock", "Energy", "Custom", "Temperature + humidity", "Energy - grouped (W / kWh / V / A)"};
-  sender->tag("h3").body("TFT pages");
-  sender->tag("p").body("Choose sources directly for each page. Page order is the display order. Maximum: 32 pages and 32 assigned tiles, including hidden pages. Tile names are optional (up to 24 characters).");
+  const char* kinds[] = {S_TEMPERATURE, S_HUMIDITY, S_PRESSURE, S_DISTANCE, S_ADC_MEASUREMENT,
+                         S_VOLTAGE, S_CURRENT, S_POWER, S_HVAC_ROOM_THERMOSTAT, S_FN_RELAY, S_FN_BINARY_SENSOR, S_CLOCK, S_ENERGY, S_CUSTOM, S_TEMP_HUMIDITY, S_ENERGY " (W / kWh / V / A)"};
+  sender->tag("h3").body(S_PAGES);
+  sender->tag("p").body(S_TFT_PAGES_HINT);
   if (!pagesEnabled)
-    sender->tag("p").body("Your previous screen configuration is still active. Editing and saving pages replaces it; no assignments are converted automatically.");
+    sender->tag("p").body(S_TFT_LEGACY_HINT);
   sender->tag("template").attr("id", "tft_sources").body([&]() {
-    sender->send("<div><div><label>Source</label>");
+    sender->send("<div><div><label>" S_SOURCE "</label>");
     sender->selectInput(nullptr, nullptr, [&]() {
-      sender->selectOption(-1, "Empty tile", true);
-      sender->selectOption(int(uint32_t(DisplayKind::Clock) << 16), "Clock", false);
+      sender->selectOption(-1, S_EMPTY_TILE, true);
+      sender->selectOption(int(uint32_t(DisplayKind::Clock) << 16), S_CLOCK, false);
       for (auto element = Supla::Element::begin(); element; element = element->next()) {
         auto channel = element->getChannel();
         if (!channel) continue;
@@ -1858,19 +1857,19 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
         }
       }
     });
-    sender->send("</div><div><label>Name</label>"
+    sender->send("</div><div><label>" S_NAME "</label>"
                  "<input type=\"text\" maxlength=\"48\"></div></div>");
   });
   sender->tag("template").attr("id", "tft_page_template").body([&]() {
     sender->send(R"HTML(<div class="button-settings" style="margin:0 -10px;padding:0 10px"><h4></h4>
-<div><label>Layout</label><select class="tft-layout">
-<option value="1">1 tile</option><option value="2">2 tiles - stacked</option><option value="4">4 tiles - 2 x 2</option></select></div>
-<div><label>Visibility</label><select class="tft-visibility">
-<option value="1">Show</option><option value="0">Hide</option></select></div><div class="tft-tiles"></div>
+<div><label>)HTML" S_LAYOUT R"HTML(</label><select class="tft-layout">
+<option value="1">)HTML" S_TILES_1 R"HTML(</option><option value="2">)HTML" S_TILES_2 R"HTML(</option><option value="4">)HTML" S_TILES_4 R"HTML(</option></select></div>
+<div><label>)HTML" S_VISIBILITY R"HTML(</label><select class="tft-visibility">
+<option value="1">)HTML" S_SHOW R"HTML(</option><option value="0">)HTML" S_HIDE R"HTML(</option></select></div><div class="tft-tiles"></div>
 <div class="form-field" style="display:flex;gap:6px">
-<button type="button" data-action="up" style="flex:1;margin:0">Move up</button>
-<button type="button" data-action="down" style="flex:1;margin:0">Move down</button>
-<button type="button" data-action="remove" style="flex:1;margin:0">Remove</button></div></div>)HTML");
+<button type="button" data-action="up" style="flex:1;margin:0">)HTML" S_MOVE_UP R"HTML(</button>
+<button type="button" data-action="down" style="flex:1;margin:0">)HTML" S_MOVE_DOWN R"HTML(</button>
+<button type="button" data-action="remove" style="flex:1;margin:0">)HTML" S_REMOVE R"HTML(</button></div></div>)HTML");
   });
   auto pages = sender->tag("div");
   pages.attr("id", "tft_pages_editor").close();
@@ -1895,7 +1894,7 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
   }
   pages.end();
   sender->tag("input").attr("type", "hidden").attr("name", "tft_pages").attr("id", "tft_pages_value").attr("disabled", "disabled");
-  sender->tag("button").attr("type", "button").attr("id", "tft_page_add").body("Add page");
+  sender->tag("button").attr("type", "button").attr("id", "tft_page_add").body(S_ADD_PAGE);
   sender->tag("p").attr("id", "tft_pages_count").body("");
   sender->tag("script").body([&]() {
     sender->send(R"JS((()=>{
@@ -1907,7 +1906,7 @@ const pages=()=>[...root.children];
 const refresh=()=>{
   let count=0;
   pages().forEach((page,index)=>{
-    page.querySelector('h4').textContent='Page '+(index+1);
+    page.querySelector('h4').textContent=')JS" S_PAGE R"JS( '+(index+1);
     page.style.borderTop=index?'1px solid #00d150':'';
     page.tiles.forEach((tile,slot)=>{
       tile.box.hidden=slot>=+page.layout.value;
@@ -1918,7 +1917,7 @@ const refresh=()=>{
     page.querySelector('[data-action="down"]').disabled=index===root.children.length-1;
   });
   addButton.disabled=root.children.length>=32;
-  counter.textContent=root.children.length+'/32 pages, '+count+'/32 assigned tiles';
+  counter.textContent=root.children.length+'/32 )JS" S_PAGES R"JS(, '+count+'/32 )JS" S_TILES R"JS(';
   return count;
 };
 const add=(layout=1,show=true,saved=[])=>{
@@ -1931,9 +1930,9 @@ const add=(layout=1,show=true,saved=[])=>{
     const old=saved.find(tile=>+tile.slot===slot);
     if(old){
       source.value=old.source;name.value=old.name;
-      if(source.value!==old.source)source.add(new Option('Unavailable channel (saved)',old.source,true,true));
+      if(source.value!==old.source)source.add(new Option(')JS" S_UNAVAILABLE R"JS(',old.source,true,true));
     }
-    box.querySelectorAll('label').forEach(label=>label.textContent='Tile '+(slot+1)+' - '+label.textContent);
+    box.querySelectorAll('label').forEach(label=>label.textContent=')JS" S_TILE R"JS( '+(slot+1)+' - '+label.textContent);
     page.querySelector('.tft-tiles').append(box);page.tiles.push({box,source,name});
   }
   page.querySelectorAll('label').forEach(label=>{
@@ -1961,7 +1960,7 @@ root.onclick=event=>{
 };
 input.form.addEventListener('submit',event=>{
   if(!dirty)return;
-  if(refresh()>32){event.preventDefault();alert('Maximum 32 assigned tiles, including hidden pages.');return}
+  if(refresh()>32){event.preventDefault();alert(')JS" S_TFT_TILE_LIMIT R"JS(');return}
   const bytes=[],names=[],encoder=new TextEncoder();let index=0;
   pages().forEach((page,id)=>{
     const tiles=page.tiles.slice(0,+page.layout.value);
@@ -2422,36 +2421,36 @@ void TftIli9341::handlePanelAction(int event, int action) {
 }
 
 void TftIli9341::getPanelText(const char*& title, const char*& value, const char*& hint) const {
-  title = "Menu";
+  title = S_MENU;
   value = "";
-  hint = "OK: select";
+  hint = "OK: " S_SELECT;
   if (panelState == PanelState::Menu) {
-    const char* items[] = {"Operating Mode", "Screen Selection", "Enter Config Mode",
+    const char* items[] = {S_HVAC_MODE, S_SCREENS, S_CONFIG_MODE,
 #ifdef SUPLA_HVAC
-                           panelHvac ? "Program / Manual" : "Exit",
+                           panelHvac ? S_PROGRAM : S_EXIT,
 #endif
-                           "Exit"};
+                           S_EXIT};
     value = items[panelSelection];
   }
   else if (panelState == PanelState::ConfirmOff) {
-    title = "Turn off?";
-    value = panelConfirm ? "Yes" : "No";
+    title = S_TURN_OFF_CONFIRM;
+    value = panelConfirm ? S_YES : S_NO;
   }
 #ifdef SUPLA_HVAC
   else if (panelState == PanelState::Mode) {
-    const char* modes[] = {"HEAT", "COOL", "AUTO", "OFF"};
-    title = "Mode";
+    const char* modes[] = {S_HVAC_HEAT, S_HVAC_COOL, S_HVAC_HEAT_COOL, S_HVAC_OFF};
+    title = S_HVAC_MODE;
     value = modes[panelMode];
-    hint = "OK: save";
+    hint = "OK: " S_SAVE;
   }
   else if (panelState == PanelState::Schedule) {
-    title = "Program / Manual";
-    value = panelMode ? "Program" : "Manual";
-    hint = "OK: save";
+    title = S_PROGRAM;
+    value = panelMode ? S_PROGRAM : S_MANUAL;
+    hint = "OK: " S_SAVE;
   }
 #endif
   if (panelError)
-    hint = "Save failed";
+    hint = S_SAVE_FAILED;
 }
 
 void TftIli9341::getTempString(double value, char* buf, size_t len) {

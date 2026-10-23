@@ -3,6 +3,7 @@
 
 #ifdef SUPLA_OLED
 #include "oled.h"
+#include "../language/language.h"
 #include "../device/storage.h"
 #include "../io_expander/io_expander.h"
 
@@ -1355,7 +1356,7 @@ void SuplaOled::getPanelText(const char*& title, const char*& value, const char*
   }
 #endif
   if (panelError)
-    hint = "Save failed";
+    hint = S_SAVE_FAILED;
 }
 
 void SuplaOled::formatValue(double value, double unavailable, uint8_t precision, char* buf, size_t len) {

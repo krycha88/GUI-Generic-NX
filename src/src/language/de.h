@@ -720,7 +720,60 @@
 #define S_TOP_BAR                       "Feste obere Leiste"
 #define S_CONN_INDICATOR                "Verbindungsanzeige"
 #define S_SHOW_CONN_STATUS              "WLAN-/SUPLA-Status anzeigen"
-#define S_TFT_APPLY_HINT                "Änderungen an Layout, Uhr und Verbindungsanzeige gelten nach dem Speichern. Eine Änderung der Ausrichtung erfordert einen Neustart."
-#define S_TFT_GPIO_HINT                 "SPI MOSI/SCK und TFT CS/DC/RST in den GPIO-Funktionen zuweisen. TFT BL nur zuweisen, wenn der ESP32 die Hintergrundbeleuchtung steuert; sonst die Beleuchtung separat versorgen."
+#define S_TFT_GPIO_HINT                 "GPIO: SPI MOSI/SCK, TFT CS/DC/RST. BL: nur zur Steuerung durch ESP32; sonst separat versorgen."
 #define S_SCREEN_ORDER                  "Reihenfolge der Bildschirme"
 #define S_SCREEN_ORDER_HINT             "Bildschirmnummern durch Kommas getrennt eingeben, z. B. 3,1,2. Nicht aufgeführte Bildschirme folgen in der Standardreihenfolge. Uhr-Kachel: 11. Leer lassen für die Standardreihenfolge."
+
+#define S_NAME "Name"
+
+#define S_ENERGY "Energie"
+
+#define S_CUSTOM "Benutzerdefiniert"
+
+#define S_EMPTY_TILE "Leer"
+
+#define S_VISIBILITY "Sichtbarkeit"
+
+#define S_MOVE_UP "Nach oben"
+
+#define S_MOVE_DOWN "Nach unten"
+
+#define S_PAGE "Seite"
+
+#define S_PAGES "Seiten"
+
+#define S_ADD_PAGE "Seite hinzufügen"
+
+#define S_TILES "Kacheln"
+
+#define S_TFT_PAGES_HINT "Bis zu 32 Seiten und 32 belegte Kacheln (auch ausgeblendete). Namen: bis zu 24 Zeichen."
+
+#define S_TFT_LEGACY_HINT "Speichern der Seiten ersetzt das bisherige Layout."
+
+#define S_TFT_LAYOUT_HINT "Layout je Seite unten wählen. Uhr als Quelle wählen."
+
+#define S_TFT_TILE_LIMIT "Maximal 32 belegte Kacheln, auch ausgeblendete."
+
+#define S_MENU "Menü"
+
+#define S_EXIT "Zurück"
+
+#define S_MANUAL "Manuell"
+
+#define S_PROGRAM "Programm"
+
+#define S_TURN_OFF_CONFIRM "Ausschalten?"
+
+#define S_SAVE_FAILED "Speichern fehlgeschlagen"
+
+#define S_SELECT "Wählen"
+
+#define S_NO_DATA "Keine Daten"
+
+#define S_ON "Ein"
+
+#define S_OFF "Aus"
+
+#define S_ACTIVE "Aktiv"
+
+#define S_INACTIVE "Inaktiv"

@@ -1,5 +1,17 @@
 # Lista zmian
 
+## NX26.10.23.3
+
+<!-- codex-changelog: d8435751662acfd54c5dc306bc650c38bccd70b9..0a271a094d6bc5c868a4d29029c8ca171c1140b6 -->
+<!-- Szkic obejmuje powyższy zakres Git oraz lokalne zmiany src/src/display/oled.cpp, src/src/display/tft_ili9341.cpp, słowników src/src/language/{en,pl,de,fr,es}.h i BUILD_VERSION. Lokalne poprawki nie są zawarte w końcowym hashu. Pominięto procedurę wydania i wcześniejszy wpis changeloga. Nie wykonywano kompilacji ani testów na urządzeniu. -->
+
+### Poprawki
+
+- TFT ILI9341 (`SUPLA_TFT_ILI9341`): podłączono etykiety edytora stron, źródeł danych i menu wyświetlacza do wybranego języka interfejsu. Skrócono opisy i wykorzystano wspólne etykiety tłumaczeń.
+- TFT: przetłumaczono stany przekaźników i wejść binarnych; po polsku wyświetlane są „WŁ.” / „WYŁ.” oraz „Aktywny” / „Nieaktywny”.
+- TFT: usunięto nieaktualną wskazówkę o konieczności restartu po zmianie orientacji oraz zbędny komunikat o zapisywaniu ustawień.
+- OLED i TFT: ujednolicono komunikat błędu zapisu za pomocą wspólnego klucza tłumaczenia.
+
 ## NX26.10.23.2
 
 <!-- codex-changelog: ca782670634a2cdfce5bcc45d1ac74ad951b0be9..d8435751662acfd54c5dc306bc650c38bccd70b9 -->

@@ -720,7 +720,60 @@
 #define S_TOP_BAR                       "Barre supérieure fixe"
 #define S_CONN_INDICATOR                "Indicateur de connexion"
 #define S_SHOW_CONN_STATUS              "Afficher l’état Wi-Fi / SUPLA"
-#define S_TFT_APPLY_HINT                "Les modifications de disposition, d’horloge et d’indicateur s’appliquent après l’enregistrement. Changer l’orientation nécessite un redémarrage."
-#define S_TFT_GPIO_HINT                 "Attribuez SPI MOSI/SCK et TFT CS/DC/RST dans Fonctions GPIO. N’attribuez TFT BL que si l’ESP32 commande le rétroéclairage ; sinon alimentez-le séparément."
+#define S_TFT_GPIO_HINT                 "GPIO : SPI MOSI/SCK, TFT CS/DC/RST. BL : commande par ESP32 uniquement ; sinon alimentation séparée."
 #define S_SCREEN_ORDER                  "Ordre des écrans"
 #define S_SCREEN_ORDER_HINT             "Saisissez les numéros d’écran séparés par des virgules, p. ex. 3,1,2. Les écrans non listés suivent dans l’ordre par défaut. Tuile horloge : 11. Laissez vide pour l’ordre par défaut."
+
+#define S_NAME "Nom"
+
+#define S_ENERGY "Énergie"
+
+#define S_CUSTOM "Personnalisé"
+
+#define S_EMPTY_TILE "Vide"
+
+#define S_VISIBILITY "Visibilité"
+
+#define S_MOVE_UP "Monter"
+
+#define S_MOVE_DOWN "Descendre"
+
+#define S_PAGE "Page"
+
+#define S_PAGES "Pages"
+
+#define S_ADD_PAGE "Ajouter une page"
+
+#define S_TILES "Tuiles"
+
+#define S_TFT_PAGES_HINT "32 pages et 32 tuiles affectées maximum (pages masquées incluses). Noms : 24 caractères maximum."
+
+#define S_TFT_LEGACY_HINT "Enregistrer les pages remplace la disposition précédente."
+
+#define S_TFT_LAYOUT_HINT "Disposition par page ci-dessous. Choisir Horloge comme source."
+
+#define S_TFT_TILE_LIMIT "32 tuiles affectées maximum, pages masquées incluses."
+
+#define S_MENU "Menu"
+
+#define S_EXIT "Quitter"
+
+#define S_MANUAL "Manuel"
+
+#define S_PROGRAM "Programme"
+
+#define S_TURN_OFF_CONFIRM "Éteindre ?"
+
+#define S_SAVE_FAILED "Échec de sauvegarde"
+
+#define S_SELECT "Choisir"
+
+#define S_NO_DATA "Aucune donnée"
+
+#define S_ON "Marche"
+
+#define S_OFF "Arrêt"
+
+#define S_ACTIVE "Actif"
+
+#define S_INACTIVE "Inactif"

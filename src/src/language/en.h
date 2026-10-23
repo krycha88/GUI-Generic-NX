@@ -2049,15 +2049,120 @@
 #ifndef S_SHOW_CONN_STATUS
 #define S_SHOW_CONN_STATUS "Show Wi-Fi / SUPLA status"
 #endif
-#ifndef S_TFT_APPLY_HINT
-#define S_TFT_APPLY_HINT "Layout, clock and connection indicator changes apply after saving. Orientation changes require a restart."
-#endif
 #ifndef S_TFT_GPIO_HINT
-#define S_TFT_GPIO_HINT "Assign SPI MOSI/SCK and TFT CS/DC/RST in GPIO Parameters. Assign TFT BL only when the ESP32 controls the backlight; otherwise power the backlight separately."
+#define S_TFT_GPIO_HINT "GPIO: SPI MOSI/SCK, TFT CS/DC/RST. BL: only for ESP32 backlight control; otherwise power separately."
 #endif
 #ifndef S_SCREEN_ORDER
 #define S_SCREEN_ORDER "Screen order"
 #endif
 #ifndef S_SCREEN_ORDER_HINT
 #define S_SCREEN_ORDER_HINT "Enter screen numbers separated by commas, e.g. 3,1,2. Unlisted screens follow in their default order. Clock tile: 11. Leave empty for default order."
+#endif
+
+#ifndef S_NAME
+#define S_NAME "Name"
+#endif
+
+#ifndef S_ENERGY
+#define S_ENERGY "Energy"
+#endif
+
+#ifndef S_CUSTOM
+#define S_CUSTOM "Custom"
+#endif
+
+#ifndef S_EMPTY_TILE
+#define S_EMPTY_TILE "Empty"
+#endif
+
+#ifndef S_VISIBILITY
+#define S_VISIBILITY "Visibility"
+#endif
+
+#ifndef S_MOVE_UP
+#define S_MOVE_UP "Up"
+#endif
+
+#ifndef S_MOVE_DOWN
+#define S_MOVE_DOWN "Down"
+#endif
+
+#ifndef S_PAGE
+#define S_PAGE "Page"
+#endif
+
+#ifndef S_PAGES
+#define S_PAGES "Pages"
+#endif
+
+#ifndef S_ADD_PAGE
+#define S_ADD_PAGE "Add page"
+#endif
+
+#ifndef S_TILES
+#define S_TILES "Tiles"
+#endif
+
+#ifndef S_TFT_PAGES_HINT
+#define S_TFT_PAGES_HINT "Up to 32 pages and 32 assigned tiles (including hidden pages). Names: up to 24 characters."
+#endif
+
+#ifndef S_TFT_LEGACY_HINT
+#define S_TFT_LEGACY_HINT "Saving pages replaces the previous layout."
+#endif
+
+#ifndef S_TFT_LAYOUT_HINT
+#define S_TFT_LAYOUT_HINT "Set each page layout below. Clock is a tile source."
+#endif
+
+#ifndef S_TFT_TILE_LIMIT
+#define S_TFT_TILE_LIMIT "Maximum 32 assigned tiles, including hidden pages."
+#endif
+
+#ifndef S_MENU
+#define S_MENU "Menu"
+#endif
+
+#ifndef S_EXIT
+#define S_EXIT "Exit"
+#endif
+
+#ifndef S_MANUAL
+#define S_MANUAL "Manual"
+#endif
+
+#ifndef S_PROGRAM
+#define S_PROGRAM "Program"
+#endif
+
+#ifndef S_TURN_OFF_CONFIRM
+#define S_TURN_OFF_CONFIRM "Turn off?"
+#endif
+
+#ifndef S_SAVE_FAILED
+#define S_SAVE_FAILED "Save failed"
+#endif
+
+#ifndef S_SELECT
+#define S_SELECT "Select"
+#endif
+
+#ifndef S_NO_DATA
+#define S_NO_DATA "No data"
+#endif
+
+#ifndef S_ON
+#define S_ON "ON"
+#endif
+
+#ifndef S_OFF
+#define S_OFF "OFF"
+#endif
+
+#ifndef S_ACTIVE
+#define S_ACTIVE "Active"
+#endif
+
+#ifndef S_INACTIVE
+#define S_INACTIVE "Inactive"
 #endif
