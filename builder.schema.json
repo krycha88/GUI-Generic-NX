@@ -40,10 +40,7 @@
 				"properties": {
 					"name": {"description": "Nazwa na liście pamięci FLASH.", "type": "string", "minLength": 1},
 					"soc": {"$ref": "#/$defs/option/properties/soc"},
-					"en": {"$ref": "#/$defs/partitionTranslation"},
-					"es": {"$ref": "#/$defs/partitionTranslation"},
-					"de": {"$ref": "#/$defs/partitionTranslation"},
-					"fr": {"$ref": "#/$defs/partitionTranslation"}
+					"en": {"$ref": "#/$defs/partitionTranslation"}
 				},
 				"additionalProperties": false
 			}
@@ -57,10 +54,7 @@
 				"required": ["pl", "en"],
 				"properties": {
 					"pl": {"type": "string"},
-					"en": {"type": "string"},
-					"es": {"type": "string"},
-					"de": {"type": "string"},
-					"fr": {"type": "string"}
+					"en": {"type": "string"}
 				},
 				"additionalProperties": false
 			}
@@ -134,10 +128,7 @@
 				},
 				"libs": {"description": "Biblioteki dla opcji. Builder ignoruje to pole.", "type": "string"},
 				"opts": {"description": "Dodatkowe definicje dla opcji. Builder ignoruje to pole.", "type": "string"},
-				"en": {"$ref": "#/$defs/translation"},
-				"es": {"$ref": "#/$defs/translation"},
-				"de": {"$ref": "#/$defs/translation"},
-				"fr": {"$ref": "#/$defs/translation"}
+				"en": {"$ref": "#/$defs/translation"}
 			},
 			"additionalProperties": false
 		}
