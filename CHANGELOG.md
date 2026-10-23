@@ -1,5 +1,22 @@
 # Lista zmian
 
+## NX26.10.23.4
+
+<!-- codex-changelog: 0a271a094d6bc5c868a4d29029c8ca171c1140b6..c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45 -->
+
+<!-- Szkic na podstawie różnic kodu w powyższym zakresie oraz lokalnego podbicia BUILD_VERSION do NX26.10.23.4, którego końcowy hash jeszcze nie zawiera. Nie powtórzono zmian tłumaczeń TFT i komunikatów OLED/TFT opisanych już w NX26.10.23.3. Pominięto zmiany .codex/, .github/, builder.yaml, builder.schema.json oraz redakcję wcześniejszego wpisu changeloga. Nie wykonywano kompilacji ani testów na urządzeniu. -->
+
+### Poprawki
+
+- TFT ILI9341 na ESP32 (`SUPLA_TFT_ILI9341`, termostat z `SUPLA_HVAC`): odświeżono widok termostatu w układzie jednego i dwóch kafelków. Nastawa jest wyświetlana wewnątrz łuku, a aktualna temperatura obok ikony termometru. Poprawiono polskie znaki w opisie trybu i niezależne odświeżanie oznaczeń obu kafelków.
+- TFT: wygładzono łuk, znaczniki temperatury i ikony menu termostatu. Kolor łuku rozróżnia tryb ręczny, program i chłodzenie.
+- TFT: poprawiono wygląd termometru, kropli wilgotności, manometru, linijki, błyskawicy i zegara. W układzie dwóch kafelków powiększono symbole pomiarów, przekaźnika i wejścia binarnego, dopasowując je do orientacji ekranu.
+- TFT: przywrócono krótkie oznaczenia `ON/OFF` dla przekaźników i czujników binarnych. Stan aktywny jest zielony, nieaktywny jasnoszary; przekaźnik ma ikonę przełącznika, a wejście binarne otwartego lub zamkniętego styku.
+
+### Konfiguracja
+
+- TFT z `SUPLA_HVAC`: dodano opcję „Termostat pokojowy – Menu”, domyślnie ukrytą. Włącza dolny pasek ikon w widoku jednego kafelka termostatu i działa po zapisaniu bez restartu. Pasek prezentuje funkcje i stan pracy; sterowanie korzysta z istniejących przycisków sprzętowych.
+
 ## NX26.10.23.3
 
 <!-- codex-changelog: d8435751662acfd54c5dc306bc650c38bccd70b9..0a271a094d6bc5c868a4d29029c8ca171c1140b6 -->
