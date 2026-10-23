@@ -3,6 +3,7 @@
 
 #include "settings_views.h"
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <new>
@@ -60,19 +61,19 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
   if (!cfg) return;
   char buf[512] = {};
       sender->tag("div").attr("class", "box").body([&]() {
-        sender->tag("h3").body("Supla Settings");
+        sender->tag("h3").body(flashText(sender, PSTR(S_SUPLA_SETTINGS)));
         sender->formField([&]() {
-          sender->labelFor("protocol_supla", "Supla protocol");
+          labelForP(sender, "protocol_supla", PSTR(S_SUPLA_PROTOCOL));
           auto select = sender->selectTag("protocol_supla", "protocol_supla");
           select.attr("onchange", "protocolChanged()").body([&]() {
-            sender->selectOption(
-                0, "DISABLED", !cfg->isSuplaCommProtocolEnabled());
-            sender->selectOption(
-                1, "ENABLED", cfg->isSuplaCommProtocolEnabled());
+            selectOptionP(sender,
+                0, PSTR(S_DISABLED_CAPS), !cfg->isSuplaCommProtocolEnabled());
+            selectOptionP(sender,
+                1, PSTR(S_ENABLED_CAPS), cfg->isSuplaCommProtocolEnabled());
           });
 #ifdef SUPLA_MQTT_SINGLE_PROTOCOL
           sender->tag("div").attr("class", "hint").body([&]() {
-            Supla::sendFlash(sender, PSTR("ESP8266 runs one protocol at a time: enabling SUPLA disables MQTT."));
+            Supla::sendFlash(sender, PSTR(S_ONE_PROTOCOL_ESP8266));
           });
 #endif
         });
@@ -84,11 +85,11 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
               .attr("value", "0")
               .finish();
           sender->formField([&]() {
-            sender->labelFor("svr", "Server");
+            labelForP(sender, "svr", PSTR(S_SERVER));
             auto input = sender->voidTag("input");
             input.attr("maxlength", 64)
-                .attr("placeholder",
-                      "Custom server (leave empty for official servers)")
+                .attrStatic("placeholder",
+                      PSTR(S_CUSTOM_SERVER_PLACEHOLDER))
                 .attr("name", "svr")
                 .attr("id", "svr");
             if (cfg->getSuplaServer(buf)) {
@@ -98,7 +99,7 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
           });
 
           sender->formField([&]() {
-            sender->labelFor("eml", "E-mail");
+            labelForP(sender, "eml", PSTR(S_EMAIL));
             auto input = sender->voidTag("input");
             input.attr("maxlength", 255).attr("name", "eml").attr("id", "eml");
             if (cfg->getEmail(buf)) {
@@ -112,22 +113,22 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
           uint8_t securityLevel = 0;
           cfg->getUInt8("security_level", &securityLevel);
           sender->formField([&]() {
-            sender->labelFor("sec", "Certificate verification");
+            labelForP(sender, "sec", PSTR(S_CERTIFICATE_VERIFICATION));
             auto select = sender->selectTag("sec", "sec");
             select.attr("onchange", "securityChange();").body([&]() {
               sender->selectOption(0, "Supla CA", securityLevel == 0);
-              sender->selectOption(1, "Custom CA", securityLevel == 1);
-              sender->selectOption(2,
-                                   "Skip certificate verification (INSECURE)",
+              selectOptionP(sender, 1, PSTR(S_CUSTOM_CA), securityLevel == 1);
+              selectOptionP(sender, 2,
+                                   PSTR(S_SKIP_CERTIFICATE_VERIFICATION),
                                    securityLevel == 2);
             });
           });
 
           sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
             sender->formField([&]() {
-              sender->labelFor(
+              labelForP(sender,
                   "custom_ca",
-                  "Custom CA (paste here CA certificate in PEM format)");
+                  PSTR(S_CUSTOM_CA_PEM));
               auto textarea = sender->tag("textarea");
               textarea.attr("name", "custom_ca")
                   .attr("id", "custom_ca")

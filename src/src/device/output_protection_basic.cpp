@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "output_protection.h"
+#include "../language/language.h"
+#include "../network/flash_web.h"
 
 #ifdef SUPLA_OUTPUT_PROTECTION
 
@@ -109,13 +111,13 @@ void unbind() {
 void outputLabel(uint8_t number, char *label, size_t capacity) {
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(number)) {
-    snprintf(label, capacity, "Virtual relay [%u]", number);
+    SUPLA_WEB_SNPRINTF(label, capacity, S_VIRTUAL_RELAY_FMT, number);
     return;
   }
 #endif
   auto *channel = Supla::Channel::GetByChannelNumber(number);
   const bool relay = channel && channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
-  int used = snprintf(label, capacity, "%s", relay ? "Relay" : "RGB/CCT output");
+  int used = Supla::copyFlash(label, relay ? PSTR(S_FN_RELAY) : PSTR(S_RGBCCT_OUTPUT), capacity);
   bool found = false;
   for (uint8_t i = 0; i < config.channelCount && used < static_cast<int>(capacity); ++i) {
     const auto &entry = config.channels[i];
@@ -124,14 +126,14 @@ void outputLabel(uint8_t number, char *label, size_t capacity) {
     found = true;
   }
   if (!found && used < static_cast<int>(capacity))
-    used += snprintf(label + used, capacity - used, " / Expander output");
+    used += SUPLA_WEB_SNPRINTF(label + used, capacity - used, " / " S_EXPANDER_OUTPUT);
   if (used < static_cast<int>(capacity))
     snprintf(label + used, capacity - used, " [%u]", number);
 }
 
 void measurementLabel(uint8_t number, const char *measure, char *label,
                       size_t capacity) {
-  int used = snprintf(label, capacity, "%s", measure);
+  int used = Supla::copyFlash(label, measure, capacity);
   for (uint8_t i = 0; i < config.channelCount && used < static_cast<int>(capacity); ++i) {
     const auto &entry = config.channels[i];
     if (entry.suplaChannelNumber != number) continue;
@@ -246,8 +248,8 @@ void send(Supla::WebSender *sender) {
   sender->tag("style").body(
       ".output-protection .basic-saved-rule+.form-field{border-top:0;"
       "border-bottom:1px solid #00d150}");
-  sender->tag("h3").body("Basic output protection");
-  static const char *names[] = {"Temperature (C)", "Current L1 (A)", "Power L1 (W)"};
+  sender->tag("h3").body(flashText(sender, PSTR(S_BASIC_OUTPUT_PROTECTION)));
+  const char *names[] = {PSTR(S_MEAS_TEMPERATURE_C), PSTR(S_MEAS_CURRENT_L1), PSTR(S_MEAS_POWER_L1)};
   for (uint8_t i = 0; i < count; ++i) {
     char label[96], measurement[96], summary[192], name[24];
     outputLabel(records[i].target, label, sizeof(label));
@@ -255,25 +257,24 @@ void send(Supla::WebSender *sender) {
                      sizeof(measurement));
     const int32_t limit = records[i].limit100;
     const int32_t magnitude = limit < 0 ? -limit : limit;
-    snprintf(summary, sizeof(summary),
-             "Output: %.60s\nSource: %.60s\nAction: turn OFF above %s%ld.%02ld",
+    SUPLA_WEB_SNPRINTF(summary, sizeof(summary), S_BASIC_RULE_SUMMARY_FMT,
              label, measurement, limit < 0 ? "-" : "",
              static_cast<long>(magnitude / 100),
              static_cast<long>(magnitude % 100));
     sender->tag("p").attr("class", "basic-saved-rule")
         .attr("style", "white-space:pre-line").body(summary);
     snprintf(name, sizeof(name), "protBasicKeep%u", i);
-    sender->labeledField(name, "Rule", [&]() {
+    labeledFieldP(sender, name, PSTR(S_RULE), [&]() {
       sender->selectInput(name, name, [&]() {
-        sender->selectOption(1, "Keep", true);
-        sender->selectOption(0, "Remove", false);
+        selectOptionP(sender, 1, PSTR(S_KEEP), true);
+        selectOptionP(sender, 0, PSTR(S_REMOVE), false);
       });
     });
   }
-  sender->tag("h4").body("Add rule");
-  sender->labeledField("protBasicTarget", "Output", [&]() {
+  sender->tag("h4").body(flashText(sender, PSTR(S_ADD_RULE)));
+  labeledFieldP(sender, "protBasicTarget", PSTR(S_OUTPUT), [&]() {
     sender->selectInput("protBasicTarget", "protBasicTarget", [&]() {
-      sender->selectOption(-1, "Select output", true);
+      selectOptionP(sender, -1, PSTR(S_SELECT_OUTPUT), true);
       for (uint8_t i = 0; i < targetCount; ++i) {
         char label[96];
         outputLabel(targets[i].channel, label, sizeof(label));
@@ -281,9 +282,9 @@ void send(Supla::WebSender *sender) {
       }
     });
   });
-  sender->labeledField("protBasicSource", "Source", [&]() {
+  labeledFieldP(sender, "protBasicSource", PSTR(S_SOURCE), [&]() {
     sender->selectInput("protBasicSource", "protBasicSource", [&]() {
-      sender->selectOption(-1, "Select measurement", true);
+      selectOptionP(sender, -1, PSTR(S_SELECT_MEASUREMENT), true);
       for (auto *source = Supla::Channel::Begin(); source; source = source->next()) {
         const int number = source->getChannelNumber();
         if (number < 0 || number > 255) continue;
@@ -296,7 +297,7 @@ void send(Supla::WebSender *sender) {
       }
     });
   });
-  sender->labeledField("protBasicLimit", "Turn off above", [&]() {
+  labeledFieldP(sender, "protBasicLimit", PSTR(S_TURN_OFF_ABOVE), [&]() {
     sender->numberInput("protBasicLimit", {Supla::fixed(-10000, 0),
         Supla::fixed(100000, 0), Supla::fixed(7000, 2), Supla::fixed(1, 2)});
   });
@@ -372,7 +373,7 @@ bool save() {
       cfg->saveWithDelay(5000);
       load();
       bind();
-      WebMessage::success("Output protection saved");
+      WebMessage::success(PSTR(S_PROTECTION_SAVED));
     }
   }
   free(keep);
@@ -381,7 +382,7 @@ bool save() {
   add = false;
   editError = false;
   draft = {255, 255, Temperature, 7000};
-  if (!result) WebMessage::error("Protection settings not saved");
+  if (!result) WebMessage::error(PSTR(S_PROTECTION_NOT_SAVED));
   return result;
 }
 }  // namespace Basic

@@ -3,6 +3,7 @@
 
 #include "settings_views.h"
 #include "../network/flash_web.h"
+#include "../language/language.h"
 #include <supla/network/network.h>
 #include <supla/network/netif_wifi.h>
 #include <supla/network/wifi_scan_result.h>
@@ -32,11 +33,11 @@ const char kWifiScanScriptEnd[] SUPLA_WEB_PROGMEM =
 "h.className=wifiScanHintClasses[e.value]||'hint';"
 "}else{"
 "h.textContent="
-"'Warning: this network was not found in the latest Wi-Fi scan';"
+"'" S_WIFI_NOT_FOUND_WARNING "';"
 "h.className='hint warn';"
 "}"
 "}else{"
-"h.textContent='Wi-Fi scan result is not available yet';"
+"h.textContent='" S_WIFI_SCAN_NOT_AVAILABLE "';"
 "h.className='hint';"
 "}}"
 "</script>";
@@ -69,14 +70,14 @@ void formatWifiScanMessage(char *message,
       if (includeSsid) {
         SUPLA_WEB_SNPRINTF(message,
                  messageSize,
-                 "Wi-Fi: \"%s\" found, RSSI %d dBm, quality %d%%",
+                 S_WIFI_FOUND_FMT,
                  ssid,
                  static_cast<int>(result.rssi),
                  Supla::rssiToSignalStrength(result.rssi));
       } else {
         SUPLA_WEB_SNPRINTF(message,
                  messageSize,
-                 "Found in Wi-Fi scan: RSSI %d dBm, quality %d%%",
+                 S_WIFI_SCAN_FOUND_FMT,
                  static_cast<int>(result.rssi),
                  Supla::rssiToSignalStrength(result.rssi));
       }
@@ -86,25 +87,25 @@ void formatWifiScanMessage(char *message,
       if (includeSsid) {
         SUPLA_WEB_SNPRINTF(message,
                  messageSize,
-                 "Wi-Fi: \"%s\" was not found in the latest scan",
+                 S_WIFI_NOT_FOUND_FMT,
                  ssid);
       } else {
         SUPLA_WEB_SNPRINTF(
             message,
             messageSize,
-            "Warning: this network was not found in the latest Wi-Fi scan");
+            S_WIFI_NOT_FOUND_WARNING);
       }
       break;
     }
     case WifiScanLookupStatus::Stale: {
       SUPLA_WEB_SNPRINTF(
-          message, messageSize, "Wi-Fi scan result is no longer fresh");
+          message, messageSize, S_WIFI_SCAN_STALE);
       break;
     }
     case WifiScanLookupStatus::NotAvailable:
     default: {
       SUPLA_WEB_SNPRINTF(
-          message, messageSize, "Wi-Fi scan result is not available yet");
+          message, messageSize, S_WIFI_SCAN_NOT_AVAILABLE);
       break;
     }
   }
@@ -220,7 +221,7 @@ void sendWifiScanScript(Supla::WebSender *sender) {
       char message[96] = {};
       SUPLA_WEB_SNPRINTF(message,
                sizeof(message),
-               "Found in Wi-Fi scan: RSSI %d dBm, quality %d%%",
+               S_WIFI_SCAN_FOUND_FMT,
                static_cast<int>(result.rssi),
                Supla::rssiToSignalStrength(result.rssi));
 
@@ -247,7 +248,7 @@ void sendWifiScanScript(Supla::WebSender *sender) {
 void SettingsWifiParameters::send(Supla::WebSender* sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
-    sender->tag("h3").body("Wi-Fi Settings");
+    sender->tag("h3").body(flashText(sender, PSTR(S_WIFI_SETTINGS)));
     char buf[256] = {};
 
     if (Supla::Network::GetNetIntfCount() > 1) {
@@ -255,9 +256,9 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
       uint8_t wifiDisabled = 0;
       cfg->getUInt8(Supla::WifiDisableTag, &wifiDisabled);
 
-      sender->labeledField(
+      labeledFieldP(sender,
           wifiEn,
-          "Enable Wi-Fi",
+          PSTR(S_ENABLE_WIFI),
           [&]() {
             auto switchLabel = sender->tag("label");
             switchLabel.body([&]() {
@@ -276,7 +277,7 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
     }
 
     const char key[] = "sid";
-    sender->labeledField(key, "Network name", [&]() {
+    labeledFieldP(sender, key, PSTR(S_NETWORK_NAME), [&]() {
       auto inputAndHint = sender->tag("div");
       inputAndHint.body([&]() {
         const char *listId = hasFreshWifiScanResults() ? WifiSsidListId
@@ -296,7 +297,7 @@ void SettingsWifiParameters::send(Supla::WebSender* sender) {
     }, "form-field sensitive");
 
     const char keyPass[] = "wpw";
-    sender->labeledField(keyPass, "Password", [&]() {
+    labeledFieldP(sender, keyPass, PSTR(S_PASSWORD), [&]() {
       sender->passwordInput(keyPass, keyPass);
     }, "form-field sensitive");
 

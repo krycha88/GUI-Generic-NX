@@ -3,6 +3,7 @@
 
 #include "../network/flash_web.h"
 #include "custom_html_generator.h"
+#include "../language/language.h"
 #include "web_message.h"
 #include "settings_pages.h"
 #include "gpio_parameter.h"
@@ -21,7 +22,7 @@ namespace {
 void sendMenuLink(Supla::WebSender *sender, const char *url, const char *label) {
   for (uint8_t i = 0; i < CustomHtmlElement::count(); ++i) {
     if (strcmp(CustomHtmlElement::elements()[i]->getUrl(), url) == 0) {
-      sender->tag("a").attr("href", url).attr("class", "wide-link").body(label);
+      sender->tag("a").attr("href", url).attr("class", "wide-link").body(flashText(sender, label));
       return;
     }
   }
@@ -58,74 +59,74 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "box-sizing:border-box;margin:0;white-space:normal;overflow-wrap:anywhere}"
       "#settings-menu .wide-link{display:flex;align-items:center;justify-content:center;padding:12px}"
       "@media(max-width:600px){#settings-menu .menu-items{grid-template-columns:1fr}}"
-      "</style><nav id='settings-menu' aria-label='Configuration'>"
-      "<section class='box menu-group' aria-labelledby='heading-connectivity'><h3 id='heading-connectivity'>Connectivity</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/wifi", "Wi-Fi Settings");
-  sendMenuLink(sender, "/supla", "Supla Settings");
+      "</style><nav id='settings-menu' aria-label='" S_MENU_CONFIGURATION "'>"
+      "<section class='box menu-group' aria-labelledby='heading-connectivity'><h3 id='heading-connectivity'>" S_MENU_CONNECTIVITY "</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/wifi", PSTR(S_WIFI_SETTINGS));
+  sendMenuLink(sender, "/supla", PSTR(S_SUPLA_SETTINGS));
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  sendMenuLink(sender, "/ethernet", "Ethernet Settings");
+  sendMenuLink(sender, "/ethernet", PSTR(S_ETHERNET_SETTINGS));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Connectivity);
   Supla::sendFlash(sender, PSTR("</div></section>"
-      "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>Hardware</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/gpio", "GPIO Functions");
+      "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>" S_MENU_HARDWARE "</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/gpio", PSTR(S_GPIO_FUNCTIONS));
 #ifdef SUPLA_IO_PARAMETERS
-  sendMenuLink(sender, "/io-parameters", "I/O Parameters");
+  sendMenuLink(sender, "/io-parameters", PSTR(S_IO_PARAMETERS));
 #endif
-  sendMenuLink(sender, "/additional", "Additional");
+  sendMenuLink(sender, "/additional", PSTR(S_ADDITIONAL));
 #ifdef SUPLA_I2C_SENSOR_UI
-  sendMenuLink(sender, "/i2c-sensors", "I2C Sensors");
+  sendMenuLink(sender, "/i2c-sensors", PSTR(S_I2C_SENSORS));
 #endif
 #ifdef SUPLA_ULTRASONIC
-  sendMenuLink(sender, "/ultrasonic", "Ultrasonic");
+  sendMenuLink(sender, "/ultrasonic", PSTR(S_ULTRASONIC));
 #endif
 #ifdef SUPLA_VL53L0X
-  sendMenuLink(sender, "/vl53l0x", "VL53L0X");
+  sendMenuLink(sender, "/vl53l0x", PSTR("VL53L0X"));
 #endif
 #ifdef SUPLA_HVAC
-  sendMenuLink(sender, "/hvac", "HVAC");
+  sendMenuLink(sender, "/hvac", PSTR("HVAC"));
 #endif
 #ifdef SUPLA_DISPLAY
 #ifdef SUPLA_OLED
-  sendMenuLink(sender, "/oled", "OLED");
+  sendMenuLink(sender, "/oled", PSTR("OLED"));
 #else
-  sendMenuLink(sender, "/oled", "TFT");
+  sendMenuLink(sender, "/oled", PSTR("TFT"));
 #endif
 #endif
 #ifdef SUPLA_IO_EXPANDER
-  sendMenuLink(sender, "/expanders", "I/O Expanders");
+  sendMenuLink(sender, "/expanders", PSTR(S_IO_EXPANDERS));
 #endif
 #ifdef SUPLA_HLW8012
-  sendMenuLink(sender, "/calibrate", "Calibrate Energy");
+  sendMenuLink(sender, "/calibrate", PSTR(S_CALIBRATE_ENERGY));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
   Supla::sendFlash(sender, PSTR("</div></section>"));
 #if defined(SUPLA_MQTT) || defined(SUPLA_DIRECT_LINKS) || defined(SUPLA_ZIGBEE)
   Supla::sendFlash(sender, PSTR(
-      "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>Integrations</h3><div class='menu-items'>"));
+      "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>" S_MENU_INTEGRATIONS "</h3><div class='menu-items'>"));
 #ifdef SUPLA_DIRECT_LINKS
-  sendMenuLink(sender, "/direct-links", "Direct Links");
+  sendMenuLink(sender, "/direct-links", PSTR(S_DIRECT_LINKS));
 #endif
 #ifdef SUPLA_ZIGBEE
-  sendMenuLink(sender, "/zigbee", "Zigbee");
+  sendMenuLink(sender, "/zigbee", PSTR("Zigbee"));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Integrations);
   Supla::sendFlash(sender, PSTR("</div></section>"));
 #endif
   Supla::sendFlash(sender, PSTR(
-      "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>System</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/tools", "Tools");
-  sendMenuLink(sender, "/setup", "Change Password");
+      "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>" S_MENU_SYSTEM "</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/tools", PSTR(S_TOOLS));
+  sendMenuLink(sender, "/setup", PSTR(S_CHANGE_PASSWORD));
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::System);
   auto form = sender->tag("form");
   form.attr("method", "post").attr("action", "/").close();
   sender->sendCsrfField();
-  Supla::sendFlash(sender, PSTR("<button type=\"submit\" name=\"rbt\" value=\"1\">Restart</button>"));
+  Supla::sendFlash(sender, PSTR("<button type=\"submit\" name=\"rbt\" value=\"1\">" S_RESTART "</button>"));
   form.end();
   auto logout = sender->tag("form");
   logout.attr("method", "post").attr("action", "/logout").close();
   sender->sendCsrfField();
-  Supla::sendFlash(sender, PSTR("<button type=\"submit\">Logout</button>"));
+  Supla::sendFlash(sender, PSTR("<button type=\"submit\">" S_LOGOUT "</button>"));
   logout.end();
   Supla::sendFlash(sender, PSTR("</div></section></nav>"));
 }
@@ -140,7 +141,7 @@ inline void sendReadingValue(Supla::WebSender *sender, const char *name, const c
     sender->sendStatic(name, static_cast<size_t>(-1), true);
     sender->sendStatic(PSTR(": "));
     if (!value) {
-      sender->sendStatic(PSTR("unavailable"));
+      sender->sendStatic(PSTR(S_VALUE_UNAVAILABLE));
       return;
     }
     sender->sendSafe(value);
@@ -173,40 +174,40 @@ inline void sendIntegerReading(Supla::WebSender *sender, const char *name, int v
 void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
   TElectricityMeter_ExtendedValue_V3 meter = {};
   if (!channel->getExtValueAsElectricityMeter(&meter)) {
-    sendReadingText(sender, PSTR("Readings unavailable"));
+    sendReadingText(sender, PSTR(S_READINGS_UNAVAILABLE));
     return;
   }
   const auto flags = meter.measured_values;
   if (meter.m_count > 0 && (flags & EM_VAR_FREQ))
-    sendReading(sender, PSTR("Frequency"), meter.m[0].freq / 100.0, PSTR("Hz"));
+    sendReading(sender, PSTR(S_FREQUENCY), meter.m[0].freq / 100.0, PSTR("Hz"));
   for (int phase = 0; phase < 3; ++phase) {
     if ((phase == 1 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED)) ||
         (phase == 2 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED)))
       continue;
     char name[24];
-    SUPLA_WEB_SNPRINTF(name, sizeof(name), "Phase L%d", phase + 1);
+    SUPLA_WEB_SNPRINTF(name, sizeof(name), S_PHASE_FMT, phase + 1);
     sender->tag("strong").body(name);
     if (meter.m_count > 0) {
       const auto &m = meter.m[0];
-      if (flags & EM_VAR_VOLTAGE) sendReading(sender, PSTR("Voltage"), m.voltage[phase] / 100.0, PSTR("V"));
-      if (flags & EM_VAR_CURRENT) sendReading(sender, PSTR("Current"), m.current[phase] / ((flags & EM_VAR_CURRENT_OVER_65A) ? 100.0 : 1000.0), PSTR("A"));
-      if (flags & EM_VAR_POWER_ACTIVE) sendReading(sender, PSTR("Active power"), m.power_active[phase] / 100000.0, (flags & EM_VAR_POWER_ACTIVE_KW) ? PSTR("kW") : PSTR("W"));
-      if (flags & EM_VAR_POWER_REACTIVE) sendReading(sender, PSTR("Reactive power"), m.power_reactive[phase] / 100000.0, (flags & EM_VAR_POWER_REACTIVE_KVAR) ? PSTR("kvar") : PSTR("var"));
-      if (flags & EM_VAR_POWER_APPARENT) sendReading(sender, PSTR("Apparent power"), m.power_apparent[phase] / 100000.0, (flags & EM_VAR_POWER_APPARENT_KVA) ? PSTR("kVA") : PSTR("VA"));
-      if (flags & EM_VAR_POWER_FACTOR) sendReading(sender, PSTR("Power factor"), m.power_factor[phase] / 1000.0, PSTR(""));
-      if (flags & EM_VAR_PHASE_ANGLE) sendReading(sender, PSTR("Phase angle"), m.phase_angle[phase] / 10.0, PSTR("deg"));
+      if (flags & EM_VAR_VOLTAGE) sendReading(sender, PSTR(S_VOLTAGE), m.voltage[phase] / 100.0, PSTR("V"));
+      if (flags & EM_VAR_CURRENT) sendReading(sender, PSTR(S_CURRENT), m.current[phase] / ((flags & EM_VAR_CURRENT_OVER_65A) ? 100.0 : 1000.0), PSTR("A"));
+      if (flags & EM_VAR_POWER_ACTIVE) sendReading(sender, PSTR(S_ACTIVE_POWER), m.power_active[phase] / 100000.0, (flags & EM_VAR_POWER_ACTIVE_KW) ? PSTR("kW") : PSTR("W"));
+      if (flags & EM_VAR_POWER_REACTIVE) sendReading(sender, PSTR(S_REACTIVE_POWER), m.power_reactive[phase] / 100000.0, (flags & EM_VAR_POWER_REACTIVE_KVAR) ? PSTR("kvar") : PSTR("var"));
+      if (flags & EM_VAR_POWER_APPARENT) sendReading(sender, PSTR(S_APPARENT_POWER), m.power_apparent[phase] / 100000.0, (flags & EM_VAR_POWER_APPARENT_KVA) ? PSTR("kVA") : PSTR("VA"));
+      if (flags & EM_VAR_POWER_FACTOR) sendReading(sender, PSTR(S_POWER_FACTOR), m.power_factor[phase] / 1000.0, PSTR(""));
+      if (flags & EM_VAR_PHASE_ANGLE) sendReading(sender, PSTR(S_PHASE_ANGLE), m.phase_angle[phase] / 10.0, PSTR("deg"));
     }
-    if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY) sendReading(sender, PSTR("Imported energy"), meter.total_forward_active_energy[phase] / 100000.0, PSTR("kWh"));
-    if (flags & EM_VAR_REVERSE_ACTIVE_ENERGY) sendReading(sender, PSTR("Exported energy"), meter.total_reverse_active_energy[phase] / 100000.0, PSTR("kWh"));
-    if (flags & EM_VAR_FORWARD_REACTIVE_ENERGY) sendReading(sender, PSTR("Imported reactive energy"), meter.total_forward_reactive_energy[phase] / 100000.0, PSTR("kvarh"));
-    if (flags & EM_VAR_REVERSE_REACTIVE_ENERGY) sendReading(sender, PSTR("Exported reactive energy"), meter.total_reverse_reactive_energy[phase] / 100000.0, PSTR("kvarh"));
+    if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY) sendReading(sender, PSTR(S_IMPORTED_ENERGY), meter.total_forward_active_energy[phase] / 100000.0, PSTR("kWh"));
+    if (flags & EM_VAR_REVERSE_ACTIVE_ENERGY) sendReading(sender, PSTR(S_EXPORTED_ENERGY), meter.total_reverse_active_energy[phase] / 100000.0, PSTR("kWh"));
+    if (flags & EM_VAR_FORWARD_REACTIVE_ENERGY) sendReading(sender, PSTR(S_IMPORTED_REACTIVE_ENERGY), meter.total_forward_reactive_energy[phase] / 100000.0, PSTR("kvarh"));
+    if (flags & EM_VAR_REVERSE_REACTIVE_ENERGY) sendReading(sender, PSTR(S_EXPORTED_REACTIVE_ENERGY), meter.total_reverse_reactive_energy[phase] / 100000.0, PSTR("kvarh"));
   }
-  if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY_BALANCED) sendReading(sender, PSTR("Balanced imported energy"), meter.total_forward_active_energy_balanced / 100000.0, PSTR("kWh"));
-  if (flags & EM_VAR_REVERSE_ACTIVE_ENERGY_BALANCED) sendReading(sender, PSTR("Balanced exported energy"), meter.total_reverse_active_energy_balanced / 100000.0, PSTR("kWh"));
-  if (flags & EM_VAR_VOLTAGE_PHASE_ANGLE_12) sendReading(sender, PSTR("Voltage angle L1-L2"), meter.voltage_phase_angle_12 / 10.0, PSTR("deg"));
-  if (flags & EM_VAR_VOLTAGE_PHASE_ANGLE_13) sendReading(sender, PSTR("Voltage angle L1-L3"), meter.voltage_phase_angle_13 / 10.0, PSTR("deg"));
-  if (flags & EM_VAR_VOLTAGE_PHASE_SEQUENCE) sendReadingText(sender, (meter.phase_sequence & EM_PHASE_SEQUENCE_VOLTAGE) ? PSTR("Voltage sequence: 132") : PSTR("Voltage sequence: 123"));
-  if (flags & EM_VAR_CURRENT_PHASE_SEQUENCE) sendReadingText(sender, (meter.phase_sequence & EM_PHASE_SEQUENCE_CURRENT) ? PSTR("Current sequence: 132") : PSTR("Current sequence: 123"));
+  if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY_BALANCED) sendReading(sender, PSTR(S_BALANCED_IMPORTED_ENERGY), meter.total_forward_active_energy_balanced / 100000.0, PSTR("kWh"));
+  if (flags & EM_VAR_REVERSE_ACTIVE_ENERGY_BALANCED) sendReading(sender, PSTR(S_BALANCED_EXPORTED_ENERGY), meter.total_reverse_active_energy_balanced / 100000.0, PSTR("kWh"));
+  if (flags & EM_VAR_VOLTAGE_PHASE_ANGLE_12) sendReading(sender, PSTR(S_VOLTAGE_ANGLE " L1-L2"), meter.voltage_phase_angle_12 / 10.0, PSTR("deg"));
+  if (flags & EM_VAR_VOLTAGE_PHASE_ANGLE_13) sendReading(sender, PSTR(S_VOLTAGE_ANGLE " L1-L3"), meter.voltage_phase_angle_13 / 10.0, PSTR("deg"));
+  if (flags & EM_VAR_VOLTAGE_PHASE_SEQUENCE) sendReadingText(sender, (meter.phase_sequence & EM_PHASE_SEQUENCE_VOLTAGE) ? PSTR(S_VOLTAGE_SEQUENCE ": 132") : PSTR(S_VOLTAGE_SEQUENCE ": 123"));
+  if (flags & EM_VAR_CURRENT_PHASE_SEQUENCE) sendReadingText(sender, (meter.phase_sequence & EM_PHASE_SEQUENCE_CURRENT) ? PSTR(S_CURRENT_SEQUENCE ": 132") : PSTR(S_CURRENT_SEQUENCE ": 123"));
 }
 #endif
 }
@@ -217,14 +218,14 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
     auto row = sender->tag("tr");
     row.close();
     char label[40];
-    SUPLA_WEB_SNPRINTF(label, sizeof(label), "Channel #%d", channel->getChannelNumber());
+    SUPLA_WEB_SNPRINTF(label, sizeof(label), S_CHANNEL_FMT, channel->getChannelNumber());
     sender->tag("th").attr("scope", "row").body([&]() {
       sender->tag("div").body(label);
       if (channel->getInitialCaption()) sender->tag("div").body(channel->getInitialCaption());
     });
     sender->tag("td").body([&]() {
       if (!channel->isStateOnline() || channel->isStateOnlineAndNotAvailable()) {
-        sendReadingText(sender, PSTR("Unavailable"));
+        sendReadingText(sender, PSTR(S_UNAVAILABLE));
         return;
       }
 #ifdef SUPLA_ROLLERSHUTTER
@@ -232,10 +233,10 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
       if (function == SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER ||
           function == SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND ||
           function == SUPLA_CHANNELFNC_ROLLER_GARAGE_DOOR) {
-        if (channel->getValueIsCalibrating()) sendReadingText(sender, PSTR("Calibrating"));
-        else sendIntegerReading(sender, PSTR("Closed"), channel->getValueClosingPercentage(), PSTR("%"));
+        if (channel->getValueIsCalibrating()) sendReadingText(sender, PSTR(S_CALIBRATING));
+        else sendIntegerReading(sender, PSTR(S_CLOSED), channel->getValueClosingPercentage(), PSTR("%"));
         if (function == SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND)
-          sendIntegerReading(sender, PSTR("Tilt"), channel->getValueTilt(), PSTR("%"));
+          sendIntegerReading(sender, PSTR(S_TILT), channel->getValueTilt(), PSTR("%"));
         return;
       }
 #endif
@@ -243,39 +244,39 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
     defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_ZIGBEE)
         case SUPLA_CHANNELTYPE_THERMOMETER:
-          sendReading(sender, PSTR("Temperature"), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
+          sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
 #endif
 #if defined(SUPLA_DHT22) || defined(SUPLA_BME280) || defined(SUPLA_AHT10) || defined(SUPLA_ZIGBEE)
         case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
-          sendReading(sender, PSTR("Temperature"), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), PSTR("\xC2\xB0" "C"));
-          sendReading(sender, PSTR("Humidity"), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), PSTR("%")); break;
-        case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: sendReading(sender, PSTR("Humidity"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("%")); break;
+          sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), PSTR("\xC2\xB0" "C"));
+          sendReading(sender, PSTR(S_HUMIDITY), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), PSTR("%")); break;
+        case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: sendReading(sender, PSTR(S_HUMIDITY), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("%")); break;
 #endif
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280)
-        case SUPLA_CHANNELTYPE_PRESSURESENSOR: sendReading(sender, PSTR("Pressure"), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("hPa")); break;
+        case SUPLA_CHANNELTYPE_PRESSURESENSOR: sendReading(sender, PSTR(S_PRESSURE), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("hPa")); break;
 #endif
 #if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_ADC)
         case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
-          sendReading(sender, PSTR("Value"), channel->getValueDouble(), PSTR("")); break;
+          sendReading(sender, PSTR(S_VALUE), channel->getValueDouble(), PSTR("")); break;
 #endif
 #if defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ZIGBEE)
-        case SUPLA_CHANNELTYPE_BINARYSENSOR: sendReadingText(sender, channel->getValueBool() ? PSTR("Sensor: active") : PSTR("Sensor: inactive")); break;
+        case SUPLA_CHANNELTYPE_BINARYSENSOR: sendReadingText(sender, channel->getValueBool() ? PSTR(S_SENSOR_ACTIVE) : PSTR(S_SENSOR_INACTIVE)); break;
 #endif
 #if defined(SUPLA_RELAY) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_ZIGBEE)
-        case SUPLA_CHANNELTYPE_RELAY: sendReadingText(sender, channel->getValueBool() ? PSTR("Relay: ON") : PSTR("Relay: OFF")); break;
+        case SUPLA_CHANNELTYPE_RELAY: sendReadingText(sender, channel->getValueBool() ? PSTR(S_RELAY_ON) : PSTR(S_RELAY_OFF)); break;
 #endif
 #if defined(SUPLA_RGBW) || defined(SUPLA_ZIGBEE)
         case SUPLA_CHANNELTYPE_DIMMER:
         case SUPLA_CHANNELTYPE_RGBLEDCONTROLLER:
         case SUPLA_CHANNELTYPE_DIMMERANDRGBLED:
           if (channel->getChannelType() != SUPLA_CHANNELTYPE_RGBLEDCONTROLLER)
-            sendIntegerReading(sender, PSTR("Brightness"), channel->getValueBrightness(), PSTR("%"));
+            sendIntegerReading(sender, PSTR(S_BRIGHTNESS), channel->getValueBrightness(), PSTR("%"));
           if (channel->getChannelType() != SUPLA_CHANNELTYPE_DIMMER) {
             SUPLA_WEB_SNPRINTF(label, sizeof(label), "RGB: %u, %u, %u", channel->getValueRed(), channel->getValueGreen(), channel->getValueBlue());
             sender->tag("div").body(label);
-            sendIntegerReading(sender, PSTR("Color brightness"), channel->getValueColorBrightness(), PSTR("%"));
+            sendIntegerReading(sender, PSTR(S_COLOR_BRIGHTNESS), channel->getValueColorBrightness(), PSTR("%"));
           }
-          sendIntegerReading(sender, PSTR("White temperature (raw)"), channel->getValueWhiteTemperature(), PSTR("")); break;
+          sendIntegerReading(sender, PSTR(S_WHITE_TEMPERATURE_RAW), channel->getValueWhiteTemperature(), PSTR("")); break;
 #endif
 #ifdef SUPLA_CHANNEL_READINGS_METER
         case SUPLA_CHANNELTYPE_ELECTRICITY_METER: sendMeterReadings(sender, channel); break;
@@ -283,17 +284,17 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #ifdef SUPLA_HVAC
         case SUPLA_CHANNELTYPE_HVAC:
           sender->tag("div").body(channel->getHvacModeCstr());
-          if (channel->getHvacIsOnRaw() > 2) sendIntegerReading(sender, PSTR("Output"), channel->getHvacIsOnPercent(), PSTR("%"));
-          else sendReadingText(sender, channel->getHvacIsOnBool() ? PSTR("Output: ON") : PSTR("Output: OFF"));
-          if (channel->isHvacFlagSetpointTemperatureHeatSet()) sendReading(sender, PSTR("Heating setpoint"), channel->getHvacSetpointTemperatureHeat() / 100.0, PSTR("\xC2\xB0" "C"));
-          if (channel->isHvacFlagSetpointTemperatureCoolSet()) sendReading(sender, PSTR("Cooling setpoint"), channel->getHvacSetpointTemperatureCool() / 100.0, PSTR("\xC2\xB0" "C"));
-          if (channel->isHvacFlagThermometerError()) sendReadingText(sender, PSTR("Thermometer error"));
+          if (channel->getHvacIsOnRaw() > 2) sendIntegerReading(sender, PSTR(S_OUTPUT), channel->getHvacIsOnPercent(), PSTR("%"));
+          else sendReadingText(sender, channel->getHvacIsOnBool() ? PSTR(S_OUTPUT_ON) : PSTR(S_OUTPUT_OFF));
+          if (channel->isHvacFlagSetpointTemperatureHeatSet()) sendReading(sender, PSTR(S_HEATING_SETPOINT), channel->getHvacSetpointTemperatureHeat() / 100.0, PSTR("\xC2\xB0" "C"));
+          if (channel->isHvacFlagSetpointTemperatureCoolSet()) sendReading(sender, PSTR(S_COOLING_SETPOINT), channel->getHvacSetpointTemperatureCool() / 100.0, PSTR("\xC2\xB0" "C"));
+          if (channel->isHvacFlagThermometerError()) sendReadingText(sender, PSTR(S_THERMOMETER_ERROR));
           break;
 #endif
 #if defined(SUPLA_BUTTON) || defined(SUPLA_ZIGBEE)
-        case SUPLA_CHANNELTYPE_ACTIONTRIGGER: sendReadingText(sender, PSTR("Action trigger (no continuous reading)")); break;
+        case SUPLA_CHANNELTYPE_ACTIONTRIGGER: sendReadingText(sender, PSTR(S_ACTION_TRIGGER_NO_READING)); break;
 #endif
-        default: sendReadingText(sender, PSTR("Unsupported channel type")); break;
+        default: sendReadingText(sender, PSTR(S_UNSUPPORTED_CHANNEL_TYPE)); break;
       }
     });
   }
@@ -305,6 +306,27 @@ const char wrapperBegin[] PROGMEM =
     "<div class=\"wrapper\">"
     "<div class=\"content\">";
 
+void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, bool includeSessionLinks) {
+  sendHeaderBegin(sender);
+  sendHeader(sender);
+  sendHeaderEnd(sender);
+  sendBodyBegin(sender);
+  if (dataSaved) sendDataSaved(sender);
+  Supla::sendFlash(sender, wrapperBegin);
+  sendLogo(sender);
+  Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
+  Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
+  sendDeviceInfo(sender);
+  sendForm(sender);
+  if (includeSessionLinks) sendSessionLinks(sender);
+  Supla::sendFlash(sender, PSTR("</div></div></div>"));
+  sendBodyEnd(sender);
+}
+
+void CustomHtmlGenerator::sendDataSaved(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<div id=\"msg\">" S_DATA_SAVED "</div>"));
+}
+
 void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
   sendHeaderBegin(sender);
   sendHeader(sender);
@@ -313,7 +335,7 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, wrapperBegin);
   sendLogo(sender);
-  Supla::sendFlash(sender, PSTR("<div id='loader'>Loading...</div>"));
+  Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
 
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
@@ -324,7 +346,7 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
 
 void CustomHtmlGenerator::sendPageEnd(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<button type=\"button\" onclick=\"location.href='/';\">"
-      "HOME"
+      S_HOME
       "</button>"));
   Supla::sendFlash(sender, PSTR("</div></div></div>"));
   sendBodyEnd(sender);

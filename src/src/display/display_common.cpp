@@ -1,4 +1,6 @@
 #include "display_common.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 #ifdef SUPLA_DISPLAY
 #include "../device/device_config.h"
 #include "../device/storage.h"
@@ -46,11 +48,11 @@ uint8_t panelButtonChannel(uint8_t function) {
 namespace {
 #ifdef SUPLA_OLED
 constexpr char kDisplayLabel[] = "OLED";
-constexpr char kDisplayGeneral[] = "OLED General";
-constexpr char kDisplayScreens[] = "OLED Screens";
+constexpr char kDisplayGeneral[] = "OLED " S_GENERAL;
+constexpr char kDisplayScreens[] = "OLED " S_SCREENS;
 #else
 constexpr char kDisplayLabel[] = "TFT";
-constexpr char kDisplayGeneral[] = "TFT General";
+constexpr char kDisplayGeneral[] = "TFT " S_GENERAL;
 #endif
 
 }
@@ -352,7 +354,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   general.attr("class", "box").close();
   sender->tag("h3").body(kDisplayGeneral);
 
-  sender->labeledField("oled_type", "Display type", [&]() {
+  labeledFieldP(sender, "oled_type", PSTR(S_DISPLAY_TYPE), [&]() {
     sender->selectInput("oled_type", "oled_type", [&]() {
 #ifdef SUPLA_OLED
       sender->selectOption(OLED_SSD1306_0_96, "SSD1306 0.96", oledConfig.type == OLED_SSD1306_0_96);
@@ -367,7 +369,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
 #if defined(SUPLA_OLED) && defined(SUPLA_SECOND_I2C)
   if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
-    sender->labeledField("oled_i2c_bus", "I2C bus", [&]() {
+    labeledFieldP(sender, "oled_i2c_bus", PSTR(S_I2C_BUS), [&]() {
       sender->selectInput("oled_i2c_bus", "oled_i2c_bus", [&]() {
         sender->selectOption(0, "I2C 1", !(oledConfig.channelView & OLED_BUS_2));
         sender->selectOption(1, "I2C 2", oledConfig.channelView & OLED_BUS_2);
@@ -377,26 +379,26 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 #endif
 
   const char* buttonKeys[] = {"oled_panel_minus", "oled_panel_plus", "oled_panel_ok"};
-  const char* buttonLabels[] = {"Display Minus", "Display Plus", "Display Menu / OK"};
+  const char* buttonLabels[] = {S_DISPLAY " " S_PANEL_MINUS, S_DISPLAY " " S_PANEL_PLUS, S_DISPLAY " Menu / OK"};
   for (uint8_t role = 0; role < 3; ++role) {
     const uint8_t selected = DisplayCommon::panelButtonChannel(BUTTON_FUNCTION_PANEL_MINUS + role);
     sender->labeledField(buttonKeys[role], buttonLabels[role], [&]() {
       sender->selectInput(buttonKeys[role], buttonKeys[role], [&]() {
-        sender->selectOption(255, "None", selected == 255);
+        selectOptionP(sender, 255, PSTR(S_FN_NONE), selected == 255);
         for (uint16_t number = 0; number < SUPLA_CHANNELMAXCOUNT; ++number) {
           if (!DisplayCommon::buttonForChannel(number)) continue;
           char label[64];
-          snprintf(label, sizeof(label), "Button - Channel #%u", number);
+          snprintf(label, sizeof(label), S_FN_BUTTON " - " S_CHANNEL_WORD " #%u", number);
 #ifdef SUPLA_BUTTON
           for (uint8_t i = 0; i < config.channelCount; ++i) {
             const auto &channel = config.channels[i];
             if (channel.type == CHANNEL_BUTTON_RESISTOR_LADDER) {
               const uint8_t count = getLadderButtonCount(channel.gpio);
               if (number >= channel.suplaChannelNumber && number < channel.suplaChannelNumber + count)
-                snprintf(label, sizeof(label), "GPIO %d / button %u - Channel #%u", channel.gpio,
+                snprintf(label, sizeof(label), "GPIO %d / " S_BUTTON_LC " %u - " S_CHANNEL_WORD " #%u", channel.gpio,
                          number - channel.suplaChannelNumber + 1, number);
             } else if (channel.suplaChannelNumber == number) {
-              snprintf(label, sizeof(label), "GPIO %d - Channel #%u", channel.gpio, number);
+              snprintf(label, sizeof(label), "GPIO %d - " S_CHANNEL_WORD " #%u", channel.gpio, number);
             }
           }
 #endif
@@ -405,7 +407,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
             const auto pin = Supla::IoExpander::getPinConfig(i);
             if (!pin) break;
             if (pin->function == Supla::IoExpander::PIN_BUTTON && pin->suplaChannel == number)
-              snprintf(label, sizeof(label), "Expander %u / P%u - Channel #%u",
+              snprintf(label, sizeof(label), S_EXPANDER " %u / P%u - " S_CHANNEL_WORD " #%u",
                        pin->deviceSlot + 1, pin->pin, number);
           }
 #endif
@@ -416,13 +418,13 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
   }
 
-  sender->labeledField("oled_backlight", "Backlight time (s)", [&]() {
+  labeledFieldP(sender, "oled_backlight", PSTR(S_BACKLIGHT_TIME), [&]() {
     sender->numberInput("oled_backlight", {0, 65535, oledConfig.backlightTime, 1});
   });
-  sender->labeledField("oled_screen_time", "Screen time (s)", [&]() {
+  labeledFieldP(sender, "oled_screen_time", PSTR(S_SCREEN_TIME), [&]() {
     sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
   });
-  sender->labeledField("oled_brightness", "Brightness", [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
+  labeledFieldP(sender, "oled_brightness", PSTR(S_BRIGHTNESS), [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
 #ifdef SUPLA_TFT_ILI9341
   TftIli9341::sendConfig(sender);
 #endif
@@ -433,10 +435,10 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 #ifdef SUPLA_OLED
   if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
     sender->tag("h3").body(kDisplayScreens);
-    sender->labeledField("oled_channel_view", "Channel view", [&]() {
+    labeledFieldP(sender, "oled_channel_view", PSTR(S_CHANNEL_VIEW), [&]() {
       sender->selectInput("oled_channel_view", "oled_channel_view", [&]() {
-        sender->selectOption(0, "Detailed", (oledConfig.channelView & OLED_OVERVIEW) == 0);
-        sender->selectOption(1, "Overview", (oledConfig.channelView & OLED_OVERVIEW) != 0);
+        selectOptionP(sender, 0, PSTR(S_DETAILED), (oledConfig.channelView & OLED_OVERVIEW) == 0);
+        selectOptionP(sender, 1, PSTR(S_OVERVIEW), (oledConfig.channelView & OLED_OVERVIEW) != 0);
       });
     });
   }
@@ -475,10 +477,10 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
       else
 #endif
         channel = availableScreens[i].channelSensor;
-      snprintf_P(label, sizeof(label), PSTR("Screen %u - Channel #%d"), i + 1, channel);
+      snprintf_P(label, sizeof(label), PSTR(S_SCREEN " %u - " S_CHANNEL_WORD " #%d"), i + 1, channel);
       if (channel < 0)
-        snprintf(label, sizeof(label), "Screen %u - %s", i + 1,
-                 channel == -3 ? "Network" : (channel == -1 ? "Outputs" : "Inputs"));
+        snprintf(label, sizeof(label), S_SCREEN " %u - %s", i + 1,
+                 channel == -3 ? S_NETWORK : (channel == -1 ? S_OUTPUTS : S_INPUTS));
       sender->labeledField(name, label, [&]() {
         char text[TEXT_BUF_SIZE] = {};
         strlcpy(text, oledConfig.text[slot], sizeof(text));
@@ -486,8 +488,8 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
         char visibleName[24];
         snprintf(visibleName, sizeof(visibleName), "oled_show_%u", slot);
         sender->selectInput(visibleName, visibleName, [&]() {
-          sender->selectOption(1, "Show", !DisplayCommon::isScreenHidden(slot));
-          sender->selectOption(0, "Hide", DisplayCommon::isScreenHidden(slot));
+          selectOptionP(sender, 1, PSTR(S_SHOW), !DisplayCommon::isScreenHidden(slot));
+          selectOptionP(sender, 0, PSTR(S_HIDE), DisplayCommon::isScreenHidden(slot));
         });
       });
     }
@@ -496,7 +498,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   if (oledConfig.type == TFT_ILI9341_2_8) TftIli9341::sendScreenOrder(sender);
 #endif
   screens.end();
-  sender->tag("button").attr("type", "submit").body("Save");
+  sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
   form.end();
 }
 

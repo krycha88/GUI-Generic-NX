@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "settings_views.h"
+#include "../language/language.h"
+#include "../network/flash_web.h"
 #include <supla/network/netif_config.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/config.h>
@@ -42,26 +44,26 @@ const char kScript[] SUPLA_WEB_PROGMEM =
 "}"
 "</script>";
 
-const char kIpLabel[] SUPLA_WEB_PROGMEM = "IP address";
+const char kIpLabel[] SUPLA_WEB_PROGMEM = S_IP_ADDRESS;
 const char kIpPlaceholder[] SUPLA_WEB_PROGMEM = "192.168.1.100";
 const char kIpTitle[] SUPLA_WEB_PROGMEM =
-"Enter an IPv4 address, e.g. 192.168.1.100";
-const char kMaskLabel[] SUPLA_WEB_PROGMEM = "Subnet mask";
-const char kMaskPlaceholder[] SUPLA_WEB_PROGMEM = "255.255.255.0 or /24";
+S_IP_ADDRESS_HINT;
+const char kMaskLabel[] SUPLA_WEB_PROGMEM = S_SUBNET_MASK;
+const char kMaskPlaceholder[] SUPLA_WEB_PROGMEM = S_SUBNET_MASK_PLACEHOLDER;
 const char kMaskTitle[] SUPLA_WEB_PROGMEM =
-"Enter a subnet mask or prefix, e.g. 255.255.255.0 or /24";
-const char kGatewayLabel[] SUPLA_WEB_PROGMEM = "Gateway";
+S_SUBNET_MASK_HINT;
+const char kGatewayLabel[] SUPLA_WEB_PROGMEM = S_GATEWAY;
 const char kGatewayPlaceholder[] SUPLA_WEB_PROGMEM = "192.168.1.1";
 const char kGatewayTitle[] SUPLA_WEB_PROGMEM =
-"Enter an IPv4 gateway address, e.g. 192.168.1.1";
+S_GATEWAY_HINT;
 const char kDns1Label[] SUPLA_WEB_PROGMEM = "DNS 1";
 const char kDns1Placeholder[] SUPLA_WEB_PROGMEM = "8.8.8.8";
 const char kDns1Title[] SUPLA_WEB_PROGMEM =
-"Enter an IPv4 DNS server address, e.g. 8.8.8.8";
-const char kDns2Label[] SUPLA_WEB_PROGMEM = "DNS 2 (optional)";
+S_DNS1_HINT;
+const char kDns2Label[] SUPLA_WEB_PROGMEM = S_DNS2_OPTIONAL;
 const char kDns2Placeholder[] SUPLA_WEB_PROGMEM = "8.8.4.4";
 const char kDns2Title[] SUPLA_WEB_PROGMEM =
-"Enter an optional IPv4 DNS server address, e.g. 8.8.4.4";
+S_DNS2_HINT;
 }  // namespace
 
 namespace {
@@ -138,16 +140,16 @@ void sendNetworkAddress(Supla::WebSender* sender, const char* configTag, const c
            "showHideNetifStaticSettings(this.id, '%s')",
            staticBoxId);
 
-  sender->labeledField(modeKey, "IP configuration", [&]() {
+  labeledFieldP(sender, modeKey, PSTR(S_IP_CONFIGURATION), [&]() {
     auto select = sender->selectTag(modeKey, modeKey);
     select.attr("onchange", onChange).body([&]() {
-      sender->selectOption(
+      selectOptionP(sender,
           0,
-          "DHCP (recommended)",
+          PSTR(S_DHCP_RECOMMENDED),
           config_.ipMode != static_cast<uint8_t>(NetifIpMode::Static));
-      sender->selectOption(
+      selectOptionP(sender,
           1,
-          "Static",
+          PSTR(S_STATIC),
           config_.ipMode == static_cast<uint8_t>(NetifIpMode::Static));
     });
   });

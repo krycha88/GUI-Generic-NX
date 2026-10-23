@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "direct_links.h"
+#include "../language/language.h"
 #ifdef SUPLA_DIRECT_LINKS
 #include "direct_links_parser.h"
 #ifndef ARDUINO_ARCH_ESP8266
@@ -132,7 +133,7 @@ struct Runtime {
   uint32_t lastAttempt = 0, lastSuccess = 0;
   uint16_t interval = 60;
   Type type = Disabled;
-  const char *status = "Disabled";
+  const char *status = S_DISABLED;
   bool succeeded = false;
 };
 
@@ -189,7 +190,7 @@ void Manager::begin(uint8_t slot) {
                  static_cast<unsigned>(r.type), static_cast<unsigned long>(ESP.getFreeHeap()));
   load(slot, settings);
   Address address;
-  if (!parseAddress(settings.url, address)) { finish("Invalid URL"); return; }
+  if (!parseAddress(settings.url, address)) { finish(S_DL_INVALID_URL); return; }
   SUPLA_LOG_INFO("DirectLinks[%u]: host=%s port=%u TLS=%u time=%lu", slot + 1,
                  address.host, address.port, address.tls ? 1 : 0,
                  static_cast<unsigned long>(time(nullptr)));
@@ -204,10 +205,10 @@ void Manager::begin(uint8_t slot) {
                    static_cast<unsigned long>(ESP.getMaxFreeBlockSize()));
     if (ESP.getFreeHeap() < 8000 || ESP.getMaxFreeBlockSize() < 4000) {
       SUPLA_LOG_WARNING("DirectLinks[%u]: skipping TLS: need heap>=8000 and maxBlock>=4000 before client allocation", slot + 1);
-      finish("Insufficient RAM for HTTPS"); return;
+      finish(S_DL_NO_RAM_HTTPS); return;
     }
     if (!secure) secure = new BearSSL::WiFiClientSecure;
-    if (!secure) { finish("Insufficient RAM for HTTPS"); return; }
+    if (!secure) { finish(S_DL_NO_RAM_HTTPS); return; }
     secure->setInsecure();
     secure->setBufferSizes(512, 256);
     SUPLA_LOG_INFO("DirectLinks[%u]: TLS insecure RX=512 TX=256 heap=%lu maxBlock=%lu", slot + 1,
@@ -215,12 +216,12 @@ void Manager::begin(uint8_t slot) {
                    static_cast<unsigned long>(ESP.getMaxFreeBlockSize()));
     if (ESP.getFreeHeap() < 8000 || ESP.getMaxFreeBlockSize() < 4000) {
       SUPLA_LOG_WARNING("DirectLinks[%u]: skipping connect: need heap>=8000 and maxBlock>=4000 after client allocation", slot + 1);
-      finish("Insufficient RAM for TLS negotiation"); return;
+      finish(S_DL_NO_RAM_TLS); return;
     }
 #else
-    if (time(nullptr) < 1700000000) { finish("Waiting for SUPLA time sync"); return; }
+    if (time(nullptr) < 1700000000) { finish(S_DL_WAIT_TIME); return; }
     if (!secure) secure = new WiFiClientSecure;
-    if (!secure) { finish("Insufficient RAM for HTTPS"); return; }
+    if (!secure) { finish(S_DL_NO_RAM_HTTPS); return; }
     secure->setCACert(directLinksCA);
     secure->setHandshakeTimeout(5);
 #endif
@@ -235,13 +236,13 @@ void Manager::begin(uint8_t slot) {
     if (secure) SUPLA_LOG_WARNING("DirectLinks[%u]: BearSSL error=%d", slot + 1,
                                   secure->getLastSSLError());
 #endif
-    finish("Connection / TLS error"); return;
+    finish(S_DL_CONN_ERROR); return;
   }
   SUPLA_LOG_INFO("DirectLinks[%u]: connected, sending GET", slot + 1);
   int n = snprintf(buffer, sizeof(buffer),
                    "GET %s HTTP/1.1\r\nHost: %s:%u\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
                    address.path, address.host, address.port);
-  if (n <= 0 || n >= static_cast<int>(sizeof(buffer))) { finish("Request too long"); return; }
+  if (n <= 0 || n >= static_cast<int>(sizeof(buffer))) { finish(S_DL_REQ_TOO_LONG); return; }
   length = n;
   sent = 0;
   parser = Parser{};
@@ -253,7 +254,7 @@ void Manager::begin(uint8_t slot) {
   longLine = false;
   started = lastByte = millis();
   state = Send;
-  r.status = "Reading";
+  r.status = S_DL_READING;
 }
 
 void Manager::publish() {
@@ -290,9 +291,9 @@ void Manager::publish() {
 void Manager::finish(const char *error) {
   Runtime &r = slots[active];
   r.lastAttempt = millis();
-  if (!error && !parser.finish(r.type)) error = "Invalid JSON / measurement";
+  if (!error && !parser.finish(r.type)) error = S_DL_INVALID_JSON;
   if (!error && !parser.connected) {
-    error = "Source offline";
+    error = S_DL_SOURCE_OFFLINE;
     r.channel->setStateOffline();
   }
   if (error) r.status = error;
@@ -312,12 +313,12 @@ void Manager::finish(const char *error) {
 }
 
 bool Manager::body(char c) {
-  if (++bodyBytes > 32768 || !parser.feed(c)) { finish("Invalid or oversized JSON"); return false; }
+  if (++bodyBytes > 32768 || !parser.feed(c)) { finish(S_DL_JSON_TOO_BIG); return false; }
   return true;
 }
 
 bool Manager::line(char c) {
-  if (++headerBytes > 16384) { finish("HTTP headers too large"); return false; }
+  if (++headerBytes > 16384) { finish(S_DL_HEADERS_TOO_LARGE); return false; }
   if (c != '\n') {
     if (length < sizeof(buffer) - 1) buffer[length++] = c;
     else longLine = true;
@@ -330,7 +331,7 @@ bool Manager::line(char c) {
     unsigned long n = strtoul(buffer, &end, 16);
     if (longLine || !length || end == buffer || (*end && *end != ';') || n > 32768 ||
         !((buffer[0] >= '0' && buffer[0] <= '9') || (buffer[0] >= 'a' && buffer[0] <= 'f') ||
-          (buffer[0] >= 'A' && buffer[0] <= 'F'))) { finish("Invalid chunked HTTP response"); return false; }
+          (buffer[0] >= 'A' && buffer[0] <= 'F'))) { finish(S_DL_BAD_CHUNKED); return false; }
     chunkRemaining = n;
     state = n ? ChunkData : Trailers;
   } else if (state == Trailers) {
@@ -343,11 +344,11 @@ bool Manager::line(char c) {
       httpStatus = (buffer[9] - '0') * 100 + (buffer[10] - '0') * 10 + buffer[11] - '0';
     SUPLA_LOG_INFO("DirectLinks[%u]: HTTP status=%d", active + 1, httpStatus);
     if (longLine || (strncmp(buffer, "HTTP/1.1 200", 12) && strncmp(buffer, "HTTP/1.0 200", 12)) ||
-        (buffer[12] && buffer[12] != ' ')) { finish("HTTP: expected 200"); return false; }
+        (buffer[12] && buffer[12] != ' ')) { finish(S_DL_EXPECTED_200); return false; }
   } else if (!length) {
-    if (chunked && contentLength >= 0) { finish("Ambiguous HTTP response"); return false; }
+    if (chunked && contentLength >= 0) { finish(S_DL_AMBIGUOUS); return false; }
     state = chunked ? ChunkSize : Body;
-    if (contentLength == 0) { finish("Empty response"); return false; }
+    if (contentLength == 0) { finish(S_DL_EMPTY); return false; }
   } else if (!strncasecmp(buffer, "Content-Length:", 15)) {
     char *end = nullptr;
     const char *p = buffer + 15;
@@ -355,18 +356,18 @@ bool Manager::line(char c) {
     long n = strtol(p, &end, 10);
     for (; *end == ' ' || *end == '\t'; end++) {}
     if (longLine || *p < '0' || *p > '9' || *end || n < 0 || n > 32768 || contentLength >= 0) {
-      finish("Invalid HTTP content length"); return false;
+      finish(S_DL_BAD_LENGTH); return false;
     }
     contentLength = n;
   } else if (!strncasecmp(buffer, "Transfer-Encoding:", 18)) {
     const char *p = buffer + 18;
     for (; *p == ' ' || *p == '\t'; p++) {}
-    if (longLine || chunked || strcasecmp(p, "chunked")) { finish("Unsupported HTTP transfer encoding"); return false; }
+    if (longLine || chunked || strcasecmp(p, "chunked")) { finish(S_DL_BAD_ENCODING); return false; }
     chunked = true;
   } else if (!strncasecmp(buffer, "Content-Encoding:", 17)) {
     const char *p = buffer + 17;
     for (; *p == ' ' || *p == '\t'; p++) {}
-    if (longLine || strcasecmp(p, "identity")) { finish("Unsupported compression"); return false; }
+    if (longLine || strcasecmp(p, "identity")) { finish(S_DL_COMPRESSION); return false; }
   }
   length = 0;
   longLine = false;
@@ -380,7 +381,7 @@ void Manager::iterateAlways() {
     Runtime &r = slots[i];
     if (r.channel && r.succeeded && static_cast<uint32_t>(now - r.lastSuccess) >= r.interval * 3000UL) {
       r.channel->setStateOffline();
-      r.status = "Measurement outdated";
+      r.status = S_DL_OUTDATED;
     }
   }
   if (!Supla::Network::IsReady()) {
@@ -389,7 +390,7 @@ void Manager::iterateAlways() {
       SUPLA_LOG_INFO("DirectLinks: waiting for network");
       lastNetworkLog = now ? now : 1;
     }
-    if (state != Idle) finish("Network unavailable");
+    if (state != Idle) finish(S_DL_NO_NETWORK);
     return;
   }
   if (state == Idle) {
@@ -405,7 +406,7 @@ void Manager::iterateAlways() {
     return;
   }
   if (static_cast<uint32_t>(now - started) > 15000 || static_cast<uint32_t>(now - lastByte) > 5000) {
-    finish("Response timeout"); return;
+    finish(S_DL_TIMEOUT); return;
   }
   if (state == Send) {
     size_t count = length - sent;
@@ -434,11 +435,11 @@ void Manager::iterateAlways() {
         if (--chunkRemaining == 0) state = ChunkCR;
         break;
       case ChunkCR:
-        if (c != '\r') { finish("Invalid chunked HTTP response"); return; }
+        if (c != '\r') { finish(S_DL_BAD_CHUNKED); return; }
         state = ChunkLF;
         break;
       case ChunkLF:
-        if (c != '\n') { finish("Invalid chunked HTTP response"); return; }
+        if (c != '\n') { finish(S_DL_BAD_CHUNKED); return; }
         state = ChunkSize;
         break;
       default: break;
@@ -446,7 +447,7 @@ void Manager::iterateAlways() {
   }
   if (!client->available() && !client->connected()) {
     if (state == Body && contentLength < 0) finish();
-    else finish("Incomplete HTTP response");
+    else finish(S_DL_INCOMPLETE);
   }
 }
 
@@ -457,7 +458,7 @@ class Page : public Supla::CustomHtmlElement {
     sender->tag("button")
         .attr("type", "button")
         .attr("onclick", "location.href='/direct-links'")
-        .body("Direct Links");
+        .body(flashText(sender, PSTR(S_DIRECT_LINKS)));
   }
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
@@ -470,19 +471,19 @@ class Page : public Supla::CustomHtmlElement {
 };
 
 void Page::sendCustom(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<div class='box'><h3>Direct Link Sensors</h3>"
-      "<p>Changes require saving and restarting the device. An empty URL removes the entry.</p>"));
+  Supla::sendFlash(sender, PSTR("<div class='box'><h3>" S_DL_SENSORS "</h3>"
+      "<p>" S_DL_CHANGES_HINT "</p>"));
 #ifdef ARDUINO_ARCH_ESP8266
-  Supla::sendFlash(sender, PSTR("<p>HTTPS: server certificates are not verified. Use HTTP only on a trusted network.</p></div>"));
+  Supla::sendFlash(sender, PSTR("<p>" S_DL_HTTPS_NOVERIFY "</p></div>"));
 #else
   Supla::sendFlash(sender, PSTR(
-      "<p>HTTPS: Certum Trusted Network CA and ISRG Root X1 certificates. Use HTTP only on a trusted network.</p></div>"));
+      "<p>" S_DL_HTTPS_CA "</p></div>"));
 #endif
   for (uint8_t i = 0; i < SlotCount; i++) {
     Settings s;
     load(i, s);
     char key[16], label[80];
-    snprintf(label, sizeof(label), "Source %u / channel %u", i + 1, FirstChannel + i);
+    SUPLA_WEB_SNPRINTF(label, sizeof(label), S_DL_SOURCE_FMT, i + 1, FirstChannel + i);
     auto form = sender->tag("form");
     form.attr("class", "box").attr("method", "POST").attr("action", "/direct-links").close();
     sender->tag("h3").body(label);
@@ -492,23 +493,23 @@ void Page::sendCustom(Supla::WebSender *sender) {
           .attr("maxlength", 255).attr("value", s.url).attr("autocomplete", "off");
     });
     snprintf(key, sizeof(key), "dl%u_type", i);
-    sender->labeledField(key, "Measurement type", [&]() {
+    labeledFieldP(sender, key, PSTR(S_MEASUREMENT_TYPE), [&]() {
       sender->selectInput(key, key, [&]() {
-        sender->selectOption(Temperature, "Temperature", s.type == Temperature);
-        sender->selectOption(TempHumidity, "Temperature and humidity", s.type == TempHumidity);
-        sender->selectOption(Pressure, "Pressure", s.type == Pressure);
-        sender->selectOption(Meter1, "Single-phase energy meter", s.type == Meter1);
-        sender->selectOption(Meter3, "Three-phase energy meter", s.type == Meter3);
-        sender->selectOption(Distance, "Distance", s.type == Distance);
-        sender->selectOption(Depth, "Depth", s.type == Depth);
+        selectOptionP(sender, Temperature, PSTR(S_TEMPERATURE), s.type == Temperature);
+        selectOptionP(sender, TempHumidity, PSTR(S_TEMP_HUMIDITY), s.type == TempHumidity);
+        selectOptionP(sender, Pressure, PSTR(S_PRESSURE), s.type == Pressure);
+        selectOptionP(sender, Meter1, PSTR(S_METER_1F), s.type == Meter1);
+        selectOptionP(sender, Meter3, PSTR(S_METER_3F), s.type == Meter3);
+        selectOptionP(sender, Distance, PSTR(S_DISTANCE), s.type == Distance);
+        selectOptionP(sender, Depth, PSTR(S_DEPTH), s.type == Depth);
       });
     });
     snprintf(key, sizeof(key), "dl%u_interval", i);
-    sender->labeledField(key, "Read interval (seconds)", [&]() {
+    labeledFieldP(sender, key, PSTR(S_READ_INTERVAL), [&]() {
       sender->numberInput(key, key, {15, 3600, s.interval, 1});
     });
     snprintf(key, sizeof(key), "dl%u_enabled", i);
-    sender->labeledField(key, "State", [&]() {
+    labeledFieldP(sender, key, PSTR(S_STATE), [&]() {
       sender->voidTag("input")
           .attr("type", "hidden")
           .attr("name", key)
@@ -521,15 +522,15 @@ void Page::sendCustom(Supla::WebSender *sender) {
         });
       });
     }, "form-field right-checkbox");
-    Supla::sendFlash(sender, PSTR("<p>Status: "));
-    sender->send(restartRequired ? "Restart required" : slots[i].status);
+    Supla::sendFlash(sender, PSTR("<p>" S_STATUS ": "));
+    sender->send(restartRequired ? S_RESTART_REQUIRED_SHORT : slots[i].status);
     if (slots[i].succeeded) {
-      snprintf(label, sizeof(label), " / last successful reading: %lu s ago",
+      SUPLA_WEB_SNPRINTF(label, sizeof(label), S_DL_LAST_OK_FMT,
                static_cast<unsigned long>((millis() - slots[i].lastSuccess) / 1000));
       sender->send(label);
     }
     Supla::sendFlash(sender, PSTR("</p>"));
-    sender->tag("button").attr("type", "submit").body("Save");
+    sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
     form.end();
   }
 }
@@ -566,7 +567,7 @@ void Page::onProcessingEnd() {
   Address address;
   if (pending.url[0] && !parseAddress(pending.url, address)) invalid = true;
   if (!pending.url[0]) pending = Settings{};
-  if (invalid) WebMessage::error("Direct Links: invalid data, URL, or length limit exceeded.");
+  if (invalid) WebMessage::error(PSTR(S_DL_INVALID_SAVE));
   else {
     auto cfg = Supla::Storage::ConfigInstance();
     char key[12];
@@ -578,8 +579,8 @@ void Page::onProcessingEnd() {
       if (manager) manager->stop();
       for (uint8_t i = 0; i < SlotCount; i++)
         if (slots[i].channel) slots[i].channel->setStateOffline();
-      WebMessage::success("Direct Links saved. Restart the device.");
-    } else WebMessage::error("Direct Links: failed to save configuration.");
+      WebMessage::success(PSTR(S_DL_SAVED));
+    } else WebMessage::error(PSTR(S_DL_SAVE_FAILED));
   }
   memset(pending.url, 0, sizeof(pending.url));
   editing = -1;
@@ -598,9 +599,9 @@ void setupDirectLinks() {
                    i + 1, s.enabled, s.url[0] ? 1 : 0, s.type, s.interval);
     if (!s.enabled || !s.url[0]) continue;
     Runtime &r = slots[i];
-    if (!isSuplaChannelRangeAvailable(FirstChannel + i, 1)) { r.status = "Channel number conflict"; continue; }
+    if (!isSuplaChannelRangeAvailable(FirstChannel + i, 1)) { r.status = S_DL_CHANNEL_CONFLICT; continue; }
     if (!manager) manager = new Manager;
-    if (!manager) { r.status = "Insufficient RAM"; continue; }
+    if (!manager) { r.status = S_DL_NO_RAM; continue; }
     r.type = static_cast<Type>(s.type);
     r.interval = s.interval;
     Supla::Element *created = nullptr;
@@ -637,17 +638,17 @@ void setupDirectLinks() {
         }
       }
     }
-    if (!r.channel) { r.status = "Insufficient RAM for channel"; continue; }
+    if (!r.channel) { r.status = S_DL_NO_RAM_CHANNEL; continue; }
     if (!r.channel->setChannelNumber(FirstChannel + i)) {
       delete created;
       r.channel = nullptr;
       r.meter = nullptr;
-      r.status = "Cannot create channel";
+      r.status = S_DL_CANNOT_CREATE;
       continue;
     }
     r.channel->setStateOffline();
     r.lastAttempt = millis() - r.interval * 1000UL + 5000 + i * 2000;
-    r.status = "Waiting for reading";
+    r.status = S_DL_WAITING;
     SUPLA_LOG_INFO("DirectLinks[%u]: ready channel=%u", i + 1, FirstChannel + i);
   }
 }

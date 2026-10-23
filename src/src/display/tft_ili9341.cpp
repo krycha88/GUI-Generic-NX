@@ -3,6 +3,8 @@
 
 #ifdef SUPLA_TFT_ILI9341
 #include "tft_ili9341.h"
+#include "../network/flash_web.h"
+#include "../language/language.h"
 #include "../io_expander/io_expander.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
@@ -1725,38 +1727,37 @@ void TftIli9341::sendOption(Supla::WebSender* sender) {
 void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto spi = sender->tag("fieldset");
   spi.attr("id", "tft_spi").attr("style", "border:0;padding:0;margin:0").close();
-  sender->labeledField("tft_rotation", "Orientation", [&]() {
+  labeledFieldP(sender, "tft_rotation", PSTR(S_ORIENTATION), [&]() {
     sender->selectInput("tft_rotation", "tft_rotation", [&]() {
-      sender->selectOption(0, "0° - Portrait", (tftConfig.rotation & 3) == 0);
-      sender->selectOption(1, "90° - Landscape", (tftConfig.rotation & 3) == 1);
-      sender->selectOption(2, "180° - Portrait inverted", (tftConfig.rotation & 3) == 2);
-      sender->selectOption(3, "270° - Landscape inverted", (tftConfig.rotation & 3) == 3);
+      selectOptionP(sender, 0, PSTR("0° - " S_PORTRAIT), (tftConfig.rotation & 3) == 0);
+      selectOptionP(sender, 1, PSTR("90° - " S_LANDSCAPE), (tftConfig.rotation & 3) == 1);
+      selectOptionP(sender, 2, PSTR("180° - " S_PORTRAIT_INV), (tftConfig.rotation & 3) == 2);
+      selectOptionP(sender, 3, PSTR("270° - " S_LANDSCAPE_INV), (tftConfig.rotation & 3) == 3);
     });
   });
-  if (!pagesEnabled) sender->labeledField("tft_layout", "Layout (previous screens)", [&]() {
+  if (!pagesEnabled) labeledFieldP(sender, "tft_layout", PSTR(S_LAYOUT), [&]() {
     sender->selectInput("tft_layout", "tft_layout", [&]() {
-      sender->selectOption(1, "1 large tile", configuredTiles() == 1);
-      sender->selectOption(2, "2 tiles - stacked", configuredTiles() == 2);
-      sender->selectOption(4, "4 tiles - 2 x 2", configuredTiles() == 4);
+      selectOptionP(sender, 1, PSTR(S_TILES_1), configuredTiles() == 1);
+      selectOptionP(sender, 2, PSTR(S_TILES_2), configuredTiles() == 2);
+      selectOptionP(sender, 4, PSTR(S_TILES_4), configuredTiles() == 4);
     });
   });
-  sender->labeledField("tft_clock", "Clock", [&]() {
+  labeledFieldP(sender, "tft_clock", PSTR(S_CLOCK), [&]() {
     sender->selectInput("tft_clock", "tft_clock", [&]() {
-      sender->selectOption(0, "Off", configuredClock() == 0);
-      if (!pagesEnabled) sender->selectOption(1, "Tile", configuredClock() == 1);
-      sender->selectOption(2, "Fixed top bar", configuredClock() == 2);
+      selectOptionP(sender, 0, PSTR(S_HVAC_OFF), configuredClock() == 0);
+      if (!pagesEnabled) selectOptionP(sender, 1, PSTR(S_TILE), configuredClock() == 1);
+      selectOptionP(sender, 2, PSTR(S_TOP_BAR), configuredClock() == 2);
     });
   });
-  sender->labeledField("tft_connection", "Connection indicator", [&]() {
+  labeledFieldP(sender, "tft_connection", PSTR(S_CONN_INDICATOR), [&]() {
     sender->selectInput("tft_connection", "tft_connection", [&]() {
-      sender->selectOption(1, "Show Wi-Fi / SUPLA status", connectionIndicatorEnabled());
-      sender->selectOption(0, "Hide", !connectionIndicatorEnabled());
+      selectOptionP(sender, 1, PSTR(S_SHOW_CONN_STATUS), connectionIndicatorEnabled());
+      selectOptionP(sender, 0, PSTR(S_HIDE), !connectionIndicatorEnabled());
     });
   });
   if (pagesEnabled) sender->tag("p").body("Set the layout on each page below. To display a clock tile, select Clock as a tile source.");
-  sender->tag("p").body("Display settings apply after saving.");
-  sender->tag("p").body("Assign SPI MOSI/SCK and TFT CS/DC/RST in GPIO Parameters. "
-                         "Assign TFT BL only when the ESP32 controls the backlight; otherwise power the backlight separately.");
+  sender->tag("p").body(flashText(sender, PSTR(S_TFT_APPLY_HINT)));
+  sender->tag("p").body(flashText(sender, PSTR(S_TFT_GPIO_HINT)));
   spi.end();
   sender->tag("script").body([&]() {
     sender->send("(()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');"

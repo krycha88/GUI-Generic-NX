@@ -8,6 +8,8 @@
 #endif
 
 #include <supla/network/html_element.h>
+#include "../network/flash_web.h"
+#include "../language/language.h"
 
 namespace Supla {
 namespace Html {
@@ -18,23 +20,23 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
 
   void send(Supla::WebSender* sender) {
     sender->send("<span>");
-    sender->send("<br>Free Memory:");
+    Supla::sendFlash(sender, PSTR("<br>" S_FREE_MEMORY ":"));
 
     // Pobranie wolnej pamięci
     uint32_t freeHeap = ESP.getFreeHeap();
 
     char buffer[32];
-    snprintf(buffer, sizeof(buffer), " %lu bytes",
+    SUPLA_WEB_SNPRINTF(buffer, sizeof(buffer), " %lu " S_BYTES,
              static_cast<unsigned long>(freeHeap));
     sender->send(buffer);
 
 #if defined(ARDUINO_ARCH_ESP8266)
-    sender->send("<br>Largest Free Block:");
-    snprintf(buffer, sizeof(buffer), " %u bytes",
+    Supla::sendFlash(sender, PSTR("<br>" S_LARGEST_FREE_BLOCK ":"));
+    SUPLA_WEB_SNPRINTF(buffer, sizeof(buffer), " %u " S_BYTES,
              static_cast<unsigned int>(ESP.getMaxFreeBlockSize()));
     sender->send(buffer);
 
-    sender->send("<br>Heap Fragmentation:");
+    Supla::sendFlash(sender, PSTR("<br>" S_HEAP_FRAGMENTATION ":"));
     snprintf(buffer, sizeof(buffer), " %u%%",
              static_cast<unsigned int>(ESP.getHeapFragmentation()));
     sender->send(buffer);
@@ -43,7 +45,7 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
 #if defined(ESP32)
     // Dodatkowo można wyświetlić DRAM/PSRAM jeśli ESP32
     uint32_t dram = heap_caps_get_free_size(MALLOC_CAP_DEFAULT);
-    snprintf(buffer, sizeof(buffer), " (DRAM: %lu bytes)",
+    SUPLA_WEB_SNPRINTF(buffer, sizeof(buffer), " (DRAM: %lu " S_BYTES ")",
              static_cast<unsigned long>(dram));
     sender->send(buffer);
 #endif
