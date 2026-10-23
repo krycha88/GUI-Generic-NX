@@ -370,7 +370,11 @@ bool validate() {
     if (pins[i].suplaChannel >= SUPLA_CHANNELMAXCOUNT) return false;
     for (uint8_t j = 0; j < config.channelCount; ++j) {
       if (config.channels[j].type == CHANNEL_NONE) continue;
-      if (pins[i].suplaChannel == config.channels[j].suplaChannelNumber)
+      const auto &channel = config.channels[j];
+      const uint16_t end = static_cast<uint16_t>(channel.suplaChannelNumber) +
+                           getReservedChannelSpan(channel.type);
+      if (pins[i].suplaChannel >= channel.suplaChannelNumber &&
+          pins[i].suplaChannel < end)
         return false;
     }
   }

@@ -312,10 +312,8 @@ bool channelsFree(uint16_t first, uint8_t width, uint8_t excluded,
                   uint8_t secondExcluded = 0xFF) {
   for (uint8_t offset = 0; offset < width; ++offset)
     if (first + offset == excluded ||
-        first + offset == secondExcluded ||
-        isSuplaChannelConfigured(first + offset) ||
-        Supla::Channel::GetByChannelNumber(first + offset)) return false;
-  return true;
+        first + offset == secondExcluded) return false;
+  return isSuplaChannelRangeAvailable(first, width);
 }
 
 uint8_t freeInRange(uint16_t begin, uint16_t end, uint8_t width,
@@ -333,9 +331,13 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
     return 0xFF;
   const uint8_t primary = freeInRange(base, rangeEnd(base), width,
                                       excluded, secondExcluded);
-  return primary != 0xFF ? primary :
-      freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width,
-                  excluded, secondExcluded);
+  if (primary != 0xFF) return primary;
+  const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width,
+                                      excluded, secondExcluded);
+  if (common != 0xFF) return common;
+  return base == BASE_TEMP && width > 1 ?
+      freeInRange(0, SUPLA_CHANNELMAXCOUNT, width, excluded, secondExcluded) :
+      0xFF;
 }
 
 uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
@@ -347,27 +349,33 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
 
 #ifdef SUPLA_IO_EXPANDER
 uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved) {
-  if (!reserved || base == BASE_NONE || !rangeEnd(base)) return 0xFF;
-  uint16_t first, end;
-  switch (base) {
-    case BASE_RELAY: first = EXPANDER_RELAY_FIRST; end = EXPANDER_BUTTON_FIRST; break;
-    case BASE_BUTTON: first = EXPANDER_BUTTON_FIRST; end = EXPANDER_BINARY_FIRST; break;
-    case BASE_BINARY_SENSOR: first = EXPANDER_BINARY_FIRST; end = EXPANDER_ROLLER_FIRST; break;
-    case BASE_ROLLER_SHUTTER: first = EXPANDER_ROLLER_FIRST; end = EXPANDER_HVAC_FIRST; break;
-    case BASE_THERMOSTAT: first = EXPANDER_HVAC_FIRST; end = EXPANDER_PWM_FIRST; break;
-    case BASE_RGBW: first = EXPANDER_PWM_FIRST; end = SUPLA_CHANNELMAXCOUNT; break;
-    default: return 0xFF;
-  }
-  const auto findFree = [&](uint16_t begin, uint16_t end) -> uint8_t {
-    for (uint16_t channel = begin; channel < end; ++channel)
-      if ((base == BASE_THERMOSTAT || channel < EXPANDER_HVAC_FIRST || channel >= EXPANDER_PWM_FIRST) &&
-          !(reserved[channel / 8] & (1u << (channel % 8))) &&
-          isSuplaChannelRangeAvailable(channel, 1)) return channel;
-    return 0xFF;
+  if (!reserved || !rangeEnd(base)) return 0xFF;
+  const bool hvac = base == BASE_THERMOSTAT;
+  const uint16_t first = hvac ? EXPANDER_HVAC_FIRST : base;
+  const uint16_t end = hvac ? EXPANDER_PWM_FIRST : rangeEnd(base);
+  const auto available = [&](uint16_t channel) -> bool {
+    return (hvac || channel < EXPANDER_HVAC_FIRST || channel >= EXPANDER_PWM_FIRST) &&
+        !(reserved[channel / 8] & (1u << (channel % 8))) &&
+        isSuplaChannelRangeAvailable(channel, 1);
   };
-  const uint8_t channel = findFree(first, end);
-  if (channel != 0xFF || base == BASE_THERMOSTAT) return channel;
-  return findFree(0, SUPLA_CHANNELMAXCOUNT);
+  for (uint16_t channel = first; channel < end; ++channel)
+    if (available(channel)) return channel;
+  if (hvac) return 0xFF;
+  uint8_t best = 0xFF;
+  uint16_t shortest = SUPLA_CHANNELMAXCOUNT + 1;
+  uint16_t length = 0;
+  for (uint16_t candidate = 0; candidate <= SUPLA_CHANNELMAXCOUNT; ++candidate) {
+    if (candidate < SUPLA_CHANNELMAXCOUNT && available(candidate)) {
+      ++length;
+    } else {
+      if (length && length < shortest) {
+        shortest = length;
+        best = candidate - 1;
+      }
+      length = 0;
+    }
+  }
+  return best;
 }
 #endif
 
@@ -405,7 +413,10 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
     if (!f.name)
       continue;
 
-    if (f.base == base && c.suplaChannelNumber == candidate && c.group != group) {
+    const uint16_t end = static_cast<uint16_t>(c.suplaChannelNumber) +
+                         getReservedChannelSpan(c.type);
+    if (f.base != BASE_NONE && candidate >= c.suplaChannelNumber && candidate < end &&
+        !(f.base == base && c.suplaChannelNumber == candidate && c.group == group)) {
       return findLowestFreeSuplaChannel(base);
     }
   }

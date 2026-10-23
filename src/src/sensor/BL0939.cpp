@@ -8,19 +8,19 @@
 #include <supla/storage/storage.h>
 
 #ifndef SUPLA_BL0939_VOLTAGE_REFERENCE
-#define SUPLA_BL0939_VOLTAGE_REFERENCE (79931.0 * 0.51 * 1000 / (1.218 * (1950 + 0.51)))
+#define SUPLA_BL0939_VOLTAGE_REFERENCE 17301.038484
 #endif
 #ifndef SUPLA_BL0939_CURRENT_REFERENCE
-#define SUPLA_BL0939_CURRENT_REFERENCE (324004.0 / 1.218)
+#define SUPLA_BL0939_CURRENT_REFERENCE 291347.720697
 #endif
 #ifndef SUPLA_BL0939_POWER_REFERENCE
-#define SUPLA_BL0939_POWER_REFERENCE (4046.0 * 0.51 * 1000 / (1.218 * 1.218 * (1950 + 0.51)))
+#define SUPLA_BL0939_POWER_REFERENCE 791.573746
 #endif
 
 namespace Supla {
 namespace Sensor {
 namespace {
-// Sonoff Dual R3 v2: 1 mOhm shunt, 1950/0.51 kOhm divider, 1.218 V reference.
+// NOUS B3T: calibrated at 229.4 V, 0.42 A and 96.348 W.
 constexpr double voltageReference = SUPLA_BL0939_VOLTAGE_REFERENCE;
 constexpr double currentReference = SUPLA_BL0939_CURRENT_REFERENCE;
 constexpr double powerReference = SUPLA_BL0939_POWER_REFERENCE;
