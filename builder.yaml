@@ -1,8 +1,9 @@
 # yaml-language-server: $schema=builder.schema.json
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
+# Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.21"
+version: "26.10.23"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -46,21 +47,6 @@ Opis struktury:
         desc: Angielski opis opcji
         alertOn: '[opcja] Angielski komunikat przy włączeniu opcji'
         alertOff: '[opcja] Angielski komunikat przy wyłączeniu opcji'
-      es:
-        name: Hiszpańska nazwa opcji
-        desc: Hiszpański opis opcji
-        alertOn: '[opcja] Hiszpański komunikat przy włączeniu opcji'
-        alertOff: '[opcja] Hiszpański komunikat przy wyłączeniu opcji'
-      de:
-        name: Niemiecka nazwa opcji
-        desc: Niemiecki opis opcji
-        alertOn: '[opcja] Niemiecki komunikat przy włączeniu opcji'
-        alertOff: '[opcja] Niemiecki komunikat przy wyłączeniu opcji'
-      fr:
-        name: Francuska nazwa opcji
-        desc: Francuski opis opcji
-        alertOn: '[opcja] Francuski komunikat przy włączeniu opcji'
-        alertOff: '[opcja] Francuski komunikat przy wyłączeniu opcji'
   dla SEKCJA: Patrz element SECTIONS, gdzie jest SEKCJA i tłumaczenia jej nazwy
   dla SUPLA_OPTION: Identyfikatory opcji rozpoczynające się w GUI Generic od SUPLA_
   dla alertOn i alertOff: 'W komunikatach (polskich i tłumaczeniach) dozwolony HTML: a (href z adresem http lub https), b, strong, i, em, u, code, br, p, ul, ol, li. Pozostałe znaczniki i atrybuty builder usuwa. Dosłowne znaki < i & zapisywać jako &lt; i &amp;. W name i desc tylko zwykły tekst'
@@ -97,18 +83,6 @@ BASIC:
       name: HTTP update
       desc: Enables firmware updates via the module's HTTP endpoint. On ESP8266 this conflicts with Direct Links and is automatically disabled when they are enabled.
       alertOff: Disabling this option disables firmware updates over HTTP.
-    es:
-      name: Actualización por HTTP
-      desc: Permite actualizar el firmware mediante el endpoint HTTP del módulo. En ESP8266, esto entra en conflicto con los enlaces directos y se desactiva automáticamente cuando se habilitan.
-      alertOff: Desactivar esta opción deshabilita la actualización del firmware por HTTP.
-    de:
-      name: HTTP-Update
-      desc: Ermöglicht Firmware-Updates über den HTTP-Endpunkt des Moduls. Auf ESP8266 ist dies mit direkten Links nicht kompatibel und wird automatisch deaktiviert, sobald diese aktiviert sind.
-      alertOff: Wenn Sie diese Option deaktivieren, wird das Firmware-Update per HTTP deaktiviert.
-    fr:
-      name: Mise à jour HTTP
-      desc: Permet de mettre à jour le firmware via le point de terminaison HTTP du module. Sur ESP8266, cela est en conflit avec les liens directs et est automatiquement désactivé lorsqu'ils sont activés.
-      alertOff: Désactiver cette option désactive la mise à jour du firmware via HTTP.
   SUPLA_BACKUP:
     name: Kopia zapasowa konfiguracji
     desc: Udostępnia w interfejsie WWW stronę eksportu i przywracania kopii zapasowej konfiguracji urządzenia zapisanej w LittleFS.
@@ -116,15 +90,6 @@ BASIC:
     en:
       name: Configuration backup
       desc: Adds a web interface page for exporting and restoring a backup of the device configuration stored in LittleFS.
-    es:
-      name: Copia de seguridad de la configuración
-      desc: Añade una página en la interfaz web para exportar y restaurar una copia de seguridad de la configuración del dispositivo almacenada en LittleFS.
-    de:
-      name: Konfigurationssicherung
-      desc: Fügt der Weboberfläche eine Seite zum Exportieren und Wiederherstellen einer Sicherung der in LittleFS gespeicherten Gerätekonfiguration hinzu.
-    fr:
-      name: Sauvegarde de la configuration
-      desc: Ajoute une page à l'interface web pour exporter et restaurer une sauvegarde de la configuration de l'appareil stockée dans LittleFS.
   SUPLA_IMPROV_SERIAL:
     name: Improv Serial (provisioning Wi-Fi)
     desc: Udostępnia przez UART zgodny z ESPHome protokół Improv Serial do wykrywania urządzenia i konfiguracji danych Wi-Fi. Opcja jest domyślnie zawsze włączona w buildzie.
@@ -134,18 +99,6 @@ BASIC:
       name: Improv Serial (Wi-Fi provisioning)
       desc: Provides the ESPHome-compatible Improv Serial protocol over UART for device discovery and Wi-Fi credential provisioning. This option is enabled by default in every build.
       alertOff: Disabling this option prevents Builder from provisioning Wi-Fi through Improv Serial.
-    es:
-      name: Improv Serial (configuración de Wi-Fi)
-      desc: Proporciona el protocolo Improv Serial compatible con ESPHome a través de UART para detectar el dispositivo y configurar las credenciales Wi-Fi. Esta opción está activada por defecto en cada compilación.
-      alertOff: Desactivar esta opción impide que el Builder configure el Wi-Fi mediante Improv Serial.
-    de:
-      name: Improv Serial (WLAN-Einrichtung)
-      desc: Stellt das ESPHome-kompatible Improv-Serial-Protokoll über UART bereit, um das Gerät zu erkennen und WLAN-Zugangsdaten zu übertragen. Diese Option ist in jedem Build standardmäßig aktiviert.
-      alertOff: Wenn diese Option deaktiviert wird, kann der Builder das WLAN nicht über Improv Serial einrichten.
-    fr:
-      name: Improv Serial (configuration Wi-Fi)
-      desc: Fournit le protocole Improv Serial compatible ESPHome via UART pour la détection de l'appareil et la configuration des identifiants Wi-Fi. Cette option est activée par défaut dans chaque compilation.
-      alertOff: Désactiver cette option empêche le Builder de configurer le Wi-Fi via Improv Serial.
 CONTROL:
   SUPLA_HVAC:
     name: Ogrzewanie i chłodzenie (HVAC)
@@ -155,15 +108,6 @@ CONTROL:
     en:
       name: Heating and cooling (HVAC)
       desc: Enables HVAC for heating and cooling control. Configure functions and GPIOs in the device GUI.
-    es:
-      name: Calefacción y refrigeración (HVAC)
-      desc: Activa el HVAC para controlar la calefacción y la refrigeración. Las funciones y los GPIO se configuran en la GUI del dispositivo.
-    de:
-      name: Heizen und Kühlen (HVAC)
-      desc: Aktiviert HVAC zur Steuerung von Heizung und Kühlung. Funktionen und GPIOs werden in der Geräte-GUI konfiguriert.
-    fr:
-      name: Chauffage et refroidissement (HVAC)
-      desc: Active le HVAC pour la commande du chauffage et du refroidissement. Les fonctions et les GPIO se configurent dans la GUI de l'appareil.
   SUPLA_RELAY:
     name: Przekaźniki
     desc: Ustawienia urządzenia->Przekaźniki. Umożliwia obsługę przekaźników.
@@ -173,15 +117,6 @@ CONTROL:
     en:
       name: Relays
       desc: Device settings->Relays. It enables the operation of relays.
-    es:
-      name: Relés
-      desc: Configuración del dispositivo->Relés. Permite el funcionamiento de relés.
-    de:
-      name: Relais
-      desc: Geräteeinstellungen->Relais. Es ermöglicht den Betrieb von Relais.
-    fr:
-      name: Relais
-      desc: Paramètres de l´appareil->Relais. Il permet le fonctionnement des relais.
   SUPLA_VIRTUAL_RELAY:
     name: Wirtualne przekaźniki
     desc: 'Parametry I/O: liczba wirtualnych przekaźników bez GPIO i stan startowy OFF/ON/Restore. Sterowanie przez SUPLA Cloud; opcjonalnie lokalne sterowanie i warunkowanie. Wymaga SUPLA_RELAY. Zmiana konfiguracji wymaga restartu; dodanie lub usunięcie kanałów może wpłynąć na Restore.'
@@ -191,15 +126,6 @@ CONTROL:
     en:
       name: Virtual relays
       desc: 'I/O Parameters: configure the number of virtual relays without GPIO and startup state OFF/ON/Restore. Supports SUPLA Cloud control and optional local control and conditions. Requires SUPLA_RELAY. Configuration changes require a restart; adding or removing channels may affect Restore.'
-    es:
-      name: Relés virtuales
-      desc: 'Parámetros E/S: configura el número de relés virtuales sin GPIO y el estado inicial OFF/ON/Restore. Control desde SUPLA Cloud y, opcionalmente, control local y condiciones. Requiere SUPLA_RELAY. Los cambios requieren reinicio; añadir o eliminar canales puede afectar a Restore.'
-    de:
-      name: Virtuelle Relais
-      desc: 'E/A-Parameter: Anzahl virtueller Relais ohne GPIO und Startzustand OFF/ON/Restore konfigurieren. Steuerung über SUPLA Cloud sowie optional lokale Steuerung und Bedingungen. Benötigt SUPLA_RELAY. Änderungen erfordern einen Neustart; Hinzufügen oder Entfernen von Kanälen kann Restore beeinflussen.'
-    fr:
-      name: Relais virtuels
-      desc: 'Paramètres E/S : nombre de relais virtuels sans GPIO et état au démarrage OFF/ON/Restore. Commande via SUPLA Cloud et, en option, commande locale et conditions. Nécessite SUPLA_RELAY. Les modifications exigent un redémarrage ; ajouter ou supprimer des canaux peut affecter Restore.'
   SUPLA_OUTPUT_PROTECTION:
     name: Podstawowa ochrona wyjść
     desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'
@@ -209,15 +135,6 @@ CONTROL:
     en:
       name: Basic output protection
       desc: 'I/O Parameters: turns an output off above a temperature, phase 1 current or phase 1 active power threshold. An invalid reading also turns it off. A relay reports the overcurrent cutoff flag when its current threshold is exceeded. This does not block turning the output on again.'
-    es:
-      name: Protección básica de salidas
-      desc: 'Parámetros de E/S: apaga una salida al superar el umbral de temperatura, corriente de fase 1 o potencia activa de fase 1. Una lectura no válida también la apaga. El relé indica un corte por sobrecorriente al superar el umbral de corriente. No impide volver a encender la salida.'
-    de:
-      name: Grundschutz für Ausgänge
-      desc: 'E/A-Parameter: Schaltet einen Ausgang bei Überschreitung eines Temperatur-, Strom- oder Wirkleistungsgrenzwerts für Phase 1 aus. Ein ungültiger Messwert schaltet ihn ebenfalls aus. Ein Relais meldet bei Überschreitung des Stromgrenzwerts die Überstromabschaltung. Erneutes Einschalten bleibt möglich.'
-    fr:
-      name: Protection de base des sorties
-      desc: 'Paramètres E/S : éteint une sortie au dépassement du seuil de température, de courant de phase 1 ou de puissance active de phase 1. Une mesure invalide éteint aussi la sortie. Le relais signale une coupure pour surintensité lorsque le seuil de courant est dépassé. La remise en marche reste possible.'
   SUPLA_OUTPUT_CONDITIONS:
     name: Zaawansowane reguły wyjść
     desc: 'Dodaje wspólny formularz reguł wyjść. Źródłem może być pomiar, przekaźnik GPIO, wejście binarne GPIO lub przycisk. Akcja może mieć opóźnienie i opcjonalny warunek drugiego pomiaru. Wymaga podstawowej ochrony wyjść.'
@@ -226,15 +143,6 @@ CONTROL:
     en:
       name: Advanced output conditions
       desc: 'Adds one form for output rules. Sources include measurements, relay or binary-input GPIO states, and buttons. An action may have a delay and an optional second measurement condition. Requires Basic output protection.'
-    es:
-      name: Condiciones avanzadas de salidas
-      desc: 'Añade un formulario común para reglas de salida. Las fuentes incluyen mediciones, relés, entradas binarias GPIO y botones. Una acción puede tener un retardo y una condición opcional de una segunda medición. Requiere la protección básica.'
-    de:
-      name: Erweiterte Ausgangsbedingungen
-      desc: 'Ergänzt ein gemeinsames Formular für Ausgangsregeln. Quellen sind Messwerte, Relais, Binäreingänge und Taster. Eine Aktion kann verzögert und von einer optionalen zweiten Messbedingung abhängig sein. Erfordert den Grundschutz.'
-    fr:
-      name: Conditions avancées des sorties
-      desc: 'Ajoute un formulaire commun pour les règles de sortie. Les sources comprennent les mesures, relais, entrées binaires GPIO et boutons. Une action peut être différée et dépendre éventuellement d’une seconde condition de mesure. Nécessite la protection de base.'
   SUPLA_BUTTON:
     name: Przyciski
     desc: Ustawienia urządzenia->Przyciski. Umożliwia obsługę przycisków wraz z innymi funkcjonalnościami.
@@ -243,15 +151,6 @@ CONTROL:
     en:
       name: Buttons
       desc: Device settings->Buttons. It allows the operation of buttons along with other functionalities.
-    es:
-      name: Botones
-      desc: Configuración del dispositivo->Botones. Permite el funcionamiento de botones junto con otras funcionalidades.
-    de:
-      name: Tasten
-      desc: Geräteeinstellungen->Tasten. Es ermöglicht die Bedienung von Tasten zusammen mit anderen Funktionen.
-    fr:
-      name: Boutons
-      desc: Paramètres de l´appareil->Boutons. Il permet l´utilisation de boutons ainsi que d´autres fonctionnalités.
   SUPLA_ROLLERSHUTTER:
     name: Rolety
     desc: Ustawienia urządzenia->Rolety. Umożliwia obsługę rolet. Wymagana włączona obsługa przekaźników i przycisków.
@@ -259,15 +158,6 @@ CONTROL:
     en:
       name: Roller shutters
       desc: Device settings->Roller shutters. It enables the operation of roller shutters. Relays and buttons enabled.
-    es:
-      name: Persiana
-      desc: Configuración del dispositivo->Persiana enrollable. Permite accionar las persianas enrollables con relés y pulsadores habilitados.
-    de:
-      name: Rollladen
-      desc: Geräteeinstellungen->Rollladen. Hiermit können Sie Rollladenrelais und Tasten aktivieren.
-    fr:
-      name: Volet roulant
-      desc: Paramètres de l´appareil->Volet roulant. Il vous permet de faire fonctionner les relais de volet roulant et les boutons activés.
   SUPLA_LIMIT_SWITCH:
     name: Krańcówki
     desc: Ustawienia urządzenia->Krańcówki. Umożliwia obsługę przełączników krańcowych.
@@ -275,15 +165,6 @@ CONTROL:
     en:
       name: Limit switches
       desc: Device settings->Limit switches. Enables the operation of limit switches.
-    es:
-      name: Finales de carrera
-      desc: Configuración del dispositivo->Interruptores de límite. Habilita el funcionamiento de finales de carrera.
-    de:
-      name: Endschalter
-      desc: Aktiviert den Betrieb von Endschaltern.
-    fr:
-      name: Interrupteurs de fin de course
-      desc: Paramètres de l´appareil->Interrupteurs de fin de course. Permet le fonctionnement des interrupteurs de fin de course.
 EXPANDERS:
   SUPLA_PCA9685:
     name: PCA9685 PWM
@@ -294,15 +175,6 @@ EXPANDERS:
     en:
       name: PCA9685 PWM
       desc: Adds the I/O Expanders page and support for the 16-channel PCA9685 PWM controller for Dimmer, RGB, RGBW and CCT functions.
-    es:
-      name: PCA9685 PWM
-      desc: Añade la página I/O Expanders y el soporte del controlador PWM de 16 canales PCA9685 para las funciones Dimmer, RGB, RGBW y CCT.
-    de:
-      name: PCA9685 PWM
-      desc: Fügt die Seite I/O Expanders und die Unterstützung des 16-Kanal-PWM-Controllers PCA9685 für die Funktionen Dimmer, RGB, RGBW und CCT hinzu.
-    fr:
-      name: PCA9685 PWM
-      desc: Ajoute la page I/O Expanders et la prise en charge du contrôleur PWM PCA9685 à 16 canaux pour les fonctions Dimmer, RGB, RGBW et CCT.
   SUPLA_MCP23017:
     name: MCP23017
     desc: Dodaje stronę I/O Expanders i obsługę 16 cyfrowych wejść lub wyjść ekspandera MCP23017.
@@ -311,15 +183,6 @@ EXPANDERS:
     en:
       name: MCP23017
       desc: Adds the I/O Expanders page and support for 16 digital inputs or outputs of the MCP23017 expander.
-    es:
-      name: MCP23017
-      desc: Añade la página I/O Expanders y admite 16 entradas o salidas digitales del expansor MCP23017.
-    de:
-      name: MCP23017
-      desc: Fügt die Seite I/O Expanders und Unterstützung für 16 digitale Ein- oder Ausgänge des MCP23017-Expanders hinzu.
-    fr:
-      name: MCP23017
-      desc: Ajoute la page I/O Expanders et la prise en charge de 16 entrées ou sorties numériques de l'extenseur MCP23017.
   SUPLA_PCF8575:
     name: PCF8575
     desc: 'Dodaje stronę I/O Expanders i obsługę 16 cyfrowych wejść lub wyjść PCF8575. Umożliwia wybór magistrali ekspandera; druga magistrala jest dostępna na ESP32 z obsługą Wire1.'
@@ -328,15 +191,6 @@ EXPANDERS:
     en:
       name: PCF8575
       desc: 'Adds the I/O Expanders page and support for 16 digital PCF8575 inputs or outputs. Supports expander bus selection; a second bus is available on ESP32 with Wire1 support.'
-    es:
-      name: PCF8575
-      desc: 'Añade la página I/O Expanders y 16 entradas o salidas digitales PCF8575. El segundo bus está disponible en ESP32 con soporte Wire1.'
-    de:
-      name: PCF8575
-      desc: 'Fügt die Seite I/O Expanders und 16 digitale PCF8575-Ein- oder Ausgänge hinzu. Der zweite Bus ist auf ESP32 mit Wire1-Unterstützung verfügbar.'
-    fr:
-      name: PCF8575
-      desc: 'Ajoute la page I/O Expanders et 16 entrées ou sorties numériques PCF8575. Le second bus est disponible sur ESP32 avec prise en charge de Wire1.'
   SUPLA_PCF8574:
     name: PCF8574/A
     desc: Dodaje stronę I/O Expanders i obsługę 8 cyfrowych wejść lub wyjść ekspandera PCF8574/A.
@@ -345,15 +199,6 @@ EXPANDERS:
     en:
       name: PCF8574/A
       desc: Adds the I/O Expanders page and support for 8 digital inputs or outputs of the PCF8574/A expander.
-    es:
-      name: PCF8574/A
-      desc: Añade la página I/O Expanders y admite 8 entradas o salidas digitales del expansor PCF8574/A.
-    de:
-      name: PCF8574/A
-      desc: Fügt die Seite I/O Expanders und Unterstützung für 8 digitale Ein- oder Ausgänge des PCF8574/A-Expanders hinzu.
-    fr:
-      name: PCF8574/A
-      desc: Ajoute la page I/O Expanders et la prise en charge de 8 entrées ou sorties numériques de l'extenseur PCF8574/A.
 1WIRE:
   SUPLA_DS18B20:
     name: Sensor DS18B20
@@ -362,15 +207,6 @@ EXPANDERS:
     en:
       name: DS18B20 sensor
       desc: Device settings->1Wire. It enables the support of DS18B20 sensors.
-    es:
-      name: Sensor DS18B20
-      desc: Configuración del dispositivo->1Wire. Permite el soporte de sensores DS18B20.
-    de:
-      name: DS18B20 Sensor
-      desc: Geräteeinstellungen->1Wire. Es ermöglicht die Unterstützung von DS18B20-Sensoren.
-    fr:
-      name: Capteur DS18B20
-      desc: Paramètres de l´appareil->1Wire. Il permet la prise en charge des capteurs DS18B20.
   SUPLA_DHT22:
     name: Sensor DHT22
     desc: Ustawienia urządzenia->1Wire. Umożliwia obsługę sensorów DHT22.
@@ -379,15 +215,6 @@ EXPANDERS:
     en:
       name: DHT22 sensor
       desc: Device settings->1Wire. It enables the operation of DHT22 sensors.
-    es:
-      name: Sensor DHT22
-      desc: Configuración del dispositivo->1Wire. Permite el funcionamiento de sensores DHT22.
-    de:
-      name: DHT22 Sensor
-      desc: Geräteeinstellungen->1Wire. Es ermöglicht den Betrieb von DHT22-Sensoren.
-    fr:
-      name: Capteur DHT22
-      desc: Paramètres de l´appareil->1Wire. Il permet le fonctionnement des capteurs DHT22.
 I2C:
   SUPLA_AHT10:
     name: AHT10 — temperatura i wilgotność
@@ -396,15 +223,6 @@ I2C:
     en:
       name: AHT10 — temperature and humidity
       desc: AHT10 I2C temperature and humidity sensor (address 0x38). Uses SuplaDevice and the Adafruit AHTX0 library. Assign I2C SDA and I2C SCL in GPIO Functions, enable AHT10 in I2C Sensors, save and restart. Creates one temperature and humidity channel.
-    es:
-      name: AHT10 — temperatura y humedad
-      desc: Sensor I2C AHT10 (dirección 0x38) mediante SuplaDevice y Adafruit AHTX0. Asigna I2C SDA y SCL en GPIO Functions, activa AHT10 en I2C Sensors, guarda y reinicia. Crea un canal de temperatura y humedad.
-    de:
-      name: AHT10 — Temperatur und Luftfeuchtigkeit
-      desc: I2C-Sensor AHT10 (Adresse 0x38) mit SuplaDevice und Adafruit AHTX0. I2C SDA und SCL unter GPIO Functions zuweisen, AHT10 unter I2C Sensors aktivieren, speichern und neu starten. Erstellt einen Temperatur- und Luftfeuchtigkeitskanal.
-    fr:
-      name: AHT10 — température et humidité
-      desc: Capteur I2C AHT10 (adresse 0x38) utilisant SuplaDevice et Adafruit AHTX0. Attribuez I2C SDA et SCL dans GPIO Functions, activez AHT10 dans I2C Sensors, enregistrez et redémarrez. Crée un canal de température et humidité.
   SUPLA_INA219:
     name: INA219 — licznik energii DC
     desc: 'Obsługuje jeden moduł INA219 pod adresem I2C 0x40. Tworzy jeden kanał licznika energii SUPLA: napięcie w V, prąd w A, moc w W oraz energię pobraną i oddaną w kWh. Licznik korzysta z OnePhaseElectricityMeter w SuplaDevice i zachowuje energię w pamięci stanu.'
@@ -414,15 +232,6 @@ I2C:
       name: INA219 — DC energy meter
       desc: 'Supports one INA219 at I2C address 0x40 as one SUPLA electricity meter channel: V, A, W and forward/reverse energy in kWh. Uses SuplaDevice OnePhaseElectricityMeter and persistent state storage.'
       alertOn: '<p>Connect VCC to 3.3 V, GND to ESP ground, and SDA/SCL to GPIOs assigned as I2C SDA/SCL. Enable INA219 in <strong>I2C Sensors</strong>, save and restart.</p><p>Connect supply positive to VIN+ and load positive to VIN-, with a common ground. Defaults: <code>0x40</code>, R100 <code>0.1 Ω</code> shunt, <code>32V_2A</code> calibration and one-second readings. The calibration name is not a 32 V input rating. Voltage is measured at VIN-; power is voltage times current.</p><p>Current is absolute; signed power and separate forward/reverse energy counters indicate direction. State is saved every 10 minutes; sudden power loss may lose unsaved increments. I2C failures pause integration. Remote counter reset is supported.</p>'
-    es:
-      name: INA219 — contador de energía DC
-      desc: 'Un INA219 en I2C 0x40 crea un canal de contador SUPLA: V, A, W y energía importada/exportada en kWh. Asigne SDA/SCL, active INA219 en I2C Sensors, guarde y reinicie. Shunt R100 de 0,1 Ω; calibración 32V_2A. La corriente es absoluta y la potencia conserva el signo. La energía se guarda cada 10 minutos.'
-    de:
-      name: INA219 — Gleichstrom-Energiezähler
-      desc: 'Ein INA219 an I2C-Adresse 0x40 erzeugt einen SUPLA-Zählerkanal: V, A, W und bezogene/eingespeiste Energie in kWh. SDA/SCL zuweisen, INA219 unter I2C Sensors aktivieren, speichern und neu starten. R100-Shunt mit 0,1 Ω; Kalibrierung 32V_2A. Strom als Betrag, Leistung mit Vorzeichen. Energie wird alle 10 Minuten gespeichert.'
-    fr:
-      name: INA219 — compteur d’énergie DC
-      desc: 'Un INA219 à l’adresse I2C 0x40 crée un canal compteur SUPLA : V, A, W et énergie consommée/injectée en kWh. Attribuez SDA/SCL, activez INA219 dans I2C Sensors, enregistrez et redémarrez. Shunt R100 de 0,1 Ω ; calibration 32V_2A. Courant absolu, puissance signée. L’énergie est enregistrée toutes les 10 minutes.'
   SUPLA_BH1750:
     name: BH1750 — natężenie oświetlenia
     desc: Włącza czujnik natężenia oświetlenia BH1750 na magistrali I2C. W GUI należy przypisać piny SDA i SCL.
@@ -431,15 +240,6 @@ I2C:
     en:
       name: BH1750 — illuminance
       desc: Enables the BH1750 I2C illuminance sensor. Assign SDA and SCL pins in the GUI.
-    es:
-      name: BH1750 — iluminancia
-      desc: Activa el sensor de iluminancia I2C BH1750. Asigna los pines SDA y SCL en la GUI.
-    de:
-      name: BH1750 — Beleuchtungsstärke
-      desc: Aktiviert den I2C-Beleuchtungsstärkesensor BH1750. SDA- und SCL-Pins werden in der GUI zugewiesen.
-    fr:
-      name: BH1750 — éclairement
-      desc: Active le capteur d'éclairement I2C BH1750. Attribuez les broches SDA et SCL dans la GUI.
   SUPLA_BME280:
     name: BME280 — temperatura, wilgotność i ciśnienie
     desc: Czujnik środowiskowy BME280 przez I2C (adres 0x76 lub 0x77). Udostępnia temperaturę, wilgotność i ciśnienie; w GUI przypisz piny SDA oraz SCL, a następnie włącz BME280 w I2C Sensors.
@@ -447,15 +247,6 @@ I2C:
     en:
       name: BME280 — temperature, humidity and pressure
       desc: BME280 environmental sensor over I2C (address 0x76 or 0x77). Provides temperature, humidity and pressure; assign SDA and SCL pins in the GUI, then enable BME280 under I2C Sensors.
-    es:
-      name: Sensor BME280
-      desc: Configuración del dispositivo->I2C. Habilita el soporte de sensores BME280.
-    de:
-      name: BME280 Sensor
-      desc: Geräteeinstellungen->I2C. Es ermöglicht die Unterstützung von BME280-Sensoren.
-    fr:
-      name: Capteur BME280
-      desc: Paramètres de l´appareil->I2C. Il permet la prise en charge des capteurs BME280.
   SUPLA_BMP280:
     name: Sensor BMP280
     desc: Ustawienia urządzenia->I2C. Umożliwia obsługę sensorów BMP280.
@@ -463,15 +254,6 @@ I2C:
     en:
       name: BMP280 sensor
       desc: Device settings->I2C. It enables the support of BMP280 sensors.
-    es:
-      name: Sensor BMP280
-      desc: Configuración del dispositivo->I2C. Habilita el soporte de sensores BMP280.
-    de:
-      name: BMP280 Sensor
-      desc: Geräteeinstellungen->I2C. Es ermöglicht die Unterstützung von BMP280-Sensoren.
-    fr:
-      name: Capteur BMP280
-      desc: Paramètres de l´appareil->I2C. Il permet la prise en charge des capteurs BMP280.
   SUPLA_BMP180:
     name: Sensor BMP180
     desc: Ustawienia urządzenia->I2C. Umożliwia obsługę sensorów ciśnienia atmosferycznego BMP180.
@@ -479,15 +261,6 @@ I2C:
     en:
       name: BMP180 sensor
       desc: Device settings->I2C. Supports BMP180 atmospheric pressure sensors.
-    es:
-      name: Sensor BMP180
-      desc: Configuración del dispositivo->I2C. Soporta sensores de presión atmosférica BMP180.
-    de:
-      name: BMP180 Sensor
-      desc: Geräteeinstellungen->I2C. Unterstützt BMP180 Luftdrucksensoren.
-    fr:
-      name: Capteur BMP180
-      desc: Paramètres de l'appareil->I2C. Prend en charge les capteurs de pression atmosphérique BMP180.
   SUPLA_OLED:
     name: Wyświetlacz OLED SSD1306, SH1106
     desc: Ustawienia urządzenia->I2C. Umożliwoa obsługę wyświetlacza OLED SSD1306, SH1106.
@@ -495,15 +268,6 @@ I2C:
     en:
       name: OLED SSD1306, SH1106 display
       desc: Device settings->I2C. It enables the operation of an OLED SSD1306, SH1106 display.
-    es:
-      name: Pantalla OLED SSD1306, SH1106
-      desc: Configuración del dispositivo->I2C. Permite el funcionamiento de una pantalla OLED SSD1306, SH1106.
-    de:
-      name: OLED SSD1306, SH1106-Anzeige
-      desc: Geräteeinstellungen->I2C. Es ermöglicht den Betrieb eines OLED SSD1306, SH1106-Displays.
-    fr:
-      name: Écran OLED SSD1306, SH1106
-      desc: Paramètres de l´appareil->I2C. Il permet le fonctionnement d´un écran OLED SSD1306, SH1106.
 ENERGY_METER:
   SUPLA_HLW8012:
     name: Licznik energii HLW8012 / BL0937
@@ -512,15 +276,6 @@ ENERGY_METER:
     en:
       name: Energy meter HLW8012 / BL0937
       desc: Device settings -> Other. Enables support for HLW8012 / BL0937 energy metering IC and compatible clones (BL0936, CSE7759, CSE7759B).
-    es:
-      name: Medidor de energía HLW8012 / BL0937
-      desc: Configuración del dispositivo -> Otro. Habilita soporte para HLW8012 / BL0937 y clones compatibles (BL0936, CSE7759, CSE7759B).
-    de:
-      name: Energiezähler HLW8012 / BL0937
-      desc: Geräteeinstellungen -> Andere. Aktiviert die Unterstützung für HLW8012 / BL0937 sowie kompatible Klone (BL0936, CSE7759, CSE7759B).
-    fr:
-      name: Compteur d’énergie HLW8012 / BL0937
-      desc: Paramètres de l’appareil -> Autre. Active la prise en charge de HLW8012 / BL0937 et des clones compatibles (BL0936, CSE7759, CSE7759B).
   SUPLA_PZEM:
     name: Pomiar energii PZEM
     desc: 'Obsługuje PZEM-004T v3 jako licznik 1F lub trzy moduły jako jeden licznik 3F na wspólnej parze RX/TX. Tryb wybiera się osobno dla obu pinów w GPIO Functions. Import szablonu Tasmoty domyślnie wybiera 1F.'
@@ -532,18 +287,6 @@ ENERGY_METER:
       name: PZEM energy meter
       desc: 'Supports one PZEM-004T v3 meter in single-phase mode or three modules on one RX/TX pair as a three-phase meter. Select the mode for both pins in GPIO Functions. Tasmota template import defaults to single-phase mode.'
       alertOn: '<p><strong>3-phase mode:</strong></p><ol><li>Connect each module separately and assign the addresses <code>0x01</code>, <code>0x02</code> and <code>0x03</code>.</li><li>Use the <code>PZEMChangeAddress</code> example from the <code>PZEM-004T-v30</code> library.</li><li>After connecting the modules, select <code>PZEM TX/RX 3F</code> in the GUI.</li></ol><p>The GUI cannot change module addresses.</p>'
-    es:
-      name: Medidor de energía PZEM
-      desc: 'Admite un PZEM-004T v3 en modo monofásico o tres módulos en un par RX/TX como medidor trifásico. Seleccione el modo para ambos pines en GPIO Functions. La importación de plantillas Tasmota selecciona el modo monofásico.'
-      alertOn: '<p><strong>Modo trifásico:</strong></p><ol><li>Conecte cada módulo por separado y asígnele las direcciones <code>0x01</code>, <code>0x02</code> y <code>0x03</code>.</li><li>Utilice el ejemplo <code>PZEMChangeAddress</code> de la biblioteca <code>PZEM-004T-v30</code>.</li><li>Después de conectar los módulos, seleccione <code>PZEM TX/RX 3F</code> en la interfaz.</li></ol><p>La interfaz no puede cambiar las direcciones de los módulos.</p>'
-    de:
-      name: PZEM Energiemesser
-      desc: 'Unterstützt einen PZEM-004T v3 als Einphasenzähler oder drei Module an einem RX/TX-Paar als Dreiphasenzähler. Den Modus für beide Pins unter GPIO Functions wählen. Beim Import einer Tasmota-Vorlage wird Einphasenmodus gewählt.'
-      alertOn: '<p><strong>Dreiphasenmodus:</strong></p><ol><li>Die Module einzeln anschließen und ihnen die Adressen <code>0x01</code>, <code>0x02</code> und <code>0x03</code> zuweisen.</li><li>Das Beispiel <code>PZEMChangeAddress</code> aus der Bibliothek <code>PZEM-004T-v30</code> verwenden.</li><li>Nach dem Verbinden der Module in der Oberfläche <code>PZEM TX/RX 3F</code> auswählen.</li></ol><p>Die Oberfläche kann die Moduladressen nicht ändern.</p>'
-    fr:
-      name: Compteur d'énergie PZEM
-      desc: 'Prend en charge un PZEM-004T v3 en monophasé ou trois modules sur une paire RX/TX en triphasé. Sélectionner le mode pour les deux broches dans GPIO Functions. L’importation d’un modèle Tasmota sélectionne le monophasé.'
-      alertOn: '<p><strong>Mode triphasé :</strong></p><ol><li>Connecter chaque module séparément et lui attribuer les adresses <code>0x01</code>, <code>0x02</code> et <code>0x03</code>.</li><li>Utiliser l’exemple <code>PZEMChangeAddress</code> de la bibliothèque <code>PZEM-004T-v30</code>.</li><li>Après avoir connecté les modules, sélectionner <code>PZEM TX/RX 3F</code> dans l’interface.</li></ol><p>L’interface ne peut pas modifier les adresses des modules.</p>'
   SUPLA_ACS758:
     name: ACS758 — pomiar prądu DC / AC RMS
     desc: 'Obsługuje dwukierunkowy moduł ACS758 50 A (40 mV/A przy 5 V). W GPIO Functions wybierz ACS758 DC albo ACS758 AC RMS. ESP8266 używa A0, ESP32 pinów ADC1. Wynik w amperach trafia do kanału KPOP SUPLA, z korekcją skali i zera w SUPLA Cloud. DC zachowuje kierunek prądu, AC mierzy RMS składowej zmiennej.'
@@ -553,18 +296,6 @@ ENERGY_METER:
       name: ACS758 — DC / AC RMS current measurement
       desc: 'Supports the bidirectional ACS758 50 A module (40 mV/A at 5 V). Select ACS758 DC or ACS758 AC RMS in GPIO Functions. ESP8266 uses A0; ESP32 uses ADC1 pins. Current in amperes is reported through a SUPLA general purpose measurement channel, with gain and zero correction in SUPLA Cloud. DC preserves current direction; AC measures the RMS of the AC component.'
       alertOn: 'OUT requires a voltage divider before the ADC and a common ground. Defaults: 5 V supply, total divider ratio 5:1 on ESP8266 or 2:1 on ESP32. Include any divider already present on the board. Do not connect the 5 V output directly to the ADC.'
-    es:
-      name: ACS758 — medición de corriente DC / AC RMS
-      desc: 'Admite el módulo bidireccional ACS758 de 50 A (40 mV/A a 5 V). Seleccione ACS758 DC o ACS758 AC RMS en GPIO Functions. ESP8266 usa A0; ESP32 usa pines ADC1. La corriente en amperios se envía a un canal de medición de propósito general SUPLA, con corrección de escala y cero en SUPLA Cloud. DC conserva el sentido de la corriente; AC mide el RMS de la componente alterna.'
-      alertOn: 'OUT requiere un divisor de tensión antes del ADC y una masa común. Valores predeterminados: alimentación de 5 V, divisor total 5:1 en ESP8266 o 2:1 en ESP32. Incluya cualquier divisor presente en la placa. No conecte la salida de 5 V directamente al ADC.'
-    de:
-      name: ACS758 — Strommessung DC / AC RMS
-      desc: 'Unterstützt das bidirektionale ACS758-Modul für 50 A (40 mV/A bei 5 V). ACS758 DC oder ACS758 AC RMS unter GPIO Functions wählen. ESP8266 verwendet A0; ESP32 verwendet ADC1-Pins. Der Strom in Ampere wird über einen allgemeinen SUPLA-Messkanal mit Skalierungs- und Nullpunktkorrektur in SUPLA Cloud gemeldet. DC erhält die Stromrichtung; AC misst den Effektivwert des Wechselstromanteils.'
-      alertOn: 'OUT benötigt einen Spannungsteiler vor dem ADC und eine gemeinsame Masse. Standardwerte: 5 V Versorgung, gesamtes Teilerverhältnis 5:1 beim ESP8266 oder 2:1 beim ESP32. Vorhandene Spannungsteiler auf der Platine berücksichtigen. Den 5-V-Ausgang nicht direkt an den ADC anschließen.'
-    fr:
-      name: ACS758 — mesure du courant DC / AC RMS
-      desc: 'Prend en charge le module bidirectionnel ACS758 de 50 A (40 mV/A sous 5 V). Sélectionner ACS758 DC ou ACS758 AC RMS dans GPIO Functions. ESP8266 utilise A0; ESP32 utilise les broches ADC1. Le courant en ampères est transmis via un canal de mesure général SUPLA, avec correction du gain et du zéro dans SUPLA Cloud. DC conserve le sens du courant; AC mesure la valeur efficace de la composante alternative.'
-      alertOn: 'OUT nécessite un diviseur de tension avant le convertisseur ADC et une masse commune. Valeurs par défaut : alimentation de 5 V, rapport total 5:1 sur ESP8266 ou 2:1 sur ESP32. Tenir compte du diviseur déjà présent sur la carte. Ne pas connecter directement la sortie 5 V au convertisseur ADC.'
   SUPLA_CSE7761:
     name: Licznik energii CSE7761
     desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. ESP8266 używa programowego UART, ESP32 sprzętowego UART1.'
@@ -589,15 +320,6 @@ ENERGY_METER:
     en:
       name: BL0942 energy meter
       desc: 'Select BL0942 RX and TX in GPIO Functions. One channel: voltage, current, active power and imported energy integrated from positive power. UART 4800 8N1; Tasmota template import/export preserves the RX variant (4800/9600/19200/38400 and power sign). ESP8266 software UART; ESP32 exclusive UART1. Default Tasmota scaling; other measurement circuits require adjusted reference constants. Counter saved every 10 minutes.'
-    es:
-      name: Medidor de energía BL0942
-      desc: 'Seleccione BL0942 RX y TX en GPIO Functions. Un canal: tensión, corriente, potencia activa y energía consumida calculada integrando la potencia positiva. UART 4800 8N1; la importación y exportación de plantillas Tasmota conserva la variante RX (4800/9600/19200/38400 y signo de la potencia). ESP8266 utiliza UART por software; ESP32 utiliza UART1 exclusivo. Coeficientes predeterminados de Tasmota; otros circuitos de medida requieren ajustar las constantes de referencia. El contador se guarda cada 10 minutos.'
-    de:
-      name: BL0942 Energiezähler
-      desc: 'BL0942 RX und TX unter GPIO Functions auswählen. Ein Kanal: Spannung, Strom, Wirkleistung und bezogene Energie durch Integration der positiven Leistung. UART 4800 8N1; beim Import und Export von Tasmota-Vorlagen bleibt die RX-Variante erhalten (4800/9600/19200/38400 und Leistungsvorzeichen). ESP8266 verwendet Software-UART; ESP32 verwendet UART1 exklusiv. Standardkoeffizienten von Tasmota; andere Messschaltungen erfordern angepasste Referenzkonstanten. Der Zählerstand wird alle 10 Minuten gespeichert.'
-    fr:
-      name: Compteur d’énergie BL0942
-      desc: 'Sélectionnez BL0942 RX et TX dans GPIO Functions. Un canal : tension, courant, puissance active et énergie consommée calculée par intégration de la puissance positive. UART 4800 8N1 ; l’importation et l’exportation des modèles Tasmota conservent la variante RX (4800/9600/19200/38400 et signe de la puissance). ESP8266 utilise un UART logiciel ; ESP32 utilise UART1 exclusivement. Coefficients par défaut de Tasmota ; les autres circuits de mesure nécessitent des constantes de référence adaptées. Le compteur est enregistré toutes les 10 minutes.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.
@@ -606,15 +328,6 @@ ENERGY_METER:
     en:
       name: Energy meter CSE7766
       desc: Device settings->Other. It enables the operation of the energy meter CSE7766.
-    es:
-      name: Contador de energía CSE7766
-      desc: Configuración del dispositivo->Otro. Permite el funcionamiento del contador de energía CSE7766.
-    de:
-      name: Energiezähler CSE7766
-      desc: Geräteeinstellungen->Andere. Es ermöglicht den Betrieb des Energiezählers CSE7766.
-    fr:
-      name: Compteur d´énergie CSE7766
-      desc: Paramètres de l´appareil->Autre. Il permet le fonctionnement du compteur d´énergie CSE7766.
 ANALOG:
   SUPLA_ADC:
     name: Pomiar analogowy
@@ -635,15 +348,6 @@ OTHER:
     en:
       name: VL53L0X — distance and tank level
       desc: 'I2C distance sensor at address 0x29. Assign SDA/SCL and enable VL53L0X in I2C Sensors. The separate VL53L0X page provides range, interval and KPOP function settings: distance in cm or tank level in % with D0/D100 calibration.'
-    es:
-      name: VL53L0X — distancia y nivel del tanque
-      desc: 'Sensor de distancia I2C en la dirección 0x29. Asigna SDA/SCL y activa VL53L0X en I2C Sensors. La página VL53L0X permite configurar el rango, el intervalo y la función KPOP: distancia en cm o nivel del tanque en % con calibración D0/D100.'
-    de:
-      name: VL53L0X — Entfernung und Tankfüllstand
-      desc: 'I2C-Abstandssensor an Adresse 0x29. SDA/SCL zuweisen und VL53L0X unter I2C Sensors aktivieren. Die separate VL53L0X-Seite bietet Bereich, Messintervall und KPOP-Funktion: Entfernung in cm oder Tankfüllstand in % mit D0/D100-Kalibrierung.'
-    fr:
-      name: VL53L0X — distance et niveau du réservoir
-      desc: 'Capteur de distance I2C à l’adresse 0x29. Attribuez SDA/SCL et activez VL53L0X dans I2C Sensors. La page VL53L0X permet de configurer la plage, l’intervalle et la fonction KPOP : distance en cm ou niveau du réservoir en % avec étalonnage D0/D100.'
   SUPLA_ULTRASONIC:
     name: Czujnik ultradźwiękowy HC-SR04 / JSN-SR04T
     desc: 'Hardware -> Ultrasonic Sensor. Obsługa HC-SR04 i JSN-SR04T w trybie TRIG/ECHO przez kanał KPOP: odległość w cm lub poziom zbiornika w %. Konfiguracja GPIO, zakresu i interwału, mediana 5 próbek oraz dwupunktowa kalibracja poziomu.'
@@ -652,15 +356,6 @@ OTHER:
     en:
       name: HC-SR04 / JSN-SR04T ultrasonic sensor
       desc: 'Hardware -> Ultrasonic Sensor. Supports HC-SR04 and JSN-SR04T in TRIG/ECHO mode through a KPOP channel: distance in cm or tank level in %. GPIO, range and interval settings, a five-sample median and two-point level calibration.'
-    es:
-      name: Sensor ultrasónico HC-SR04 / JSN-SR04T
-      desc: 'Hardware -> Ultrasonic Sensor. Admite HC-SR04 y JSN-SR04T en modo TRIG/ECHO mediante un canal KPOP: distancia en cm o nivel del tanque en %. Configuración de GPIO, rango e intervalo, mediana de cinco muestras y calibración de nivel en dos puntos.'
-    de:
-      name: HC-SR04 / JSN-SR04T Ultraschallsensor
-      desc: 'Hardware -> Ultrasonic Sensor. Unterstützt HC-SR04 und JSN-SR04T im TRIG/ECHO-Modus über einen KPOP-Kanal: Entfernung in cm oder Tankfüllstand in %. GPIO-, Bereichs- und Intervalleinstellungen, Median aus fünf Messwerten und Zweipunktkalibrierung des Füllstands.'
-    fr:
-      name: Capteur ultrasonique HC-SR04 / JSN-SR04T
-      desc: 'Hardware -> Ultrasonic Sensor. Prend en charge HC-SR04 et JSN-SR04T en mode TRIG/ECHO via un canal KPOP : distance en cm ou niveau du réservoir en %. Configuration GPIO, plage et intervalle, médiane de cinq mesures et étalonnage du niveau en deux points.'
   SUPLA_RGBW:
     name: Taśmy LED PWM (Dimmer/RGB/CCT)
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'
@@ -669,15 +364,6 @@ OTHER:
     en:
       name: PWM LED strips (Dimmer/RGB/CCT)
       desc: 'Adds control of standard LED strips: single-color (Dimmer), CCT, RGB, RGBW and RGBCCT. Outputs can use GPIO or a PCA9685 expander.'
-    es:
-      name: Tiras LED PWM (Dimmer/RGB/CCT)
-      desc: 'Añade control de tiras LED estándar: monocolor (Dimmer), CCT, RGB, RGBW y RGBCCT mediante GPIO o un expansor PCA9685.'
-    de:
-      name: PWM-LED-Streifen (Dimmer/RGB/CCT)
-      desc: Ermöglicht die Steuerung von einfarbigen (Dimmer), CCT-, RGB-, RGBW- und RGBCCT-LED-Streifen über GPIO oder einen PCA9685-Expander.
-    fr:
-      name: Rubans LED PWM (Dimmer/RGB/CCT)
-      desc: Ajoute le contrôle des rubans LED monochromes (Dimmer), CCT, RGB, RGBW et RGBCCT via GPIO ou un expandeur PCA9685.
   SUPLA_DIRECT_LINKS:
     name: Linki bezpośrednie
     desc: Ustawienia urządzenia -> Linki bezpośrednie. Umożliwia okresowe pobieranie danych pomiarowych z adresów HTTP i HTTPS. Na ESP8266 wyłącza to automatycznie aktualizację przez HTTP.
@@ -686,15 +372,6 @@ OTHER:
     en:
       name: Direct links
       desc: Device settings -> Direct Links. Enables periodic retrieval of measurement data from HTTP and HTTPS addresses. On ESP8266 this automatically disables HTTP update.
-    es:
-      name: Enlaces directos
-      desc: Configuración del dispositivo -> Enlaces directos. Permite la recuperación periódica de datos de medición desde direcciones HTTP y HTTPS.
-    de:
-      name: Direkte Links
-      desc: Geräteeinstellungen -> Direkte Links. Ermöglicht den regelmäßigen Abruf von Messdaten von HTTP- und HTTPS-Adressen.
-    fr:
-      name: Liens directs
-      desc: Paramètres de l'appareil -> Liens directs. Permet de récupérer périodiquement des données de mesure à partir d'adresses HTTP et HTTPS.
 INTEGRATIONS:
   SUPLA_MQTT_SETTINGS:
     name: Protokół MQTT
@@ -702,15 +379,6 @@ INTEGRATIONS:
     en:
       name: MQTT protocol
       desc: Connects to an MQTT broker (TCP or TLS), publishes channel states, accepts commands and provides Home Assistant discovery. Configured on the MQTT Settings page (/mqtt) in the Integrations menu. On ESP32 it runs together with SUPLA, on ESP8266 instead of SUPLA (one protocol at a time).
-    es:
-      name: Protocolo MQTT
-      desc: Conexión con un broker MQTT (TCP o TLS), publicación de estados de canales, control y Home Assistant discovery. Se configura en la página MQTT Settings (/mqtt) del menú Integrations. En ESP32 funciona junto con SUPLA, en ESP8266 en lugar de SUPLA (un protocolo a la vez).
-    de:
-      name: MQTT-Protokoll
-      desc: Verbindung zu einem MQTT-Broker (TCP oder TLS), Veröffentlichung der Kanalzustände, Steuerung und Home Assistant Discovery. Konfiguration auf der Seite MQTT Settings (/mqtt) im Menü Integrations. Auf ESP32 zusammen mit SUPLA, auf ESP8266 statt SUPLA (immer nur ein Protokoll).
-    fr:
-      name: Protocole MQTT
-      desc: Connexion à un broker MQTT (TCP ou TLS), publication de l’état des canaux, commande et Home Assistant discovery. Configuration sur la page MQTT Settings (/mqtt) du menu Integrations. Sur ESP32 il fonctionne avec SUPLA, sur ESP8266 à la place de SUPLA (un seul protocole à la fois).
   SUPLA_ZIGBEE:
     name: Zigbee
     desc: Koordynator Zigbee na ESP32-C6 (wbudowane radio 802.15.4). Wymaga pamięci Zigbee 4MB (bez OTA) albo Zigbee 8MB (z OTA).
@@ -721,15 +389,6 @@ INTEGRATIONS:
     en:
       name: Zigbee
       desc: Zigbee coordinator on ESP32-C6 (built-in 802.15.4 radio). Requires the Zigbee 4MB (no OTA) or Zigbee 8MB (with OTA) flash layout.
-    es:
-      name: Zigbee
-      desc: Coordinador Zigbee en ESP32-C6 (radio 802.15.4 integrada). Requiere la memoria Zigbee 4MB (sin OTA) o Zigbee 8MB (con OTA).
-    de:
-      name: Zigbee
-      desc: Zigbee-Koordinator auf ESP32-C6 (integriertes 802.15.4-Funkmodul). Erfordert den Speicher Zigbee 4MB (ohne OTA) oder Zigbee 8MB (mit OTA).
-    fr:
-      name: Zigbee
-      desc: Coordinateur Zigbee sur ESP32-C6 (radio 802.15.4 intégrée). Nécessite la mémoire Zigbee 4MB (sans OTA) ou Zigbee 8MB (avec OTA).
 LAN:
   SUPLA_LAN_W5500:
     name: W5500 (SPI)
@@ -743,18 +402,6 @@ LAN:
       name: W5500 (SPI)
       desc: 'W5500 Ethernet over SPI on ESP32, retaining Wi-Fi. Default wiring: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST disconnected). Includes DHCP and static IPv4 settings. Network settings can be changed in the GUI; W5500 pins are set at compile time.'
       alertOn: "<b>W5500 defaults:</b><br>Pins are set at compile time; network settings can be changed in the GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset disconnected."
-    es:
-      name: W5500 (SPI)
-      desc: 'Ethernet W5500 por SPI en ESP32, manteniendo el Wi-Fi. Conexión predeterminada: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST sin conectar). Incluye configuración DHCP e IPv4 estática. La GUI permite cambiar los ajustes de red; los pines W5500 se definen al compilar.'
-      alertOn: "<b>Valores predeterminados de W5500:</b><br>Los pines se definen al compilar; los ajustes de red se pueden cambiar en la GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset sin conectar."
-    de:
-      name: W5500 (SPI)
-      desc: 'W5500-Ethernet über SPI auf dem ESP32, WLAN bleibt erhalten. Standardverdrahtung: CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST nicht angeschlossen). Enthält DHCP- und statische IPv4-Einstellungen. Netzwerkeinstellungen können in der GUI geändert werden; W5500-Pins werden beim Kompilieren festgelegt.'
-      alertOn: "<b>W5500-Standardwerte:</b><br>Pins werden beim Kompilieren festgelegt; Netzwerkeinstellungen sind in der GUI \u00e4nderbar.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> Reset nicht angeschlossen."
-    fr:
-      name: W5500 (SPI)
-      desc: 'Ethernet W5500 via SPI sur ESP32, en conservant le Wi-Fi. Câblage par défaut : CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23 (RST non connecté). Inclut les réglages DHCP et IPv4 statique. Les réglages réseau sont modifiables dans la GUI ; les broches W5500 sont définies à la compilation.'
-      alertOn: "<b>Valeurs par d\u00e9faut W5500:</b><br>Les broches sont d\u00e9finies \u00e0 la compilation ; les r\u00e9glages r\u00e9seau sont modifiables dans la GUI.<br><b>SPI:</b> CS=GPIO5, IRQ=GPIO4, SCK=GPIO18, MISO=GPIO19, MOSI=GPIO23.<br><b>RST:</b> reset non connect\u00e9."
   SUPLA_LAN_RMII:
     name: "Ethernet LAN8720 / LAN8710A"
     soc:
@@ -767,6 +414,7 @@ LAN:
     en:
       name: "Ethernet LAN8720 / LAN8710A"
       desc: "Enables Ethernet on classic ESP32 using LAN8720 or LAN8710A, including WT32-ETH01 and ESP32-PoE boards. Select a board preset or enter its wiring in the Ethernet GUI, or use a JSON template. Wi-Fi remains available. LAN8710A requires hardware verification."
+      alertOn: "<b>How to start:</b><br>1. Open the Ethernet page in the device GUI over Wi-Fi.<br>2. Select a board preset or set the PHY address, power pin and clock according to the board documentation. For ESP32-PoE with PHY_PWR on GPIO12 set POWER=12.<br>3. Save and restart the device.<br><b>Connection:</b> RMII is the interface between the ESP32 and the Ethernet chip.<br><b>Fixed GPIO:</b> TXD0=19, TXD1=22, TX_EN=21, RXD0=25, RXD1=26, CRS_DV=27.<br><b>Defaults:</b> PHY address=0, no power control, MDC=GPIO23, MDIO=GPIO18, external 50 MHz clock on GPIO0. A board preset may need different settings.<br>LAN8710A requires verification; the POWER pin does not provide separate reset or polarity configuration."
 DEBUG:
   SUPLA_DISABLE_LOGS:
     soc:
@@ -777,91 +425,43 @@ DEBUG:
     en:
       name: Disable All Logs
       desc: This option allows for the disabling of all logging messages displayed on the UART interface. Disabling this feature results in a smaller binary size. (SUPLA_DISABLE_LOGS)
-    es:
-      name: Desactivar todos los registros
-      desc: Esta opción permite desactivar todos los mensajes de registro que se muestran en la interfaz UART. Desactivar esta función resulta en un tamaño binario más pequeño. (SUPLA_DISABLE_LOGS)
-    de:
-      name: Alle Protokolle deaktivieren
-      desc: Diese Option ermöglicht das Deaktivieren aller Protokollnachrichten, die auf der UART-Schnittstelle angezeigt werden. Das Deaktivieren dieser Funktion führt zu einer kleineren Binärgröße. (SUPLA_DISABLE_LOGS)
-    fr:
-      name: Désactiver tous les journaux
-      desc: Cette option permet de désactiver tous les messages de journalisation affichés sur l'interface UART. La désactivation de cette fonction entraîne une taille binaire plus petite. (SUPLA_DISABLE_LOGS)
 SECTIONS:
   BASIC:
     pl: Podstawowe
     en: Basic
-    es: Básico
-    de: Basic
-    fr: De base
   CONTROL:
     pl: Sterowanie
     en: Control
-    es: Control
-    de: Steuerung
-    fr: Contrôler
   1WIRE:
     pl: 1Wire
     en: 1Wire
-    es: 1Wire
-    de: 1Wire
-    fr: 1Wire
   I2C:
     pl: I2C
     en: I2C
-    es: I2C
-    de: I2C
-    fr: I2C
   ANALOG:
     pl: Pomiar analogowy
     en: Analog measurement
-    es: Medición analógica
-    de: Analoge Messung
-    fr: Mesure analogique
   OTHER:
     pl: Inne
     en: Other
-    es: Otro
-    de: Andere
-    fr: Autre
   INTEGRATIONS:
     pl: Integracje
     en: Integrations
-    es: Integraciones
-    de: Integrationen
-    fr: Intégrations
   LAN:
     pl: LAN / Ethernet
     en: LAN / Ethernet
-    es: LAN / Ethernet
-    de: LAN / Ethernet
-    fr: LAN / Ethernet
   NEW:
     pl: Nowe
     en: New
-    es: Nuevo
-    de: Neu
-    fr: Nouveau
   TEST:
     pl: Testowe
     en: Test
-    es: Prueba
-    de: Prüfung
-    fr: Test
   EXPANDERS:
     pl: Ekspandery
     en: Expanders
-    es: Expansores
-    de: Expander
-    fr: Expanseurs
   ENERGY_METER:
     pl: Licznik Energii Elektrycznej
     en: Electric energy meter
-    es: Medidor de energía eléctrica
-    de: Stromzähler
-    fr: Compteur d'énergie électrique
   DEBUG:
     pl: Debug
     en: Debug
-    es: Debug
-    de: Debug
-    fr: Debug
