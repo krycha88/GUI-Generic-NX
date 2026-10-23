@@ -272,6 +272,7 @@ bool acceptMeterRead(const uint8_t *ieee, uint8_t endpoint, uint16_t cluster,
   return true;
 }
 constexpr uint32_t kZclReadTimeoutMs = 15000;
+constexpr uint32_t kDeviceOfflineTimeoutMs = 60000;
 uint8_t meteringClusters = 0;
 bool meteringSelected = false;
 ZigbeeBridge::MeteringDiagnostic meteringDiagnostics[14] = {};
@@ -3131,18 +3132,30 @@ void loop() {
       }
     }
     if (!reading.pending) continue;
+    bool updated = false;
     if (reading.received & 1) {
       const uint64_t voltage = reading.raw[0] * reading.multiplier[0] * 100 / reading.divisor[0];
-      if (voltage <= UINT16_MAX) meter->setVoltage(0, voltage);
+      if (voltage <= UINT16_MAX) {
+        meter->setVoltage(0, voltage);
+        updated = true;
+      }
     }
     if (reading.received & 2) {
       const uint64_t current = reading.raw[1] * reading.multiplier[1] * 1000 / reading.divisor[1];
-      if (current <= UINT32_MAX) meter->setCurrent(0, current);
+      if (current <= UINT32_MAX) {
+        meter->setCurrent(0, current);
+        updated = true;
+      }
     }
-    if (reading.received & 4)
+    if (reading.received & 4) {
       meter->setPowerActive(0, static_cast<int64_t>(static_cast<int16_t>(reading.raw[2])) * reading.multiplier[2] * 100000 / reading.divisor[2]);
-    if ((reading.received & 8) && reading.energyKwh && reading.raw[3] <= UINT64_MAX / reading.multiplier[3] / 100000)
+      updated = true;
+    }
+    if ((reading.received & 8) && reading.energyKwh && reading.raw[3] <= UINT64_MAX / reading.multiplier[3] / 100000) {
       meter->setFwdActEnergy(0, reading.raw[3] * reading.multiplier[3] * 100000 / reading.divisor[3]);
+      updated = true;
+    }
+    if (updated) meter->getChannel()->setStateOnline();
   }
 
   portENTER_CRITICAL(&readingsLock);
@@ -3243,6 +3256,7 @@ void loop() {
         alwaysPowered = true;
     if (!alwaysPowered) continue;
     const bool online = (!device.transmissionFailed ||
+                         millis() - device.lastSeen < kDeviceOfflineTimeoutMs ||
                          millis() - device.transmissionFailedAt < kZclReadTimeoutMs) && device.nwk != 0xFFFF &&
                         device.state != ZigbeeInterview::NetworkState::Saved &&
                         device.state != ZigbeeInterview::NetworkState::Left;
