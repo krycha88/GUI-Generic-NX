@@ -2,7 +2,7 @@
 # Opis opcji firmware dla GUI Generic Builder.
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 
-version: "26.10.23"
+version: "26.10.23.1"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -732,26 +732,21 @@ INTEGRATIONS:
       desc: Coordinateur Zigbee sur ESP32-C6 (radio 802.15.4 intégrée). Nécessite la mémoire Zigbee 4MB (sans OTA) ou Zigbee 8MB (avec OTA).
   SUPLA_SUPLAN:
     name: SupLAN (test)
-    desc: Bezpośrednia komunikacja urządzeń SUPLA w sieci lokalnej, bez serwera i internetu (testy SupLAN, serwer suplan-cloud.supla.org). Kanały urządzenia są dostępne dla innych urządzeń, a na stronie SupLAN (/suplan) w menu Integracje ustawia się powiązania z kanałami innych urządzeń. Wymaga połączenia TLS i protokołu 29.
-    alertOn: "<b>Na ESP8266</b> brakuje pamięci na TLS i SupLAN przy wielu funkcjach. Działa zestaw bez HVAC, rolet, ADC, MQTT, Improv i ekspanderów I/O."
+    desc: 'Bezpośrednia komunikacja urządzeń SUPLA w sieci lokalnej, bez serwera i internetu (testy SupLAN, serwer suplan-cloud.supla.org). Kanały urządzenia są dostępne dla innych urządzeń, a na stronie SupLAN (/suplan) w menu Integracje ustawia się powiązania z kanałami innych urządzeń. Wymaga połączenia TLS i protokołu 29. Na ESP8266 brakuje pamięci przy wielu funkcjach: działa bez HVAC, rolet, ADC, MQTT, Improv i ekspanderów I/O.'
     defOn: false
     test: true
     en:
       name: SupLAN (test)
-      desc: Direct communication between SUPLA devices in the local network, without the server or Internet (SupLAN tests, suplan-cloud.supla.org server). The device channels are available to other devices, and links to channels of other devices are set on the SupLAN page (/suplan) in the Integrations menu. Requires TLS and protocol 29.
-      alertOn: "<b>On ESP8266</b> there is not enough memory for TLS and SupLAN with many features. It works without HVAC, roller shutters, ADC, MQTT, Improv and I/O expanders."
+      desc: 'Direct communication between SUPLA devices in the local network, without the server or Internet (SupLAN tests, suplan-cloud.supla.org server). The device channels are available to other devices, and links to channels of other devices are set on the SupLAN page (/suplan) in the Integrations menu. Requires TLS and protocol 29. On ESP8266 memory runs out with many features: it works without HVAC, roller shutters, ADC, MQTT, Improv and I/O expanders.'
     es:
       name: SupLAN (prueba)
-      desc: Comunicación directa entre dispositivos SUPLA en la red local, sin servidor ni Internet (pruebas de SupLAN, servidor suplan-cloud.supla.org). Los enlaces con canales de otros dispositivos se configuran en la página SupLAN (/suplan) del menú Integrations. Requiere TLS y el protocolo 29.
-      alertOn: "<b>En ESP8266</b> no hay memoria suficiente para TLS y SupLAN con muchas funciones. Funciona sin HVAC, persianas, ADC, MQTT, Improv ni expansores de E/S."
+      desc: 'Comunicación directa entre dispositivos SUPLA en la red local, sin servidor ni Internet (pruebas de SupLAN, servidor suplan-cloud.supla.org). Los enlaces con canales de otros dispositivos se configuran en la página SupLAN (/suplan) del menú Integrations. Requiere TLS y el protocolo 29. En ESP8266 falta memoria con muchas funciones: funciona sin HVAC, persianas, ADC, MQTT, Improv ni expansores de E/S.'
     de:
       name: SupLAN (Test)
-      desc: Direkte Kommunikation von SUPLA-Geräten im lokalen Netzwerk, ohne Server und Internet (SupLAN-Tests, Server suplan-cloud.supla.org). Verknüpfungen mit Kanälen anderer Geräte werden auf der Seite SupLAN (/suplan) im Menü Integrations eingerichtet. Erfordert TLS und Protokoll 29.
-      alertOn: "<b>Auf ESP8266</b> reicht der Speicher für TLS und SupLAN bei vielen Funktionen nicht. Es funktioniert ohne HVAC, Rollläden, ADC, MQTT, Improv und I/O-Expander."
+      desc: 'Direkte Kommunikation von SUPLA-Geräten im lokalen Netzwerk, ohne Server und Internet (SupLAN-Tests, Server suplan-cloud.supla.org). Verknüpfungen mit Kanälen anderer Geräte werden auf der Seite SupLAN (/suplan) im Menü Integrations eingerichtet. Erfordert TLS und Protokoll 29. Auf ESP8266 reicht der Speicher bei vielen Funktionen nicht: es funktioniert ohne HVAC, Rollläden, ADC, MQTT, Improv und I/O-Expander.'
     fr:
       name: SupLAN (test)
-      desc: Communication directe entre appareils SUPLA sur le réseau local, sans serveur ni Internet (tests SupLAN, serveur suplan-cloud.supla.org). Les liens avec les canaux d’autres appareils se configurent sur la page SupLAN (/suplan) du menu Integrations. Nécessite TLS et le protocole 29.
-      alertOn: "<b>Sur ESP8266</b> la mémoire ne suffit pas pour TLS et SupLAN avec de nombreuses fonctions. Cela fonctionne sans HVAC, volets, ADC, MQTT, Improv ni expandeurs d’E/S."
+      desc: 'Communication directe entre appareils SUPLA sur le réseau local, sans serveur ni Internet (tests SupLAN, serveur suplan-cloud.supla.org). Les liens avec les canaux d’autres appareils se configurent sur la page SupLAN (/suplan) du menu Integrations. Nécessite TLS et le protocole 29. Sur ESP8266 la mémoire manque avec de nombreuses fonctions : cela fonctionne sans HVAC, volets, ADC, MQTT, Improv ni expandeurs d’E/S.'
 LAN:
   SUPLA_LAN_W5500:
     name: W5500 (SPI)
