@@ -64,12 +64,17 @@ void WebMessage::sendRestartNotice(Supla::WebSender *sender) {
 #endif
   if (!restartRequired) return;
   Supla::sendFlash(sender, PSTR("<div class='box' role='status'>"
-      "<p>" S_RESTART_REQUIRED "</p>"
-      "<form id='restart-form' method='post' action='/'>"));
+      "<p>" S_RESTART_REQUIRED "</p>"));
+  sendRestartButton(sender);
+  Supla::sendFlash(sender, PSTR("</div>"));
+}
+
+void WebMessage::sendRestartButton(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<form method='post' action='/'>"));
   sender->sendCsrfField();
   Supla::sendFlash(sender, PSTR("<button type='submit' name='rbt' value='1'>"
-      S_RESTART_NOW "</button></form></div>"
-      "<script>document.getElementById('restart-form').addEventListener('submit',async function(e){"
+      S_RESTART_NOW "</button></form>"
+      "<script>document.currentScript.previousElementSibling.addEventListener('submit',async function(e){"
       "e.preventDefault();var form=this,button=form.querySelector('button');"
       "var target=location.pathname+location.search+location.hash;"
       "var data=new URLSearchParams(new FormData(form));data.set('rbt','1');"
