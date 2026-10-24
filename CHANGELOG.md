@@ -1,5 +1,22 @@
 # Lista zmian
 
+## SPLAN26.10.24.1
+
+<!-- codex-changelog: f1a16abfb5a27a4cba26fd9f046deabba3b9b51a..ca4397842d21820c3bc86e3e890318b27181d436 -->
+<!-- Wydanie gałęzi suplan. Zakres od scalenia NX26.10.23.5 (f1a16ab) do HEAD suplan (ca43978) plus lokalne podbicie BUILD_VERSION. Obejmuje nieopisaną wcześniej wersję SPLAN26.10.23.1 (biblioteka supla-device z gałęzi suplan, flaga SUPLA_SUPLAN, strona /suplan), zmianę TFT z main (5e7fa42) oraz PR #58 i #59. Pominięto builder.yaml i kod biblioteki w lib/; łatki w patches/ są częścią aktualizacji biblioteki. SupLAN sprawdzony na ESP32 i ESP8266 (wersja odchudzona) z serwerem suplan-cloud.supla.org; zmiany TFT nietestowane. -->
+
+### Nowe funkcje
+
+- SupLAN (`SUPLA_SUPLAN`, wersja testowa): bezpośrednia komunikacja urządzeń SUPLA w sieci lokalnej, bez serwera i internetu. Wymaga serwera testowego SupLAN (`suplan-cloud.supla.org`), protokołu 29 i połączenia TLS. Na ESP8266 brakuje pamięci przy wielu funkcjach; działa bez HVAC, rolet, ADC, MQTT, Improv i ekspanderów I/O.
+- SupLAN: strona „SupLAN” w menu Integracje z powiązaniami do kanałów innych urządzeń (do 4 na ESP8266, do 8 na ESP32): zdalna temperatura włącza i wyłącza lokalny przekaźnik według progów, kliknięcie zdalnego przycisku przełącza lokalny przekaźnik, lokalny przekaźnik steruje zdalnym. Przy powiązaniu widać status dostępu i odczytaną temperaturę. Powiązania trafiają do kopii zapasowej konfiguracji.
+- SupLAN: pod opisem strony jest przycisk „Restartuj teraz”.
+- TFT ILI9341: nowy układ strony „Lista - 8 wierszy”, w którym na jednej stronie mieszają się pomiary, stany przekaźników i wejść binarnych, zegary i skrócony odczyt termostatu.
+
+### Poprawki
+
+- SupLAN: lokalny przekaźnik powiązany ze zdalnym co 3 s porównuje z nim stan i ponawia komendę przy różnicy. Komenda wysłana, gdy drugie urządzenie się restartowało, nie gubi się już do następnej zmiany. Zdalny przekaźnik przełączony inną drogą wraca do stanu lokalnego.
+- TFT ILI9341: większe nazwy i lepsze dopasowanie kafelków w układzie 2x2. Przyciski termostatu zmieniają nastawę co 0,1 °C, a tryb jest opisany jako „Auto” albo „Ręczny”.
+
 ## NX26.10.23.5
 
 <!-- codex-changelog: c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45..3df55676e264c15309071670c3a78442d3cdd572 -->
