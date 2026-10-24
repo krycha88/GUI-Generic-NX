@@ -164,6 +164,7 @@ void Page::sendStatus(Supla::WebSender *sender, uint8_t slot) {
 
 void Page::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class='box'><h3>" S_SUPLAN "</h3><p>" S_SL_HINT "</p></div>"));
+  WebMessage::sendRestartButton(sender);
   Link stored[SlotCount] = {};
   memcpy(stored, links, sizeof(Link) * linkCount);
   auto form = sender->tag("form");

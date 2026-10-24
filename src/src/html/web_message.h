@@ -24,6 +24,7 @@ class WebMessage {
   static void send(Supla::WebSender *sender);
   static void requireRestart();
   static void sendRestartNotice(Supla::WebSender *sender);
+  static void sendRestartButton(Supla::WebSender *sender);
 
  private:
   static void push(uint8_t type, const char *msg);
