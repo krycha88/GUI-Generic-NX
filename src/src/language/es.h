@@ -715,6 +715,7 @@
 #define S_TILES_1                       "1 mosaico grande"
 #define S_TILES_2                       "2 mosaicos - apilados"
 #define S_TILES_4                       "4 mosaicos - 2 x 2"
+#define S_TILES_8                       "Lista - 8 filas"
 #define S_CLOCK                         "Reloj"
 #define S_TILE                          "Mosaico"
 #define S_TOP_BAR                       "Barra superior fija"

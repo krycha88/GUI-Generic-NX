@@ -260,6 +260,12 @@ or four tiles in a 2 x 2 grid (default). Layout changes apply after saving,
 once the current display transfer finishes. Orientation changes require a restart.
 Navigation follows the selected page size; HVAC and menus keep their own layout.
 
+The TFT page editor also offers **List - 8 rows**, with measurements, relay/binary
+states, clocks and a compact thermostat reading mixed on the same page. Each
+configured source occupies one row. The limits remain 32 pages and 32 assigned
+sources in total, including hidden pages. The existing one-, two- and four-tile
+layouts remain available.
+
 With `SUPLA_HVAC`, TFT General includes **Room thermostat - Menu** (hidden by
 default). It shows the bottom icon bar on a single-tile thermostat screen and
 applies after saving without a restart. The icons are visual; control uses the
@@ -373,8 +379,15 @@ sixth for BL, with no SUPLA channel allocation or increase in blob size.
 MOSI/SCK are bus assignments, not separate copies for each SPI device; CS/DC/RST/BL
 are exclusive controls. LAN-reserved pins remain unavailable: sharing TFT's
 Arduino SPI bus with the W5500 driver's SPI host is not supported here.
-The variable-length `tftConfig` blob stores two bytes of version/flags and rotation,
-followed only by configured ordering entries (up to eleven bytes).
+The variable-length `tftConfig` blob keeps its two-byte header. Pages use two bytes
+per page plus three bytes per assigned source; empty rows have no source record.
+One page with one source uses seven bytes without names; the maximum page data
+remains 160 bytes (162 bytes including the header). Optional UTF-8 names add their
+actual length plus three bytes per named source and a shared three-byte prefix,
+up to 3,333 bytes for the entire blob. New page edits use version 3; existing
+version 1/2 settings remain readable and are not rewritten at startup. No new
+storage key or larger page buffer is needed. The list adds approximately 128-144
+bytes of runtime RAM on ESP32; the existing 1,200-byte rendering buffer is reused.
 Earlier development formats are not supported; they were never released.
 GPIO assignments are read exclusively from `ChannelConfig`.
 No new keys are added; the existing 264-byte

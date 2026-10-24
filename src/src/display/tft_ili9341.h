@@ -37,16 +37,17 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   void drawRow();
   void collectScreens();
   void preparePage();
-  uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? 24 : 12; }
+  uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? (tilesPerPage == 4 ? 28 : 24) : 12; }
   int16_t viewHeight() const;
   void drawClockBar();
   uint8_t pageSize(uint8_t frame) const;
   void changePage(int direction);
   void drawPanel();
   void drawScreen(const oledStruct& screen);
+  void drawListRow(const oledStruct* screen);
   bool drawValue(const char* value, const char* unit, uint16_t valueColor = 0xFFFF);
   void drawTile(uint8_t mode);
-  void drawIcon(const oledStruct& screen, bool active = true);
+  void drawIcon(const oledStruct& screen, bool active = true, bool stacked = false);
   void drawText(int16_t y, const char* text, const uint8_t* font, int16_t left = 4, int16_t available = -1);
   int16_t textWidth(const char* text, const uint8_t* font);
   void queueRow();
@@ -54,7 +55,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   Adafruit_ILI9341* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
   oledStruct screens[TFT_MAX_FRAMES + 2] = {};
-  oledStruct customScreens[4] = {};
+  oledStruct customScreens[8] = {};
   enum class PanelState : uint8_t
   {
     Browse,
@@ -93,17 +94,19 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint16_t width = 120;
   uint16_t height = 80;
   uint8_t scratch[1200] = {};
-  uint32_t hashes[4] = {};
-  uint32_t valueHashes[4] = {};
+  uint32_t hashes[8] = {};
+  uint32_t valueHashes[8] = {};
 #ifdef SUPLA_HVAC
   uint32_t thermostatFooterHash[2] = {};
 #endif
   uint8_t nativeValues = 0;
   uint8_t namedTiles = 0;
-  uint32_t iconKeys[4] = {};
-  uint8_t rowModes[4] = {255, 255, 255, 255};
-  bool iconValid[4] = {};
-  bool valid[4] = {};
+  uint32_t iconKeys[8] = {};
+  uint8_t rowModes[8] = {255, 255, 255, 255, 255, 255, 255, 255};
+  bool iconValid[8] = {};
+  bool valid[8] = {};
+  uint16_t listValueLeft = 0;
+  uint16_t listValueColor = 0xFFFF;
   uint16_t scanLine = 0;
   bool pending = false;
   bool gridLayout = false;

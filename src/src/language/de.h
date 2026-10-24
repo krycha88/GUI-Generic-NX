@@ -715,6 +715,7 @@
 #define S_TILES_1                       "1 große Kachel"
 #define S_TILES_2                       "2 Kacheln - übereinander"
 #define S_TILES_4                       "4 Kacheln - 2 x 2"
+#define S_TILES_8                       "Liste - 8 Zeilen"
 #define S_CLOCK                         "Uhr"
 #define S_TILE                          "Kachel"
 #define S_TOP_BAR                       "Feste obere Leiste"
