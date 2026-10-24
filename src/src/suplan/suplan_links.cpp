@@ -14,6 +14,7 @@
 #include <supla/channels/remote_channel.h>
 #include <supla/condition.h>
 #include <supla/control/relay.h>
+#include <supla/element.h>
 #include <supla/events.h>
 #include <supla/actions.h>
 #include <supla/log_wrapper.h>
@@ -44,20 +45,41 @@ struct __attribute__((packed)) Link {
 };
 static_assert(sizeof(Link) == 10, "SupLAN link record size changed");
 
-class RemoteRelayCommand : public Supla::ActionHandler {
+// Commands are best effort, so the remote relay is also compared with the
+// local one periodically and corrected when they differ
+class RemoteRelayCommand : public Supla::ActionHandler, public Supla::Element {
  public:
-  explicit RemoteRelayCommand(Supla::ChannelHandle *remote) : remote(remote) {}
+  RemoteRelayCommand(Supla::ChannelHandle *remote, Supla::Control::Relay *relay)
+      : remote(remote), relay(relay) {}
   void handleAction(int event, int action) override {
     (void)event;
+    lastCheck = millis();
+    send(action == Supla::TURN_ON);
+  }
+  void iterateAlways() override {
+    if (millis() - lastCheck < SyncInterval) return;
+    lastCheck = millis();
+    bool remoteOn = false;
+    if (!remote->state().getValueBool(&remoteOn)) return;
+    const bool localOn = relay->isOn();
+    if (remoteOn == localOn) return;
+    SUPLA_LOG_INFO("SupLAN: remote relay %lu out of sync, sending %d",
+                   static_cast<unsigned long>(remote->channelId()), localOn);
+    send(localOn);
+  }
+
+ private:
+  static constexpr uint32_t SyncInterval = 3000;
+  void send(bool on) {
     uint8_t value[8] = {};
-    value[0] = action == Supla::TURN_ON ? 1 : 0;
+    value[0] = on ? 1 : 0;
     if (!remote->setValue(value))
       SUPLA_LOG_WARNING("SupLAN: remote relay %lu command rejected",
                         static_cast<unsigned long>(remote->channelId()));
   }
-
- private:
   Supla::ChannelHandle *remote;
+  Supla::Control::Relay *relay;
+  uint32_t lastCheck = 0;
 };
 
 static Link links[SlotCount];
@@ -309,7 +331,7 @@ void setupSupLanLinks() {
       case RelayToRemote: {
         auto handle = new Supla::ChannelHandle(l.id, Supla::CONTROL);
         handles[i] = handle;
-        auto command = new RemoteRelayCommand(handle);
+        auto command = new RemoteRelayCommand(handle, relay);
         relay->addAction(Supla::TURN_ON, command, Supla::ON_TURN_ON);
         relay->addAction(Supla::TURN_OFF, command, Supla::ON_TURN_OFF);
         break;
