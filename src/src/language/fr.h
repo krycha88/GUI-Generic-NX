@@ -715,6 +715,7 @@
 #define S_TILES_1                       "1 grande tuile"
 #define S_TILES_2                       "2 tuiles - empilées"
 #define S_TILES_4                       "4 tuiles - 2 x 2"
+#define S_TILES_8                       "Liste - 8 lignes"
 #define S_CLOCK                         "Horloge"
 #define S_TILE                          "Tuile"
 #define S_TOP_BAR                       "Barre supérieure fixe"

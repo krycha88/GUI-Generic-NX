@@ -30,15 +30,15 @@ jobs:
 
           path = Path("platformio.ini")
           data = path.read_bytes()
-          pattern = rb"(?m)^(\s*-D\s+BUILD_VERSION=\x27\x22)NEW(\d{2}\.\d{2}\.\d{2})(?:\.(\d+))?(\x22\x27)[ \t]*\r?$"
+          pattern = rb"(?m)^(\s*-D\s+BUILD_VERSION=\x27\x22)NX(\d{2}\.\d{2}\.\d{2})(?:\.(\d+))?(\x22\x27)[ \t]*\r?$"
           matches = list(re.finditer(pattern, data))
           if len(matches) != 1:
-              raise SystemExit("Expected exactly one BUILD_VERSION in NEWyy.mm.dd[.n] format")
+              raise SystemExit("Expected exactly one BUILD_VERSION in NXyy.mm.dd[.n] format")
 
           match = matches[0]
           today = datetime.now(ZoneInfo("Europe/Warsaw")).strftime("%y.%m.%d").encode()
           number = int(match[3] or b"0") + 1 if match[2] == today else 1
-          version = b"NEW" + today + b"." + str(number).encode()
+          version = b"NX" + today + b"." + str(number).encode()
           start = match.end(1)
           end = match.start(4)
           path.write_bytes(data[:start] + version + data[end:])

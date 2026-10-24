@@ -2034,6 +2034,9 @@
 #ifndef S_TILES_4
 #define S_TILES_4 "4 tiles - 2 x 2"
 #endif
+#ifndef S_TILES_8
+#define S_TILES_8 "List - 8 rows"
+#endif
 #ifndef S_CLOCK
 #define S_CLOCK "Clock"
 #endif

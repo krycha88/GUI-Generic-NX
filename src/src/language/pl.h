@@ -715,6 +715,7 @@
 #define S_TILES_1                       "1 duży kafelek"
 #define S_TILES_2                       "2 kafelki - jeden pod drugim"
 #define S_TILES_4                       "4 kafelki - 2 x 2"
+#define S_TILES_8                       "Lista - 8 wierszy"
 #define S_CLOCK                         "Zegar"
 #define S_TILE                          "Kafelek"
 #define S_TOP_BAR                       "Stały pasek u góry"
