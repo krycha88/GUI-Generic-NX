@@ -345,7 +345,7 @@ OTHER:
     desc: 'Wyświetlacz ILI9341 przez SPI na ESP32 z opcjonalnym dotykiem XPT2046. W GPIO Parameters przypisz magistralę SPI i piny TFT, a strony, orientację i układ skonfiguruj w sekcji TFT. Dotyk jest domyślnie wyłączony; włącz go przez Enable touch, przypisz SPI MISO i osobny Touch CS, opcjonalnie Touch IRQ. Swipe zmienia strony, dotknięcie tylko identyfikuje kafelek. Nie wymaga OLED.'
     defOn: false
     test: true
-    alertOn: 'Podłczenie TFT ILI9341 + XPT2046 (ESP32):<br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL opcjonalnie.<br>Dotyk: wspólne SCK/MOSI, SPI MISO, osobny Touch CS; Touch IRQ opcjonalny.<br>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS to różne piny.'
+    alertOn: '<ul><li><strong>Wyświetlacz ILI9341</strong><br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC i RESET. LED/BL jest opcjonalny.</li><li><strong>Dotyk XPT2046</strong><br>T_CLK do SPI SCK, T_DIN do SPI MOSI, T_DO do SPI MISO, T_CS do Touch CS. T_IRQ jest opcjonalny.</li><li>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS muszą być podłczone do różnych pinów.</li></ul>'
     soc:
       exclude: [esp8266, esp8285]
     en:
