@@ -459,7 +459,7 @@ Tap the top clock bar to open the menu even when the current page has no
 thermostat. In menus, the bottom **− / OK / + / back** controls change the
 selection, confirm it or return. Swipe navigation is suspended while a menu or
 thermostat control panel is open. Touch control does not require physical panel
-buttons. Relay and shutter tiles remain read-only.
+buttons. Tap a relay tile to toggle it. Shutter tiles remain read-only.
 If the display is asleep, the first touch only wakes it; lift the finger before
 performing another gesture.
 

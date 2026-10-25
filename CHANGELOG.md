@@ -1,5 +1,24 @@
 # Lista zmian
 
+## NX26.10.25.1
+
+<!-- codex-changelog: 3df55676e264c15309071670c3a78442d3cdd572..0c9015363700d1337b5d3ef9bc96ea1ae5fc92c5 -->
+<!-- Zakres Git od ostatniego opisanego wydania do HEAD na gałęzi main. Włoski i czeski interfejs, włączone w tym zakresie przez scaloną gałąź, opisano już w NX26.10.23.5 i nie powtórzono. Lokalne przygotowanie wydania: BUILD_VERSION NX26.10.25.1 oraz korekta instrukcji obsługi kafelka przekaźnika; zmiany lokalne nie są zawarte w hashu końcowym. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- TFT ILI9341 na ESP32 (`SUPLA_TFT_ILI9341`): dodano obsługę dotyku XPT2046. Gesty zmieniają strony, a dotknięcie kafelka termostatu otwiera sterowanie. Dotknięcie kafelka przekaźnika przełącza jego stan.
+- Dodano układ listy z 8 wierszami, który może łączyć pomiary, stany przekaźników i czujników binarnych, zegar oraz termostat.
+
+### Poprawki
+
+- Ulepszono rozpoznawanie dotyku, gestów i przytrzymania przycisków temperatury. Ustawienie termostatu można zmieniać co 0,1°C, a przytrzymanie −/+ powtarza zmianę.
+- Dodano diagnostykę dotyku z odczytem surowych i ekranowych współrzędnych oraz ostatniego zdarzenia i akcji. Poprawiono obsługę potwierdzenia wyłączenia termostatu i nawigację dotykową po menu.
+
+### Konfiguracja
+
+- Piny SPI MISO, Touch CS i opcjonalny Touch IRQ można przypisać w GPIO Parameters. Konfiguracja dotyku i gestów jest dostępna w ustawieniach TFT; funkcja działa pod istniejącą flagą `SUPLA_TFT_ILI9341`.
+
 ## NX26.10.23.5
 
 <!-- codex-changelog: c0ecc582b7dc6e3dbb3df88e4eeefa1ecaea3e45..3df55676e264c15309071670c3a78442d3cdd572 -->
