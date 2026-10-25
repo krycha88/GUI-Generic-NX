@@ -541,6 +541,8 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 
 #ifdef SUPLA_TFT_ILI9341
   if (strcmp(key, "tft_rotation") == 0 || strcmp(key, "tft_layout") == 0 || strcmp(key, "tft_clock") == 0 ||
+      strcmp(key, "tft_touch_cs") == 0 || strcmp(key, "tft_touch_irq") == 0 ||
+      strcmp(key, "tft_touch") == 0 || strcmp(key, "tft_touch_swipe") == 0 ||
 #ifdef SUPLA_HVAC
       strcmp(key, "tft_thermostat_menu") == 0 ||
 #endif

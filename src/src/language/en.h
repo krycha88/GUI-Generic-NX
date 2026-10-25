@@ -370,6 +370,9 @@
 #ifndef S_ERR_TFT_ASSIGNED
 #define S_ERR_TFT_ASSIGNED "TFT/SPI function is already assigned to another GPIO"
 #endif
+#ifndef S_ERR_GPIO_IN_USE
+#define S_ERR_GPIO_IN_USE "GPIO is already assigned to another function"
+#endif
 #ifndef S_ERR_ADC_PIN
 #define S_ERR_ADC_PIN "ADC Pin requires an ADC input (ADC1 on ESP32)"
 #endif
@@ -2036,6 +2039,55 @@
 #endif
 #ifndef S_TILES_8
 #define S_TILES_8 "List - 8 rows"
+#endif
+#ifndef S_TFT_TOUCH_CS
+#define S_TFT_TOUCH_CS "Touch CS"
+#endif
+#ifndef S_TFT_TOUCH_IRQ
+#define S_TFT_TOUCH_IRQ "Touch IRQ"
+#endif
+#ifndef S_TOUCH
+#define S_TOUCH "Touch"
+#endif
+#ifndef S_ENABLE_TOUCH
+#define S_ENABLE_TOUCH "Enable touch"
+#endif
+#ifndef S_TOUCH_SWIPE
+#define S_TOUCH_SWIPE "Swipe navigation"
+#define S_TFT_WIRING                  "ILI9341 + XPT2046 (ESP32): the display and touch controller share SCK and MOSI. TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET and optional LED/BL. Touch: shared SCK/MOSI, SPI MISO, separate Touch CS and optional Touch IRQ. Assign signals in GPIO Parameters; Touch CS and TFT CS are different pins."
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS
+#define S_TOUCH_DIAGNOSTICS "Touch diagnostics"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_HINT
+#define S_TOUCH_DIAGNOSTICS_HINT "Touch the screen and refresh the readings. Compare the raw coordinates, screen position and action."
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_REFRESH
+#define S_TOUCH_DIAGNOSTICS_REFRESH "Refresh readings"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_RAW
+#define S_TOUCH_DIAGNOSTICS_RAW "Raw X / Y / pressure"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_POSITION
+#define S_TOUCH_DIAGNOSTICS_POSITION "Screen position"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_EVENT
+#define S_TOUCH_DIAGNOSTICS_EVENT "Last event"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_ACTION
+#define S_TOUCH_DIAGNOSTICS_ACTION "Last action"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_AGE
+#define S_TOUCH_DIAGNOSTICS_AGE "Time since last sample"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_CALIBRATION
+#define S_TOUCH_DIAGNOSTICS_CALIBRATION "Axis mapping"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_TARGETS
+#define S_TOUCH_DIAGNOSTICS_TARGETS "Button areas"
+#endif
+#ifndef S_TOUCH_DIAGNOSTICS_ERROR
+#define S_TOUCH_DIAGNOSTICS_ERROR "Could not refresh touch diagnostics."
 #endif
 #ifndef S_CLOCK
 #define S_CLOCK "Clock"

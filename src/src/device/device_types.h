@@ -132,6 +132,11 @@ enum ChannelType : uint8_t
 #endif
   CHANNEL_BL0942_TX = 50,
   CHANNEL_BL0942_RX,
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_SPI_MISO = 52,
+  CHANNEL_TOUCH_CS,
+  CHANNEL_TOUCH_IRQ,
+#endif
 };
 
 #ifdef SUPLA_ADC
@@ -139,6 +144,9 @@ static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
 #endif
 
 static_assert(CHANNEL_BL0942_RX <= 0x3F, "Channel type bits overlap channel flags");
+#ifdef SUPLA_TFT_ILI9341
+static_assert(CHANNEL_TOUCH_IRQ <= 0x3F, "Touch GPIO type overlaps channel flags");
+#endif
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 #ifdef SUPLA_TFT_ILI9341
 static_assert(CHANNEL_TFT_BL <= 0x3F, "TFT GPIO type overlaps channel flags");

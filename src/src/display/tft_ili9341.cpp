@@ -9,6 +9,8 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/channel_manager.h"
+#include "../html/device_parameter.h"
+#include "../html/web_message.h"
 #include <supla/control/button.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include "../device/gpio_board_profiles.h"
@@ -32,6 +34,7 @@
 extern ChannelManager cm;
 
 namespace {
+TftIli9341* activeTft = nullptr;
 constexpr uint16_t kCustomBackground = 0x0000;
 constexpr uint16_t kCustomTile = 0x1082;
 constexpr uint16_t kCustomValue = 0xFFFF;
@@ -129,6 +132,11 @@ struct __attribute__((packed)) TftConfigBlob {
 };
 static_assert(sizeof(TftConfigBlob) == 2, "Unexpected TFT configuration size");
 TftConfigBlob tftConfig;
+constexpr uint8_t kRotationReserved = 0x60;
+constexpr uint8_t kTouchEnabled = 0x08;
+constexpr uint8_t kTouchSwipeDisabled = 0x10;
+bool touchEnabled() { return tftConfig.rotation & kTouchEnabled; }
+bool touchSwipeEnabled() { return !(tftConfig.rotation & kTouchSwipeDisabled); }
 uint8_t screenOrder[TFT_MAX_FRAMES + 2] = {};
 uint8_t screenOrderCount = 0;
 uint8_t screenOrderRevision = 0;
@@ -337,13 +345,33 @@ bool readTftPins(int8_t (&pins)[6]) {
         return false;
     }
   }
-  return (tftConfig.rotation & 0x78) == 0;
+  return (tftConfig.rotation & kRotationReserved) == 0;
+}
+bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso) {
+  cs = irq = miso = -1;
+  const ChannelType types[] = {CHANNEL_TOUCH_CS, CHANNEL_TOUCH_IRQ, CHANNEL_SPI_MISO};
+  int8_t* values[] = {&cs, &irq, &miso};
+  for (uint8_t role = 0; role < 3; ++role) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto& channel = config.channels[i];
+      if (channelBase(channel.type) != types[role]) continue;
+      if (*values[role] >= 0 || channel.type != types[role] || channel.gpio < 0 ||
+          !TftIli9341::validGpio(types[role], channel.gpio)) return false;
+      for (uint8_t j = 0; j < config.channelCount; ++j)
+        if (j != i && config.channels[j].type != CHANNEL_NONE && config.channels[j].gpio == channel.gpio)
+          return false;
+      *values[role] = channel.gpio;
+    }
+  }
+  return cs >= 0 && miso >= 0;
 }
 }
 
 bool TftIli9341::gpioRoleAvailable(ChannelType type, int pin) {
   type = channelBase(type);
-  if (type < CHANNEL_SPI_MOSI || type > CHANNEL_TFT_BL)
+  const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
+  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ;
+  if (!tftRole && !touchRole)
     return true;
   for (uint8_t i = 0; i < config.channelCount; i++) {
     if (config.channels[i].gpio != pin && channelBase(config.channels[i].type) == type)
@@ -354,9 +382,13 @@ bool TftIli9341::gpioRoleAvailable(ChannelType type, int pin) {
 
 bool TftIli9341::validGpio(ChannelType type, int pin) {
   type = channelBase(type);
-  if (type < CHANNEL_SPI_MOSI || type > CHANNEL_TFT_BL)
+  const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
+  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ;
+  const bool input = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_IRQ;
+  if (!tftRole && !touchRole)
     return true;
-  if (pin < 0 || pin >= GPIO_NUM_MAX || !GPIO_IS_VALID_OUTPUT_GPIO(pin) || Supla::Html::lanPinFunction(pin))
+  if (pin < 0 || pin >= GPIO_NUM_MAX ||
+      (input ? !GPIO_IS_VALID_GPIO(pin) : !GPIO_IS_VALID_OUTPUT_GPIO(pin)) || Supla::Html::lanPinFunction(pin))
     return false;
 #ifdef CONFIG_IDF_TARGET_ESP32
   if (pin >= 6 && pin <= 11)
@@ -501,6 +533,7 @@ void TftIli9341::preparePage() {
 }
 
 void TftIli9341::onInit() {
+  activeTft = this;
   tilesPerPage = configuredTiles();
   clockMode = configuredClock();
   clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() ? 24 : 0;
@@ -509,8 +542,21 @@ void TftIli9341::onInit() {
     return;
   }
   collectScreens();
+  int8_t touchCs = -1, touchMiso = -1;
+  if (touchEnabled()) {
+    touchReady = readTouchPins(touchCs, touchIrq, touchMiso);
+    if (touchReady) {
+      pinMode(touchCs, OUTPUT);
+      digitalWrite(touchCs, HIGH);
+      if (touchIrq >= 0) pinMode(touchIrq, INPUT);
+    } else {
+      touchMiso = -1;
+      SUPLA_LOG_WARNING("TFT touch: configure valid Touch CS and SPI MISO GPIO");
+    }
+  }
   tft = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
-  SPI.begin(pins[1], -1, pins[0], pins[2]);
+  SPI.begin(pins[1], touchMiso, pins[0], pins[2]);
+  if (touchReady) touchReader.begin(SPI, touchCs);
   tft->begin(20000000);
   tft->setRotation(tftConfig.rotation & 3);
   tft->fillScreen(kBackground);
@@ -653,6 +699,61 @@ void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int1
   }
 }
 
+TftIli9341::TileBounds TftIli9341::tileBounds(uint8_t tile, uint8_t tiles) const {
+  if (tiles == 8) {
+    const int16_t top = tile * viewHeight() / 8;
+    return {0, int16_t(clockBarHeight + top), tft->width(),
+            int16_t((tile + 1) * viewHeight() / 8 - top)};
+  }
+  const uint8_t columns = tiles == 4 ? 2 : 1;
+  const uint8_t rows = tiles == 1 ? 1 : 2;
+  const uint8_t column = tile % columns;
+  const uint8_t line = tile / columns;
+  const int16_t left = column == 0 ? 8 : 4;
+  const int16_t right = column + 1 == columns ? 8 : 4;
+  const int16_t top = line == 0 ? 8 : 4;
+  const int16_t bottom = line + 1 == rows ? 8 : 4;
+  return {int16_t(column * (tft->width() / columns) + left),
+          int16_t(clockBarHeight + line * (viewHeight() / rows) + top),
+          int16_t(tft->width() / columns - left - right),
+          int16_t(viewHeight() / rows - top - bottom)};
+}
+
+TftIli9341::TileBounds TftIli9341::confirmationButtonBounds(uint8_t button) const {
+  const int16_t cellWidth = tft->width() / 2;
+  return {int16_t(button * cellWidth + 8), int16_t(clockBarHeight + viewHeight() / 2 + 8),
+          int16_t(cellWidth - 16), 56};
+}
+
+#ifdef SUPLA_HVAC
+TftIli9341::ThermostatGeometry TftIli9341::thermostatGeometry(uint8_t tile, bool compact) const {
+  const bool landscape = tft->width() > tft->height();
+  const int16_t tileHeight = compact ? viewHeight() / 2 : viewHeight();
+  const int16_t tileTop = clockBarHeight + (compact ? tile * tileHeight : 0);
+  const int16_t titleHeight = (namedTiles & (1U << tile)) ? 18 : 0;
+  const int16_t toolbarY = tileTop + tileHeight -
+      (compact ? tileFooterHeight(tile) : thermostatMenuEnabled() ? 40 : 12);
+  const int16_t contentTop = tileTop + (compact ? 12 : 17 + titleHeight);
+  const int16_t maxRadius = compact ? (tft->width() / 2 - 24) / 2 :
+      landscape ? (tft->width() * 3 / 5 - 24) / 2 : (tft->width() - 40) / 2;
+  const bool landscapeTouch = !compact && landscape && touchReady && touchEnabled();
+  const int16_t availableRadius = (toolbarY - contentTop - (compact || landscapeTouch ? 8 : landscape ? 24 : 62)) * 100 / 164;
+  const int16_t radius = maxRadius < availableRadius ? maxRadius : availableRadius;
+  const int16_t cx = compact ? radius + 20 : landscape ? radius + 18 : tft->width() / 2;
+  const int16_t cy = compact ? contentTop + (toolbarY - contentTop + radius * 35 / 100) / 2 :
+      contentTop + radius - (landscapeTouch ? 2 : 0);
+  return {toolbarY, radius, cx, cy};
+}
+
+TftIli9341::TileBounds TftIli9341::thermostatButtonBounds(const ThermostatGeometry& geometry, uint8_t button,
+                                                       int16_t screenWidth, int16_t screenHeight) {
+  const bool landscape = screenWidth > screenHeight;
+  const int16_t x = geometry.cx + (button ? 30 : -30) - 26;
+  const int16_t y = landscape ? geometry.toolbarY - 46 : geometry.cy + geometry.radius * 65 / 100 - 24;
+  return {x, y, 52, 44};
+}
+#endif
+
 void TftIli9341::drawTile(uint8_t mode) {
   if (rowModes[row] == mode)
     return;
@@ -660,24 +761,15 @@ void TftIli9341::drawTile(uint8_t mode) {
   valid[row] = false;
   nativeValues &= ~(1U << row);
   iconValid[row] = false;
+  if (mode == 1 && panelState == PanelState::ConfirmOff && touchReady && touchEnabled()) {
+    tft->fillRect(0, clockBarHeight + row * (viewHeight() / 2), tft->width(), viewHeight() / 2, kBackground);
+    return;
+  }
   if (gridLayout) {
-    const uint8_t columns = tilesPerPage == 4 ? 2 : 1;
-    const uint8_t rows = tilesPerPage == 1 ? 1 : 2;
-    const uint8_t column = row % columns;
-    const uint8_t line = row / columns;
-    const int16_t left = column == 0 ? 8 : 4;
-    const int16_t right = column + 1 == columns ? 8 : 4;
-    const int16_t top = line == 0 ? 8 : 4;
-    const int16_t bottom = line + 1 == rows ? 8 : 4;
-    tft->fillRoundRect(column * (tft->width() / columns) + left,
-                       clockBarHeight + line * (viewHeight() / rows) + top,
-                       tft->width() / columns - left - right,
-                       viewHeight() / rows - top - bottom, customStyle ? 6 : 10,
+    const auto bounds = tileBounds(row, tilesPerPage);
+    tft->fillRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, customStyle ? 6 : 10,
                        mode == kOfflineMode ? kOfflineTile : customStyle ? kCustomTile : kTile);
-    if (!customStyle) tft->drawRoundRect(column * (tft->width() / columns) + left,
-                       clockBarHeight + line * (viewHeight() / rows) + top,
-                       tft->width() / columns - left - right,
-                       viewHeight() / rows - top - bottom, 10,
+    if (!customStyle) tft->drawRoundRect(bounds.x, bounds.y, bounds.width, bounds.height, 10,
                        mode == kOfflineMode ? kTile : 0x426A);
     return;
   }
@@ -938,8 +1030,9 @@ bool TftIli9341::drawValue(const char* value, const char* unit, uint16_t valueCo
 }
 
 void TftIli9341::drawListRow(const oledStruct* screen) {
-  const int16_t top = clockBarHeight + row * viewHeight() / 8;
-  const int16_t rowHeight = (row + 1) * viewHeight() / 8 - row * viewHeight() / 8;
+  const auto bounds = tileBounds(row, 8);
+  const int16_t top = bounds.y;
+  const int16_t rowHeight = bounds.height;
   const bool empty = !screen || screen->screenIndex == 255;
   const bool offline = !empty && screen->channel && !screen->channel->isStateOnline();
   const uint16_t background = offline ? kOfflineTile : row & 1 ? kBackground : kCustomTile;
@@ -1404,19 +1497,11 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
                     target, sizeof(target));
       const bool landscape = tft->width() > tft->height();
       const bool compact = tilesPerPage == 2;
-      const int16_t tileHeight = compact ? viewHeight() / 2 : viewHeight();
-      const int16_t tileTop = clockBarHeight + (compact ? row * tileHeight : 0);
       const bool showMenu = !compact && thermostatMenuEnabled();
-      const int16_t titleHeight = (namedTiles & (1U << row)) ? 18 : 0;
-      const int16_t toolbarY = tileTop + tileHeight - (compact ? tileFooterHeight(row) : showMenu ? 40 : 12);
-      const int16_t contentTop = tileTop + (compact ? 12 : 17 + titleHeight);
-      const int16_t maxRadius = compact ? (tft->width() / 2 - 24) / 2 :
-                                landscape ? (tft->width() * 3 / 5 - 24) / 2 : (tft->width() - 40) / 2;
-      const int16_t availableRadius = (toolbarY - contentTop - (compact ? 8 : landscape ? 24 : 62)) * 100 / 164;
-      const int16_t radius = maxRadius < availableRadius ? maxRadius : availableRadius;
+      const auto geometry = thermostatGeometry(row, compact);
+      const int16_t toolbarY = geometry.toolbarY, radius = geometry.radius;
+      const int16_t cx = geometry.cx, cy = geometry.cy;
       const int16_t thickness = compact ? 5 : radius >= 80 ? 10 : 8;
-      const int16_t cx = compact ? radius + 20 : landscape ? radius + 18 : tft->width() / 2;
-      const int16_t cy = compact ? contentTop + (toolbarY - contentTop + radius * 35 / 100) / 2 : contentTop + radius;
       const int16_t currentAreaLeft = cx + radius + 14;
       const int16_t currentAreaWidth = tft->width() - currentAreaLeft - 16;
       const int16_t targetCenter = compact || landscape ? (currentAreaLeft + tft->width() - 16) / 2 + (compact ? 10 : 0) : 76;
@@ -1534,8 +1619,22 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->endWrite();
         tft->setFont(); tft->setTextSize(1); tft->setTextColor(labelColor);
         if (!compact) {
-          tft->setCursor(cx - radius * 77 / 100 - 9, cy + radius * 72 / 100 + 4); tft->print("5.0");
-          tft->setCursor(cx + radius * 77 / 100 - 12, cy + radius * 72 / 100 + 4); tft->print("40.0");
+          const bool landscapeTouch = landscape && touchReady && touchEnabled();
+          const int16_t limitsY = cy + radius * (landscapeTouch ? 64 : 72) / 100 + (landscapeTouch ? 0 : 4);
+          tft->setCursor(cx - radius * 77 / 100 - (landscapeTouch ? 18 : 9), limitsY); tft->print("5.0");
+          tft->setCursor(cx + radius * 77 / 100 - (landscapeTouch ? 0 : 12), limitsY); tft->print("40.0");
+          if (touchReady && touchEnabled()) {
+            for (uint8_t button = 0; button < 2; ++button) {
+              const auto bounds = thermostatButtonBounds(geometry, button, tft->width(), tft->height());
+              const int16_t buttonX = bounds.x + bounds.width / 2;
+              const int16_t buttonY = bounds.y + bounds.height / 2;
+              tft->fillRoundRect(buttonX - 16, buttonY - 12, 32, 24, 6, toolbarColor);
+              tft->fillRect(buttonX - 6, buttonY - 1, 13, 3, labelColor);
+              if (button) {
+                tft->fillRect(buttonX - 1, buttonY - 6, 3, 13, labelColor);
+              }
+            }
+          }
         }
         iconKeys[row] = arcKey;
         iconValid[row] = true;
@@ -1593,13 +1692,15 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         }
         const int16_t areaWidth = radius * (compact ? 15 : 16) / 10;
         const int16_t areaHeight = radius * (compact ? 5 : 6) / 10;
-        const int16_t valueY = cy + (compact ? 3 : 5);
+        const int16_t valueY = !compact && landscape && touchReady && touchEnabled() ?
+            (cy < toolbarY - 70 ? cy : toolbarY - 70) : cy + (compact ? 3 : 5);
         const int16_t clearPadding = compact ? 1 : 3;
         const int16_t unitWidth = compact ? 12 : 15;
         const int16_t unitDotOffset = compact ? 3 : 4;
         const int16_t unitTextOffset = compact ? 6 : 8;
-        tft->fillRect(cx - areaWidth / 2, valueY - areaHeight / 2 - clearPadding,
-                      areaWidth, areaHeight + clearPadding * 2, dialBackground);
+        tft->fillRoundRect(cx - areaWidth / 2, valueY - areaHeight / 2 - clearPadding,
+                           areaWidth, areaHeight + clearPadding * 2,
+                           !compact && landscape && touchReady && touchEnabled() ? 16 : 0, dialBackground);
         tft->setTextWrap(false);
         int16_t x, y; uint16_t w, h;
         const GFXfont* fonts[] = {&FreeSans24pt7b, &FreeSans18pt7b, &FreeSans12pt7b, nullptr};
@@ -1622,7 +1723,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         const int16_t unitY = valueY - h / 2;
         tft->drawCircle(numberLeft + w + unitDotOffset, unitY + 2, 2, labelColor);
         tft->setCursor(numberLeft + w + unitTextOffset, unitY); tft->print("C");
-        const int16_t targetY = compact ? cy - 13 : landscape ? cy + 5 : toolbarY - 27;
+        const int16_t targetY = compact ? cy - 13 : landscape ? cy - 9 : toolbarY - 27;
         const int16_t targetWidth = compact ? currentAreaWidth - 22 : landscape ? currentAreaWidth : 90;
         tft->fillRect(compact ? currentAreaLeft : targetCenter - targetWidth / 2, targetY - 16,
                       compact ? currentAreaWidth : targetWidth, 32, tileBackground);
@@ -1658,7 +1759,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         const char* mode = reading.mode == SUPLA_HVAC_MODE_OFF ? S_HVAC_OFF : reading.weekly ? S_PROGRAM : S_MANUAL;
         const uint8_t* font = ArialMT_Win1250_Plain_10;
         const int16_t badgeWidth = textWidth(mode, font) + 16;
-        const int16_t badgeY = compact ? cy + 10 : landscape ? cy + 35 : toolbarY - 41;
+        const int16_t badgeY = compact ? cy + 10 : landscape ? cy + 21 : toolbarY - 41;
         const int16_t badgeCenter = compact ? targetCenter - 10 : landscape ? targetCenter : tft->width() - 62;
         tft->fillRect(badgeCenter - 48, badgeY, 96, 20, tileBackground);
         tft->setFont(); tft->setTextSize(1); tft->setTextColor(labelColor);
@@ -2036,6 +2137,52 @@ void TftIli9341::drawPanel() {
   const char* value;
   const char* hint;
   getPanelText(title, value, hint);
+  if (panelState == PanelState::ConfirmOff && touchReady && touchEnabled()) {
+    const uint8_t* font = textWidth(title, ArialMT_Win1250_Plain_24) <= width - 16 ?
+        ArialMT_Win1250_Plain_24 : ArialMT_Win1250_Plain_16;
+    const int16_t titleY = height - pgm_read_byte(font + 1) - 8;
+    if (height >= 64)
+      drawText(titleY - pgm_read_byte(ArialMT_Win1250_Plain_10 + 1) - 6, S_HVAC_ROOM_THERMOSTAT,
+               ArialMT_Win1250_Plain_10, 8, width - 16);
+    drawText(titleY, title, font, 8, width - 16);
+    return;
+  }
+#ifdef SUPLA_HVAC
+  char temperature[24];
+  if (panelState == PanelState::Thermostat && panelHvac) {
+    DisplayThermostat reading;
+    DisplayCommon::readThermostat(panelHvac, reading);
+    char target[16];
+    getTempString(reading.setpoint == INT16_MIN ? TEMPERATURE_NOT_AVAILABLE : reading.setpoint * 0.01f,
+                  target, sizeof(target));
+    snprintf(temperature, sizeof(temperature), "%s °C", target);
+    value = temperature;
+  }
+#endif
+  if (panelState == PanelState::Menu && tft->height() > tft->width()) {
+    const uint8_t* menuFont = ArialMT_Win1250_Plain_16;
+    drawText(6, title, menuFont);
+    char label[96];
+    snprintf(label, sizeof(label), "%s", value);
+    char* split = nullptr;
+    if (textWidth(label, menuFont) > width - 8) {
+      for (char* cursor = label; *cursor; ++cursor) {
+        if (*cursor != ' ') continue;
+        *cursor = 0;
+        if (textWidth(label, menuFont) <= width - 8) split = cursor;
+        *cursor = ' ';
+      }
+    }
+    if (split) {
+      *split = 0;
+      drawText(30, label, menuFont);
+      drawText(30 + pgm_read_byte(menuFont + 1) + 2, split + 1, menuFont);
+    } else {
+      drawText(30, label, menuFont);
+    }
+    drawText(height - 17, hint, ArialMT_Win1250_Plain_10);
+    return;
+  }
   drawText(height >= 64 ? 6 : 4, title, height >= 64 ? ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_10);
   const uint8_t* font = height >= 64 ? ArialMT_Win1250_Plain_24 : ArialMT_Win1250_Plain_16;
   if (height < 56) font = ArialMT_Win1250_Plain_10;
@@ -2059,6 +2206,7 @@ uint8_t TftIli9341::pageSize(uint8_t frame) const {
 
 void TftIli9341::changePage(int direction) {
   if (!count) return;
+  if (touchReady) touchTracker.reset();
   uint8_t previous = 0;
   for (uint8_t frame = 0; frame < count; frame += pageSize(frame)) {
     if (frame > currentFrame) break;
@@ -2162,6 +2310,74 @@ void TftIli9341::drawRow() {
   else if (panel) {
     if (row == 0)
       drawPanel();
+    else if (touchReady && touchEnabled()) {
+      if (panelState == PanelState::ConfirmOff) {
+        const auto pixel = [&](int16_t x, int16_t y) {
+          scratch[x + (y / 8) * width] |= 1U << (y & 7);
+        };
+        for (uint8_t button = 0; button < 2; ++button) {
+          const auto bounds = confirmationButtonBounds(button);
+          const int16_t left = bounds.x / pixelScale;
+          const int16_t right = left + bounds.width / pixelScale - 1;
+          const int16_t top = (bounds.y - clockBarHeight - viewHeight() / 2) / pixelScale;
+          const int16_t bottom = top + bounds.height / pixelScale - 1;
+          if (panelConfirm == bool(button)) {
+            const int16_t center = (left + right) / 2;
+            for (int16_t x = center - 8; x <= center + 8; ++x) {
+              pixel(x, bottom - 3);
+            }
+          }
+          const char* label = button ? S_YES : S_NO;
+          const uint8_t* font = ArialMT_Win1250_Plain_16;
+          drawText(top + (bounds.height / pixelScale - pgm_read_byte(font + 1)) / 2,
+                   label, font, left + 2, right - left - 3);
+        }
+      } else {
+        const auto pixel = [&](int16_t x, int16_t y) {
+          if (x >= 0 && x < width && y >= 0 && y < height)
+            scratch[x + (y / 8) * width] |= 1U << (y & 7);
+        };
+        const auto line = [&](int16_t x1, int16_t y1, int16_t x2, int16_t y2) {
+          const int16_t dx = x2 - x1, dy = y2 - y1;
+          const int16_t ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
+          const int16_t steps = ax > ay ? ax : ay;
+          for (int16_t step = 0; step <= steps; ++step) {
+            const int16_t x = x1 + (steps ? dx * step / steps : 0);
+            const int16_t y = y1 + (steps ? dy * step / steps : 0);
+            pixel(x, y); pixel(x + 1, y); pixel(x, y + 1);
+          }
+        };
+        for (uint8_t button = 0; button < 4; ++button) {
+          const int16_t cx = button * width / 4 + width / 8;
+          const int16_t cy = height / 2;
+          if (button == 1) {
+            line(cx - 6, cy, cx - 2, cy + 4);
+            line(cx - 2, cy + 4, cx + 6, cy - 5);
+          } else if (button == 3) {
+#ifdef SUPLA_HVAC
+            if (panelState == PanelState::Thermostat) {
+              for (int16_t offset = -5; offset <= 5; offset += 5) {
+                pixel(cx + offset, cy); pixel(cx + offset + 1, cy);
+                pixel(cx + offset, cy + 1); pixel(cx + offset + 1, cy + 1);
+              }
+              continue;
+            }
+#endif
+            line(cx - 6, cy, cx + 6, cy);
+            line(cx - 6, cy, cx, cy - 6);
+            line(cx - 6, cy, cx, cy + 6);
+          } else if (panelState == PanelState::Menu) {
+            const int16_t direction = button ? 1 : -1;
+            line(cx - 5, cy, cx, cy + direction * 5);
+            line(cx, cy + direction * 5, cx + 5, cy);
+            line(cx, cy - direction * 5, cx, cy + direction * 5);
+          } else {
+            line(cx - 5, cy, cx + 5, cy);
+            if (button) line(cx, cy - 5, cx, cy + 5);
+          }
+        }
+      }
+    }
   }
   else if (count) {
     if (populated)
@@ -2214,12 +2430,15 @@ bool TftIli9341::flush() {
     pending = scanLine < height;
     return true;
   }
+  const bool touchConfirm = panelState == PanelState::ConfirmOff && touchReady && touchEnabled();
+  const auto confirmBounds = touchConfirm && pendingRow == 1 ? confirmationButtonBounds(0) : TileBounds{};
   const uint16_t end = scanLine + 4 < height - 4 ? scanLine + 4 : height - 4;
   for (; scanLine < end; scanLine++) {
-    const bool selected = rowModes[pendingRow] == 1 && pendingRow == 0 &&
+    const bool selected = !touchConfirm && rowModes[pendingRow] == 1 && pendingRow == 0 &&
                           scanLine >= (height >= 64 ? 29 : 19) && scanLine < height - 17;
     const bool offline = rowModes[pendingRow] == kOfflineMode;
-    const uint16_t background = offline ? kOfflineTile : customStyle ? kCustomTile : selected ? kSelection : kTile;
+    const uint16_t background = touchConfirm ? kBackground :
+        offline ? kOfflineTile : customStyle ? kCustomTile : selected ? kSelection : kTile;
     const bool single = gridLayout && tilesPerPage == 1;
     const bool thermostat = customStyle ? customScreens[pendingRow].kind == DisplayKind::Thermostat :
                             gridLayout && firstFrame < count && screens[firstFrame].kind == DisplayKind::Thermostat;
@@ -2247,7 +2466,7 @@ bool TftIli9341::flush() {
     if (thermostat && single && (nativeValues & (1U << pendingRow))) continue;
     if (gridLayout && portrait && scanLine * pixelScale < 56) continue;
     if (gridLayout && scanLine * pixelScale >= viewHeight() / (tilesPerPage == 1 ? 1 : 2) - tileFooterHeight(pendingRow)) continue;
-    const uint16_t foreground = offline ? kBorder : customStyle ?
+    const uint16_t foreground = touchConfirm ? ILI9341_WHITE : offline ? kBorder : customStyle ?
         (thermostat && !single && scanLine >= height - 20 ? kCustomLabel :
          ((iconKeys[pendingRow] >> 16) & 255) == 7 || ((iconKeys[pendingRow] >> 16) & 255) == 8 ? uint16_t(iconKeys[pendingRow]) : kCustomValue) :
         gridLayout ? kCustomValue : selected ? kAccent : scanLine < 24 ? kMuted : ILI9341_WHITE;
@@ -2264,8 +2483,21 @@ bool TftIli9341::flush() {
     const uint16_t lineWidth = (right - left) * pixelScale;
     for (uint16_t x = left; x < right; x++) {
       const bool on = scratch[x + (scanLine / 8) * width] & (1U << (scanLine & 7));
+      uint16_t pixelBackground = background;
+      if (touchConfirm && pendingRow == 1) {
+        const uint8_t button = x >= width / 2;
+        const int16_t localX = x - confirmBounds.x / pixelScale - button * width / 2;
+        const int16_t localY = scanLine - (confirmBounds.y - clockBarHeight - viewHeight() / 2) / pixelScale;
+        const int16_t buttonWidth = confirmBounds.width / pixelScale;
+        const int16_t buttonHeight = confirmBounds.height / pixelScale;
+        if (localX >= 0 && localX < buttonWidth && localY >= 0 && localY < buttonHeight) {
+          const int16_t dx = localX < 6 ? 5 - localX : localX >= buttonWidth - 6 ? localX - buttonWidth + 6 : 0;
+          const int16_t dy = localY < 6 ? 5 - localY : localY >= buttonHeight - 6 ? localY - buttonHeight + 6 : 0;
+          if (dx * dx + dy * dy <= 36) pixelBackground = button ? 0xA240 : 0x2945;
+        }
+      }
       for (uint8_t i = 0; i < pixelScale; ++i)
-        pixels[(x - left) * pixelScale + i] = on ? foreground : background;
+        pixels[(x - left) * pixelScale + i] = on ? foreground : pixelBackground;
     }
     const uint8_t columns = gridLayout && tilesPerPage == 4 ? 2 : 1;
     const uint8_t rows = gridLayout && tilesPerPage == 1 ? 1 : 2;
@@ -2280,9 +2512,337 @@ bool TftIli9341::flush() {
   return true;
 }
 
-void TftIli9341::iterateAlways() {
-  if (!tft || flush())
+void TftIli9341::identifyTouch(TouchEvent& event, const TftTouch::Point& point) {
+  event.page = event.tile = event.screen = 255;
+  if (!gridLayout || !count || currentFrame >= count || firstFrame != currentFrame) return;
+  event.page = pagesEnabled ? screens[currentFrame].screenIndex : currentFrame;
+  const bool custom = screens[currentFrame].kind == DisplayKind::Custom;
+  const uint8_t tiles = custom ? tilesPerPage : pageSize(currentFrame);
+  for (uint8_t tile = 0; tile < tiles; ++tile) {
+    const auto bounds = tileBounds(tile, tilesPerPage);
+    if (point.x < bounds.x || point.x >= bounds.x + bounds.width ||
+        point.y < bounds.y || point.y >= bounds.y + bounds.height) continue;
+    event.tile = tile;
+    event.screen = custom ? customScreens[tile].screenIndex : screens[currentFrame + tile].screenIndex;
     return;
+  }
+}
+
+bool TftIli9341::handleTouchTap(const TouchEvent& event) {
+  touchLastAction = "IGNORED";
+  const auto inside = [&](int16_t x, int16_t y, int16_t w, int16_t h) {
+    return touchStart.x >= x && touchStart.x < x + w && touchStart.y >= y && touchStart.y < y + h &&
+           event.x >= x && event.x < x + w && event.y >= y && event.y < y + h;
+  };
+  if (panelState != PanelState::Browse && panelState != PanelState::Screens) {
+    if (rowModes[1] != 1) return false;
+    if (panelState == PanelState::ConfirmOff) {
+      for (uint8_t button = 0; button < 2; ++button) {
+        const auto bounds = confirmationButtonBounds(button);
+        if (!inside(bounds.x, bounds.y, bounds.width, bounds.height)) continue;
+        panelConfirm = button != 0;
+        touchLastAction = panelConfirm ? "POWER OFF: YES" : "POWER OFF: NO";
+        handlePanelAction(Supla::ON_PRESS, DISPLAY_PANEL_OK_SHORT, true);
+        return true;
+      }
+      return false;
+    }
+    for (uint8_t button = 0; button < 4; ++button) {
+      if (!inside(button * tft->width() / 4 + 8, clockBarHeight + viewHeight() / 2 + 8,
+                  tft->width() / 4 - 16, viewHeight() / 2 - 16)) continue;
+      if (button == 3) {
+#ifdef SUPLA_HVAC
+        if (panelState == PanelState::Thermostat) {
+          touchLastAction = "MENU";
+          panelState = PanelState::Menu;
+          panelSelection = 0;
+        } else
+#endif
+        {
+          touchLastAction = "BACK";
+          panelState = PanelState::Browse;
+          panelActive = false;
+        }
+        panelConfirm = panelError = false;
+      } else {
+        touchLastAction = button == 0 ? "MINUS" : button == 1 ? "OK" : "PLUS";
+        handlePanelAction(Supla::ON_PRESS, button == 0 ? DISPLAY_PANEL_MINUS :
+                          button == 1 ? DISPLAY_PANEL_OK_SHORT : DISPLAY_PANEL_PLUS, true);
+      }
+      return true;
+    }
+    return false;
+  }
+  if (inside(0, 0, tft->width(), clockBarHeight)) {
+    touchLastAction = "MENU: CLOCK";
+    if (panelState == PanelState::Screens) panelState = PanelState::Browse;
+    handlePanelAction(Supla::ON_PRESS, DISPLAY_PANEL_OK_LONG, true);
+    return true;
+  }
+  if (event.tile == 255 || currentFrame >= count || !gridLayout) return false;
+  const auto bounds = tileBounds(event.tile, tilesPerPage);
+  if (!inside(bounds.x, bounds.y, bounds.width, bounds.height)) return false;
+  if (panelState == PanelState::Screens) {
+    touchLastAction = "OK";
+    handlePanelAction(Supla::ON_PRESS, DISPLAY_PANEL_OK_SHORT, true);
+    return true;
+  }
+  const bool custom = screens[currentFrame].kind == DisplayKind::Custom;
+  if (event.tile >= (custom ? tilesPerPage : pageSize(currentFrame))) return false;
+  const auto& screen = custom ? customScreens[event.tile] : screens[currentFrame + event.tile];
+  if (screen.screenIndex != event.screen || !screen.channel || !screen.channel->isStateOnline()) return false;
+#ifdef SUPLA_RELAY
+  if (screen.kind == DisplayKind::Relay) {
+    const auto relay = cm.relays.find(screen.channel->getChannelNumber());
+    if (relay == cm.relays.end() || !relay->second.ptr) return false;
+    touchLastAction = "RELAY: TOGGLE";
+    relay->second.ptr->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
+    return true;
+  }
+#endif
+#ifdef SUPLA_HVAC
+  if (screen.kind != DisplayKind::Thermostat || !screen.hvac) return false;
+  if (tilesPerPage == 1) {
+    const auto geometry = thermostatGeometry(0, false);
+    for (uint8_t button = 0; button < 2; ++button) {
+      const auto bounds = thermostatButtonBounds(geometry, button, tft->width(), tft->height());
+      if (!inside(bounds.x, bounds.y, bounds.width, bounds.height)) continue;
+      touchLastAction = button ? "PLUS" : "MINUS";
+      handlePanelAction(Supla::ON_PRESS, button ? DISPLAY_PANEL_PLUS : DISPLAY_PANEL_MINUS, true);
+      return true;
+    }
+    if (thermostatMenuEnabled()) {
+      const int16_t buttonWidth = (tft->width() - 24) / 3;
+      for (uint8_t button = 0; button < 3; ++button) {
+        if (!inside(12 + button * buttonWidth, geometry.toolbarY, buttonWidth, 28)) continue;
+        touchLastAction = button == 0 ? "POWER" : button == 1 ? "AUTO/MANUAL" : "MENU: GEAR";
+        if (button == 1) {
+          panelActive = true;
+          panelHvac = screen.hvac;
+          screen.hvac->handleAction(Supla::ON_PRESS, Supla::TOGGLE_MANUAL_WEEKLY_SCHEDULE_MODES);
+        } else {
+          handlePanelAction(Supla::ON_PRESS, button ? DISPLAY_PANEL_OK_LONG : DISPLAY_PANEL_OK_SHORT, true);
+        }
+        return true;
+      }
+    }
+  }
+  if (gridLayout && (tilesPerPage == 1 || tilesPerPage == 2)) {
+    const bool compact = tilesPerPage == 2;
+    const bool landscape = tft->width() > tft->height();
+    const auto geometry = thermostatGeometry(event.tile, compact);
+    const int16_t areaWidth = geometry.radius * (compact ? 15 : 16) / 10;
+    const int16_t areaHeight = geometry.radius * (compact ? 5 : 6) / 10;
+    const int16_t valueY = !compact && landscape && touchReady && touchEnabled() ?
+        (geometry.cy < geometry.toolbarY - 70 ? geometry.cy : geometry.toolbarY - 70) :
+        geometry.cy + (compact ? 3 : 5);
+    if (!inside(geometry.cx - areaWidth / 2, valueY - areaHeight / 2 - 3,
+                areaWidth, areaHeight + 6)) return false;
+  }
+  panelHvac = screen.hvac;
+  touchLastAction = "THERMOSTAT PANEL";
+  panelState = PanelState::Thermostat;
+  panelActive = true;
+  panelConfirm = panelError = false;
+  return true;
+#else
+  return false;
+#endif
+}
+
+#ifdef SUPLA_HVAC
+TftIli9341::TouchTemperatureButton::TouchTemperatureButton(TftIli9341* owner)
+    : Supla::Control::Button(static_cast<Supla::Io::Base*>(this), 0, false, false), owner(owner) {
+  dontUseOnLoadConfig();
+  setDebounceDelay(0);
+  setSwNoiseFilterDelay(0);
+  setHoldTime(500);
+  repeatOnHoldEvery(200);
+  addAction(0, this, Supla::ON_HOLD);
+}
+
+void TftIli9341::TouchTemperatureButton::handleAction(int event, int action) {
+  if (event == Supla::ON_HOLD && pressed) owner->repeatTouchTemperature();
+}
+
+void TftIli9341::repeatTouchTemperature() {
+  if (!touchHoldAction || !touchDown || !touchReady || !touchEnabled() || !enabled ||
+      touchPage != currentFrame || touchPanelState != panelState ||
+      SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE) return;
+  touchHoldRepeated = true;
+  touchLastAction = touchHoldAction == DISPLAY_PANEL_PLUS ? "HOLD: PLUS" : "HOLD: MINUS";
+  handlePanelAction(Supla::ON_PRESS, touchHoldAction, true);
+  lastInput = lastFrame = panelLastInput = millis();
+  if (pending) valid[pendingRow] = false;
+  pending = false;
+  row = 0;
+  lastDraw = millis() - 500;
+}
+#endif
+
+void TftIli9341::pollTouch() {
+  const uint32_t now = millis();
+  if (now - lastTouchPoll < TftTouch::kPollIntervalMs) return;
+  lastTouchPoll = now;
+  if (!touchReady || !touchEnabled()) {
+#ifdef SUPLA_HVAC
+    touchTemperatureButton.pressed = false;
+    touchHoldAction = 0;
+#endif
+    touchDown = false;
+    touchTracker.reset();
+    return;
+  }
+  TftTouch::RawPoint raw = {};
+  bool down = false;
+  if (touchIrq < 0 || digitalRead(touchIrq) == LOW) {
+    digitalWrite(pins[2], HIGH);
+    down = touchReader.read(raw);
+  }
+  touchDown = down;
+  if (down) {
+    touchRaw = raw;
+    touchRotation = tft->getRotation();
+    touchWidth = tft->width();
+    touchHeight = tft->height();
+    touchPosition = TftTouch::mapPoint(raw, touchRotation, touchWidth, touchHeight);
+    touchSampleAt = now;
+    ++touchSamples;
+  }
+  if (orderRevision != screenOrderRevision || hiddenScreens != oledConfig.hiddenScreens ||
+      firstFrame != currentFrame || tft->getRotation() != (tftConfig.rotation & 3) ||
+      SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE) {
+#ifdef SUPLA_HVAC
+    touchTemperatureButton.pressed = false;
+    touchHoldAction = 0;
+#endif
+    touchTracker.reset();
+    return;
+  }
+  bool holding = false;
+#ifdef SUPLA_HVAC
+  if (touchHoldAction && (touchPanelState != panelState || touchPage != currentFrame || !enabled ||
+      (down && (touchPosition.x < touchHoldBounds.x || touchPosition.x >= touchHoldBounds.x + touchHoldBounds.width ||
+                touchPosition.y < touchHoldBounds.y || touchPosition.y >= touchHoldBounds.y + touchHoldBounds.height)))) {
+    touchTemperatureButton.pressed = false;
+    touchHoldAction = 0;
+  }
+  holding = touchHoldAction != 0;
+#endif
+  const auto update = touchTracker.update(down, raw, now, tft->getRotation(), tft->width(), tft->height(), holding);
+  if (down) {
+    lastInput = lastFrame = now;
+  }
+#ifdef SUPLA_HVAC
+  if (update.has(TftTouch::Event::Cancel) || update.has(TftTouch::Event::SwipeLeft) ||
+      update.has(TftTouch::Event::SwipeRight)) touchHoldAction = 0;
+  touchTemperatureButton.pressed = touchHoldAction && touchTracker.isPressed();
+#endif
+  if (!update.events) return;
+  TouchEvent event;
+  event.sequence = touchEvent.sequence + 1;
+  event.events = update.events;
+  event.x = update.point.x;
+  event.y = update.point.y;
+  if (update.has(TftTouch::Event::Press)) {
+    touchStart = update.point;
+    touchPanelState = panelState;
+    touchTargetClockBar = clockBarHeight;
+#ifdef SUPLA_HVAC
+    touchTargetSingle = false;
+    if (gridLayout && tilesPerPage == 1 && currentFrame < count) {
+      const auto& screen = screens[currentFrame].kind == DisplayKind::Custom ? customScreens[0] : screens[currentFrame];
+      if (screen.kind == DisplayKind::Thermostat && screen.hvac && screen.channel && screen.channel->isStateOnline()) {
+        touchTargetSingle = true;
+        touchTargetToolbar = thermostatMenuEnabled();
+        touchTargetGeometry = thermostatGeometry(0, false);
+      }
+    }
+#endif
+    identifyTouch(event, update.point);
+    touchPage = event.page;
+    touchTile = event.tile;
+    touchScreen = event.screen;
+#ifdef SUPLA_HVAC
+    touchHoldAction = 0;
+    touchHoldRepeated = false;
+    if (enabled && (panelState == PanelState::Browse || panelState == PanelState::Thermostat)) {
+      for (uint8_t button = 0; button < 2; ++button) {
+        TileBounds bounds = {};
+        if (panelState == PanelState::Browse) {
+          if (!touchTargetSingle) break;
+          bounds = thermostatButtonBounds(touchTargetGeometry, button, tft->width(), tft->height());
+        } else {
+          if (!panelHvac || rowModes[1] != 1) break;
+          bounds = {int16_t(button * tft->width() / 2 + 8), int16_t(clockBarHeight + viewHeight() / 2 + 8),
+                    int16_t(tft->width() / 4 - 16), int16_t(viewHeight() / 2 - 16)};
+        }
+        if (event.x < bounds.x || event.x >= bounds.x + bounds.width ||
+            event.y < bounds.y || event.y >= bounds.y + bounds.height) continue;
+        touchHoldBounds = bounds;
+        touchHoldAction = button ? DISPLAY_PANEL_PLUS : DISPLAY_PANEL_MINUS;
+        touchTemperatureButton.pressed = true;
+        break;
+      }
+    }
+#endif
+  } else {
+    event.page = touchPage;
+    event.tile = touchTile;
+    event.screen = touchScreen;
+  }
+  touchEvent = event;
+  if (update.has(TftTouch::Event::Press) && !enabled) {
+    touchLastAction = "WAKE";
+    power(true);
+    touchTracker.reset();
+    return;
+  }
+  if (update.has(TftTouch::Event::Tap)
+#ifdef SUPLA_HVAC
+      && !touchHoldRepeated
+#endif
+      ) {
+    SUPLA_LOG_DEBUG("TFT touch: page=%u tile=%u screen=%u x=%d y=%d",
+                   event.page, event.tile, event.screen, event.x, event.y);
+    touchLastAction = "IGNORED: PANEL CHANGED";
+    if (touchPanelState == panelState && handleTouchTap(event)) {
+      lastInput = lastFrame = panelLastInput = now;
+      if (pending) valid[pendingRow] = false;
+      pending = false;
+      row = 0;
+      lastDraw = now - 500;
+      touchTracker.reset();
+    }
+  }
+  if (touchSwipeEnabled() && (panelState == PanelState::Browse || panelState == PanelState::Screens) &&
+      (update.has(TftTouch::Event::SwipeLeft) || update.has(TftTouch::Event::SwipeRight))) {
+    touchLastAction = update.has(TftTouch::Event::SwipeLeft) ? "NEXT PAGE" : "PREVIOUS PAGE";
+    const uint8_t previous = currentFrame;
+    changePage(update.has(TftTouch::Event::SwipeLeft) ? 1 : -1);
+    if (currentFrame != previous) {
+      touchPageRedraw = true;
+      if (pending) valid[pendingRow] = false;
+      pending = false;
+      row = 0;
+      lastDraw = now - 500;
+    }
+  }
+  if (update.has(TftTouch::Event::Release)) {
+#ifdef SUPLA_HVAC
+    touchTemperatureButton.pressed = false;
+    touchHoldAction = 0;
+#endif
+    touchPage = touchTile = touchScreen = 255;
+  }
+}
+
+void TftIli9341::iterateAlways() {
+  if (!tft)
+    return;
+  pollTouch();
+  const bool flushing = flush();
+  if (flushing) return;
   const uint8_t barHeight = configuredClock() == 2 || connectionIndicatorEnabled() ? 24 : 0;
   if (hiddenScreens != oledConfig.hiddenScreens || clockMode != configuredClock() ||
       clockBarHeight != barHeight || orderRevision != screenOrderRevision) {
@@ -2309,7 +2869,7 @@ void TftIli9341::iterateAlways() {
     panelState = PanelState::Browse;
     panelActive = panelConfirm = panelError = false;
   }
-  if (now - lastDraw < (gridLayout ? 500U / tilesPerPage : 250U))
+  if (!touchPageRedraw && now - lastDraw < (gridLayout ? 500U / tilesPerPage : 250U))
     return;
   lastDraw = now;
   const bool configMode = SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE;
@@ -2328,6 +2888,7 @@ void TftIli9341::iterateAlways() {
     changePage(1);
   }
   drawRow();
+  if (row == 0) touchPageRedraw = false;
 }
 
 #ifdef SUPLA_HVAC
@@ -2377,6 +2938,120 @@ void TftIli9341::sendOption(Supla::WebSender* sender) {
   sender->selectOption(TFT_ILI9341_2_8, "TFT ILI9341 — SPI", oledConfig.type == TFT_ILI9341_2_8);
 }
 
+void TftIli9341::sendTouchDiagnostics(Supla::WebSender* sender) {
+  auto details = sender->tag("details");
+  details.close();
+  sender->tag("summary").attr("style", "cursor:pointer").body(S_TOUCH_DIAGNOSTICS);
+  auto box = sender->tag("div");
+  box.attr("id", "tft_touch_diagnostics").close();
+  sender->tag("p").body(S_TOUCH_DIAGNOSTICS_HINT);
+  char value[256];
+  const auto field = [&](const char* id, const char* label) {
+    sender->labeledField(id, label, [&]() {
+      sender->tag("output").attr("id", id).attr("style", "display:block;overflow-wrap:anywhere").body(value);
+    });
+  };
+  const auto* display = activeTft;
+  const char* panel = "BROWSE";
+  const char* blocked = !touchEnabled() ? "DISABLED" : !display || !display->touchReady ? "NOT READY" : "NONE";
+  if (display) {
+    switch (display->panelState) {
+      case PanelState::ConfirmOff: panel = "CONFIRM OFF"; break;
+      case PanelState::Menu: panel = "MENU"; break;
+      case PanelState::Screens: panel = "SCREENS"; break;
+#ifdef SUPLA_HVAC
+      case PanelState::Thermostat: panel = "THERMOSTAT"; break;
+      case PanelState::Mode: panel = "MODE"; break;
+      case PanelState::Schedule: panel = "SCHEDULE"; break;
+#endif
+      default: break;
+    }
+    if (display->touchReady && touchEnabled()) {
+      if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE) blocked = "CONFIG MODE";
+      else if (display->orderRevision != screenOrderRevision || display->hiddenScreens != oledConfig.hiddenScreens ||
+               display->firstFrame != display->currentFrame) blocked = "LAYOUT";
+      else if (display->tft && display->tft->getRotation() != (tftConfig.rotation & 3)) blocked = "ROTATION";
+    }
+  }
+  snprintf(value, sizeof(value), "enabled=%u, ready=%u, down=%u, block=%s, panel=%s",
+           unsigned(touchEnabled()), unsigned(display && display->touchReady),
+           unsigned(display && display->touchDown), blocked, panel);
+  field("tft_touch_diag_status", S_STATUS);
+  const bool sampled = display && display->touchSamples;
+  if (sampled)
+    snprintf(value, sizeof(value), "X=%u, Y=%u, Z=%u, n=%lu", unsigned(display->touchRaw.x),
+             unsigned(display->touchRaw.y), unsigned(display->touchRaw.pressure),
+             static_cast<unsigned long>(display->touchSamples));
+  else strlcpy(value, "--", sizeof(value));
+  field("tft_touch_diag_raw", S_TOUCH_DIAGNOSTICS_RAW);
+  if (sampled && display->tft)
+    snprintf(value, sizeof(value), "X=%d, Y=%d; rotation=%u; screen=%dx%d", display->touchPosition.x,
+             display->touchPosition.y, unsigned(display->touchRotation * 90),
+             int(display->touchWidth), int(display->touchHeight));
+  else strlcpy(value, "--", sizeof(value));
+  field("tft_touch_diag_position", S_TOUCH_DIAGNOSTICS_POSITION);
+  if (display && display->touchEvent.sequence) {
+    const auto& event = display->touchEvent;
+    const char* name = (event.events & uint8_t(TftTouch::Event::Tap)) ? "TAP" :
+        (event.events & uint8_t(TftTouch::Event::SwipeLeft)) ? "SWIPE LEFT" :
+        (event.events & uint8_t(TftTouch::Event::SwipeRight)) ? "SWIPE RIGHT" :
+        (event.events & uint8_t(TftTouch::Event::Press)) ? "PRESS" :
+        (event.events & uint8_t(TftTouch::Event::Release)) ? "RELEASE" : "CANCEL";
+    snprintf(value, sizeof(value), "#%lu %s (0x%02X), X=%d, Y=%d; page=%u, tile=%u, source=%u",
+             static_cast<unsigned long>(event.sequence), name, unsigned(event.events), event.x, event.y,
+             unsigned(event.page), unsigned(event.tile), unsigned(event.screen));
+  } else strlcpy(value, "--", sizeof(value));
+  field("tft_touch_diag_event", S_TOUCH_DIAGNOSTICS_EVENT);
+  strlcpy(value, display ? display->touchLastAction : "NONE", sizeof(value));
+  field("tft_touch_diag_action", S_TOUCH_DIAGNOSTICS_ACTION);
+  if (sampled)
+    snprintf(value, sizeof(value), "%lu ms", static_cast<unsigned long>(millis() - display->touchSampleAt));
+  else strlcpy(value, "--", sizeof(value));
+  field("tft_touch_diag_age", S_TOUCH_DIAGNOSTICS_AGE);
+  const TftTouch::Calibration calibration;
+  snprintf(value, sizeof(value), "X=%u..%u, Y=%u..%u; swapXY=%u, reverseX=%u, reverseY=%u",
+           unsigned(calibration.minX), unsigned(calibration.maxX), unsigned(calibration.minY), unsigned(calibration.maxY),
+           unsigned(calibration.swapXY), unsigned(calibration.reverseX), unsigned(calibration.reverseY));
+  field("tft_touch_diag_calibration", S_TOUCH_DIAGNOSTICS_CALIBRATION);
+  strlcpy(value, "--", sizeof(value));
+  if (display && display->tft && display->touchEvent.sequence) {
+    snprintf(value, sizeof(value), "clock: height=%u", unsigned(display->touchTargetClockBar));
+#ifdef SUPLA_HVAC
+    if (display->touchTargetSingle) {
+      const auto geometry = display->touchTargetGeometry;
+      const auto minus = thermostatButtonBounds(geometry, 0, display->touchWidth, display->touchHeight);
+      const auto plus = thermostatButtonBounds(geometry, 1, display->touchWidth, display->touchHeight);
+      snprintf(value, sizeof(value), "-: x=%d..%d, y=%d..%d; +: x=%d..%d, y=%d..%d; toolbar=%u: y=%d..%d; clock: height=%u",
+               minus.x, minus.x + minus.width - 1, minus.y, minus.y + minus.height - 1,
+               plus.x, plus.x + plus.width - 1, plus.y, plus.y + plus.height - 1,
+               unsigned(display->touchTargetToolbar), geometry.toolbarY, geometry.toolbarY + 27,
+               unsigned(display->touchTargetClockBar));
+    }
+#endif
+  }
+  field("tft_touch_diag_targets", S_TOUCH_DIAGNOSTICS_TARGETS);
+  box.end();
+  sender->tag("button").attr("type", "button").attr("id", "tft_touch_diag_refresh").body(S_TOUCH_DIAGNOSTICS_REFRESH);
+  sender->tag("p").attr("id", "tft_touch_diag_error").attr("hidden", "hidden").body(S_TOUCH_DIAGNOSTICS_ERROR);
+  sender->tag("script").body([&]() {
+    sender->send(R"JS((()=>{
+const button=document.getElementById('tft_touch_diag_refresh'),error=document.getElementById('tft_touch_diag_error');
+button.addEventListener('click',async()=>{
+button.disabled=true;error.hidden=true;
+try{
+const response=await fetch(location.pathname,{cache:'no-store',credentials:'same-origin'});
+if(!response.ok)throw Error();
+const page=new DOMParser().parseFromString(await response.text(),'text/html');
+const data=page.getElementById('tft_touch_diagnostics');
+if(!data)throw Error();
+document.getElementById('tft_touch_diagnostics').replaceWith(data);
+}catch(e){error.hidden=false}finally{button.disabled=false}
+});
+})())JS");
+  });
+  details.end();
+}
+
 void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto spi = sender->tag("fieldset");
   spi.attr("id", "tft_spi").attr("style", "border:0;padding:0;margin:0").close();
@@ -2416,6 +3091,33 @@ void TftIli9341::sendConfig(Supla::WebSender* sender) {
     });
   });
 #endif
+  sender->tag("h3").body(S_TOUCH);
+  labeledFieldP(sender, "tft_touch_enabled", PSTR(S_ENABLE_TOUCH), [&]() {
+    sender->checkboxInput(nullptr, "tft_touch_enabled", touchEnabled());
+  });
+  auto touch = sender->tag("fieldset");
+  touch.attr("id", "tft_touch_settings").attr("style", "border:0;padding:0;margin:0").close();
+  sender->tag("p").body(S_TFT_WIRING);
+  labeledFieldP(sender, "tft_touch_swipe_enabled", PSTR(S_TOUCH_SWIPE), [&]() {
+    sender->checkboxInput(nullptr, "tft_touch_swipe_enabled", touchSwipeEnabled());
+  });
+  sender->tag("input").attr("type", "hidden").attr("id", "tft_touch_swipe_value")
+      .attr("name", "tft_touch_swipe").attr("value", touchSwipeEnabled() ? "1" : "0");
+  sender->tag("p").body(S_GPIO_FUNCTIONS ": SPI MISO");
+  touch.end();
+  sender->tag("input").attr("type", "hidden").attr("id", "tft_touch_value")
+      .attr("name", "tft_touch").attr("value", touchEnabled() ? "1" : "0");
+  sendTouchDiagnostics(sender);
+  sender->tag("script").body([&]() {
+    sender->send(R"JS((()=>{
+const enabled=document.getElementById('tft_touch_enabled'),settings=document.getElementById('tft_touch_settings');
+const swipe=document.getElementById('tft_touch_swipe_enabled');
+const update=()=>{settings.hidden=!enabled.checked;settings.disabled=!enabled.checked;
+document.getElementById('tft_touch_value').value=enabled.checked?'1':'0';
+document.getElementById('tft_touch_swipe_value').value=swipe.checked?'1':'0'};
+enabled.addEventListener('change',update);swipe.addEventListener('change',update);update();
+})())JS");
+  });
   if (pagesEnabled) sender->tag("p").body(S_TFT_LAYOUT_HINT);
   sender->tag("p").body(flashText(sender, PSTR(S_TFT_GPIO_HINT)));
   spi.end();
@@ -2580,6 +3282,40 @@ input.form.addEventListener('submit',event=>{
 }
 
 bool TftIli9341::handleConfig(const char* key, const char* value) {
+  const bool touchCs = strcmp(key, "tft_touch_cs") == 0;
+  const bool touchIrqPin = strcmp(key, "tft_touch_irq") == 0;
+  const bool touchEnable = strcmp(key, "tft_touch") == 0;
+  const bool touchSwipe = strcmp(key, "tft_touch_swipe") == 0;
+  if (touchCs || touchIrqPin || touchEnable || touchSwipe) {
+    if (oledConfig.type != TFT_ILI9341_2_8) return false;
+    char* end = nullptr;
+    const long number = strtol(value, &end, 10);
+    if (end == value || *end) return false;
+    if (touchCs || touchIrqPin) {
+      if (number < -1 || number >= GPIO_NUM_MAX) return false;
+      return Supla::Html::DeviceParameter::setPinRole(touchCs ? CHANNEL_TOUCH_CS : CHANNEL_TOUCH_IRQ, number);
+    }
+    if (number != 0 && number != 1) return false;
+    if (touchEnable && number) {
+      int8_t cs, irq, miso;
+      if (!readTouchPins(cs, irq, miso)) {
+        WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));
+        return false;
+      }
+    }
+    const uint8_t previous = tftConfig.rotation;
+    if (touchEnable)
+      tftConfig.rotation = (tftConfig.rotation & ~kTouchEnabled) | (number ? kTouchEnabled : 0);
+    else
+      tftConfig.rotation = (tftConfig.rotation & ~kTouchSwipeDisabled) | (number ? 0 : kTouchSwipeDisabled);
+    if (previous == tftConfig.rotation) return true;
+    if (!saveTftConfig()) {
+      tftConfig.rotation = previous;
+      return false;
+    }
+    if (touchEnable) WebMessage::requireRestart();
+    return true;
+  }
   if (strcmp(key, "tft_pages") == 0) {
     if (oledConfig.type != TFT_ILI9341_2_8) return false;
     const size_t length = strlen(value);
@@ -2641,9 +3377,9 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
       return false;
     const uint8_t previousRotation = tftConfig.rotation;
     if (connection)
-      tftConfig.rotation = (tftConfig.rotation & 0x07) | (number ? 0 : 0x80);
+      tftConfig.rotation = (tftConfig.rotation & 0x7F) | (number ? 0 : 0x80);
     else if (thermostatMenu)
-      tftConfig.rotation = (tftConfig.rotation & 0x83) | (number ? 0x04 : 0);
+      tftConfig.rotation = (tftConfig.rotation & 0xFB) | (number ? 0x04 : 0);
     else if (clock)
       tftConfig.versionAndLayout = (tftConfig.versionAndLayout & 0x3F) | (number << 6);
     else if (layout && !pagesEnabled)
@@ -2651,7 +3387,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     else if (layout)
       return true;
     else
-      tftConfig.rotation = (tftConfig.rotation & 0x84) | number;
+      tftConfig.rotation = (tftConfig.rotation & 0xFC) | number;
     if (thermostatMenu && previousRotation == tftConfig.rotation) return true;
     const bool saved = saveTftConfig();
     if (thermostatMenu) {
@@ -2684,7 +3420,7 @@ void TftIli9341::loadConfig() {
   const uint8_t version = stored.versionAndLayout & 0x0F;
   if (version == 2 || version == 3) {
     if ((stored.versionAndLayout & 0x30) || (stored.versionAndLayout & 0xC0) == 0xC0 ||
-        (stored.rotation & 0x78)) return;
+        (stored.rotation & kRotationReserved)) return;
     const int bytes = validatePages(data.get() + 2, size - 2, version);
     if (bytes < 0) return;
     const uint16_t namesSize = bytes + 2 < size ? size - bytes - 5 : 0;
@@ -2700,7 +3436,7 @@ void TftIli9341::loadConfig() {
     return;
   }
   if ((stored.versionAndLayout & 0x0F) != 1 || (stored.versionAndLayout & 0x30) == 0x30 ||
-      (stored.versionAndLayout & 0xC0) == 0xC0 || (stored.rotation & 0x78) != 0) return;
+      (stored.versionAndLayout & 0xC0) == 0xC0 || (stored.rotation & kRotationReserved) != 0) return;
   int orderEnd = sizeof(stored);
   for (; orderEnd < size && data[orderEnd] != 254 && data[orderEnd] != 253; ++orderEnd) {}
   if (orderEnd - int(sizeof(stored)) > TFT_MAX_FRAMES + 2) return;
@@ -2859,7 +3595,7 @@ void TftIli9341::bindButtons() {
 #endif
 }
 
-void TftIli9341::handlePanelAction(int event, int action) {
+void TftIli9341::handlePanelAction(int event, int action, bool touch) {
   if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE)
     return;
 
@@ -2874,7 +3610,7 @@ void TftIli9341::handlePanelAction(int event, int action) {
   panelActive = true;
   panelLastInput = now;
 
-  if (panelNavigationOnly) {
+  if (panelNavigationOnly && !touch) {
     panelState = PanelState::Browse;
     panelConfirm = panelError = false;
     if (event != Supla::ON_HOLD && action != DISPLAY_PANEL_OK_LONG)
@@ -2900,7 +3636,11 @@ void TftIli9341::handlePanelAction(int event, int action) {
 
   const bool ok = action == DISPLAY_PANEL_OK_SHORT;
   const int direction = action == DISPLAY_PANEL_MINUS ? -1 : 1;
-  if (panelState == PanelState::Browse) {
+  if (panelState == PanelState::Browse
+#ifdef SUPLA_HVAC
+      || panelState == PanelState::Thermostat
+#endif
+  ) {
 #ifdef SUPLA_HVAC
     if (!panelHvac)
 #endif
@@ -2918,6 +3658,8 @@ void TftIli9341::handlePanelAction(int event, int action) {
       else {
         panelConfirm = false;
         panelState = PanelState::ConfirmOff;
+        rowModes[0] = 255;
+        rowModes[1] = 255;
       }
     }
     else if (!off) {
@@ -3004,6 +3746,8 @@ void TftIli9341::handlePanelAction(int event, int action) {
       if (modes[panelMode] == SUPLA_HVAC_MODE_OFF) {
         panelConfirm = false;
         panelState = PanelState::ConfirmOff;
+        rowModes[0] = 255;
+        rowModes[1] = 255;
       }
       else if (panelHvac->isModeSupported(modes[panelMode]) && panelHvac->applyNewRuntimeSettings(modes[panelMode])) {
         panelState = PanelState::Browse;
@@ -3052,6 +3796,10 @@ void TftIli9341::getPanelText(const char*& title, const char*& value, const char
     value = panelConfirm ? S_YES : S_NO;
   }
 #ifdef SUPLA_HVAC
+  else if (panelState == PanelState::Thermostat) {
+    title = S_HVAC_ROOM_THERMOSTAT;
+    hint = "OK: ON / OFF";
+  }
   else if (panelState == PanelState::Mode) {
     const char* modes[] = {S_HVAC_HEAT, S_HVAC_COOL, S_HVAC_HEAT_COOL, S_HVAC_OFF};
     title = S_HVAC_MODE;

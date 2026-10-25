@@ -193,5 +193,8 @@ enum FunctionNew
   SuplaTftDc,
   SuplaTftRst,
   SuplaTftBl,
+  SuplaSpiMiso = 60006,
+  SuplaTouchCs,
+  SuplaTouchIrq,
   NewUsers = 1
 };

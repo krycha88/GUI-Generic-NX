@@ -554,6 +554,52 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   return true;
 }
 
+#ifdef SUPLA_TFT_ILI9341
+bool DeviceParameter::setPinRole(::ChannelType type, int pin) {
+  if (type != CHANNEL_SPI_MISO && type != CHANNEL_TOUCH_CS && type != CHANNEL_TOUCH_IRQ)
+    return false;
+  if (pin < -1 || (pin >= 0 && !TftIli9341::validGpio(type, pin))) {
+    WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));
+    return false;
+  }
+  int existing = -1;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channelBase(channel.type) == type) {
+      if (existing >= 0) {
+        WebMessage::error(PSTR(S_ERR_TFT_ASSIGNED));
+        return false;
+      }
+      existing = i;
+    } else if (pin >= 0 && channel.gpio == pin && channel.type != CHANNEL_NONE) {
+      WebMessage::error(PSTR(S_ERR_GPIO_IN_USE));
+      return false;
+    }
+  }
+  if (pin >= 0 && !TftIli9341::gpioRoleAvailable(type,
+      existing >= 0 ? config.channels[existing].gpio : pin)) {
+    WebMessage::error(PSTR(S_ERR_TFT_ASSIGNED));
+    return false;
+  }
+  if (existing >= 0) {
+    if (config.channels[existing].gpio == pin) return true;
+    if (pin >= 0) {
+      config.channels[existing].gpio = pin;
+    } else {
+      for (uint8_t i = existing; i + 1 < config.channelCount; ++i)
+        config.channels[i] = config.channels[i + 1];
+      config.channels[--config.channelCount] = {-1, CHANNEL_NONE, 0, 0, 0xFF};
+    }
+  } else {
+    if (pin < 0) return true;
+    if (config.channelCount >= MAX_CHANNELS) return false;
+    config.channels[config.channelCount++] = {static_cast<int8_t>(pin), type, 1, 0, 0xFF};
+  }
+  saveGpioConfiguration(true);
+  return true;
+}
+#endif
+
 void DeviceParameter::onProcessingEnd() {
 }
 

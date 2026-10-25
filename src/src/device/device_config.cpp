@@ -32,6 +32,9 @@ static const char gpioTftCs[] PROGMEM = "TFT CS";
 static const char gpioTftDc[] PROGMEM = "TFT DC";
 static const char gpioTftRst[] PROGMEM = "TFT RST";
 static const char gpioTftBl[] PROGMEM = "TFT BL";
+static const char gpioSpiMiso[] PROGMEM = "SPI MISO";
+static const char gpioTouchCs[] PROGMEM = S_TFT_TOUCH_CS;
+static const char gpioTouchIrq[] PROGMEM = S_TFT_TOUCH_IRQ;
 #endif
 static const char gpioFunctionsText1[] PROGMEM = S_FN_RELAY;
 static const char gpioFunctionsText3[] PROGMEM = S_FN_BUTTON;
@@ -115,6 +118,9 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioTftDc, CHANNEL_TFT_DC, BASE_NONE, false, false},
     {gpioTftRst, CHANNEL_TFT_RST, BASE_NONE, false, false},
     {gpioTftBl, CHANNEL_TFT_BL, BASE_NONE, false, false},
+    {gpioSpiMiso, CHANNEL_SPI_MISO, BASE_NONE, false, false},
+    {gpioTouchCs, CHANNEL_TOUCH_CS, BASE_NONE, false, false},
+    {gpioTouchIrq, CHANNEL_TOUCH_IRQ, BASE_NONE, false, false},
 #endif
 
 #ifdef SUPLA_RELAY

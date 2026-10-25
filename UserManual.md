@@ -232,7 +232,7 @@ One screen and the maximum
 screen count still use one existing blob. Appending one byte avoids another key
 and preserves the existing description layout.
 
-## TFT ILI9341 2.8 SPI (ESP32)
+## TFT ILI9341 SPI (ESP32)
 
 Connection indicator in TFT General is enabled by default. The top bar shows
 Wi-Fi signal bars (green when connected, crossed out when disconnected) and an
@@ -279,15 +279,16 @@ their icons change with the reported channel state. This does not add relay cont
 `SUPLA_OLED` enables OLED and `SUPLA_TFT_ILI9341` independently enables TFT.
 Either flag enables the shared configuration, channel data and panel buttons;
 TFT does not require `SUPLA_OLED` or the OLED driver libraries. The
-`SuplaDevice_ESP32` environment enables TFT and declares Adafruit ILI9341 1.6.2
-(with Adafruit GFX and BusIO). Touch libraries are ignored. Other environments
-do not enable TFT or declare its dependencies. When disabling TFT in this
-environment, remove its flag and its ILI9341 dependency together.
+`GUI-Generic-NX-ESP32` and `GUI-Generic-NX-ESP32C6-ZIGBEE-8MB-OTA`
+environments declare Adafruit ILI9341 1.6.2 (with Adafruit GFX and BusIO).
+XPT2046 touch is included under `SUPLA_TFT_ILI9341`, disabled at runtime by
+default, and needs no extra touch library or compile-time flag. When disabling TFT in
+these environments, remove its flag and its ILI9341 dependency together.
 
 In **GPIO Parameters**, assign **SPI MOSI**, **SPI SCK**, **TFT CS**, **TFT DC**,
 **TFT RST** and optionally **TFT BL** to unused output pins. Leave BL unassigned
 to keep it unmanaged. Save the GPIO configuration. Open **OLED** (or **TFT**
-when only TFT is enabled), select **ILI9341 2.8 SPI**, and set rotation to
+when only TFT is enabled), select **TFT ILI9341 — SPI**, and set rotation to
 0, 1, 2 or 3 for 0, 90, 180 or 270 degrees. Save, wait five seconds, and
 restart. TFT does not need an OLED entry in I2C Sensors.
 Only one display backend is active; selecting an OLED restores the I2C path.
@@ -310,7 +311,7 @@ Example wiring for an ESP32 DevKit with these GPIOs unused:
 
 Use 3.3 V logic and power the module according to its board specification.
 BL is an active-high PWM control: use a suitable driver if the module exposes
-the bare backlight LED rather than a logic input. MISO and touch are unused.
+the bare backlight LED rather than a logic input. MISO is unnecessary without touch.
 Pins must support output, be distinct, and not be assigned to other configured
 GPIO functions. Classic ESP32 flash GPIOs 6–11 are rejected. Avoid pins reserved
 by your board, flash or PSRAM. Invalid assignments disable TFT at startup.
@@ -319,8 +320,8 @@ The display shows two configured channel readings at a time, with the same chann
 values, units, names, visibility settings, Polish fonts and button menu.
 Values use the existing formatting, with a smaller font for long readings.
 Screen time advances by two positions; Screen Selection can select any position.
-No sensor acquisition or conversion is duplicated. There are no touch controls,
-charts or frame animations. Two readings may belong to the same sensor (for
+No sensor acquisition or conversion is duplicated. There are no charts or frame
+animations. Two readings may belong to the same sensor (for
 example temperature and humidity). OLED and TFT each own their rendering,
 value formatting, button bindings and menu state. `display_common` shares SUPLA
 channel data, configuration and button-assignment lookup. OLED overview pages
@@ -396,6 +397,106 @@ No new keys are added; the existing 264-byte
 60005 preserve the six GPIO roles on export/import; these are project extensions.
 No TFT RAM or configuration is introduced on ESP8266.
 Firmware size and hardware behavior require a successful build and device test.
+
+### XPT2046 touch (optional, ESP32)
+
+Enable `SUPLA_TFT_ILI9341` in the firmware. The Builder offers **TFT ILI9341
+display — SPI**, including optional XPT2046 touch. No separate touch flag is
+required; **Enable touch** is disabled by default in the device settings. With
+TFT excluded, the Touch settings, GPIO roles and runtime processing are excluded.
+The SUPLA template extensions
+60006 (SPI MISO), 60007 (Touch CS) and 60008 (Touch IRQ) preserve these roles
+on export and import.
+
+In **GPIO Parameters**, keep the existing **SPI MOSI** and **SPI SCK** assignments,
+then assign **SPI MISO**, **Touch CS** and optionally **Touch IRQ**. These are
+ordinary GPIO assignments; there is no second copy of pin numbers in TFT settings.
+The TFT settings include a **Touch** section with **Enable touch** and
+**Swipe navigation**. Touch CS and Touch IRQ are assigned only in GPIO Parameters.
+Touch is disabled by default; swipe navigation is enabled by default when touch
+is enabled. After changing pins or enabling touch, save and restart using the
+shared restart notice. Changing Swipe navigation applies without a restart. The
+Swipe navigation setting is hidden and disabled while Enable touch is off.
+
+Connect the XPT2046 to the same SPI bus as the display, with its own chip select:
+
+| XPT2046 signal | Connection |
+| --- | --- |
+| T_CLK | Existing TFT SPI SCK |
+| T_DIN | Existing TFT SPI MOSI |
+| T_DO | GPIO assigned to SPI MISO |
+| T_CS | Separate GPIO assigned to Touch CS |
+| T_IRQ | Optional GPIO assigned to Touch IRQ, or unconnected |
+| GND | Common ESP32/TFT ground |
+| VCC | Supply according to the module specification; ESP32 logic is 3.3 V |
+
+The TFT CS and Touch CS pins must be distinct. If the display's SDO/MISO is
+connected too, it shares SPI MISO only when the module releases the line with
+its CS high. Check this behavior on the actual module. The TFT and touch reader
+use separate SPI transactions. Without IRQ, touch is polled; no interrupt is
+required and no extra full-screen framebuffer is allocated. With IRQ connected,
+ensure a pull-up to 3.3 V is present on the module or add an external one; the
+firmware configures this GPIO as an input.
+
+Swipe left selects the next page and swipe right selects the previous page.
+Navigation reuses the existing page list, Screen order, Show/Hide rules and
+wrapping. A single gesture changes at most one page. On a single thermostat
+screen, tap the **52 × 44 pixel −/+ buttons** to change the setpoint by **0.1°C**.
+They appear below the temperature arc in portrait orientation and below the
+current temperature on the right in landscape. When the thermostat toolbar is
+shown, its power button
+turns the thermostat on or opens the off confirmation; its middle button switches
+between **Auto** and **Manual**, and its settings button opens the menu.
+
+In layouts with two or four tiles, or **List — 8 rows**, tap a thermostat tile
+to open controls for that thermostat. Use **− / OK / +** to change its setpoint
+or turn it on/off, and **…** to open its menu. Turning off shows two large touch
+buttons: tap **Yes** to confirm and turn the thermostat off, or **No** to cancel.
+Physical **− / + / OK** buttons retain their selection and confirmation behavior.
+Temperature adjustment is unavailable while the thermostat is off.
+
+Tap the top clock bar to open the menu even when the current page has no
+thermostat. In menus, the bottom **− / OK / + / back** controls change the
+selection, confirm it or return. Swipe navigation is suspended while a menu or
+thermostat control panel is open. Touch control does not require physical panel
+buttons. Relay and shutter tiles remain read-only.
+If the display is asleep, the first touch only wakes it; lift the finger before
+performing another gesture.
+
+For future integration, `TftIli9341::lastTouchEvent()` exposes the latest event
+without allocating memory. Its `sequence` changes for each update; `events`
+contains the `TftTouch::Event` bits, and `x`/`y` are screen coordinates. `page`
+is the configured page ID in the page editor, or the legacy frame index; `tile`
+is zero-based and `screen` identifies the source. A value of 255 indicates no
+matching tile/source, for example an empty cell, gap or top bar. The target is
+captured on Press and retained for Tap/Release, including Release after a swipe
+has already changed the displayed page.
+
+The **Touch diagnostics** fields in the existing **Touch** settings section show
+the latest raw X/Y and pressure, mapped screen position, event, action, axis
+mapping and button areas. Touch the TFT, then select **Refresh readings** to
+update this snapshot. The button refreshes only the diagnostic fields and
+preserves unsaved form values; it does not save settings or require a restart.
+In device configuration mode, touch samples remain available for diagnostics
+and do not trigger display control actions.
+
+Raw X/Y samples are filtered before conversion to screen coordinates. The
+default raw ranges, axis swap and inversion are constants in `tft_touch.h`,
+with mapping for all four rotations and clamping to the screen area. These
+defaults require verification on the module and may need adjustment; there is
+no calibration wizard, GUI setting or stored calibration data.
+
+Enable touch and Swipe navigation reuse spare bits of the existing two-byte
+`tftConfig` header: no new key and no increase in its serialized size, including
+the existing 3,333-byte worst case. Only assigned touch GPIO roles use the
+existing `cfg` slots; each assigned role uses a five-byte slot, up to
+15 bytes already reserved in the fixed-size blob. Its serialized size does not
+grow, and unused IRQ creates no assignment. Backup/restore continues to
+use `/supla/tftConfig` and `/supla/cfg`. No touch RAM or configuration is added
+on ESP8266. SPI wiring, calibration accuracy and touch behavior require a device
+test; host tests do not replace those checks. The added runtime state
+is estimated at approximately 72 bytes per TFT instance on ESP32, plus temporary
+sample arrays of 30 bytes on the stack; firmware Flash growth is not measured.
 
 ### ESP32-2432S028 / CYD2USB: GPIO examples
 

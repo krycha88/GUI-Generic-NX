@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.23"
+version: "26.10.25.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -340,6 +340,18 @@ ANALOG:
       desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
       alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
+  SUPLA_TFT_ILI9341:
+    name: Wyświetlacz TFT ILI9341 — SPI
+    desc: 'Wyświetlacz ILI9341 przez SPI na ESP32 z opcjonalnym dotykiem XPT2046. W GPIO Parameters przypisz magistralę SPI i piny TFT, a strony, orientację i układ skonfiguruj w sekcji TFT. Dotyk jest domyślnie wyłączony; włącz go przez Enable touch, przypisz SPI MISO i osobny Touch CS, opcjonalnie Touch IRQ. Swipe zmienia strony, dotknięcie tylko identyfikuje kafelek. Nie wymaga OLED.'
+    defOn: false
+    test: true
+    alertOn: 'Pod??czenie TFT ILI9341 + XPT2046 (ESP32):<br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL opcjonalnie.<br>Dotyk: wsp?lne SCK/MOSI, SPI MISO, osobny Touch CS; Touch IRQ opcjonalny.<br>Przypisz sygna?y w GPIO Parameters. TFT CS i Touch CS to r??ne piny.'
+    soc:
+      exclude: [esp8266, esp8285]
+    en:
+      name: TFT ILI9341 display — SPI
+      desc: 'ILI9341 display over SPI on ESP32 with optional XPT2046 touch. Assign SPI and TFT pins in GPIO Parameters, then configure pages, orientation and layout in the TFT section. Touch is disabled by default; select Enable touch, assign SPI MISO and a separate Touch CS, and optionally Touch IRQ. Swipes navigate pages; taps only identify tiles. Does not require OLED.'
+      alertOn: 'ILI9341 TFT + XPT2046 wiring (ESP32):<br>TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL optional.<br>Touch: shared SCK/MOSI, SPI MISO, separate Touch CS; Touch IRQ optional.<br>Assign signals in GPIO Parameters. TFT CS and Touch CS are different pins.'
   SUPLA_VL53L0X:
     name: VL53L0X — odległość i poziom zbiornika
     desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'
