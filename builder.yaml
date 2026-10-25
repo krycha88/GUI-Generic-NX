@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.25.2"
+version: "26.10.25.3"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -345,7 +345,7 @@ OTHER:
     desc: 'Wyświetlacz ILI9341 przez SPI na ESP32 z opcjonalnym dotykiem XPT2046. W GPIO Parameters przypisz magistralę SPI i piny TFT, a strony, orientację i układ skonfiguruj w sekcji TFT. Dotyk jest domyślnie wyłączony; włącz go przez Enable touch, przypisz SPI MISO i osobny Touch CS, opcjonalnie Touch IRQ. Swipe zmienia strony, dotknięcie tylko identyfikuje kafelek. Nie wymaga OLED.'
     defOn: false
     test: true
-    alertOn: 'Pod??czenie TFT ILI9341 + XPT2046 (ESP32):<br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL opcjonalnie.<br>Dotyk: wsp?lne SCK/MOSI, SPI MISO, osobny Touch CS; Touch IRQ opcjonalny.<br>Przypisz sygna?y w GPIO Parameters. TFT CS i Touch CS to r??ne piny.'
+    alertOn: 'Podłczenie TFT ILI9341 + XPT2046 (ESP32):<br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL opcjonalnie.<br>Dotyk: wspólne SCK/MOSI, SPI MISO, osobny Touch CS; Touch IRQ opcjonalny.<br>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS to różne piny.'
     soc:
       exclude: [esp8266, esp8285]
     en:
