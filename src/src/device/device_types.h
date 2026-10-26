@@ -275,6 +275,9 @@ struct GpioFunction {
 
 constexpr uint8_t MAX_CONTROL_GROUPS = 64;
 #ifdef SUPLA_IO_EXPANDER
+constexpr uint8_t EXPANDER_OUTPUT_END = 32;
+constexpr uint8_t EXPANDER_INPUT_END = 64;
+constexpr uint8_t EXPANDER_SENSOR_FIRST = 74;
 constexpr uint8_t EXPANDER_HVAC_FIRST = 120;
 constexpr uint8_t EXPANDER_PWM_FIRST = 124;
 #endif

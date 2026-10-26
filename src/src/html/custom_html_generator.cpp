@@ -8,6 +8,9 @@
 #include "settings_pages.h"
 #include "gpio_parameter.h"
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_IO_EXPANDER
+#include "../io_expander/io_expander.h"
+#endif
 #include <supla/channels/channel.h>
 #include <math.h>
 #include <cstring>
@@ -214,7 +217,7 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
 
 void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<table><tbody>"));
-  for (auto channel = Channel::Begin(); channel; channel = channel->next()) {
+  const auto sendChannel = [sender](Channel *channel) {
     auto row = sender->tag("tr");
     row.close();
     char label[40];
@@ -297,6 +300,38 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
         default: sendReadingText(sender, PSTR(S_UNSUPPORTED_CHANNEL_TYPE)); break;
       }
     });
+  };
+#ifdef SUPLA_IO_EXPANDER
+  if (IoExpander::hasDevices()) {
+    for (uint8_t order = 0; order < 7; ++order) {
+      for (uint16_t number = 0; number < SUPLA_CHANNELMAXCOUNT; ++number) {
+        auto channel = Channel::GetByChannelNumber(number);
+        if (!channel) continue;
+        uint8_t channelOrder = 6;
+        const auto function = channel->getDefaultFunction();
+        if (function == SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER ||
+            function == SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND ||
+            function == SUPLA_CHANNELFNC_ROLLER_GARAGE_DOOR) channelOrder = 1;
+        else {
+          switch (channel->getChannelType()) {
+            case SUPLA_CHANNELTYPE_RELAY: channelOrder = 0; break;
+            case SUPLA_CHANNELTYPE_DIMMER:
+            case SUPLA_CHANNELTYPE_RGBLEDCONTROLLER:
+            case SUPLA_CHANNELTYPE_DIMMERANDRGBLED: channelOrder = 2; break;
+            case SUPLA_CHANNELTYPE_HVAC: channelOrder = 3; break;
+            case SUPLA_CHANNELTYPE_ACTIONTRIGGER: channelOrder = 4; break;
+            case SUPLA_CHANNELTYPE_BINARYSENSOR: channelOrder = 5; break;
+            default: break;
+          }
+        }
+        if (channelOrder == order) sendChannel(channel);
+      }
+    }
+  } else
+#endif
+  {
+    for (auto channel = Channel::Begin(); channel; channel = channel->next())
+      sendChannel(channel);
   }
   Supla::sendFlash(sender, PSTR("</tbody></table>"));
 }

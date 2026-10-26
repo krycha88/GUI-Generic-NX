@@ -1730,6 +1730,9 @@
 #ifndef S_EXP_ERR_SAVE
 #define S_EXP_ERR_SAVE "Could not save expander configuration"
 #endif
+#ifndef S_EXP_ERR_TOO_MANY_CHANGES
+#define S_EXP_ERR_TOO_MANY_CHANGES "Too many changes. Save fewer pins at a time. No changes have been saved."
+#endif
 #ifndef S_EJ_INVALID
 #define S_EJ_INVALID "Invalid expander JSON"
 #endif

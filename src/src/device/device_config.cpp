@@ -335,6 +335,22 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
                               uint8_t excluded, uint8_t secondExcluded) {
   if (!width || !rangeEnd(base) || base < BASE_ELECTRICITY_METER || base >= BASE_RGBW)
     return 0xFF;
+#ifdef SUPLA_IO_EXPANDER
+  if (base == BASE_BINARY_SENSOR && width == 1 && Supla::IoExpander::hasDevices())
+    return findFreeExpanderTemplateChannel(base, nullptr);
+  if (base != BASE_BINARY_SENSOR && Supla::IoExpander::hasDevices()) {
+    const bool ds = base == BASE_TEMP && width > 1;
+    const uint8_t primary = freeInRange(ds ? EXPANDER_INPUT_END : EXPANDER_SENSOR_FIRST,
+                                       ds ? EXPANDER_SENSOR_FIRST : SUPLA_CHANNELMAXCOUNT,
+                                       width, excluded, secondExcluded);
+    if (primary != 0xFF) return primary;
+    const uint8_t fallback = freeInRange(0, EXPANDER_INPUT_END, width,
+                                        excluded, secondExcluded);
+    if (fallback != 0xFF || !ds) return fallback;
+    return freeInRange(EXPANDER_SENSOR_FIRST, SUPLA_CHANNELMAXCOUNT, width,
+                       excluded, secondExcluded);
+  }
+#endif
   const uint8_t primary = freeInRange(base, rangeEnd(base), width,
                                       excluded, secondExcluded);
   if (primary != 0xFF) return primary;
@@ -348,44 +364,67 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
 
 uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   if (base == BASE_NONE) return 0xFF;
-  if (base >= BASE_TEMP && base < BASE_RGBW)
+#ifdef SUPLA_IO_EXPANDER
+  if (base == BASE_ELECTRICITY_METER && Supla::IoExpander::hasDevices())
     return findFreeSensorChannel(base);
-  return freeInRange(base, rangeEnd(base), 1);
+#endif
+  const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
+      findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
+  if (primary != 0xFF) return primary;
+#ifdef SUPLA_IO_EXPANDER
+  if (Supla::IoExpander::hasDevices())
+    return findFreeExpanderTemplateChannel(base, nullptr);
+#endif
+  return 0xFF;
 }
 
 #ifdef SUPLA_IO_EXPANDER
 uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved) {
-  if (!reserved || !rangeEnd(base)) return 0xFF;
-  const bool hvac = base == BASE_THERMOSTAT;
-  const uint16_t first = hvac ? EXPANDER_HVAC_FIRST : base;
-  const uint16_t end = hvac ? EXPANDER_PWM_FIRST : rangeEnd(base);
+  uint16_t end = 0;
+  switch (base) {
+    case BASE_RELAY:
+    case BASE_ROLLER_SHUTTER:
+    case BASE_RGBW:
+    case BASE_THERMOSTAT:
+      end = EXPANDER_OUTPUT_END;
+      break;
+    case BASE_BUTTON:
+    case BASE_BINARY_SENSOR:
+      end = EXPANDER_INPUT_END;
+      break;
+    default: return 0xFF;
+  }
+  const uint16_t first = Supla::IoExpander::firstUnusedChannel(base);
   const auto available = [&](uint16_t channel) -> bool {
-    return (hvac || channel < EXPANDER_HVAC_FIRST || channel >= EXPANDER_PWM_FIRST) &&
-        !(reserved[channel / 8] & (1u << (channel % 8))) &&
+    return (!reserved || !(reserved[channel / 8] & (1u << (channel % 8)))) &&
         isSuplaChannelRangeAvailable(channel, 1);
   };
   for (uint16_t channel = first; channel < end; ++channel)
     if (available(channel)) return channel;
-  if (hvac) return 0xFF;
-  uint8_t best = 0xFF;
-  uint16_t shortest = SUPLA_CHANNELMAXCOUNT + 1;
-  uint16_t length = 0;
-  for (uint16_t candidate = 0; candidate <= SUPLA_CHANNELMAXCOUNT; ++candidate) {
-    if (candidate < SUPLA_CHANNELMAXCOUNT && available(candidate)) {
-      ++length;
-    } else {
-      if (length && length < shortest) {
-        shortest = length;
-        best = candidate - 1;
-      }
-      length = 0;
-    }
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    if (channel >= EXPANDER_INPUT_END && channel < EXPANDER_SENSOR_FIRST) continue;
+    if (channel < Supla::IoExpander::firstUnusedChannel(
+                      channel < EXPANDER_OUTPUT_END ? BASE_RELAY : BASE_BUTTON)) continue;
+    if (available(channel)) return channel;
   }
-  return best;
+  return 0xFF;
 }
 #endif
 
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
+#ifdef SUPLA_IO_EXPANDER
+  if (base >= BASE_ELECTRICITY_METER && base < BASE_RGBW &&
+      Supla::IoExpander::hasDevices()) {
+    if (group) {
+      for (uint8_t i = 0; i < config.channelCount; ++i) {
+        const auto function = getFunctionByType(config.channels[i].type);
+        if (function.name && function.base == base && config.channels[i].group == group)
+          return config.channels[i].suplaChannelNumber;
+      }
+    }
+    return findFreeSensorChannel(base);
+  }
+#endif
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
 

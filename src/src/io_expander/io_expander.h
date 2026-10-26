@@ -76,7 +76,7 @@ constexpr uint8_t FLAG_INVERTED = 0x01;
 constexpr uint8_t MAX_DEVICES = 5;
 constexpr uint8_t MAX_PINS = 68;
 
-constexpr size_t CONFIG_BUFFER_SIZE = 3 + MAX_DEVICES * sizeof(DeviceConfig) + MAX_PINS * sizeof(PinConfig);
+constexpr size_t CONFIG_BUFFER_SIZE = 5 + MAX_DEVICES * sizeof(DeviceConfig) + MAX_PINS * sizeof(PinConfig);
 static_assert(sizeof(DeviceConfig) == 4 && sizeof(PinConfig) == 6, "Expander blob record size changed");
 static_assert(MAX_DEVICES < 255 && MAX_PINS < 255, "Expander counts must fit uint8_t loops");
 
@@ -89,6 +89,8 @@ const char *configuredDeviceName(uint8_t address, uint8_t bus = 0);
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);
+bool hasDevices();
+uint8_t firstUnusedChannel(SuplaBase base);
 uint8_t *getOutputFlags(uint8_t channel);
 bool saveOutputParameters();
 void setup();
@@ -118,6 +120,8 @@ class Parameter : public Supla::CustomHtmlElement {
 
  private:
   std::unique_ptr<uint8_t[]> previous;
+  uint8_t previousOutputChannel = 0;
+  uint8_t previousInputChannel = EXPANDER_OUTPUT_END;
   bool changed = false;
   bool invalid = false;
   const char *invalidReason = nullptr;

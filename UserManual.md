@@ -1227,6 +1227,94 @@ button functions so the direction remains explicit.
 Only configured expanders and pins are stored. Expander addresses and SUPLA
 channel numbers must be unique.
 
+Expanders prefer the following channel ranges. When the preferred range is full,
+allocation searches other ranges in ascending order, skipping occupied and retired
+numbers. Channels 64-73 remain reserved for DS buses and are not borrowed by
+expander outputs or inputs.
+
+| Function | Preferred channel numbers | Primary capacity |
+| --- | --- | --- |
+| Relay / roller shutter / RGB / CCT / dimmer / HVAC | 0-31 | 32 shared |
+| Button / action trigger / binary sensor | 32-63 | 32 shared |
+| DS18B20 bus reservation (new assignments with expanders configured) | 64-73 | 10 |
+| Other sensors (new assignments with expanders configured) | 74-127 | 54 shared |
+
+Buttons and binary sensors use one input pool, matching the configurable
+function of each physical input. There are no separate per-type limits or
+spare ranges. The primary pool holds 32 input channels, with additional channels
+borrowed from free ranges when needed, within the existing limit of 68 configured
+expander pins in total, including outputs. Occupied GPIO and I2C channel numbers
+are skipped. Unused pins create no configuration entries.
+
+Panel MINUS, PLUS and OK roles must be unique across GPIO and expander buttons.
+The complete form is validated before saving; a duplicate role rejects the
+expander changes instead of writing a partially processed configuration.
+
+Relays, roller shutters, lighting groups and HVAC share the output pool. Each
+relay, roller shutter, RGB/CCT/dimmer group or HVAC uses one SUPLA channel. HVAC
+retains its shared limit of 2 thermostats on ESP8266 / 4 on ESP32. A roller shutter
+uses two physical outputs and a lighting group uses the outputs of its colors;
+these outputs are not also configured as relays. Mixing these functions does
+not reserve a separate channel pool for each output type.
+
+Existing channel numbers remain stable when adding or removing pins. A new
+channel uses the next never-used available number in its preferred pool, then
+borrows a free number from another range if needed;
+deleting a channel or changing its type does not release its old number. For
+example, changing a button to a binary sensor allocates a new input number.
+Other features' occupied numbers are skipped. Numbers below each pool's cursor
+remain reserved, including any skipped numbers. New assignments take
+effect after restarting the device. Loading existing configuration does not
+renumber its channels.
+
+The GUI groups channel readings by type: relays, roller shutters, RGB/CCT/dimmer
+groups, HVAC, buttons, binary sensors and other channels. Within each group it
+displays channel numbers in ascending order. Display grouping does not change
+SUPLA channel numbers or the ordering in Cloud or mobile clients.
+
+Reservation history uses up to two optional bytes in version 4 of the existing
+`ioExpanders` blob (maximum 433 bytes; no new configuration keys). Only the
+cursors of numeric ranges that have been used are stored, with one byte for
+0-31 and one for 32-127, including channels borrowed from another pool.
+Versions 1-3 remain readable without changing their channel numbers.
+The cursors also account for legacy channel numbers already present in each
+numeric range. For example, a legacy channel 127 makes the input cursor 128,
+so further expander channels can only use never-used numbers below 32.
+The JSON fields `EXPANDER_NEXT_OUTPUT` and `EXPANDER_NEXT_INPUT` preserve both cursors
+during template export and import, including when all expanders have been
+removed. Native backup and restore preserve the same blob. A full preferred
+pool allows borrowing from other ranges; an allocation error occurs only when
+no eligible number remains. Deleted and skipped numbers below the cursors
+are not reused. Reclaiming these numbers requires
+clearing the configuration and reconciling the device in SUPLA Cloud; an
+ordinary save, restart or template import does not reset reservation history.
+Valid reservation history is retained even when active expander settings fail
+startup validation. Unreadable or malformed existing configuration blocks new
+channel allocation until the configuration is recovered or cleared.
+
+Local GPIO retains its existing primary ranges, except that with configured
+expanders, new local binary sensors share the input pool 32-63 to avoid the DS
+reservation 64-73. Existing assignments are preserved. With configured expanders,
+an exhausted local GPIO range also falls back to other free ranges. For example,
+32 expander relays can occupy 0-31 and the next local relay can use 32 if free.
+Without configured expanders, the existing GPIO and sensor allocation rules
+remain unchanged, including 43-52 for DS sensors. Virtual relays are unchanged.
+With at least one
+configured expander, new DS bus assignments reserve 64-73; other new sensor
+assignments use 74-127, including temperature sensors with a single channel,
+humidity, pressure, meters and general purpose measurements. When a preferred
+sensor range is full, a free range can be borrowed as well. A DS bus requires
+10 consecutive free numbers; other sensors do not borrow its 64-73 reservation.
+Existing sensor numbers are preserved; adding an expander does not migrate them.
+When importing GPIO and expanders together, new sensor assignments use the
+imported expander layout even if no expander was configured before the import.
+All features share the same SUPLA channel namespace. Numbers occupied by GPIO,
+sensors, virtual relays or Zigbee are skipped, so the capacities above assume
+the range is otherwise free; occupied numbers can create gaps and reduce the
+available expander capacity. Unused channel numbers do not create configuration
+entries. Existing channel assignments are not migrated; reconfigure expanders
+to use this layout.
+
 `SUPLA_PZEM` enables PZEM-004T v3 meters. Select matching PZEM TX/RX 1F
 functions for a single-phase meter, or matching PZEM TX/RX 3F functions for
 three meters on one RX/TX pair. Set the three meter addresses to 0x01,

@@ -611,6 +611,7 @@
 #define S_EXP_ERR_IN_USE                "Adres, pin, grupa lub kanał SUPLA są już zajęte"
 #define S_EXP_SAVED                     "Konfiguracja ekspanderów zapisana. Wymagany restart."
 #define S_EXP_ERR_SAVE                  "Nie udało się zapisać konfiguracji ekspanderów"
+#define S_EXP_ERR_TOO_MANY_CHANGES      "Za dużo zmian. Zapisz mniej pinów naraz. Nie zapisano żadnych zmian."
 #define S_EJ_INVALID                    "Nieprawidłowy JSON ekspanderów"
 #define S_EJ_ADC                        "Nieprawidłowe ustawienia ADC"
 #define S_EJ_SYNTAX                     "Nieprawidłowa składnia JSON ekspanderów"
