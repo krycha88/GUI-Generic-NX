@@ -486,7 +486,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF
 #ifdef SUPLA_CSE7761
             || ((channelBase(oldType) == CHANNEL_CSE7761_RX ||
-                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX) &&
+                 channelBase(oldType) == CHANNEL_CSE7761_RX_DUAL_R3 ||
+                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX ||
+                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX_DUAL_R3) &&
                 getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
 #endif
         ) {

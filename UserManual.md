@@ -1421,6 +1421,16 @@ RX reserves two consecutive SUPLA channels for inputs A and B; TX reserves no
 channel. Both meters share the voltage reading and have independent current,
 signed active power, forward energy and reverse energy. No relay is required.
 Tasmota GPIO codes 7296 (TX) and 7328 (RX) import/export symmetrically.
+With `SUPLA_CSE7761`, select `CSE7761 RX - Sonoff Dual R3` for the Dual R3:
+both inputs use absolute active power before publishing and energy integration.
+The regular CSE7761 RX retains signed power. TX is shared by both variants;
+only one RX/TX pair is allowed. Save the GPIO settings and restart the device.
+The Dual R3 variant reserves the same two channels and uses project template
+code 60009 for symmetrical export/import; it is not a standard Tasmota code.
+Standard Tasmota RX code 7328 still imports as regular signed CSE7761 RX.
+No additional persistent keys or configuration bytes are required: the mode
+uses the existing GPIO channel type. Previously accumulated energy counters
+are not changed.
 
 The GPIO integration supports one IC at 38400 baud, 8E1. ESP8266/ESP8285 uses
 the core's EspSoftwareSerial on the configured free GPIOs, for example RX12

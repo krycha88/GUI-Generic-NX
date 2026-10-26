@@ -137,6 +137,7 @@ enum ChannelType : uint8_t
   CHANNEL_TOUCH_CS,
   CHANNEL_TOUCH_IRQ,
 #endif
+  CHANNEL_CSE7761_RX_DUAL_R3 = 55,
 };
 
 #ifdef SUPLA_ADC

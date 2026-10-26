@@ -196,5 +196,6 @@ enum FunctionNew
   SuplaSpiMiso = 60006,
   SuplaTouchCs,
   SuplaTouchIrq,
+  SuplaCse7761RxDualR3 = 60009,
   NewUsers = 1
 };

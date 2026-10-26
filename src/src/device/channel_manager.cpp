@@ -706,7 +706,7 @@ void ChannelManager::initCse7761() {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
     const auto type = channelBase(c.type);
-    if (type == CHANNEL_CSE7761_RX) {
+    if (type == CHANNEL_CSE7761_RX || type == CHANNEL_CSE7761_RX_DUAL_R3) {
       if (rx) conflict = true;
       rx = &c;
     } else if (type == CHANNEL_CSE7761_TX) {
@@ -736,7 +736,8 @@ void ChannelManager::initCse7761() {
   auto *inputB = new Supla::Sensor::CSE7761Meter;
   inputA->getChannel()->setChannelNumber(first);
   inputB->getChannel()->setChannelNumber(first + 1);
-  new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+  auto *monitor = new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+  monitor->setConsumptionOnly(channelBase(rx->type) == CHANNEL_CSE7761_RX_DUAL_R3);
 }
 #endif
 

@@ -36,6 +36,7 @@ class CSE_7761 : public Supla::Element {
   void iterateAlways() override;
   bool setInputScaling(uint8_t input, double currentScale, double powerScale);
   bool setVoltageScaling(double scale);
+  void setConsumptionOnly(bool enabled) { consumptionOnly = enabled; }
   bool isReady() const { return step >= 18; }
 
  private:
@@ -64,6 +65,7 @@ class CSE_7761 : public Supla::Element {
   bool pending = false;
   bool errorLogged = false;
   bool verifyWrite = false;
+  bool consumptionOnly = false;
 };
 
 }  // namespace Sensor
