@@ -1,5 +1,29 @@
 # Lista zmian
 
+## NX26.10.26.1
+
+<!-- codex-changelog: 0c9015363700d1337b5d3ef9bc96ea1ae5fc92c5..b02e2b1204f3f9b22cbfc4998826f4a94041fdf6 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD. Lokalne przygotowanie wydania obejmuje wyłącznie BUILD_VERSION NX26.10.26.1 i ten wpis; zmiany te nie są zawarte w hashu końcowym. Pominięto zmiany AGENTS.md, builder.yaml i wcześniej opisane przygotowanie NX26.10.25.1. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano automatyczne wykrywanie magistrali i obsługiwanych adresów czujników I2C oraz OLED. Wykrywanie sprawdza najpierw I2C 1, następnie I2C 2 przy włączonym `SUPLA_SECOND_I2C`. BME280, BMP280 i BMP180 są rozpoznawane dodatkowo przez identyfikator układu.
+- Sonoff Dual R3 (`SUPLA_CSE7761`): dodano osobną funkcję GPIO „CSE7761 RX - Sonoff Dual R3”, która wykorzystuje wartość bezwzględną mocy obu wejść do odczytów i naliczania energii pobranej. Zwykły tryb CSE7761 zachowuje znak mocy. Nowy wariant jest obsługiwany w eksporcie i imporcie szablonów.
+
+### Poprawki
+
+- Ekspandery: formularz przesyła zmienione ustawienia pinów i ostrzega przed przekroczeniem limitu liczby parametrów. Przydział kanałów wyjściowych odbywa się po odczytaniu ustawień funkcji i grup.
+- Ekspandery: wprowadzono wspólne pule numerów dla wyjść i wejść oraz zapisywanie historii przydzielonych numerów, uwzględnianej również w eksporcie i imporcie szablonów. Zmiana funkcji w obrębie kategorii wyjść albo wejść zachowuje numer kanału.
+- Poprawiono walidację powtarzających się ról przycisków panelu wyświetlacza w konfiguracji ekspanderów.
+- Sterowniki czujników I2C korzystają z wybranej magistrali, również przy ponownej inicjalizacji. OLED obsługuje wykryty adres 0x3C lub 0x3D, a BH1750 adres 0x23 lub 0x5C.
+- Strona czujników I2C i diagnostyka pokazują wykrytą magistralę oraz adres urządzenia. Odczyty kanałów przy skonfigurowanych ekspanderach są uporządkowane według kategorii i numerów; ograniczono liczbę przeszukiwań listy kanałów podczas generowania strony.
+
+### Konfiguracja
+
+- Ekspandery: dodano wspólne filtry używanych i nieużywanych pinów oraz sortowanie rosnąco według grupy urządzenia. Oznaczenia pinów zawierają numer ekspandera.
+- Zastąpiono ręczny wybór magistrali OLED automatycznym wykrywaniem. W domyślnej konfiguracji kompilacji włączono `SUPLA_OLED`.
+- Przy skonfigurowanych ekspanderach nowe przydziały magistrali DS18B20 preferują zakres 64–73, a pozostałych czujników 74–127; przy braku miejsca wykorzystywane są dostępne zakresy zastępcze.
+
 ## NX26.10.25.1
 
 <!-- codex-changelog: 3df55676e264c15309071670c3a78442d3cdd572..0c9015363700d1337b5d3ef9bc96ea1ae5fc92c5 -->
