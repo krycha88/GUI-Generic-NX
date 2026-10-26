@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.10.26.2
+
+<!-- codex-changelog: b02e2b1204f3f9b22cbfc4998826f4a94041fdf6..edf03903baefba56083ecc87ce88ec008ac98594 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD. Lokalne przygotowanie wydania obejmuje wyłącznie BUILD_VERSION NX26.10.26.2 i ten wpis; zmiany te nie są zawarte w hashu końcowym. Pominięto zmiany builder.yaml i wcześniej opisane przygotowanie NX26.10.26.1. Opis zweryfikowano na podstawie różnic kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę czujników temperatury i wilgotności SHT30, SHT31 i SHT35 (`SUPLA_SHT3X`) jako jednego kanału SUPLA. Automatyczne wykrywanie sprawdza adresy `0x44` i `0x45` najpierw na I2C 1, następnie na I2C 2 przy włączonym `SUPLA_SECOND_I2C`; odpowiedź statusu jest weryfikowana przez CRC. Temperatura i wilgotność są dostępne również na stronie głównej.
+- Odczyty SHT3x sprawdzają CRC obu pomiarów. Po czterech kolejnych błędach kanał zgłasza niedostępność, a sterownik ponawia inicjalizację na tej samej magistrali i pod tym samym adresem.
+
 ## NX26.10.26.1
 
 <!-- codex-changelog: 0c9015363700d1337b5d3ef9bc96ea1ae5fc92c5..b02e2b1204f3f9b22cbfc4998826f4a94041fdf6 -->
