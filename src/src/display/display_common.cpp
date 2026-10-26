@@ -367,16 +367,6 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     });
   });
 
-#if defined(SUPLA_OLED) && defined(SUPLA_SECOND_I2C)
-  if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
-    labeledFieldP(sender, "oled_i2c_bus", PSTR(S_I2C_BUS), [&]() {
-      sender->selectInput("oled_i2c_bus", "oled_i2c_bus", [&]() {
-        sender->selectOption(0, "I2C 1", !(oledConfig.channelView & OLED_BUS_2));
-        sender->selectOption(1, "I2C 2", oledConfig.channelView & OLED_BUS_2);
-      });
-    });
-  }
-#endif
 
   const char* buttonKeys[] = {"oled_panel_minus", "oled_panel_plus", "oled_panel_ok"};
   const char* buttonLabels[] = {S_DISPLAY " " S_PANEL_MINUS, S_DISPLAY " " S_PANEL_PLUS, S_DISPLAY " Menu / OK"};
@@ -513,20 +503,6 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     return setButtonFunctionByChannel(number, BUTTON_FUNCTION_PANEL_MINUS + role);
   }
 
-#if defined(SUPLA_OLED) && defined(SUPLA_SECOND_I2C)
-  if (strcmp(key, "oled_i2c_bus") == 0) {
-    if (strcmp(value, "0") != 0 && strcmp(value, "1") != 0) return false;
-    const uint8_t group = value[0] == '1' ? 2 : 1;
-    if (getChannelGpio(CHANNEL_I2C_SDA, group) == 255 ||
-        getChannelGpio(CHANNEL_I2C_SCL, group) == 255) {
-      return false;
-    }
-    oledConfig.channelView = (oledConfig.channelView & ~OLED_BUS_2) |
-                            (group == 2 ? OLED_BUS_2 : 0);
-    saveOLEDConfig();
-    return true;
-  }
-#endif
 
 #ifdef SUPLA_OLED
   if (strcmp(key, "oled_channel_view") == 0) {

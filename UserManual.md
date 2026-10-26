@@ -102,10 +102,26 @@ Only buses with configured SDA/SCL pins are scanned. I2C 2 uses `Wire1`
 and is initialized from its existing GPIO assignments if needed.
 Normal processing continues between probes; each transaction uses SUPLA's
 existing timer access mutex. JavaScript is required. Results and their count
-exist only in the browser; configured sensors on I2C 1 and expanders on the
+exist only in the browser; detected configured sensors and expanders on the
 scanned bus supply names,
 otherwise **Unknown** is shown. Bus errors stop the scan and display an error.
 No GPIO assignments, persistent configuration or periodic scanning is changed.
+
+Enabled I2C sensors (BME280, BMP280, BMP180, AHT10, BH1750, INA219 and
+VL53L0X and OLED, each under its existing `SUPLA_*` flag) select their bus at startup.
+The first matching device on configured I2C 1 is preferred, followed by I2C 2
+when `SUPLA_SECOND_I2C` is enabled. BME280/BMP280 check chip IDs at `0x76`
+and `0x77`; BMP180 checks its chip ID at `0x77`. BH1750 also accepts `0x5C`.
+Other sensors use their listed address; an address acknowledgement alone does
+not identify their model, so enable only the matching sensor type.
+**I2C Sensors** shows the detected address, bus and SUPLA channel (`[53]`
+means channel 53). An enabled sensor without a detected location is marked
+**Unknown**. Restart after moving a sensor. One device per configured sensor
+type is supported. OLED automatically checks `0x3C` and `0x3D`; manual bus
+selection is removed and its previously stored value is ignored. The display
+controller type (SSD1306/SH1106) still needs to be selected manually.
+Detection uses RAM only (two bytes per supported list entry), adds no
+persistent keys or serialized configuration and does not reserve unused slots.
 
 Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
@@ -162,13 +178,12 @@ checks the selected patches and refuses incompatible library states.
 Firmware already running on the device changes only after rebuilding and
 uploading the restored version; no configuration format migration is needed.
 
-With `SUPLA_OLED` and `SUPLA_SECOND_I2C`, **OLED > OLED General > I2C bus**
-selects I2C 1 (default) or I2C 2. Configure that bus's SDA/SCL in GPIO Functions,
-save OLED settings, wait one second and restart. For boneIO v0.6, select
-I2C 2 with SDA GPIO17 and SCL GPIO33, and SH1106 1.3 display type.
-The selected bus works independently of whether I2C 1 is configured.
-The bus selection uses bit 1 of the existing channel-view byte; the overview
-setting uses bit 0. The existing OLED blob stores this selection without another key or migration.
+With `SUPLA_OLED`, the OLED bus and address are detected at startup.
+Configure SDA/SCL in GPIO Functions and restart. With `SUPLA_SECOND_I2C`,
+OLED can also use I2C 2 independently of whether I2C 1 is configured.
+For boneIO v0.6, configure I2C 2 with SDA GPIO17 and SCL GPIO33 and select
+the SH1106 1.3 display type. No manual bus selection is needed.
+The existing OLED blob format is preserved; its legacy bus-selection bit is ignored.
 The existing `/supla/oledConfig` backup/restore path remains unchanged.
 
 **OLED General** provides **OLED Minus**, **OLED Plus** and **OLED Menu / OK**

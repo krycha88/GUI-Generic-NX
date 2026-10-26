@@ -14,8 +14,9 @@ namespace Supla {
 namespace Sensor {
 class Vl53l0x : public GeneralPurposeMeasurement {
  public:
-  Vl53l0x()
+  explicit Vl53l0x(TwoWire *wire = &Wire)
       : GeneralPurposeMeasurement(nullptr, false), settings(::Vl53l0x::getSettings()) {
+    device.setBus(wire);
     setDefaultUnitAfterValue(settings.mode ? "%" : "cm");
     setDefaultValuePrecision(2);
     setDefaultRefreshIntervalMs(settings.intervalMs);

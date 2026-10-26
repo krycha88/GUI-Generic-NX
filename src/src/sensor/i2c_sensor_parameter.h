@@ -17,10 +17,19 @@ struct I2CSensorDesc {
   const char *label;
   SuplaBase base;
   SuplaBase secondaryBase;
+  uint8_t alternateAddress;
+  uint8_t chipIdD0;
 };
 
 extern const I2CSensorDesc i2cSensorList[];
 extern const uint8_t i2cSensorListCount;
+
+struct I2CSensorLocation {
+  uint8_t bus;
+  uint8_t address;
+};
+I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc);
+I2CSensorLocation getI2CSensorLocation(I2CSensorType type);
 
 // ======================================================================
 //   KLASA HTML PARAMETER (BEZ ZMIAN W INTERFEJSIE)

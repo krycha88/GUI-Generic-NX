@@ -5,6 +5,7 @@
 #include "oled.h"
 #include "../language/language.h"
 #include "../device/storage.h"
+#include "../sensor/i2c_sensor_parameter.h"
 #include "../io_expander/io_expander.h"
 
 #ifdef ARDUINO_ARCH_ESP8266
@@ -764,10 +765,12 @@ void SuplaOled::onInit() {
   SUPLA_LOG_DEBUG("Using SCL pin: %d", scl);
 
   // Wybór magistrali I2C
+  const auto location = getI2CSensorLocation(I2C_OLED);
+  if (!location.bus) return;
   HW_I2C i2cBus = I2C_ONE;
   long i2cFrequency = 700000;
 #ifdef SUPLA_SECOND_I2C
-  if (oledConfig.channelView & OLED_BUS_2) {
+  if (location.bus == 2) {
     i2cBus = I2C_TWO;
     i2cFrequency = 100000;
   }
@@ -775,15 +778,15 @@ void SuplaOled::onInit() {
 
   switch (oledConfig.type) {
     case OLED_SSD1306_0_96:
-      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus, i2cFrequency);
+      display = new SSD1306Wire(location.address, sda, scl, GEOMETRY_128_64, i2cBus, i2cFrequency);
       oledType = OLED_SSD1306_0_96;
       break;
     case OLED_SH1106_1_3:
-      display = new SH1106Wire(0x3c, sda, scl, GEOMETRY_128_64, i2cBus, i2cFrequency);
+      display = new SH1106Wire(location.address, sda, scl, GEOMETRY_128_64, i2cBus, i2cFrequency);
       oledType = OLED_SH1106_1_3;
       break;
     case OLED_SSD1306_0_66:
-      display = new SSD1306Wire(0x3c, sda, scl, GEOMETRY_64_48, i2cBus, i2cFrequency);
+      display = new SSD1306Wire(location.address, sda, scl, GEOMETRY_64_48, i2cBus, i2cFrequency);
       oledType = OLED_SSD1306_0_66;
       break;
     default:
