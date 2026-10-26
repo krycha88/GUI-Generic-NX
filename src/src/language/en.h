@@ -1670,8 +1670,14 @@
 #ifndef S_SHOW_UNUSED
 #define S_SHOW_UNUSED "Show unused pins"
 #endif
+#ifndef S_SHOW_USED
+#define S_SHOW_USED "Show used pins"
+#endif
 #ifndef S_SHOW_ONLY_UNUSED
 #define S_SHOW_ONLY_UNUSED "Show only unused pins"
+#endif
+#ifndef S_SORT_BY_DEVICE_GROUP
+#define S_SORT_BY_DEVICE_GROUP "Sort by device group ascending"
 #endif
 #ifndef S_DEVICE_GROUP
 #define S_DEVICE_GROUP "Device group"

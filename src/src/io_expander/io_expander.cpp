@@ -270,6 +270,12 @@ bool isOutputFunction(PinFunction function) {
       isRollerFunction(function) || isPwmFunction(function);
 }
 
+bool sameChannelCategory(PinFunction a, PinFunction b) {
+  return (isOutputFunction(a) && isOutputFunction(b)) ||
+      ((a == PIN_BUTTON || a == PIN_BINARY_SENSOR) &&
+       (b == PIN_BUTTON || b == PIN_BINARY_SENSOR));
+}
+
 SuplaBase baseForFunction(PinFunction function) {
 #ifdef SUPLA_HVAC
   if (function == PIN_HVAC) return BASE_THERMOSTAT;
@@ -1057,28 +1063,42 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
   devicesBox.end();
 
   sender->tag("style").body(
-      ".expander-pins:not(.show-unused):not(.only-unused) .unused-pin{display:none}"
-      ".expander-pins.only-unused .expander-pin:not(.unused-pin){display:none}");
+      "#expander-config.hide-unused .unused-pin{display:none}"
+      "#expander-config.hide-used .expander-pin:not(.unused-pin){display:none}");
+  sender->tag("label").body([&]() {
+    sender->voidTag("input").attr("type", "checkbox").attr("checked", "checked")
+        .attr("onchange", "this.form.classList.toggle('hide-used',!this.checked)");
+    Supla::sendFlash(sender, PSTR(" " S_SHOW_USED));
+  });
+  sender->tag("label").body([&]() {
+    sender->voidTag("input").attr("type", "checkbox").attr("checked", "checked")
+        .attr("onchange", "this.form.classList.toggle('hide-unused',!this.checked)");
+    Supla::sendFlash(sender, PSTR(" " S_SHOW_UNUSED));
+  });
+  sender->tag("label").body([&]() {
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "expander-sort-group")
+        .attr("onchange", "var f=this.form,sorted=f.querySelector('#expander-sorted-pins'),"
+            "enabled=this.checked,pins=Array.from(f.querySelectorAll('.expander-pin'));"
+            "pins.forEach(function(p,i){if(!p.expanderOrigin){p.expanderOrigin=p.parentNode;p.expanderRank=i;}});"
+            "function group(p){var g=p.querySelector('input[name$=\"_g\"]');"
+            "return g&&!g.disabled&&Number(g.value)>0?Number(g.value):Infinity;}"
+            "pins.sort(function(a,b){return (enabled?(group(a)-group(b)):0)||a.expanderRank-b.expanderRank;})"
+            ".forEach(function(p){(enabled?sorted:p.expanderOrigin).appendChild(p);});"
+            "f.querySelectorAll('details.expander-pins').forEach(function(d){d.hidden=enabled;});"
+            "sorted.hidden=!enabled;");
+    Supla::sendFlash(sender, PSTR(" " S_SORT_BY_DEVICE_GROUP));
+  });
+  sender->tag("div").attr("id", "expander-sorted-pins").attr("class", "box")
+      .attr("hidden", "hidden").body("");
   for (uint8_t slot = 0; slot < MAX_DEVICES; ++slot) {
     const auto *device = findDevice(slot);
     if (!device) continue;
     auto pinsBox = sender->tag("details");
-    pinsBox.attr("class", "box expander-pins show-unused").close();
+    pinsBox.attr("class", "box expander-pins").close();
     char key[16], label[32];
     SUPLA_WEB_SNPRINTF(label, sizeof(label), S_EXPANDER_DEV_FMT, slot + 1,
              deviceName(device->type), device->address);
     sender->tag("summary").attr("style", "cursor:pointer;font-weight:bold").body(label);
-    sender->tag("label").body([&]() {
-      sender->voidTag("input").attr("type", "checkbox")
-          .attr("checked", "checked")
-          .attr("onchange", "this.closest('details').classList.toggle('show-unused',this.checked)");
-      Supla::sendFlash(sender, PSTR(" " S_SHOW_UNUSED));
-    });
-    sender->tag("label").body([&]() {
-      sender->voidTag("input").attr("type", "checkbox")
-          .attr("onchange", "this.closest('details').classList.toggle('only-unused',this.checked)");
-      Supla::sendFlash(sender, PSTR(" " S_SHOW_ONLY_UNUSED));
-    });
     const uint8_t count = device->type == DEVICE_PCF8574 ? 8 : 16;
     for (uint8_t pin = 0; pin < count; ++pin) {
       const auto *pinCfg = findPin(slot, pin);
@@ -1086,8 +1106,11 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       pinBox.attr("class", pinCfg ? "expander-pin" : "expander-pin unused-pin")
           .attr("onchange", "if(event.target.name&&event.target.name.endsWith('_f')){"
               "var g=this.querySelector('input[type=number]');"
-              "g.disabled=event.target.value=='0';if(g.disabled)g.value='';}").close();
-      snprintf(label, sizeof(label), "%s P%u", deviceName(device->type), pin);
+              "g.disabled=event.target.value=='0';if(g.disabled)g.value='';}"
+              "if(event.target.name&&/_(f|g)$/.test(event.target.name)){"
+              "var s=document.getElementById('expander-sort-group');"
+              "if(s.checked)s.onchange();}").close();
+      snprintf(label, sizeof(label), "%s #%u P%u", deviceName(device->type), slot + 1, pin);
       sender->tag("h4").body([&]() {
 #if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC)
         char href[48] = {};
@@ -1259,14 +1282,17 @@ bool Parameter::handleResponse(const char *key, const char *value) {
     const auto function = static_cast<PinFunction>(atoi(value));
     if (function != cfg->function) {
       if (isOutputFunction(function)) {
-        if (baseForFunction(function) != baseForFunction(cfg->function)) cfg->suplaChannel = 0xFF;
+        if (!sameChannelCategory(function, cfg->function)) cfg->suplaChannel = 0xFF;
         cfg->flags &= ~CHANNEL_STARTUP_MASK;
         cfg->function = function;
         changed = true;
         return true;
       }
+      const bool keepChannel = sameChannelCategory(function, cfg->function);
+      const uint8_t previousChannel = cfg->suplaChannel;
       cfg->function = PIN_NONE;
-      const uint8_t channel = findFreeExpanderTemplateChannel(baseForFunction(function), nullptr);
+      const uint8_t channel = keepChannel ? previousChannel :
+          findFreeExpanderTemplateChannel(baseForFunction(function), nullptr);
       if (function != PIN_NONE && channel == 0xFF) {
         invalid = true;
         invalidReason = PSTR(S_EXP_ERR_NO_CH);
@@ -1658,7 +1684,8 @@ bool sameGroup(const PinConfig &a, const PinConfig &b) {
 const PinConfig *ownedPin(const ImportConfig &config, const PinConfig &pin) {
   const auto *oldDevice = findDevice(pin.deviceSlot);
   const auto *old = findPin(pin.deviceSlot, pin.pin);
-  if (!oldDevice || !old || pin.function != old->function) return nullptr;
+  if (!oldDevice || !old ||
+      (pin.function != old->function && !sameChannelCategory(pin.function, old->function))) return nullptr;
   for (uint8_t i = 0; i < config.deviceCount; ++i) {
     const auto &device = config.devices[i];
     if (device.slot == pin.deviceSlot && device.type == oldDevice->type &&
