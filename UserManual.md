@@ -8,6 +8,31 @@ See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
 release requirements and outstanding provenance questions.
 
+## SHT3x temperature and humidity
+
+Enable `-D SUPLA_SHT3X` for one SHT30, SHT31 or SHT35. Assign **I2C SDA**
+and **I2C SCL** in **GPIO Functions**, enable **SHT3x** in **I2C Sensors**,
+save and restart. Detection tries `0x44` and `0x45` on I2C 1, then I2C 2
+when `SUPLA_SECOND_I2C` is enabled. A status response with valid CRC confirms
+the SHT3x protocol; individual models in the family are not distinguished.
+The detected bus and address are kept only in RAM; moving a sensor requires
+a restart. One SUPLA temperature and humidity channel is created.
+
+The local SuplaDevice `ThermHygroMeter` wrapper uses nonblocking periodic
+measurements, validates both CRCs and publishes at the standard refresh
+interval. After four failed reads it reports unavailable and retries
+initialization on the same bus and address. A missing sensor on startup
+uses the existing I2C fallback: I2C 1 and `0x44` if that bus is configured;
+other locations require a restart for detection. Disabling `SUPLA_SHT3X`
+removes its driver, detection and UI. No additional library is required.
+Protocol reference: [Sensirion SHT3x driver](https://github.com/Sensirion/embedded-i2c-sht3x).
+
+Storage reuses one existing four-byte I2C record in the `cfg` blob in
+`/supla-dev.cfg`: zero new keys and zero increase in serialized size or
+configuration RAM, for either one sensor or a full I2C configuration.
+ESP8266 configuration capacity and backup/restore paths remain unchanged.
+No separate blob or persistent bus/address fields are needed.
+
 ## AHT10 temperature and humidity
 
 Enable `-D SUPLA_AHT10`; SuplaDevice uses the `Adafruit AHTX0` library.

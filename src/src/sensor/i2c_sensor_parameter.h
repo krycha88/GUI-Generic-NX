@@ -11,6 +11,8 @@
 //   STRUKTURY OPISUJĄCE CZUJNIKI
 // ======================================================================
 #ifdef SUPLA_I2C_SENSOR_UI
+class TwoWire;
+
 struct I2CSensorDesc {
   I2CSensorType type;
   uint8_t address;
@@ -19,6 +21,7 @@ struct I2CSensorDesc {
   SuplaBase secondaryBase;
   uint8_t alternateAddress;
   uint8_t chipIdD0;
+  bool (*detect)(TwoWire *wire, uint8_t address);
 };
 
 extern const I2CSensorDesc i2cSensorList[];

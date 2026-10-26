@@ -12,45 +12,54 @@
 // ======================================================================
 #ifdef SUPLA_I2C_SENSOR_UI
 #include <Wire.h>
+#ifdef SUPLA_SHT3X
+#include "SHT3x.h"
+#endif
+
 const I2CSensorDesc i2cSensorList[] = {
 #ifdef SUPLA_VL53L0X
     {I2C_SENSOR_VL53L0X, 0x29, "VL53L0X", BASE_KPOP, BASE_NONE,
-     /* alternateAddress */ 0, /* chipIdD0 */ 0},
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BMP280
     {I2C_SENSOR_BMP280, 0x76, "BMP280 (0x76/0x77)", BASE_TEMP, BASE_PRESSURE,
-     /* alternateAddress */ 0x77, /* chipIdD0 */ 0x58},
+     /* alternateAddress */ 0x77, /* chipIdD0 */ 0x58, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BMP180
     {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP, BASE_PRESSURE,
-     /* alternateAddress */ 0, /* chipIdD0 */ 0x55},
+     /* alternateAddress */ 0, /* chipIdD0 */ 0x55, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BME280
     {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID, BASE_PRESSURE,
-     /* alternateAddress */ 0x77, /* chipIdD0 */ 0x60},
+     /* alternateAddress */ 0x77, /* chipIdD0 */ 0x60, /* detect */ nullptr},
+#endif
+
+#ifdef SUPLA_SHT3X
+    {I2C_SENSOR_SHT3X, 0x44, "SHT3x (0x44/0x45)", BASE_TEMP_HUMID, BASE_NONE,
+     /* alternateAddress */ 0x45, /* chipIdD0 */ 0, /* detect */ Supla::Sensor::SHT3x::detect},
 #endif
 
 #ifdef SUPLA_AHT10
     {I2C_SENSOR_AHT10, 0x38, "AHT10", BASE_TEMP_HUMID, BASE_NONE,
-     /* alternateAddress */ 0, /* chipIdD0 */ 0},
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BH1750
     {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP, BASE_NONE,
-     /* alternateAddress */ 0x5C, /* chipIdD0 */ 0},
+     /* alternateAddress */ 0x5C, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_INA219
     {I2C_SENSOR_INA219, 0x40, "INA219 DC energy meter", BASE_ELECTRICITY_METER, BASE_NONE,
-     /* alternateAddress */ 0, /* chipIdD0 */ 0},
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_OLED
     {I2C_OLED, 0x3C, "OLED", BASE_NONE, BASE_NONE,
-     /* alternateAddress */ 0x3D, /* chipIdD0 */ 0},
+     /* alternateAddress */ 0x3D, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 };
 
@@ -89,6 +98,7 @@ I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
         if (wire->endTransmission(false) != 0 || wire->requestFrom(address, uint8_t(1)) != 1) continue;
         if (wire->read() != desc.chipIdD0) continue;
       }
+      if (desc.detect && !desc.detect(wire, address)) continue;
       location = {bus, address};
       break;
     }

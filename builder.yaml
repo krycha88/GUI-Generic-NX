@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.25.4"
+version: "26.10.26"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -216,6 +216,13 @@ EXPANDERS:
       name: DHT22 sensor
       desc: Device settings->1Wire. It enables the operation of DHT22 sensors.
 I2C:
+  SUPLA_SHT3X:
+    name: SHT3x — temperatura i wilgotność
+    desc: Obsługa SHT30, SHT31 i SHT35 z automatycznym wykrywaniem adresu 0x44 lub 0x45. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz SHT3x w I2C Sensors, zapisz i uruchom urządzenie ponownie. Tworzy jeden kanał temperatury i wilgotności.
+    defOn: false
+    en:
+      name: SHT3x — temperature and humidity
+      desc: Supports SHT30, SHT31 and SHT35 with automatic address detection at 0x44 or 0x45. Assign I2C SDA and I2C SCL in GPIO Functions, enable SHT3x in I2C Sensors, save and restart. Creates one temperature and humidity channel.
   SUPLA_AHT10:
     name: AHT10 — temperatura i wilgotność
     desc: Czujnik temperatury i wilgotności AHT10 przez I2C (adres 0x38). Korzysta z SuplaDevice i biblioteki Adafruit AHTX0. W GPIO Functions przypisz piny I2C SDA i I2C SCL, włącz AHT10 w I2C Sensors, zapisz ustawienia i uruchom urządzenie ponownie. Tworzy jeden kanał temperatury i wilgotności.
