@@ -303,9 +303,14 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
   };
 #ifdef SUPLA_IO_EXPANDER
   if (IoExpander::hasDevices()) {
+    Channel *channels[SUPLA_CHANNELMAXCOUNT] = {};
+    for (auto channel = Channel::Begin(); channel; channel = channel->next()) {
+      const auto number = channel->getChannelNumber();
+      if (number >= 0 && number < SUPLA_CHANNELMAXCOUNT)
+        channels[number] = channel;
+    }
     for (uint8_t order = 0; order < 7; ++order) {
-      for (uint16_t number = 0; number < SUPLA_CHANNELMAXCOUNT; ++number) {
-        auto channel = Channel::GetByChannelNumber(number);
+      for (auto channel : channels) {
         if (!channel) continue;
         uint8_t channelOrder = 6;
         const auto function = channel->getDefaultFunction();
