@@ -211,6 +211,22 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
       });
     }
 #endif
+#ifdef SUPLA_BMP280
+    if (d.type == I2C_SENSOR_BMP280) {
+      char altitude[16] = {};
+      int32_t meters = 0;
+      auto cfg = Supla::Storage::ConfigInstance();
+      if (cfg && cfg->getInt32("bmp_alt", &meters))
+        snprintf(altitude, sizeof(altitude), "%ld", static_cast<long>(meters));
+      sender->formField([&]() {
+        labelForP(sender, "bmp_alt", PSTR(S_BMP_ALTITUDE));
+        sender->voidTag("input").attr("type", "number").attr("id", "bmp_alt")
+            .attr("name", "bmp_alt").attr("min", "-500").attr("max", "9000")
+            .attr("step", "1").attr("value", altitude)
+            .attrStatic("title", PSTR(S_BME_ALTITUDE_TITLE)).finish();
+      });
+    }
+#endif
     section.end();
   };
 
@@ -273,6 +289,30 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
         return false;
       if (hadAltitude && previousAltitude == meters) return true;
       if (!cfg->setInt32("bme_alt", static_cast<int32_t>(meters)))
+        return false;
+    }
+    cfg->saveWithDelay(5000);
+    WebMessage::requireRestart();
+    return true;
+  }
+#endif
+#ifdef SUPLA_BMP280
+  if (strcmp(key, "bmp_alt") == 0) {
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (!cfg)
+      return false;
+    int32_t previousAltitude = 0;
+    const bool hadAltitude = cfg->getInt32("bmp_alt", &previousAltitude);
+    if (*value == '\0') {
+      if (!hadAltitude) return true;
+      if (!cfg->eraseKey("bmp_alt")) return false;
+    } else {
+      char *end = nullptr;
+      const long meters = strtol(value, &end, 10);
+      if (end == value || *end != '\0' || meters < -500 || meters > 9000)
+        return false;
+      if (hadAltitude && previousAltitude == meters) return true;
+      if (!cfg->setInt32("bmp_alt", static_cast<int32_t>(meters)))
         return false;
     }
     cfg->saveWithDelay(5000);

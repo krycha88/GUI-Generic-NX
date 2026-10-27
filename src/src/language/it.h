@@ -487,6 +487,7 @@
 
 // I2C sensors and diagnostics
 #define S_BME_ALTITUDE                  "Altitudine BME280 (m)"
+#define S_BMP_ALTITUDE                  "Altitudine BMP280 (m)"
 #define S_BME_ALTITUDE_TITLE            "Sul livello del mare; vuoto = nessuna correzione"
 #define S_VL_SAVE_FAILED                "Impossibile salvare le impostazioni VL53L0X. Controlla SDA/SCL e i canali liberi."
 #define S_VL_SAVED                      "Impostazioni VL53L0X salvate. Riavvia per applicare."

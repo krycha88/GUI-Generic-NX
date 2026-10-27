@@ -1377,6 +1377,9 @@
 #ifndef S_BME_ALTITUDE
 #define S_BME_ALTITUDE "BME280 altitude (m)"
 #endif
+#ifndef S_BMP_ALTITUDE
+#define S_BMP_ALTITUDE "BMP280 altitude (m)"
+#endif
 #ifndef S_BME_ALTITUDE_TITLE
 #define S_BME_ALTITUDE_TITLE "Above sea level; empty = no correction"
 #endif

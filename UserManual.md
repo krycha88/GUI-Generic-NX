@@ -46,18 +46,18 @@ Configuration reuses an existing four-byte I2C record in the `cfg` blob in
 the existing blob remains 114 bytes on ESP8266 and 226 bytes on ESP32.
 Existing sensor type values and backup/restore remain compatible.
 
-## BME280 altitude correction
+## BME280 and BMP280 altitude correction
 
-Enable `SUPLA_BME280` to show the
+Enable `SUPLA_BME280` or `SUPLA_BMP280` to show the corresponding
 altitude field in **I2C Sensors**. Enter the sensor installation altitude in
-whole metres above sea level (-500 to 9000), save and restart. The BME280
+whole metres above sea level (-500 to 9000), save and restart. The sensor
 pressure reading is then reduced to sea level. Leave the field empty to disable
 correction; zero enables correction at sea level. Existing configurations keep
 uncorrected pressure until an altitude is entered.
 
-The optional value uses one `int32` key (`bme_alt`) in `/supla-dev.cfg`, included
+The optional value uses one `int32` key (`bme_alt` or `bmp_alt`) in `/supla-dev.cfg`, included
 in configuration backup and restore. Empty values remove the key. Maximum
-additional serialized storage is 22 bytes (one key); no sensor arrays grow.
+additional serialized storage is 22 bytes per sensor (44 bytes and two keys with both configured); no sensor arrays grow.
 A blob offers no saving for this single scalar value.
 
 ## Home page channel readings
