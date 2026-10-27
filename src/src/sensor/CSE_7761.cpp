@@ -202,9 +202,10 @@ void CSE_7761::publishSample() {
   const double voltage = coefficients.voltage(sample[0]) * voltageScale;
   for (uint8_t i = 0; i < 2; ++i) {
     if (!meters[i]) continue;
+    const double power = coefficients.power(i, sample[3 + i]);
     meters[i]->acceptSample(voltage,
         coefficients.current(i, sample[1 + i]) * currentScale[i],
-        coefficients.power(i, sample[3 + i]) * powerScale[i],
+        (consumptionOnly ? fabs(power) : power) * powerScale[i],
         elapsed <= 2000 ? elapsed : 0);
   }
 }

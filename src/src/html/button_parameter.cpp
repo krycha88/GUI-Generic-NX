@@ -97,6 +97,9 @@ void ButtonParameter::send(Supla::WebSender *sender) {
           selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
         auto buttonSettings = sender->tag("div");
         buttonSettings.attr("class", "button-settings");
+        char anchor[24];
+        snprintf(anchor, sizeof(anchor), "gpio-%d", g.gpio);
+        buttonSettings.attr("id", anchor);
         buttonSettings.attr("style", "margin:0 -10px;padding:0 10px").close();
 
         char labelBuf[64];
@@ -228,6 +231,8 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
     char name[24];
     char labelBuf[80];
     char gpioLabel[24];
+    snprintf(name, sizeof(name), "gpio-%d", ch.gpio);
+    sender->tag("span").attr("id", name).body("");
     snprintf(gpioLabel, sizeof(gpioLabel), "%d", ch.gpio);
     for (size_t gpioIndex = 0; gpioIndex < gpioListSize; ++gpioIndex) {
       const auto gpioInfo = getGpioInfo(gpioIndex);

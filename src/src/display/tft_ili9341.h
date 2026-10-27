@@ -8,6 +8,10 @@
 #error SUPLA_TFT_ILI9341 requires ESP32
 #endif
 #include "display_common.h"
+#include "tft_touch.h"
+#ifdef SUPLA_HVAC
+#include <supla/control/button.h>
+#endif
 class Adafruit_ILI9341;
 
 constexpr uint8_t TFT_ILI9341_2_8 = 4;
@@ -24,19 +28,38 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   static void loadConfig();
   static bool validGpio(ChannelType type, int pin);
   static bool gpioRoleAvailable(ChannelType type, int pin);
+  struct TouchEvent {
+    uint32_t sequence = 0;
+    uint8_t events = 0;
+    uint8_t page = 255;
+    uint8_t tile = 255;
+    uint8_t screen = 255;
+    int16_t x = 0;
+    int16_t y = 0;
+  };
+  const TouchEvent& lastTouchEvent() const { return touchEvent; }
 
  private:
   void bindButtons();
 #ifdef SUPLA_HVAC
   Supla::Control::HvacBase* selectedHvac();
 #endif
-  void handlePanelAction(int event, int action);
+  void handlePanelAction(int event, int action, bool touch = false);
   void getPanelText(const char*& title, const char*& value, const char*& hint) const;
   static void getTempString(double value, char* buf, size_t len);
   void power(bool on);
   void drawRow();
   void collectScreens();
   void preparePage();
+  struct TileBounds { int16_t x, y, width, height; };
+  TileBounds tileBounds(uint8_t tile, uint8_t tiles) const;
+  TileBounds confirmationButtonBounds(uint8_t button) const;
+#ifdef SUPLA_HVAC
+  struct ThermostatGeometry { int16_t toolbarY, radius, cx, cy; };
+  ThermostatGeometry thermostatGeometry(uint8_t tile, bool compact) const;
+  static TileBounds thermostatButtonBounds(const ThermostatGeometry& geometry, uint8_t button,
+                                           int16_t screenWidth, int16_t screenHeight);
+#endif
   uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? (tilesPerPage == 4 ? 28 : 24) : 12; }
   int16_t viewHeight() const;
   void drawClockBar();
@@ -52,6 +75,52 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   int16_t textWidth(const char* text, const uint8_t* font);
   void queueRow();
   bool flush();
+  void pollTouch();
+  static void sendTouchDiagnostics(Supla::WebSender* sender);
+  void identifyTouch(TouchEvent& event, const TftTouch::Point& point);
+  bool handleTouchTap(const TouchEvent& event);
+#ifdef SUPLA_HVAC
+  class TouchTemperatureButton : public Supla::Io::Base, public Supla::Control::Button {
+   public:
+    explicit TouchTemperatureButton(TftIli9341* owner);
+    void customPinMode(int, uint8_t, uint8_t) override {}
+    int customDigitalRead(int, uint8_t) override { return pressed ? 1 : 0; }
+    void handleAction(int event, int action) override;
+    bool pressed = false;
+   private:
+    TftIli9341* owner;
+  };
+  void repeatTouchTemperature();
+  TouchTemperatureButton touchTemperatureButton{this};
+  TileBounds touchHoldBounds = {};
+  int touchHoldAction = 0;
+  bool touchHoldRepeated = false;
+#endif
+  TftTouch::Reader touchReader;
+  TftTouch::Tracker touchTracker;
+  TouchEvent touchEvent;
+  TftTouch::Point touchStart = {};
+  TftTouch::RawPoint touchRaw = {};
+  TftTouch::Point touchPosition = {};
+  uint16_t touchWidth = 0;
+  uint16_t touchHeight = 0;
+  uint8_t touchRotation = 0;
+  uint32_t touchSampleAt = 0;
+  uint32_t touchSamples = 0;
+  const char* touchLastAction = "NONE";
+  bool touchDown = false;
+  uint8_t touchTargetClockBar = 0;
+#ifdef SUPLA_HVAC
+  ThermostatGeometry touchTargetGeometry = {};
+  bool touchTargetSingle = false;
+  bool touchTargetToolbar = false;
+#endif
+  uint32_t lastTouchPoll = 0;
+  int8_t touchIrq = -1;
+  uint8_t touchPage = 255;
+  uint8_t touchTile = 255;
+  uint8_t touchScreen = 255;
+  bool touchReady = false;
   Adafruit_ILI9341* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
   oledStruct screens[TFT_MAX_FRAMES + 2] = {};
@@ -63,11 +132,13 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
     Menu,
     Screens,
 #ifdef SUPLA_HVAC
+    Thermostat,
     Mode,
     Schedule
 #endif
   };
   PanelState panelState = PanelState::Browse;
+  PanelState touchPanelState = PanelState::Browse;
   bool panelActive = false;
   bool panelNavigationOnly = true;
   bool panelConfirm = false;
@@ -109,6 +180,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint16_t listValueColor = 0xFFFF;
   uint16_t scanLine = 0;
   bool pending = false;
+  bool touchPageRedraw = false;
   bool gridLayout = false;
   bool customStyle = false;
   uint8_t tilesPerPage = 4;

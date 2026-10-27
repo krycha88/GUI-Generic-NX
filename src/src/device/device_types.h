@@ -16,7 +16,11 @@
 #define SUPLA_IO_EXPANDER
 #endif
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER)
+#if defined(SUPLA_TFT_ILI9341) || defined(SUPLA_THERMOCOUPLE)
+#define SUPLA_SPI_GPIO
+#endif
+
+#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_THERMOCOUPLE)
 #define SUPLA_GPIO_PARAMETERS
 #endif
 
@@ -24,7 +28,11 @@
 #define SUPLA_IO_PARAMETERS
 #endif
 
-#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_AHT10) || defined(SUPLA_VL53L0X)
+#if defined(SUPLA_BME280) || defined(SUPLA_AHT10) || defined(SUPLA_SHT3X)
+#define SUPLA_I2C_THERM_HYGRO
+#endif
+
+#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_I2C_THERM_HYGRO) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_VL53L0X)
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
@@ -119,10 +127,12 @@ enum ChannelType : uint8_t
   CHANNEL_ULTRASONIC_TRIG,
   CHANNEL_ULTRASONIC_ECHO,
 #endif
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
   CHANNEL_SPI_MOSI = 43,
   CHANNEL_SPI_SCK,
-  CHANNEL_TFT_CS,
+#endif
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_TFT_CS = 45,
   CHANNEL_TFT_DC,
   CHANNEL_TFT_RST,
   CHANNEL_TFT_BL,
@@ -132,13 +142,33 @@ enum ChannelType : uint8_t
 #endif
   CHANNEL_BL0942_TX = 50,
   CHANNEL_BL0942_RX,
+#ifdef SUPLA_SPI_GPIO
+  CHANNEL_SPI_MISO = 52,
+#endif
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_TOUCH_CS = 53,
+  CHANNEL_TOUCH_IRQ,
+#endif
+  CHANNEL_CSE7761_RX_DUAL_R3 = 55,
+#ifdef SUPLA_THERMOCOUPLE
+  CHANNEL_MAX6675_CS = 56,
+  CHANNEL_MAX31855_CS,
+  CHANNEL_MAX31856_CS,
+#endif
 };
+
+#ifdef SUPLA_THERMOCOUPLE
+static_assert(CHANNEL_MAX31856_CS <= 0x3F, "Thermocouple GPIO type overlaps channel flags");
+#endif
 
 #ifdef SUPLA_ADC
 static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
 #endif
 
 static_assert(CHANNEL_BL0942_RX <= 0x3F, "Channel type bits overlap channel flags");
+#ifdef SUPLA_TFT_ILI9341
+static_assert(CHANNEL_TOUCH_IRQ <= 0x3F, "Touch GPIO type overlaps channel flags");
+#endif
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 #ifdef SUPLA_TFT_ILI9341
 static_assert(CHANNEL_TFT_BL <= 0x3F, "TFT GPIO type overlaps channel flags");
@@ -216,6 +246,7 @@ enum I2CSensorType : uint8_t
   I2C_SENSOR_INA219,
   I2C_SENSOR_AHT10,
   I2C_SENSOR_VL53L0X,
+  I2C_SENSOR_SHT3X,
 };
 
 // ===================== STRUKTURY =====================
@@ -267,6 +298,9 @@ struct GpioFunction {
 
 constexpr uint8_t MAX_CONTROL_GROUPS = 64;
 #ifdef SUPLA_IO_EXPANDER
+constexpr uint8_t EXPANDER_OUTPUT_END = 32;
+constexpr uint8_t EXPANDER_INPUT_END = 64;
+constexpr uint8_t EXPANDER_SENSOR_FIRST = 74;
 constexpr uint8_t EXPANDER_HVAC_FIRST = 120;
 constexpr uint8_t EXPANDER_PWM_FIRST = 124;
 #endif

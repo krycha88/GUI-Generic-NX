@@ -3,6 +3,10 @@
 
 #pragma once
 
+#ifdef SUPLA_THERMOCOUPLE
+#include "../sensor/Thermocouple.h"
+#endif
+
 #include <Wire.h>
 #include <SuplaDevice.h>
 #include <supla/io/io_pin.h>
@@ -41,15 +45,19 @@
 #endif
 
 #ifdef SUPLA_BME280
-#include <supla/sensor/BME280.h>
+#include "../sensor/BME280.h"
+#endif
+
+#ifdef SUPLA_SHT3X
+#include "../sensor/SHT3x.h"
 #endif
 
 #ifdef SUPLA_AHT10
-#include <supla/sensor/AHT.h>
+#include "../sensor/AHT.h"
 #endif
 
 #ifdef SUPLA_BH1750
-#include <supla/sensor/bh1750.h>
+#include "../sensor/bh1750.h"
 #endif
 
 #ifdef SUPLA_INA219
@@ -57,11 +65,11 @@
 #endif
 
 #ifdef SUPLA_BMP280
-#include <supla/sensor/BMP280.h>
+#include "../sensor/BMP280.h"
 #endif
 
 #ifdef SUPLA_BMP180
-#include <supla/sensor/BMP180.h>
+#include "../sensor/BMP180.h"
 #endif
 
 #include <supla/device/status_led.h>

@@ -11,41 +11,102 @@
 //   TYLKO WŁĄCZONE SENSORY TRAFIAJĄ DO LISTY
 // ======================================================================
 #ifdef SUPLA_I2C_SENSOR_UI
+#include <Wire.h>
+#ifdef SUPLA_SHT3X
+#include "SHT3x.h"
+#endif
+
 const I2CSensorDesc i2cSensorList[] = {
 #ifdef SUPLA_VL53L0X
-    {I2C_SENSOR_VL53L0X, 0x29, "VL53L0X", BASE_KPOP, BASE_NONE},
+    {I2C_SENSOR_VL53L0X, 0x29, "VL53L0X", BASE_KPOP, BASE_NONE,
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BMP280
-    {I2C_SENSOR_BMP280, 0x76, "BMP280 (0x76/0x77)", BASE_TEMP, BASE_PRESSURE},
+    {I2C_SENSOR_BMP280, 0x76, "BMP280 (0x76/0x77)", BASE_TEMP, BASE_PRESSURE,
+     /* alternateAddress */ 0x77, /* chipIdD0 */ 0x58, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BMP180
-    {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP, BASE_PRESSURE},
+    {I2C_SENSOR_BMP180, 0x77, "BMP180", BASE_TEMP, BASE_PRESSURE,
+     /* alternateAddress */ 0, /* chipIdD0 */ 0x55, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BME280
-    {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID, BASE_PRESSURE},
+    {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID, BASE_PRESSURE,
+     /* alternateAddress */ 0x77, /* chipIdD0 */ 0x60, /* detect */ nullptr},
+#endif
+
+#ifdef SUPLA_SHT3X
+    {I2C_SENSOR_SHT3X, 0x44, "SHT3x (0x44/0x45)", BASE_TEMP_HUMID, BASE_NONE,
+     /* alternateAddress */ 0x45, /* chipIdD0 */ 0, /* detect */ Supla::Sensor::SHT3x::detect},
 #endif
 
 #ifdef SUPLA_AHT10
-    {I2C_SENSOR_AHT10, 0x38, "AHT10", BASE_TEMP_HUMID, BASE_NONE},
+    {I2C_SENSOR_AHT10, 0x38, "AHT10", BASE_TEMP_HUMID, BASE_NONE,
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_BH1750
-    {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP, BASE_NONE},
+    {I2C_SENSOR_BH1750, 0x23, "BH1750", BASE_KPOP, BASE_NONE,
+     /* alternateAddress */ 0x5C, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_INA219
-    {I2C_SENSOR_INA219, 0x40, "INA219 DC energy meter", BASE_ELECTRICITY_METER, BASE_NONE},
+    {I2C_SENSOR_INA219, 0x40, "INA219 DC energy meter", BASE_ELECTRICITY_METER, BASE_NONE,
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_OLED
-    {I2C_OLED, 0x3C, "OLED", BASE_NONE, BASE_NONE},
+    {I2C_OLED, 0x3C, "OLED", BASE_NONE, BASE_NONE,
+     /* alternateAddress */ 0x3D, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 };
 
 const uint8_t i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
+
+static I2CSensorLocation sensorLocations[i2cSensorListCount] = {};
+
+I2CSensorLocation getI2CSensorLocation(I2CSensorType type) {
+  for (uint8_t i = 0; i < i2cSensorListCount; ++i)
+    if (i2cSensorList[i].type == type) return sensorLocations[i];
+  return {0, 0};
+}
+
+I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
+  I2CSensorLocation location = {0, 0};
+#ifdef SUPLA_SECOND_I2C
+  const uint8_t busCount = 2;
+#else
+  const uint8_t busCount = 1;
+#endif
+  for (uint8_t bus = 1; bus <= busCount && !location.bus; ++bus) {
+    if (getChannelGpio(CHANNEL_I2C_SDA, bus) == 255 ||
+        getChannelGpio(CHANNEL_I2C_SCL, bus) == 255) continue;
+    TwoWire *wire = &Wire;
+#ifdef SUPLA_SECOND_I2C
+    if (bus == 2) wire = &Wire1;
+#endif
+    const uint8_t addresses[] = {desc.address, desc.alternateAddress};
+    for (const uint8_t address : addresses) {
+      if (!address) continue;
+      wire->beginTransmission(address);
+      if (wire->endTransmission() != 0) continue;
+      if (desc.chipIdD0) {
+        wire->beginTransmission(address);
+        wire->write(0xD0);
+        if (wire->endTransmission(false) != 0 || wire->requestFrom(address, uint8_t(1)) != 1) continue;
+        if (wire->read() != desc.chipIdD0) continue;
+      }
+      if (desc.detect && !desc.detect(wire, address)) continue;
+      location = {bus, address};
+      break;
+    }
+  }
+  for (uint8_t i = 0; i < i2cSensorListCount; ++i)
+    if (i2cSensorList[i].type == desc.type) sensorLocations[i] = location;
+  return location;
+}
 
 // ======================================================================
 //   KOD HTML — DYNAMICZNIE TWORZONY NA PODSTAWIE LISTY
@@ -96,16 +157,22 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     }
 
     char label[96];
-
-    if (suplaCh == 0xFF) {
-      snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
+    const auto location = getI2CSensorLocation(d.type);
+    snprintf(label, sizeof(label), "%s", d.label);
+    if (location.bus || !enabled) {
+      const size_t length = strlen(label);
+      snprintf(label + length, sizeof(label) - length, " (0x%02X)",
+               location.bus ? location.address : d.address);
     }
-    else if (suplaCh >= 0) {
-      snprintf(label, sizeof(label), "%s (0x%02X) [%d]", d.label, d.address, suplaCh);
+    if (suplaCh >= 0 && suplaCh != 0xFF) {
+      const size_t length = strlen(label);
+      snprintf(label + length, sizeof(label) - length, " [%d]", suplaCh);
     }
-    else {
-      snprintf(label, sizeof(label), "%s (0x%02X)", d.label, d.address);
-    }
+    const size_t length = strlen(label);
+    if (location.bus)
+      snprintf(label + length, sizeof(label) - length, " - I2C %u", location.bus);
+    else if (enabled)
+      snprintf(label + length, sizeof(label) - length, " - %s", S_UNKNOWN);
 
     sender->formField([&]() {
       sender->voidTag("input")
@@ -139,6 +206,22 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
         labelForP(sender, "bme_alt", PSTR(S_BME_ALTITUDE));
         sender->voidTag("input").attr("type", "number").attr("id", "bme_alt")
             .attr("name", "bme_alt").attr("min", "-500").attr("max", "9000")
+            .attr("step", "1").attr("value", altitude)
+            .attrStatic("title", PSTR(S_BME_ALTITUDE_TITLE)).finish();
+      });
+    }
+#endif
+#ifdef SUPLA_BMP280
+    if (d.type == I2C_SENSOR_BMP280) {
+      char altitude[16] = {};
+      int32_t meters = 0;
+      auto cfg = Supla::Storage::ConfigInstance();
+      if (cfg && cfg->getInt32("bmp_alt", &meters))
+        snprintf(altitude, sizeof(altitude), "%ld", static_cast<long>(meters));
+      sender->formField([&]() {
+        labelForP(sender, "bmp_alt", PSTR(S_BMP_ALTITUDE));
+        sender->voidTag("input").attr("type", "number").attr("id", "bmp_alt")
+            .attr("name", "bmp_alt").attr("min", "-500").attr("max", "9000")
             .attr("step", "1").attr("value", altitude)
             .attrStatic("title", PSTR(S_BME_ALTITUDE_TITLE)).finish();
       });
@@ -206,6 +289,30 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
         return false;
       if (hadAltitude && previousAltitude == meters) return true;
       if (!cfg->setInt32("bme_alt", static_cast<int32_t>(meters)))
+        return false;
+    }
+    cfg->saveWithDelay(5000);
+    WebMessage::requireRestart();
+    return true;
+  }
+#endif
+#ifdef SUPLA_BMP280
+  if (strcmp(key, "bmp_alt") == 0) {
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (!cfg)
+      return false;
+    int32_t previousAltitude = 0;
+    const bool hadAltitude = cfg->getInt32("bmp_alt", &previousAltitude);
+    if (*value == '\0') {
+      if (!hadAltitude) return true;
+      if (!cfg->eraseKey("bmp_alt")) return false;
+    } else {
+      char *end = nullptr;
+      const long meters = strtol(value, &end, 10);
+      if (end == value || *end != '\0' || meters < -500 || meters > 9000)
+        return false;
+      if (hadAltitude && previousAltitude == meters) return true;
+      if (!cfg->setInt32("bmp_alt", static_cast<int32_t>(meters)))
         return false;
     }
     cfg->saveWithDelay(5000);

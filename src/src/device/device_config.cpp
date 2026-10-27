@@ -25,13 +25,18 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = S_FN_NONE;
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
 static const char gpioSpiMosi[] PROGMEM = "SPI MOSI";
 static const char gpioSpiSck[] PROGMEM = "SPI SCK";
+static const char gpioSpiMiso[] PROGMEM = "SPI MISO";
+#endif
+#ifdef SUPLA_TFT_ILI9341
 static const char gpioTftCs[] PROGMEM = "TFT CS";
 static const char gpioTftDc[] PROGMEM = "TFT DC";
 static const char gpioTftRst[] PROGMEM = "TFT RST";
 static const char gpioTftBl[] PROGMEM = "TFT BL";
+static const char gpioTouchCs[] PROGMEM = S_TFT_TOUCH_CS;
+static const char gpioTouchIrq[] PROGMEM = S_TFT_TOUCH_IRQ;
 #endif
 static const char gpioFunctionsText1[] PROGMEM = S_FN_RELAY;
 static const char gpioFunctionsText3[] PROGMEM = S_FN_BUTTON;
@@ -72,6 +77,7 @@ static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
 #ifdef SUPLA_CSE7761
 static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
 static const char gpioFunctionsCse7761Rx[] PROGMEM = S_FN_CSE7761_RX;
+static const char gpioFunctionsCse7761RxDualR3[] PROGMEM = "CSE7761 RX - Sonoff Dual R3";
 #endif
 #ifdef SUPLA_BL0939
 static const char gpioFunctionsBl0939Tx[] PROGMEM = "BL0939 TX";
@@ -106,15 +112,30 @@ constexpr bool cse7761HardwareUart = false;
 constexpr bool cse7761HardwareUart = true;
 #endif
 #endif
+#ifdef SUPLA_THERMOCOUPLE
+static const char gpioMax6675[] PROGMEM = "SPI MAX6675 CS (K)";
+static const char gpioMax31855[] PROGMEM = "SPI MAX31855 CS";
+static const char gpioMax31856[] PROGMEM = "SPI MAX31856 CS (K)";
+#endif
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
     {gpioSpiMosi, CHANNEL_SPI_MOSI, BASE_NONE, false, false},
     {gpioSpiSck, CHANNEL_SPI_SCK, BASE_NONE, false, false},
+    {gpioSpiMiso, CHANNEL_SPI_MISO, BASE_NONE, false, false},
+#endif
+#ifdef SUPLA_THERMOCOUPLE
+    {gpioMax6675, CHANNEL_MAX6675_CS, BASE_TEMP, true, false},
+    {gpioMax31855, CHANNEL_MAX31855_CS, BASE_TEMP, true, false},
+    {gpioMax31856, CHANNEL_MAX31856_CS, BASE_TEMP, true, false},
+#endif
+#ifdef SUPLA_TFT_ILI9341
     {gpioTftCs, CHANNEL_TFT_CS, BASE_NONE, false, false},
     {gpioTftDc, CHANNEL_TFT_DC, BASE_NONE, false, false},
     {gpioTftRst, CHANNEL_TFT_RST, BASE_NONE, false, false},
     {gpioTftBl, CHANNEL_TFT_BL, BASE_NONE, false, false},
+    {gpioTouchCs, CHANNEL_TOUCH_CS, BASE_NONE, false, false},
+    {gpioTouchIrq, CHANNEL_TOUCH_IRQ, BASE_NONE, false, false},
 #endif
 
 #ifdef SUPLA_RELAY
@@ -203,6 +224,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_CSE7761
     {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
     {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
+    {gpioFunctionsCse7761RxDualR3, CHANNEL_CSE7761_RX_DUAL_R3, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
 #endif
 #ifdef SUPLA_BL0939
     {gpioFunctionsBl0939Tx, CHANNEL_BL0939_TX, BASE_NONE, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},
@@ -236,7 +258,8 @@ uint8_t getReservedChannelSpan(ChannelType type) {
   if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
 #endif
 #ifdef SUPLA_CSE7761
-  if (channelBase(type) == CHANNEL_CSE7761_RX) return 2;
+  if (channelBase(type) == CHANNEL_CSE7761_RX ||
+      channelBase(type) == CHANNEL_CSE7761_RX_DUAL_R3) return 2;
 #endif
 #ifdef SUPLA_DS18B20
   return channelBase(type) == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
@@ -329,6 +352,22 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
                               uint8_t excluded, uint8_t secondExcluded) {
   if (!width || !rangeEnd(base) || base < BASE_ELECTRICITY_METER || base >= BASE_RGBW)
     return 0xFF;
+#ifdef SUPLA_IO_EXPANDER
+  if (base == BASE_BINARY_SENSOR && width == 1 && Supla::IoExpander::hasDevices())
+    return findFreeExpanderTemplateChannel(base, nullptr);
+  if (base != BASE_BINARY_SENSOR && Supla::IoExpander::hasDevices()) {
+    const bool ds = base == BASE_TEMP && width > 1;
+    const uint8_t primary = freeInRange(ds ? EXPANDER_INPUT_END : EXPANDER_SENSOR_FIRST,
+                                       ds ? EXPANDER_SENSOR_FIRST : SUPLA_CHANNELMAXCOUNT,
+                                       width, excluded, secondExcluded);
+    if (primary != 0xFF) return primary;
+    const uint8_t fallback = freeInRange(0, EXPANDER_INPUT_END, width,
+                                        excluded, secondExcluded);
+    if (fallback != 0xFF || !ds) return fallback;
+    return freeInRange(EXPANDER_SENSOR_FIRST, SUPLA_CHANNELMAXCOUNT, width,
+                       excluded, secondExcluded);
+  }
+#endif
   const uint8_t primary = freeInRange(base, rangeEnd(base), width,
                                       excluded, secondExcluded);
   if (primary != 0xFF) return primary;
@@ -342,44 +381,67 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
 
 uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   if (base == BASE_NONE) return 0xFF;
-  if (base >= BASE_TEMP && base < BASE_RGBW)
+#ifdef SUPLA_IO_EXPANDER
+  if (base == BASE_ELECTRICITY_METER && Supla::IoExpander::hasDevices())
     return findFreeSensorChannel(base);
-  return freeInRange(base, rangeEnd(base), 1);
+#endif
+  const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
+      findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
+  if (primary != 0xFF) return primary;
+#ifdef SUPLA_IO_EXPANDER
+  if (Supla::IoExpander::hasDevices())
+    return findFreeExpanderTemplateChannel(base, nullptr);
+#endif
+  return 0xFF;
 }
 
 #ifdef SUPLA_IO_EXPANDER
 uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved) {
-  if (!reserved || !rangeEnd(base)) return 0xFF;
-  const bool hvac = base == BASE_THERMOSTAT;
-  const uint16_t first = hvac ? EXPANDER_HVAC_FIRST : base;
-  const uint16_t end = hvac ? EXPANDER_PWM_FIRST : rangeEnd(base);
+  uint16_t end = 0;
+  switch (base) {
+    case BASE_RELAY:
+    case BASE_ROLLER_SHUTTER:
+    case BASE_RGBW:
+    case BASE_THERMOSTAT:
+      end = EXPANDER_OUTPUT_END;
+      break;
+    case BASE_BUTTON:
+    case BASE_BINARY_SENSOR:
+      end = EXPANDER_INPUT_END;
+      break;
+    default: return 0xFF;
+  }
+  const uint16_t first = Supla::IoExpander::firstUnusedChannel(base);
   const auto available = [&](uint16_t channel) -> bool {
-    return (hvac || channel < EXPANDER_HVAC_FIRST || channel >= EXPANDER_PWM_FIRST) &&
-        !(reserved[channel / 8] & (1u << (channel % 8))) &&
+    return (!reserved || !(reserved[channel / 8] & (1u << (channel % 8)))) &&
         isSuplaChannelRangeAvailable(channel, 1);
   };
   for (uint16_t channel = first; channel < end; ++channel)
     if (available(channel)) return channel;
-  if (hvac) return 0xFF;
-  uint8_t best = 0xFF;
-  uint16_t shortest = SUPLA_CHANNELMAXCOUNT + 1;
-  uint16_t length = 0;
-  for (uint16_t candidate = 0; candidate <= SUPLA_CHANNELMAXCOUNT; ++candidate) {
-    if (candidate < SUPLA_CHANNELMAXCOUNT && available(candidate)) {
-      ++length;
-    } else {
-      if (length && length < shortest) {
-        shortest = length;
-        best = candidate - 1;
-      }
-      length = 0;
-    }
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    if (channel >= EXPANDER_INPUT_END && channel < EXPANDER_SENSOR_FIRST) continue;
+    if (channel < Supla::IoExpander::firstUnusedChannel(
+                      channel < EXPANDER_OUTPUT_END ? BASE_RELAY : BASE_BUTTON)) continue;
+    if (available(channel)) return channel;
   }
-  return best;
+  return 0xFF;
 }
 #endif
 
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
+#ifdef SUPLA_IO_EXPANDER
+  if (base >= BASE_ELECTRICITY_METER && base < BASE_RGBW &&
+      Supla::IoExpander::hasDevices()) {
+    if (group) {
+      for (uint8_t i = 0; i < config.channelCount; ++i) {
+        const auto function = getFunctionByType(config.channels[i].type);
+        if (function.name && function.base == base && config.channels[i].group == group)
+          return config.channels[i].suplaChannelNumber;
+      }
+    }
+    return findFreeSensorChannel(base);
+  }
+#endif
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
 

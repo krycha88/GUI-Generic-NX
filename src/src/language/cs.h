@@ -487,6 +487,7 @@
 
 // I2C sensors and diagnostics
 #define S_BME_ALTITUDE                  "Nadmořská výška BME280 (m)"
+#define S_BMP_ALTITUDE                  "Nadmořská výška BMP280 (m)"
 #define S_BME_ALTITUDE_TITLE            "Nad mořem; prázdné = bez korekce"
 #define S_VL_SAVE_FAILED                "Nastavení VL53L0X nelze uložit. Zkontrolujte SDA/SCL a volné kanály."
 #define S_VL_SAVED                      "Nastavení VL53L0X uloženo. Pro použití restartujte."

@@ -9,6 +9,9 @@
 #include "web_message.h"
 #include "../language/language.h"
 #include "device_parameter.h"
+#ifdef SUPLA_THERMOCOUPLE
+#include "../sensor/Thermocouple.h"
+#endif
 #include "gpio_parameter.h"
 #ifdef SUPLA_TFT_ILI9341
 #include "../display/tft_ili9341.h"
@@ -141,8 +144,23 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "}"
       "function initUI(){"
       "updateUI();"
+      "var list=document.getElementById('gpio-list');"
+      "var rows=Array.from(list.children);"
+      "var sort=document.getElementById('gpio-group-sort');"
+      "function groupRows(){"
+      "function group(row){"
+      "var s=row.querySelector('select[id^=\"func\"]');"
+      "var n=row.querySelector('input[type=number]');"
+      "return s&&n&&s.options[s.selectedIndex].dataset.hasnum==='1'?Number(n.value):Infinity;"
+      "}"
+      "rows.slice().sort(function(a,b){"
+      "return (sort.checked?(group(a)-group(b)):0)||rows.indexOf(a)-rows.indexOf(b);"
+      "}).forEach(function(row){list.appendChild(row);});"
+      "}"
+      "sort.addEventListener('change',groupRows);"
+      "list.addEventListener('change',function(e){if(e.target.type==='number')groupRows();});"
       "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-      "s.addEventListener('change',function(){suggestGroup(s);updateUI();});"
+      "s.addEventListener('change',function(){suggestGroup(s);updateUI();groupRows();});"
       "});"
       "}"
       "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initUI);}else{initUI();}"
@@ -152,6 +170,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
   Supla::sendFlash(sender, PSTR("<p>" S_PZEM_3F_HINT "</p>"));
 #endif
 
+  Supla::sendFlash(sender, PSTR("<label><input type=\"checkbox\" id=\"gpio-group-sort\"> " S_SORT_BY_DEVICE_GROUP "</label><div id=\"gpio-list\">"));
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);
 
@@ -196,6 +215,12 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     const char *linkTitle = PSTR(S_IO_PARAMETERS);
 #ifdef SUPLA_IO_PARAMETERS
     hasIoParameters = channelBase(selectedType) == CHANNEL_RELAY;
+#ifdef SUPLA_BUTTON
+    const bool hasButtonParameters = channelBase(selectedType) == CHANNEL_BUTTON ||
+                                     selectedType == CHANNEL_BUTTON_RESISTOR_LADDER;
+    hasIoParameters |= hasButtonParameters;
+    if (hasButtonParameters) linkTitle = PSTR(S_BUTTON_PARAMETERS);
+#endif
 #ifdef SUPLA_ADC
     hasIoParameters |= channelBase(selectedType) == CHANNEL_ADC;
 #endif
@@ -272,6 +297,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_THERMOCOUPLE
+      if (!Supla::Sensor::Thermocouple::validGpio(f.type, g.gpio)) continue;
+#endif
 #ifdef SUPLA_ADC
       if (f.type == CHANNEL_ADC && !Adc::validPin(g.gpio)) continue;
 #endif
@@ -324,7 +352,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("</div>"));
   }
 
-  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("</div></div>"));
   WebMessage::send(sender);
 }
 
@@ -386,6 +414,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_THERMOCOUPLE
+  if (!Supla::Sensor::Thermocouple::validGpio(funcType, gpio)) {
+    WebMessage::error(PSTR("Invalid thermocouple/SPI GPIO"));
+    return true;
+  }
+#endif
 #ifdef SUPLA_TFT_ILI9341
   if (!TftIli9341::validGpio(funcType, gpio)) {
     WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));
@@ -486,7 +520,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF
 #ifdef SUPLA_CSE7761
             || ((channelBase(oldType) == CHANNEL_CSE7761_RX ||
-                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX) &&
+                 channelBase(oldType) == CHANNEL_CSE7761_RX_DUAL_R3 ||
+                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX ||
+                 channelBase(newFunc.type) == CHANNEL_CSE7761_RX_DUAL_R3) &&
                 getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
 #endif
         ) {
@@ -553,6 +589,52 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   return true;
 }
+
+#ifdef SUPLA_TFT_ILI9341
+bool DeviceParameter::setPinRole(::ChannelType type, int pin) {
+  if (type != CHANNEL_SPI_MISO && type != CHANNEL_TOUCH_CS && type != CHANNEL_TOUCH_IRQ)
+    return false;
+  if (pin < -1 || (pin >= 0 && !TftIli9341::validGpio(type, pin))) {
+    WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));
+    return false;
+  }
+  int existing = -1;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channelBase(channel.type) == type) {
+      if (existing >= 0) {
+        WebMessage::error(PSTR(S_ERR_TFT_ASSIGNED));
+        return false;
+      }
+      existing = i;
+    } else if (pin >= 0 && channel.gpio == pin && channel.type != CHANNEL_NONE) {
+      WebMessage::error(PSTR(S_ERR_GPIO_IN_USE));
+      return false;
+    }
+  }
+  if (pin >= 0 && !TftIli9341::gpioRoleAvailable(type,
+      existing >= 0 ? config.channels[existing].gpio : pin)) {
+    WebMessage::error(PSTR(S_ERR_TFT_ASSIGNED));
+    return false;
+  }
+  if (existing >= 0) {
+    if (config.channels[existing].gpio == pin) return true;
+    if (pin >= 0) {
+      config.channels[existing].gpio = pin;
+    } else {
+      for (uint8_t i = existing; i + 1 < config.channelCount; ++i)
+        config.channels[i] = config.channels[i + 1];
+      config.channels[--config.channelCount] = {-1, CHANNEL_NONE, 0, 0, 0xFF};
+    }
+  } else {
+    if (pin < 0) return true;
+    if (config.channelCount >= MAX_CHANNELS) return false;
+    config.channels[config.channelCount++] = {static_cast<int8_t>(pin), type, 1, 0, 0xFF};
+  }
+  saveGpioConfiguration(true);
+  return true;
+}
+#endif
 
 void DeviceParameter::onProcessingEnd() {
 }
