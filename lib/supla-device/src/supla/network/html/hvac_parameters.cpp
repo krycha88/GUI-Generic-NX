@@ -6,6 +6,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <supla/network/html/channel_reference_select.h>
 #include <supla/channels/channel.h>
 #include <supla/control/hvac_base.h>
 #include <supla/log_wrapper.h>
@@ -86,6 +87,75 @@ bool HvacParameters::handleResponse(const char* key, const char* value) {
   }
 
   char keyMatch[16] = {};
+
+  // Only explicit, valid local choices edit references. Omitted, protected,
+  // keep and malformed fields retain the current canonical reference.
+  const char *referenceKeys[] = {
+      "t_main", "t_aux", "sensor", "master", "pump", "hocs"};
+  const bool protectedFields[] = {
+      hvac->parameterFlags.MainThermometerChannelNoHidden ||
+          hvac->parameterFlags.MainThermometerChannelNoReadonly,
+      hvac->parameterFlags.AuxThermometerChannelNoHidden ||
+          hvac->parameterFlags.AuxThermometerChannelNoReadonly,
+      hvac->parameterFlags.BinarySensorChannelNoHidden ||
+          hvac->parameterFlags.BinarySensorChannelNoReadonly,
+      hvac->parameterFlags.MasterThermostatChannelNoHidden ||
+          hvac->parameterFlags.MasterThermostatChannelNoReadonly,
+      hvac->parameterFlags.PumpSwitchHidden ||
+          hvac->parameterFlags.PumpSwitchReadonly,
+      hvac->parameterFlags.HeatOrColdSourceSwitchHidden ||
+          hvac->parameterFlags.HeatOrColdSourceSwitchReadonly};
+  for (uint8_t i = 0; i < 6; ++i) {
+    hvac->generateKey(keyMatch, referenceKeys[i]);
+    if (strcmp(key, keyMatch) != 0) continue;
+    if (protectedFields[i] || strcmp(value, "keep") == 0) return true;
+    int number = -1;
+    const bool unset = i < 3
+        ? parseLocalChannelNumber(value, &number) &&
+              number == hvac->getChannelNumber()
+        : strcmp(value, "-1") == 0;
+    if (!unset) {
+      if (!parseLocalChannelNumber(value, &number)) return true;
+      auto ch = Supla::Channel::GetByChannelNumber(number);
+      if (!ch || number == hvac->getChannelNumber()) return true;
+      const auto type = ch->getChannelType();
+      if (i < 2) {
+        if (type != SUPLA_CHANNELTYPE_THERMOMETER &&
+            type != SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR) return true;
+      } else if (i == 2) {
+        if (type != SUPLA_CHANNELTYPE_BINARYSENSOR) return true;
+      } else if (i == 3) {
+        auto el = Supla::Element::getElementByChannelNumber(number);
+        auto otherHvac = el ? el->getHvacBase() : nullptr;
+        if (type != SUPLA_CHANNELTYPE_HVAC || !otherHvac ||
+            otherHvac->isMasterThermostatSet()) return true;
+      } else if (type != SUPLA_CHANNELTYPE_RELAY ||
+          ch->getDefaultFunction() !=
+              (i == 4 ? SUPLA_CHANNELFNC_PUMPSWITCH
+                      : SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH)) {
+        return true;
+      }
+    }
+    switch (i) {
+      case 0: hvacConfig->MainThermometerChannelNo = number; break;
+      case 1: hvacConfig->AuxThermometerChannelNo = number; break;
+      case 2: hvacConfig->BinarySensorChannelNo = number; break;
+      case 3:
+        hvacConfig->MasterThermostatChannelNo = unset ? 0 : number;
+        hvacConfig->MasterThermostatIsSet = !unset;
+        break;
+      case 4:
+        hvacConfig->PumpSwitchChannelNo = unset ? 0 : number;
+        hvacConfig->PumpSwitchIsSet = !unset;
+        break;
+      case 5:
+        hvacConfig->HeatOrColdSourceSwitchChannelNo = unset ? 0 : number;
+        hvacConfig->HeatOrColdSourceSwitchIsSet = !unset;
+        break;
+    }
+    referenceChanges |= 1 << i;
+    return true;
+  }
   hvac->generateKey(keyMatch, "fnc");
 
   // channel function
@@ -101,46 +171,6 @@ bool HvacParameters::handleResponse(const char* key, const char* value) {
     int32_t subfunction = stringToUInt(value);
     if (subfunction >= 0 && subfunction <= 2) {
       hvacConfig->Subfunction = subfunction;
-    }
-    return true;
-  }
-
-  hvac->generateKey(keyMatch, "master");
-  // master thermostat
-  if (strcmp(key, keyMatch) == 0) {
-    int32_t masterId = stringToInt(value);
-    if (masterId >= 0 && masterId <= 255) {
-      hvacConfig->MasterThermostatChannelNo = masterId;
-      hvacConfig->MasterThermostatIsSet = 1;
-    } else {
-      hvacConfig->MasterThermostatChannelNo = 0;
-      hvacConfig->MasterThermostatIsSet = 0;
-    }
-    return true;
-  }
-
-  hvac->generateKey(keyMatch, "pump");
-  if (strcmp(key, keyMatch) == 0) {
-    int32_t pumpId = stringToInt(value);
-    if (pumpId >= 0 && pumpId <= 255) {
-      hvacConfig->PumpSwitchChannelNo = pumpId;
-      hvacConfig->PumpSwitchIsSet = 1;
-    } else {
-      hvacConfig->PumpSwitchChannelNo = 0;
-      hvacConfig->PumpSwitchIsSet = 0;
-    }
-    return true;
-  }
-
-  hvac->generateKey(keyMatch, "hocs");
-  if (strcmp(key, keyMatch) == 0) {
-    int32_t hocsId = stringToInt(value);
-    if (hocsId >= 0 && hocsId <= 255) {
-      hvacConfig->HeatOrColdSourceSwitchChannelNo = hocsId;
-      hvacConfig->HeatOrColdSourceSwitchIsSet = 1;
-    } else {
-      hvacConfig->HeatOrColdSourceSwitchChannelNo = 0;
-      hvacConfig->HeatOrColdSourceSwitchIsSet = 0;
     }
     return true;
   }
@@ -175,22 +205,6 @@ bool HvacParameters::handleResponse(const char* key, const char* value) {
     return true;
   }
 
-  hvac->generateKey(keyMatch, "t_main");
-  // main thermometer
-  if (strcmp(key, keyMatch) == 0) {
-    int32_t tMain = stringToUInt(value);
-    hvacConfig->MainThermometerChannelNo = tMain;
-    return true;
-  }
-
-  hvac->generateKey(keyMatch, "t_aux");
-  // aux thermometer
-  if (strcmp(key, keyMatch) == 0) {
-    int32_t tAux = stringToUInt(value);
-    hvacConfig->AuxThermometerChannelNo = tAux;
-    return true;
-  }
-
   hvac->generateKey(keyMatch, "t_aux_type");
   // aux thermometer type
   if (strcmp(key, keyMatch) == 0) {
@@ -212,14 +226,6 @@ bool HvacParameters::handleResponse(const char* key, const char* value) {
   if (strcmp(key, keyMatch) == 0) {
     bool tChangeSwitch = (strcmp(value, "on") == 0);
     hvacConfig->TemperatureSetpointChangeSwitchesToManualMode = tChangeSwitch;
-    return true;
-  }
-
-  hvac->generateKey(keyMatch, "sensor");
-  // sensor
-  if (strcmp(key, keyMatch) == 0) {
-    int32_t sensor = stringToUInt(value);
-    hvacConfig->BinarySensorChannelNo = sensor;
     return true;
   }
 
@@ -392,7 +398,8 @@ bool HvacParameters::handleResponse(const char* key, const char* value) {
 
 void HvacParameters::onProcessingEnd() {
   if (config != nullptr) {
-    hvac->handleChannelConfig(config, true);
+    hvac->handleLocalChannelConfig(config, referenceChanges);
+    referenceChanges = 0;
 
     hvacConfig = nullptr;
     delete config;

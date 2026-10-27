@@ -323,7 +323,7 @@ void setupSupLanLinks() {
         break;
       }
       case ActionToRelay: {
-        auto handle = new Supla::ChannelHandle(l.id, Supla::ACTION);
+        auto handle = new Supla::ChannelHandle(l.id, Supla::ACTION_TRIGGER);
         handles[i] = handle;
         handle->addAction(Supla::TOGGLE, relay, Supla::ON_CLICK_1);
         break;

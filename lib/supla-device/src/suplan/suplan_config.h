@@ -9,6 +9,13 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Fault injection and legacy fixture adapters are absent from normal builds.
+// Native SDK tests opt in through SUPLA_TEST; dedicated hardware harnesses
+// must define SUPLAN_TESTING consistently for every SDK translation unit.
+#if defined(SUPLA_TEST) && !defined(SUPLAN_TESTING)
+#define SUPLAN_TESTING
+#endif
+
 // Build-selected public-v1 profiles. The default preserves existing constrained
 // builds. ESP32 defaults to Standard; gateways select Large. No input growth.
 #define SUPLAN_PROFILE_CONSTRAINED 1
@@ -94,8 +101,8 @@
 #define SUPLAN_MAX_RETRY_SLOTS 2
 #endif
 #ifndef SUPLAN_MAX_RETRY_FRAME_BYTES
-// READ=43, CONTROL=60, ACTION=58 protected bytes. ACTION also needs five
-// bytes of local deadline metadata. Extended STATE is never acknowledged.
+// READ=43, CONTROL=60, ACTION_TRIGGER=58 protected bytes. Action Trigger also
+// needs five bytes of local deadline metadata. Extended STATE has no ACK.
 #define SUPLAN_MAX_RETRY_FRAME_BYTES 64
 #endif
 #ifndef SUPLAN_MAX_DEFERRED_APP_EVENTS
@@ -146,7 +153,7 @@ static const uint8_t kSessionRejectResourceLimit = 1;
 
 static const uint8_t kPermissionRead = 1 << 0;
 static const uint8_t kPermissionControl = 1 << 1;
-static const uint8_t kPermissionAction = 1 << 2;
+static const uint8_t kPermissionActionTrigger = 1 << 2;
 
 static const uint32_t kLocateReplyWindowMs = 250;
 static const uint32_t kSessionInitRetryMs = 250;
