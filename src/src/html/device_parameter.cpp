@@ -215,6 +215,12 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     const char *linkTitle = PSTR(S_IO_PARAMETERS);
 #ifdef SUPLA_IO_PARAMETERS
     hasIoParameters = channelBase(selectedType) == CHANNEL_RELAY;
+#ifdef SUPLA_BUTTON
+    const bool hasButtonParameters = channelBase(selectedType) == CHANNEL_BUTTON ||
+                                     selectedType == CHANNEL_BUTTON_RESISTOR_LADDER;
+    hasIoParameters |= hasButtonParameters;
+    if (hasButtonParameters) linkTitle = PSTR(S_BUTTON_PARAMETERS);
+#endif
 #ifdef SUPLA_ADC
     hasIoParameters |= channelBase(selectedType) == CHANNEL_ADC;
 #endif
