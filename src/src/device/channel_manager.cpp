@@ -591,6 +591,10 @@ int16_t ChannelManager::findFirstThermometerChannel() const {
       continue;
 
     switch (sensor.type) {
+#ifdef SUPLA_LM75
+      case I2C_SENSOR_LM75:
+        return sensor.suplaChannelNumber;
+#endif
 #if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280)
       case I2C_SENSOR_BMP180:
       case I2C_SENSOR_BMP280:
@@ -1218,6 +1222,12 @@ void ChannelManager::initI2C() {
 #endif
 
     switch (desc->type) {
+#ifdef SUPLA_LM75
+      case I2C_SENSOR_LM75: {
+        auto *s = new Supla::Sensor::LM75(location.address, wire);
+        s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      } break;
+#endif
 #ifdef SUPLA_VL53L0X
       case I2C_SENSOR_VL53L0X: {
         auto *s = new Supla::Sensor::Vl53l0x(wire);

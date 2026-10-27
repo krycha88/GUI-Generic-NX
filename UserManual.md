@@ -1712,3 +1712,27 @@ współdzielą linie i zajmują po jednym wpisie CS (5 bajtów). Na ESP8266 limi
 16 wpisów pozostaje bez zmian (80 bajtów w istniejącym blobie); nie są tworzone
 osobne rekordy dla nieużywanych termopar. Obiekty termometrów powstają tylko dla
 skonfigurowanych modułów. Osobny blob dublowałby przypisania GPIO.
+
+## LM75 temperature
+
+Enable `-D SUPLA_LM75` for one LM75, LM75B or LM75C thermometer.
+Assign **I2C SDA** and **I2C SCL** in **GPIO Functions**, enable **LM75**
+in **I2C Sensors**, save and use the shared restart notice. One temperature
+channel is created with 0.5°C resolution over -55°C to 125°C.
+
+Supported addresses are **0x48-0x4F**, selected by pins A2/A1/A0.
+Detection tries configured I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`),
+checking addresses in ascending order and selecting the first responding device.
+ACK confirms only an occupied address: there is no common model-ID check,
+so ensure the responding device is an LM75. The driver reads the temperature
+register directly without additional libraries or waiting for conversions.
+The sensor must operate in continuous mode (the power-on default); the driver
+does not change shutdown or thermostat settings and does not use the OS output.
+
+Read errors or out-of-range values publish temperature unavailable. The next
+scheduled read retries on the same bus and address. If absent at startup,
+the existing I2C path retries address 0x48 on configured I2C 1; changes of
+bus or address require a restart for detection. Disabling `SUPLA_LM75`
+removes its descriptor, UI option and runtime driver.
+
+Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).
