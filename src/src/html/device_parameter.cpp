@@ -144,8 +144,23 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "}"
       "function initUI(){"
       "updateUI();"
+      "var list=document.getElementById('gpio-list');"
+      "var rows=Array.from(list.children);"
+      "var sort=document.getElementById('gpio-group-sort');"
+      "function groupRows(){"
+      "function group(row){"
+      "var s=row.querySelector('select[id^=\"func\"]');"
+      "var n=row.querySelector('input[type=number]');"
+      "return s&&n&&s.options[s.selectedIndex].dataset.hasnum==='1'?Number(n.value):Infinity;"
+      "}"
+      "rows.slice().sort(function(a,b){"
+      "return (sort.checked?(group(a)-group(b)):0)||rows.indexOf(a)-rows.indexOf(b);"
+      "}).forEach(function(row){list.appendChild(row);});"
+      "}"
+      "sort.addEventListener('change',groupRows);"
+      "list.addEventListener('change',function(e){if(e.target.type==='number')groupRows();});"
       "document.querySelectorAll('select[id^=\"func\"]').forEach(function(s){"
-      "s.addEventListener('change',function(){suggestGroup(s);updateUI();});"
+      "s.addEventListener('change',function(){suggestGroup(s);updateUI();groupRows();});"
       "});"
       "}"
       "if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',initUI);}else{initUI();}"
@@ -155,6 +170,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
   Supla::sendFlash(sender, PSTR("<p>" S_PZEM_3F_HINT "</p>"));
 #endif
 
+  Supla::sendFlash(sender, PSTR("<label><input type=\"checkbox\" id=\"gpio-group-sort\"> " S_SORT_BY_DEVICE_GROUP "</label><div id=\"gpio-list\">"));
   for (size_t i = 0; i < gpioListSize; i++) {
     const auto g = getGpioInfo(i);
 
@@ -330,7 +346,7 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("</div>"));
   }
 
-  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("</div></div>"));
   WebMessage::send(sender);
 }
 
