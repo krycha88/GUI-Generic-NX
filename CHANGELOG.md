@@ -1,5 +1,14 @@
 # Lista zmian
 
+## SPLAN26.10.27.2
+
+<!-- codex-changelog: 59d48cf9b34aff284d510cec1543ced81d4ed706..0b3df75fff0cec27089b165164afc03414ce55e5 -->
+<!-- Wydanie gałęzi suplan. Zakres od wydania SPLAN26.10.27.1 (59d48cf) do 0b3df75 plus lokalne podbicie BUILD_VERSION. Skompilowane GUI-Generic-NX-ESP32 i GUI-Generic-NX-ESP8266 (zestaw odchudzony) z SUPLA_SUPLAN; bez testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- SupLAN: nowy tryb powiązania „Temperatura przez serwer → lokalny przekaźnik”. Temperatura jest odczytywana przez połączenie urządzenia z serwerem (Server Stream), a nie bezpośrednio w sieci lokalnej, więc źródłem może być urządzenie w innej lokalizacji albo kanał wirtualny. Progi włączenia i wyłączenia przekaźnika działają jak w zwykłym trybie temperatury, przekaźnik jest opcjonalny, a przy powiązaniu widać status dostępu i odczytaną temperaturę.
+
 ## SPLAN26.10.27.1
 
 <!-- codex-changelog: 1fecd170f0600eef676f98c86a121bd819d76c04..6b4380297ce6c8ecb31618128cfd06d62fbb49a0 -->
