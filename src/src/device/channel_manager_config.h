@@ -3,6 +3,10 @@
 
 #pragma once
 
+#ifdef SUPLA_THERMOCOUPLE
+#include "../sensor/Thermocouple.h"
+#endif
+
 #include <Wire.h>
 #include <SuplaDevice.h>
 #include <supla/io/io_pin.h>

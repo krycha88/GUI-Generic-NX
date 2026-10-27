@@ -1681,3 +1681,34 @@ packed ChannelConfig entries (2 x 5 bytes within the existing configuration
 blob, unchanged maximum blob size/RAM). The single supported meter adds 16 bytes
 of persisted energy state (uint64 counter and double fraction), like BL0939.
 No separate blob is needed, and unused meters create no state entries.
+
+
+### Termopary MAX6675, MAX31855 i MAX31856
+
+Flaga `SUPLA_THERMOCOUPLE` włącza obsługę termopar bez dodatkowych bibliotek.
+W GPIO Functions przypisz `SPI SCK`, `SPI MISO` oraz osobny pin CS z funkcją
+`MAX6675 CS (K)`, `MAX31855 CS` lub `MAX31856 CS (K)` dla każdego modułu.
+MAX31856 wymaga również `SPI MOSI`. Moduły współdzielą linie SPI; każdy ma własny CS
+oraz jeden kanał temperatury SUPLA. Po zapisaniu przypisań uruchom urządzenie ponownie.
+
+MAX6675 i MAX31856 są skonfigurowane dla termopary K. Dla MAX31855 typ termopary
+musi odpowiadać wariantowi sprzętowemu konwertera. MAX6675 nie mierzy temperatur ujemnych.
+Odczyty co sekundę korzystają z harmonogramu termometru SUPLA.
+Pierwszy pomiar jest dostępny po zakończeniu konwersji; przerwa termopary lub błąd
+konwertera oznacza niedostępny pomiar. Przetworniki nie mają automatycznej identyfikacji:
+wybierz właściwą funkcję CS. Brak urządzenia z linią MISO w stanie wysokim jest
+rozpoznawany jako błąd; linia pływająca lub zwarta do masy może dawać pozorny pomiar.
+Konfiguracja korzysta wyłącznie z istniejącego `ChannelConfig` i kopii zapasowej GPIO.
+Import i eksport szablonów obsługuje identyfikatory Tasmoty: MAX31855 CS
+`2496` (kolejne CS: `2497` itd.), CLK `2528` i DO `2560`, a także stare
+identyfikatory `119`, `120`, `121` przy imporcie. Importowany CS oznacza MAX31855;
+jeżeli modułem jest MAX6675, zmień funkcję tego GPIO na MAX6675 CS po imporcie.
+Szablon GPIO nie przenosi ustawienia Tasmoty `SetOption94`. Eksport MAX6675
+zachowuje własny identyfikator CS, aby import nie zmieniał modelu konwertera.
+MAX31856 i wcześniejsze własne identyfikatory CS pozostają obsługiwane.
+Nie dodaje kluczy ani bajtów do istniejącego bloba `cfg`: jeden moduł zajmuje
+3 wpisy GPIO (15 bajtów), MAX31856 4 wpisy (20 bajtów), a kolejne moduły
+współdzielą linie i zajmują po jednym wpisie CS (5 bajtów). Na ESP8266 limit
+16 wpisów pozostaje bez zmian (80 bajtów w istniejącym blobie); nie są tworzone
+osobne rekordy dla nieużywanych termopar. Obiekty termometrów powstają tylko dla
+skonfigurowanych modułów. Osobny blob dublowałby przypisania GPIO.

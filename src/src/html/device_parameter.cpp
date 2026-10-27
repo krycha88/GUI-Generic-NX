@@ -9,6 +9,9 @@
 #include "web_message.h"
 #include "../language/language.h"
 #include "device_parameter.h"
+#ifdef SUPLA_THERMOCOUPLE
+#include "../sensor/Thermocouple.h"
+#endif
 #include "gpio_parameter.h"
 #ifdef SUPLA_TFT_ILI9341
 #include "../display/tft_ili9341.h"
@@ -272,6 +275,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_THERMOCOUPLE
+      if (!Supla::Sensor::Thermocouple::validGpio(f.type, g.gpio)) continue;
+#endif
 #ifdef SUPLA_ADC
       if (f.type == CHANNEL_ADC && !Adc::validPin(g.gpio)) continue;
 #endif
@@ -386,6 +392,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_THERMOCOUPLE
+  if (!Supla::Sensor::Thermocouple::validGpio(funcType, gpio)) {
+    WebMessage::error(PSTR("Invalid thermocouple/SPI GPIO"));
+    return true;
+  }
+#endif
 #ifdef SUPLA_TFT_ILI9341
   if (!TftIli9341::validGpio(funcType, gpio)) {
     WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));

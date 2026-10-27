@@ -16,7 +16,11 @@
 #define SUPLA_IO_EXPANDER
 #endif
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER)
+#if defined(SUPLA_TFT_ILI9341) || defined(SUPLA_THERMOCOUPLE)
+#define SUPLA_SPI_GPIO
+#endif
+
+#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_THERMOCOUPLE)
 #define SUPLA_GPIO_PARAMETERS
 #endif
 
@@ -123,10 +127,12 @@ enum ChannelType : uint8_t
   CHANNEL_ULTRASONIC_TRIG,
   CHANNEL_ULTRASONIC_ECHO,
 #endif
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
   CHANNEL_SPI_MOSI = 43,
   CHANNEL_SPI_SCK,
-  CHANNEL_TFT_CS,
+#endif
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_TFT_CS = 45,
   CHANNEL_TFT_DC,
   CHANNEL_TFT_RST,
   CHANNEL_TFT_BL,
@@ -136,13 +142,24 @@ enum ChannelType : uint8_t
 #endif
   CHANNEL_BL0942_TX = 50,
   CHANNEL_BL0942_RX,
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
   CHANNEL_SPI_MISO = 52,
-  CHANNEL_TOUCH_CS,
+#endif
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_TOUCH_CS = 53,
   CHANNEL_TOUCH_IRQ,
 #endif
   CHANNEL_CSE7761_RX_DUAL_R3 = 55,
+#ifdef SUPLA_THERMOCOUPLE
+  CHANNEL_MAX6675_CS = 56,
+  CHANNEL_MAX31855_CS,
+  CHANNEL_MAX31856_CS,
+#endif
 };
+
+#ifdef SUPLA_THERMOCOUPLE
+static_assert(CHANNEL_MAX31856_CS <= 0x3F, "Thermocouple GPIO type overlaps channel flags");
+#endif
 
 #ifdef SUPLA_ADC
 static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");

@@ -200,6 +200,30 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
+#ifdef SUPLA_THERMOCOUPLE
+      case CHANNEL_MAX6675_CS:
+      case CHANNEL_MAX31855_CS:
+      case CHANNEL_MAX31856_CS: {
+        const int8_t clock = getChannelGpio(CHANNEL_SPI_SCK, 1);
+        const int8_t miso = getChannelGpio(CHANNEL_SPI_MISO, 1);
+        const int8_t mosi = getChannelGpio(CHANNEL_SPI_MOSI, 1);
+        if (clock < 0 || miso < 0 ||
+            (channelBase(c.type) == CHANNEL_MAX31856_CS && mosi < 0) ||
+            !Supla::Sensor::Thermocouple::validGpio(c.type, c.gpio) ||
+            !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_SCK, clock) ||
+            !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_MISO, miso) ||
+            (channelBase(c.type) == CHANNEL_MAX31856_CS &&
+             !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_MOSI, mosi)) ||
+            !isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) {
+          SUPLA_LOG_WARNING("Thermocouple GPIO %d: incomplete SPI pins or channel conflict", c.gpio);
+          break;
+        }
+        auto *sensor = new Supla::Sensor::Thermocouple(
+            channelBase(c.type), c.gpio, clock, miso, mosi);
+        sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        break;
+      }
+#endif
 #ifdef SUPLA_DHT22
       case CHANNEL_DHT22:
         processDht(c);
@@ -546,6 +570,12 @@ int16_t ChannelManager::findFirstThermometerChannel() const {
   for (uint8_t i = 0; i < config.channelCount; i++) {
 #ifdef SUPLA_DS18B20
     if (config.channels[i].type == CHANNEL_DS18X20)
+      return config.channels[i].suplaChannelNumber;
+#endif
+#ifdef SUPLA_THERMOCOUPLE
+    if (channelBase(config.channels[i].type) == CHANNEL_MAX6675_CS ||
+        channelBase(config.channels[i].type) == CHANNEL_MAX31855_CS ||
+        channelBase(config.channels[i].type) == CHANNEL_MAX31856_CS)
       return config.channels[i].suplaChannelNumber;
 #endif
 #ifdef SUPLA_DHT22
@@ -1223,6 +1253,11 @@ void ChannelManager::initI2C() {
 #ifdef SUPLA_BMP280
       case I2C_SENSOR_BMP280: {
         auto *s = new Supla::Sensor::BMP280(location.address, wire);
+        int32_t altitude = 0;
+        auto storage = Supla::Storage::ConfigInstance();
+        if (storage && storage->getInt32("bmp_alt", &altitude) &&
+            altitude >= -500 && altitude <= 9000)
+          s->setAltitude(static_cast<float>(altitude));
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;

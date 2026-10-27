@@ -145,19 +145,33 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 }
 
 GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
+#ifdef SUPLA_THERMOCOUPLE
+  if (id >= NewMax31855Cs && id < NewMax31855Cs + 32)
+    return getFunctionByType(CHANNEL_MAX31855_CS);
+  if (id == NewMax31855Clk) return getFunctionByType(CHANNEL_SPI_SCK);
+  if (id == NewMax31855Do) return getFunctionByType(CHANNEL_SPI_MISO);
+  if (id >= SuplaMax6675Cs && id < SuplaMax6675Cs + 64)
+    return getFunctionByType(CHANNEL_MAX6675_CS);
+  if (id >= SuplaMax31855Cs && id < SuplaMax31855Cs + 64)
+    return getFunctionByType(CHANNEL_MAX31855_CS);
+  if (id >= SuplaMax31856Cs && id < SuplaMax31856Cs + 64)
+    return getFunctionByType(CHANNEL_MAX31856_CS);
+#endif
 #ifdef SUPLA_BL0942
   if (id >= NewBL0942Rx && id < NewBL0942Rx + 8)
     return getFunctionByType(CHANNEL_BL0942_RX);
 #endif
   switch (id) {
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
     case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
     case SuplaSpiSck: return getFunctionByType(CHANNEL_SPI_SCK);
+    case SuplaSpiMiso: return getFunctionByType(CHANNEL_SPI_MISO);
+#endif
+#ifdef SUPLA_TFT_ILI9341
     case SuplaTftCs: return getFunctionByType(CHANNEL_TFT_CS);
     case SuplaTftDc: return getFunctionByType(CHANNEL_TFT_DC);
     case SuplaTftRst: return getFunctionByType(CHANNEL_TFT_RST);
     case SuplaTftBl: return getFunctionByType(CHANNEL_TFT_BL);
-    case SuplaSpiMiso: return getFunctionByType(CHANNEL_SPI_MISO);
     case SuplaTouchCs: return getFunctionByType(CHANNEL_TOUCH_CS);
     case SuplaTouchIrq: return getFunctionByType(CHANNEL_TOUCH_IRQ);
 #endif
@@ -313,15 +327,33 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const uint8_t group = channel.group ? channel.group : 1;
   const ::ChannelType type = channelBase(channel.type);
   const bool inverted = channelIsInverted(channel.type);
+#ifdef SUPLA_THERMOCOUPLE
+  if (type == CHANNEL_SPI_SCK || type == CHANNEL_SPI_MISO) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto owner = channelBase(config.channels[i].type);
+      if (owner == CHANNEL_MAX6675_CS || owner == CHANNEL_MAX31855_CS)
+        return type == CHANNEL_SPI_SCK ? NewMax31855Clk : NewMax31855Do;
+    }
+  }
+#endif
   switch (type) {
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_THERMOCOUPLE
+    case CHANNEL_MAX6675_CS: return group <= 64 ? SuplaMax6675Cs + group - 1 : NewNone;
+    case CHANNEL_MAX31855_CS:
+      if (group <= 32) return NewMax31855Cs + group - 1;
+      return group <= 64 ? SuplaMax31855Cs + group - 1 : NewNone;
+    case CHANNEL_MAX31856_CS: return group <= 64 ? SuplaMax31856Cs + group - 1 : NewNone;
+#endif
+#ifdef SUPLA_SPI_GPIO
     case CHANNEL_SPI_MOSI: return SuplaSpiMosi;
     case CHANNEL_SPI_SCK: return SuplaSpiSck;
+    case CHANNEL_SPI_MISO: return SuplaSpiMiso;
+#endif
+#ifdef SUPLA_TFT_ILI9341
     case CHANNEL_TFT_CS: return SuplaTftCs;
     case CHANNEL_TFT_DC: return SuplaTftDc;
     case CHANNEL_TFT_RST: return SuplaTftRst;
     case CHANNEL_TFT_BL: return SuplaTftBl;
-    case CHANNEL_SPI_MISO: return SuplaSpiMiso;
     case CHANNEL_TOUCH_CS: return SuplaTouchCs;
     case CHANNEL_TOUCH_IRQ: return SuplaTouchIrq;
 #endif
@@ -514,6 +546,12 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
+#ifdef SUPLA_THERMOCOUPLE
+  if (id >= NewMax31855Cs && id < NewMax31855Cs + 32) return id - NewMax31855Cs + 1;
+  if (id >= SuplaMax6675Cs && id < SuplaMax6675Cs + 64) return id - SuplaMax6675Cs + 1;
+  if (id >= SuplaMax31855Cs && id < SuplaMax31855Cs + 64) return id - SuplaMax31855Cs + 1;
+  if (id >= SuplaMax31856Cs && id < SuplaMax31856Cs + 64) return id - SuplaMax31856Cs + 1;
+#endif
 #ifdef SUPLA_BL0942
   if (id >= NewBL0942Rx && id < NewBL0942Rx + 8) return id - NewBL0942Rx + 1;
 #endif
@@ -1056,6 +1094,11 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 
 int TemplateParameter::convertOldToNew(int oldId) {
   switch (oldId) {
+#ifdef SUPLA_THERMOCOUPLE
+    case 119: return NewMax31855Cs;
+    case 120: return NewMax31855Clk;
+    case 121: return NewMax31855Do;
+#endif
     // ========== NONE ==========
     case None:
       return NewNone;

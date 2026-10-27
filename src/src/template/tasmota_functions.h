@@ -162,6 +162,9 @@ enum FunctionNew
   NewI2CSDA = 640,
   NewI2CSDA2 = 641,
   NewSI7021 = 1248,
+  NewMax31855Cs = 2496,
+  NewMax31855Clk = 2528,
+  NewMax31855Do = 2560,
   NewDS18x20 = 1312,
   NewHLWBLSELi = 2624,
   NewHLWBLCF1 = 2656,
@@ -197,5 +200,8 @@ enum FunctionNew
   SuplaTouchCs,
   SuplaTouchIrq,
   SuplaCse7761RxDualR3 = 60009,
+  SuplaMax6675Cs = 60100,
+  SuplaMax31855Cs = 60164,
+  SuplaMax31856Cs = 60228,
   NewUsers = 1
 };

@@ -25,14 +25,16 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = S_FN_NONE;
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
 static const char gpioSpiMosi[] PROGMEM = "SPI MOSI";
 static const char gpioSpiSck[] PROGMEM = "SPI SCK";
+static const char gpioSpiMiso[] PROGMEM = "SPI MISO";
+#endif
+#ifdef SUPLA_TFT_ILI9341
 static const char gpioTftCs[] PROGMEM = "TFT CS";
 static const char gpioTftDc[] PROGMEM = "TFT DC";
 static const char gpioTftRst[] PROGMEM = "TFT RST";
 static const char gpioTftBl[] PROGMEM = "TFT BL";
-static const char gpioSpiMiso[] PROGMEM = "SPI MISO";
 static const char gpioTouchCs[] PROGMEM = S_TFT_TOUCH_CS;
 static const char gpioTouchIrq[] PROGMEM = S_TFT_TOUCH_IRQ;
 #endif
@@ -110,16 +112,28 @@ constexpr bool cse7761HardwareUart = false;
 constexpr bool cse7761HardwareUart = true;
 #endif
 #endif
+#ifdef SUPLA_THERMOCOUPLE
+static const char gpioMax6675[] PROGMEM = "SPI MAX6675 CS (K)";
+static const char gpioMax31855[] PROGMEM = "SPI MAX31855 CS";
+static const char gpioMax31856[] PROGMEM = "SPI MAX31856 CS (K)";
+#endif
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
-#ifdef SUPLA_TFT_ILI9341
+#ifdef SUPLA_SPI_GPIO
     {gpioSpiMosi, CHANNEL_SPI_MOSI, BASE_NONE, false, false},
     {gpioSpiSck, CHANNEL_SPI_SCK, BASE_NONE, false, false},
+    {gpioSpiMiso, CHANNEL_SPI_MISO, BASE_NONE, false, false},
+#endif
+#ifdef SUPLA_THERMOCOUPLE
+    {gpioMax6675, CHANNEL_MAX6675_CS, BASE_TEMP, true, false},
+    {gpioMax31855, CHANNEL_MAX31855_CS, BASE_TEMP, true, false},
+    {gpioMax31856, CHANNEL_MAX31856_CS, BASE_TEMP, true, false},
+#endif
+#ifdef SUPLA_TFT_ILI9341
     {gpioTftCs, CHANNEL_TFT_CS, BASE_NONE, false, false},
     {gpioTftDc, CHANNEL_TFT_DC, BASE_NONE, false, false},
     {gpioTftRst, CHANNEL_TFT_RST, BASE_NONE, false, false},
     {gpioTftBl, CHANNEL_TFT_BL, BASE_NONE, false, false},
-    {gpioSpiMiso, CHANNEL_SPI_MISO, BASE_NONE, false, false},
     {gpioTouchCs, CHANNEL_TOUCH_CS, BASE_NONE, false, false},
     {gpioTouchIrq, CHANNEL_TOUCH_IRQ, BASE_NONE, false, false},
 #endif
