@@ -42,6 +42,11 @@ const I2CSensorDesc i2cSensorList[] = {
      /* alternateAddress */ 0x77, /* chipIdD0 */ 0x60, /* detect */ nullptr},
 #endif
 
+#ifdef SUPLA_SHT4X
+    {I2C_SENSOR_SHT4X, 0x44, "SHT4x (0x44/0x45)", BASE_TEMP_HUMID, BASE_NONE,
+     /* alternateAddress */ 0x45, /* chipIdD0 */ 0, /* detect */ nullptr},
+#endif
+
 #ifdef SUPLA_SHT3X
     {I2C_SENSOR_SHT3X, 0x44, "SHT3x (0x44/0x45)", BASE_TEMP_HUMID, BASE_NONE,
      /* alternateAddress */ 0x45, /* chipIdD0 */ 0, /* detect */ Supla::Sensor::SHT3x::detect},

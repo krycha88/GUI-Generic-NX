@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.27.4"
+version: "26.10.27.5"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -245,6 +245,13 @@ I2C:
     en:
       name: LM75 — temperature
       desc: One LM75, LM75B or LM75C I2C sensor at 0x48-0x4F with 0.5°C resolution. Assign I2C SDA and I2C SCL in GPIO Functions, enable LM75 in I2C Sensors, save and restart. ACK detection does not verify the model.
+  SUPLA_SHT4X:
+    name: SHT4x — temperatura i wilgotność
+    desc: Obsługa jednego SHT40, SHT41 lub SHT45 pod adresem 0x44 lub 0x45. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz SHT4x w I2C Sensors, zapisz i uruchom ponownie. Jeden kanał temperatury i wilgotności. Wykrywanie ACK nie potwierdza modelu; pomiary sprawdzają CRC.
+    defOn: false
+    en:
+      name: SHT4x — temperature and humidity
+      desc: Supports one SHT40, SHT41 or SHT45 at 0x44 or 0x45. Assign I2C SDA and I2C SCL in GPIO Functions, enable SHT4x in I2C Sensors, save and restart. One temperature and humidity channel. ACK detection does not verify the model; measurements validate CRC.
   SUPLA_SHT3X:
     name: SHT3x — temperatura i wilgotność
     desc: Obsługa SHT30, SHT31 i SHT35 z automatycznym wykrywaniem adresu 0x44 lub 0x45. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz SHT3x w I2C Sensors, zapisz i uruchom urządzenie ponownie. Tworzy jeden kanał temperatury i wilgotności.

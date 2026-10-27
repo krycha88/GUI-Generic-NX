@@ -8,6 +8,48 @@ See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
 release requirements and outstanding provenance questions.
 
+## SHT4x temperature and humidity
+
+Enable `-D SUPLA_SHT4X` for one SHT40, SHT41 or SHT45 at `0x44` or
+`0x45`. Assign **I2C SDA** and **I2C SCL** in **GPIO Functions**, enable
+**SHT4x** in **I2C Sensors**, save and use the shared restart notice.
+Detection tries both addresses on I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`).
+ACK detects an occupied address, not the model. Serial-number identification
+requires a delayed response and is not used by the synchronous detector.
+Do not enable SHT3x and SHT4x for the same physical device/address.
+The detected location remains in RAM; moving the sensor requires a restart.
+A missing device uses the existing fallback to I2C 1 and `0x44`, if configured.
+
+The driver starts a high-precision measurement and reads it at least 10 ms
+later using `millis()`, without blocking. Both CRCs must pass; humidity is
+clamped to 0-100%. Read, CRC or command errors publish unavailable values.
+The next standard refresh interval retries on the same bus and address.
+One SUPLA temperature and humidity channel is created. Disabling the flag
+removes the driver and UI. No additional library or heater support is added.
+Protocol reference: [Sensirion SHT4x driver](https://github.com/Sensirion/embedded-i2c-sht4x).
+
+Project JSON templates based on Tasmota accept the optional field
+`"I2C_SENSORS":[["SHT4X",1,40]]`: sensor type, enabled (0/1), SUPLA channel.
+Export preserves these values, including disabled sensors. Multiple records
+are supported, up to the existing I2C configuration capacity (8 on ESP8266,
+16 on ESP32), with one record per type. Supported type names are `LM75`,
+`VL53L0X`, `BMP280`, `BMP180`, `BME280`, `SHT4X`, `SHT3X`, `AHT10`,
+`BH1750`, `INA219` and `OLED`, each requiring its existing firmware flag.
+BMP180, BMP280 and BME280 require a fourth value for the pressure channel,
+for example `["BME280",1,40,48]`. OLED uses 255 for its unused channel:
+`["OLED",1,255]`. An empty array configures no I2C devices.
+Configure a complete SDA/SCL pair in `GPIO`; bus/address detection still
+happens at startup. Unknown or disabled types, duplicate types/channels,
+out-of-range channels and excess records are rejected. The extension cannot
+be combined with `EXPANDERS`. It is a project extension, not an official
+Tasmota sensor ID. Legacy templates without the extension retain their
+existing behavior of clearing the I2C sensor configuration.
+
+Storage reuses one existing four-byte I2C record in the `cfg` blob in
+`/supla-dev.cfg`: zero new keys, zero increase in serialized configuration
+size or configuration RAM, including a full configuration. No separate blob
+is needed; ESP8266 capacity and backup/restore paths remain unchanged.
+
 ## SHT3x temperature and humidity
 
 Enable `-D SUPLA_SHT3X` for one SHT30, SHT31 or SHT35. Assign **I2C SDA**

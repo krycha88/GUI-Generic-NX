@@ -28,7 +28,7 @@
 #define SUPLA_IO_PARAMETERS
 #endif
 
-#if defined(SUPLA_BME280) || defined(SUPLA_AHT10) || defined(SUPLA_SHT3X)
+#if defined(SUPLA_BME280) || defined(SUPLA_AHT10) || defined(SUPLA_SHT3X) || defined(SUPLA_SHT4X)
 #define SUPLA_I2C_THERM_HYGRO
 #endif
 
@@ -261,6 +261,7 @@ enum I2CSensorType : uint8_t
   I2C_SENSOR_VL53L0X,
   I2C_SENSOR_SHT3X,
   I2C_SENSOR_LM75,
+  I2C_SENSOR_SHT4X,
 };
 
 // ===================== STRUKTURY =====================
