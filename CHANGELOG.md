@@ -1,5 +1,22 @@
 # Lista zmian
 
+## SPLAN26.10.27.1
+
+<!-- codex-changelog: 1fecd170f0600eef676f98c86a121bd819d76c04..6b4380297ce6c8ecb31618128cfd06d62fbb49a0 -->
+<!-- Wydanie gałęzi suplan. Zakres od wydania SPLAN26.10.24.1 (1fecd17) do 6b43802 plus lokalne podbicie BUILD_VERSION. Zawiera scalenie main 3efc6a6 (zmiany do NX26.10.26.2 opisane w ich wpisach, tu tylko późniejsze 2d5ab77, 5cae9a2, 6b3ee33, 3efc6a6), aktualizację biblioteki supla-device z gałęzi suplan do cd5fad70 (c30725f) i obsługę zdalnych kanałów w termostacie (6b43802). Pominięto builder.yaml i kod biblioteki w lib/. Skompilowane GUI-Generic-NX-ESP32 z SUPLA_SUPLAN i GUI-Generic-NX-ESP8266; bez testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- SupLAN: termostat może korzystać z kanałów innych urządzeń SupLAN wybranych w Cloud: termometru głównego i pomocniczego, czujnika wyłączającego, termostatu nadrzędnego, przełącznika pompy oraz źródła ciepła lub chłodu. Strona termostatu pokazuje takie przypisanie jako „Kanał zdalny #id - zachowaj przypisanie” i zapis strony go nie zmienia. Ekran termostatu (OLED, TFT) pokazuje temperaturę ze zdalnego termometru.
+- SupLAN: biblioteka supla-device zaktualizowana do najnowszej wersji z gałęzi SupLAN (zdalne kanały w konfiguracji termostatu, uprawnienia oddzielone od dostępności kanału).
+- Termopary MAX6675, MAX31855 i MAX31856 na SPI (`SUPLA_THERMOCOUPLE`), każda z własnym pinem CS i kanałem temperatury. Obsługiwane w imporcie i eksporcie szablonów Tasmota.
+- BMP280: ustawienie wysokości n.p.m. do przeliczenia ciśnienia.
+
+### Konfiguracja
+
+- GPIO Parameters: opcjonalne sortowanie pinów według grupy urządzenia.
+- GPIO Parameters: przy pinie przycisku jest odnośnik do jego ustawień w Button Parameters.
+
 ## NX26.10.26.2
 
 <!-- codex-changelog: b02e2b1204f3f9b22cbfc4998826f4a94041fdf6..edf03903baefba56083ecc87ce88ec008ac98594 -->
