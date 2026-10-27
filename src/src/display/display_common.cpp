@@ -155,6 +155,21 @@ void DisplayCommon::readThermostat(Supla::Control::HvacBase* hvac, DisplayThermo
         reading.auxiliary = sensor->getLastTemperature();
     }
   }
+#ifdef SUPLA_SUPLAN
+  // Termometr zdalny (SupLAN) nie ma lokalnego numeru kanału.
+  using ReferenceField = Supla::Control::HvacBase::ReferenceField;
+  if (mainChannel < 0 && hvac->channelReference(ReferenceField::MainThermometer).kind != Supla::ChannelReferenceKind::NONE) {
+    const int16_t temperature = hvac->getPrimaryTemp();
+    if (temperature != INT16_MIN)
+      reading.current = temperature / 100.0;
+  }
+  if (auxChannel < 0 && hvac->channelReference(ReferenceField::AuxThermometer).kind != Supla::ChannelReferenceKind::NONE) {
+    reading.hasAuxiliary = true;
+    const int16_t temperature = hvac->getSecondaryTemp();
+    if (temperature != INT16_MIN)
+      reading.auxiliary = temperature / 100.0;
+  }
+#endif
   reading.setpoint = reading.mode == SUPLA_HVAC_MODE_COOL ? channel->getHvacSetpointTemperatureCool() : channel->getHvacSetpointTemperatureHeat();
 }
 #endif

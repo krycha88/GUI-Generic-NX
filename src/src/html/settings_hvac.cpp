@@ -14,6 +14,9 @@
 #include <supla/storage/config.h>
 #include <supla/storage/config_tags.h>
 #include <supla/tools.h>
+#ifdef SUPLA_SUPLAN
+#include <supla/channels/channel_reference.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -34,6 +37,30 @@ bool applyTemperatureLimits(Supla::Control::HvacBase* hvac, const THVACTemperatu
   hvac->setTemperatureAuxMax(auxMax);
   return true;
 }
+
+using ReferenceField = Supla::Control::HvacBase::ReferenceField;
+
+#ifdef SUPLA_SUPLAN
+// Kanał zdalny (SupLAN) wybrany w Cloud nie ma lokalnego numeru, opcja "keep" zachowuje przypisanie.
+bool isRemoteReference(Supla::Control::HvacBase* hvac, ReferenceField field) {
+  const auto ref = hvac->channelReference(field);
+  return ref.kind == Supla::ChannelReferenceKind::SERVER_CHANNEL && Supla::localReferenceNumber(ref) < 0;
+}
+
+void remoteReferenceOption(Supla::WebSender* sender, Supla::Control::HvacBase* hvac, ReferenceField field) {
+  if (!isRemoteReference(hvac, field)) return;
+  char buf[64] = {};
+  SUPLA_WEB_SNPRINTF(buf, sizeof(buf), S_HVAC_REMOTE_KEEP_FMT,
+                     static_cast<unsigned long>(hvac->channelReference(field).id));
+  sender->selectOption("keep", buf, true);
+}
+#else
+bool isRemoteReference(Supla::Control::HvacBase*, ReferenceField) {
+  return false;
+}
+
+void remoteReferenceOption(Supla::WebSender*, Supla::Control::HvacBase*, ReferenceField) {}
+#endif
 
 template <typename Fn>
 void emitSelectField(Supla::WebSender* sender,
@@ -245,7 +272,12 @@ bool SettingsHvacParameters::save() {
         }
       }
     }
+#ifdef SUPLA_SUPLAN
+    if (saveValid) saveValid = hvac->handleLocalChannelConfig(config, referenceChanges) == SUPLA_CONFIG_RESULT_TRUE;
+    referenceChanges = 0;
+#else
     if (saveValid) saveValid = hvac->handleChannelConfig(config, true) == SUPLA_CONFIG_RESULT_TRUE;
+#endif
     if (!saveValid && limitsApplied) {
       hvac->setTemperatureRoomMin(previousLimits[0]);
       hvac->setTemperatureRoomMax(previousLimits[1]);
@@ -379,14 +411,17 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     }
   }
 
-  if (hvacCount > 1 && !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
+  if ((hvacCount > 1 || isRemoteReference(hvac, ReferenceField::MasterThermostat)) &&
+      !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
     hvac->generateKey(key, "master");
     emitSelectField(
         sender,
         key,
         PSTR(S_HVAC_MASTER),
         [&]() {
-          selectOptionP(sender,-1, PSTR(S_NOT_SET), !hvac->isMasterThermostatSet());
+          remoteReferenceOption(sender, hvac, ReferenceField::MasterThermostat);
+          selectOptionP(sender,-1, PSTR(S_NOT_SET),
+                        !hvac->isMasterThermostatSet() && !isRemoteReference(hvac, ReferenceField::MasterThermostat));
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -468,10 +503,12 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
         key,
         PSTR(S_HVAC_MAIN_THERMOMETER),
         [&]() {
+          remoteReferenceOption(sender, hvac, ReferenceField::MainThermometer);
           selectOptionP(sender,
               hvac->getChannelNumber(),
               PSTR(S_NOT_SET),
-              hvac->getMainThermometerChannelNo() == hvac->getChannelNumber());
+              hvac->getMainThermometerChannelNo() == hvac->getChannelNumber() &&
+                  !isRemoteReference(hvac, ReferenceField::MainThermometer));
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -498,10 +535,12 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
         key,
         PSTR(S_HVAC_AUX_THERMOMETER),
         [&]() {
+          remoteReferenceOption(sender, hvac, ReferenceField::AuxThermometer);
           selectOptionP(sender,
               hvac->getChannelNumber(),
               PSTR(S_NOT_SET),
-              hvac->getAuxThermometerChannelNo() == hvac->getChannelNumber());
+              hvac->getAuxThermometerChannelNo() == hvac->getChannelNumber() &&
+                  !isRemoteReference(hvac, ReferenceField::AuxThermometer));
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -701,17 +740,20 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
       sensorId = ch->getChannelNumber();
     }
   }
-  if (countSensors > 0 && !hvac->parameterFlags.BinarySensorChannelNoHidden) {
+  if ((countSensors > 0 || isRemoteReference(hvac, ReferenceField::BinarySensor)) &&
+      !hvac->parameterFlags.BinarySensorChannelNoHidden) {
     hvac->generateKey(key, "sensor");
     emitSelectField(
         sender,
         key,
         PSTR(S_HVAC_SENSOR_OFF),
         [&]() {
+          remoteReferenceOption(sender, hvac, ReferenceField::BinarySensor);
           selectOptionP(sender,
               hvac->getChannelNumber(),
               PSTR(S_DISABLED),
-              hvac->getBinarySensorChannelNo() == hvac->getChannelNumber());
+              hvac->getBinarySensorChannelNo() == hvac->getChannelNumber() &&
+                  !isRemoteReference(hvac, ReferenceField::BinarySensor));
           if (countSensors == 1) {
             selectOptionP(sender,sensorId,
                                  PSTR(S_ENABLED),
@@ -735,14 +777,17 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
         hvac->parameterFlags.BinarySensorChannelNoReadonly);
   }
 
-  if (pumpCount > 0 && !hvac->parameterFlags.PumpSwitchHidden) {
+  if ((pumpCount > 0 || isRemoteReference(hvac, ReferenceField::PumpSwitch)) &&
+      !hvac->parameterFlags.PumpSwitchHidden) {
     hvac->generateKey(key, "pump");
     emitSelectField(
         sender,
         key,
         PSTR(S_HVAC_PUMP),
         [&]() {
-          selectOptionP(sender,-1, PSTR(S_NOT_SET), !hvac->isPumpSwitchSet());
+          remoteReferenceOption(sender, hvac, ReferenceField::PumpSwitch);
+          selectOptionP(sender,-1, PSTR(S_NOT_SET),
+                        !hvac->isPumpSwitchSet() && !isRemoteReference(hvac, ReferenceField::PumpSwitch));
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();
@@ -763,15 +808,19 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
         hvac->parameterFlags.PumpSwitchReadonly);
   }
 
-  if (hocsCount > 0 && !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
+  if ((hocsCount > 0 || isRemoteReference(hvac, ReferenceField::HeatOrColdSourceSwitch)) &&
+      !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
     hvac->generateKey(key, "hocs");
     emitSelectField(
         sender,
         key,
         PSTR(S_HVAC_HOCS),
         [&]() {
+          remoteReferenceOption(sender, hvac, ReferenceField::HeatOrColdSourceSwitch);
           selectOptionP(sender,
-              -1, PSTR(S_NOT_SET), !hvac->isHeatOrColdSourceSwitchSet());
+              -1, PSTR(S_NOT_SET),
+              !hvac->isHeatOrColdSourceSwitchSet() &&
+                  !isRemoteReference(hvac, ReferenceField::HeatOrColdSourceSwitch));
           for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
                ch = ch->next()) {
             int channelNumber = ch->getChannelNumber();

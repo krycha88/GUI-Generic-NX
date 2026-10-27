@@ -331,6 +331,7 @@
 #define S_HVAC_PUMP_FMT                 "Przełącznik pompy #%d"
 #define S_HVAC_HOCS                     "Przełącznik źródła ciepła lub chłodu"
 #define S_HVAC_HOCS_FMT                 "Przełącznik źródła ciepła lub chłodu #%d"
+#define S_HVAC_REMOTE_KEEP_FMT          "Kanał zdalny #%lu - zachowaj przypisanie"
 #define S_HVAC_ALGORITHM                "Algorytm"
 #define S_HVAC_ONOFF_MIDDLE             "Wł./wył. w połowie histerezy"
 #define S_HVAC_ONOFF_AT_MOST            "Wł./wył. najwyżej do nastawy"

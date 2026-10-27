@@ -942,6 +942,9 @@
 #ifndef S_HVAC_HOCS_FMT
 #define S_HVAC_HOCS_FMT "Heat or cold source switch #%d"
 #endif
+#ifndef S_HVAC_REMOTE_KEEP_FMT
+#define S_HVAC_REMOTE_KEEP_FMT "Remote channel #%lu - keep assignment"
+#endif
 #ifndef S_HVAC_ALGORITHM
 #define S_HVAC_ALGORITHM "Algorithm"
 #endif
