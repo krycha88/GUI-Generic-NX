@@ -12,6 +12,7 @@
 #include "../device/virtual_relays.h"
 #endif
 #include <supla/channels/remote_channel.h>
+#include <supla/channels/server_remote_channel.h>
 #include <supla/condition.h>
 #include <supla/control/relay.h>
 #include <supla/element.h>
@@ -33,7 +34,10 @@ constexpr uint8_t SlotCount = 8;
 constexpr char Key[] = "sl";
 constexpr uint8_t NoChannel = 0xFF;
 
-enum Mode : uint8_t { Off, TempToRelay, ActionToRelay, RelayToRemote };
+enum Mode : uint8_t { Off, TempToRelay, ActionToRelay, RelayToRemote, ServerTempToRelay };
+
+// ServerTempToRelay reads the channel through the server connection (Server Stream)
+static bool isTemp(uint8_t mode) { return mode == TempToRelay || mode == ServerTempToRelay; }
 
 // Stored as a variable-length blob, only configured links
 struct __attribute__((packed)) Link {
@@ -88,9 +92,9 @@ static Supla::ChannelHandle *handles[SlotCount] = {};
 static bool restartRequired = false;
 
 static bool validLink(const Link &l) {
-  return l.id && l.mode >= TempToRelay && l.mode <= RelayToRemote &&
-         (l.mode == TempToRelay || l.channel != NoChannel) &&
-         (l.mode != TempToRelay || l.on <= l.off);
+  return l.id && l.mode >= TempToRelay && l.mode <= ServerTempToRelay &&
+         (isTemp(l.mode) || l.channel != NoChannel) &&
+         (!isTemp(l.mode) || l.on <= l.off);
 }
 
 static void load() {
@@ -172,7 +176,7 @@ void Page::sendStatus(Supla::WebSender *sender, uint8_t slot) {
     sender->send(restartRequired ? S_RESTART_REQUIRED_SHORT : "-");
   } else {
     sender->send(Supla::channelAccessStatusName(handles[slot]->accessStatus()));
-    if (links[slot].mode == TempToRelay) {
+    if (isTemp(links[slot].mode)) {
       auto state = handles[slot]->state();
       if (state.available()) {
         char text[24];
@@ -205,6 +209,7 @@ void Page::sendCustom(Supla::WebSender *sender) {
         selectOptionP(sender, TempToRelay, PSTR(S_SL_MODE_TEMP), used && l.mode == TempToRelay);
         selectOptionP(sender, ActionToRelay, PSTR(S_SL_MODE_ACTION), used && l.mode == ActionToRelay);
         selectOptionP(sender, RelayToRemote, PSTR(S_SL_MODE_RELAY), used && l.mode == RelayToRemote);
+        selectOptionP(sender, ServerTempToRelay, PSTR(S_SL_MODE_SERVER_TEMP), used && l.mode == ServerTempToRelay);
       });
     });
     snprintf(key, sizeof(key), "sl%u_id", i);
@@ -252,7 +257,7 @@ bool Page::handleResponse(const char *key, const char *value) {
   unsigned long n = strtoul(value, &end, 10);
   if (!*value || *end) { invalid = true; return true; }
   if (!strcmp(field, "mode")) {
-    if (n > RelayToRemote) invalid = true;
+    if (n > ServerTempToRelay) invalid = true;
     else l.mode = n;
   } else if (!strcmp(field, "id")) {
     if (n > 99999999UL) invalid = true;
@@ -313,8 +318,11 @@ void setupSupLanLinks() {
       continue;
     }
     switch (l.mode) {
-      case TempToRelay: {
-        auto handle = new Supla::RemoteChannel(l.id, Supla::READ);
+      case TempToRelay:
+      case ServerTempToRelay: {
+        Supla::ChannelHandle *handle = nullptr;
+        if (l.mode == TempToRelay) handle = new Supla::RemoteChannel(l.id, Supla::READ);
+        else handle = new Supla::ServerRemoteChannel(l.id);
         handles[i] = handle;
         if (relay) {
           handle->addAction(Supla::TURN_ON, relay, Supla::ON_CHANGE, OnLess(l.on / 10.0));

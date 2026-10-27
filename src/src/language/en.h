@@ -2241,7 +2241,7 @@
 #define S_SUPLAN "SupLAN"
 #endif
 #ifndef S_SL_HINT
-#define S_SL_HINT "Links to channels of other devices in the local network, without the server and Internet. ChannelId is the global channel ID from Cloud, not the channel number on the device. Approve the access request in Cloud. Changes require a restart."
+#define S_SL_HINT "Links to channels of other devices in the local network, without the server and Internet. The \"via server\" mode reads the channel through the server connection, so it also works with a device in another location or a virtual channel. ChannelId is the global channel ID from Cloud, not the channel number on the device. Approve the access request in Cloud. Changes require a restart."
 #endif
 #ifndef S_SL_LINK_FMT
 #define S_SL_LINK_FMT "Link %u"
@@ -2254,6 +2254,9 @@
 #endif
 #ifndef S_SL_MODE_TEMP
 #define S_SL_MODE_TEMP "Remote temperature → local relay"
+#endif
+#ifndef S_SL_MODE_SERVER_TEMP
+#define S_SL_MODE_SERVER_TEMP "Temperature via server → local relay"
 #endif
 #ifndef S_SL_MODE_ACTION
 #define S_SL_MODE_ACTION "Remote action (click) → toggle local relay"
