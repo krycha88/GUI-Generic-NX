@@ -272,6 +272,46 @@ When implementing a new sensor or feature:
   rejects collisions; the library may renumber another channel. Keep sensor
   pin and measurement-range validation where required.
 
+## Adding I2C sensors
+
+* Extend the existing I2C path; do not add a separate scanner or manual
+  per-sensor bus/pin configuration.
+* Append new `I2CSensorType` values in `src/src/device/device_types.h` without
+  changing existing values, because they are stored in configuration.
+* Guard the sensor descriptor, driver and initialization with its `SUPLA_*`
+  flag. Add an independent sensor flag to the existing `SUPLA_I2C_SENSOR_UI`
+  capability in `device_types.h`; reuse the derived `SUPLA_I2C` capability.
+* Add one `I2CSensorDesc` entry in
+  `src/src/sensor/i2c_sensor_parameter.cpp`: default address, label, primary
+  and secondary channel bases, alternate address and chip ID. Label the last
+  two values with `/* alternateAddress */` and `/* chipIdD0 */` as in the
+  existing entries; 0 means absent. Keep these values in this table instead
+  of adding a per-model switch to `detectI2CSensor()`. `chipIdD0` checks
+  register `0xD0` only; use a different read path when a sensor's
+  identification protocol requires it.
+* Reuse `detectI2CSensor()` in `ChannelManager::initI2C()`. Detection tries
+  configured I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`) and only declared
+  addresses. An ACK confirms an address, not a sensor model; use a safe
+  chip-ID check when supported. Preserve the current one-device-per-type model.
+* Pass the selected `TwoWire *` and detected address to the driver. Use the
+  same bus/address for initialization, reads and every retry; never fall
+  back silently to a library's default `Wire` during recovery.
+* Keep SUPLA sensor wrappers that need project changes in
+  `src/src/sensor/<sensor>.h`, following BME280, BMP280, BMP180, AHT and
+  BH1750. Add bus support directly there instead of creating adapter layers
+  or modifying third-party files. Include the project wrapper from
+  `channel_manager_config.h`. Preserve the upstream authors and license
+  when copying a wrapper, and include only its required dependencies.
+* Reuse the shared channel allocation on save and the checks before runtime
+  construction in `initI2C()`. Do not allocate channels again during startup.
+* UI and diagnostics must use `getI2CSensorLocation()` rather than displaying
+  a default address as a detected one. Detection is a startup RAM snapshot;
+  moving devices requires restart. Do not persist detected bus/address.
+* Document the flag, supported addresses and identification limitations in
+  `UserManual.md`. Check the paths for either bus, alternate addresses,
+  missing devices, retry behavior and disabled flags. Compile only on an
+  explicit request naming the environment.
+
 ## New feature requirements
 
 Every new user-visible feature must be protected by an appropriate SUPLA_* compile-time flag.

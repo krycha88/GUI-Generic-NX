@@ -106,7 +106,7 @@
  bool EthernetParameters::handleResponse(const char* key, const char* value) {
 --- a/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
-@@ -16,96 +16,6 @@
+@@ -17,96 +17,6 @@
  
  using Supla::Html::HvacParameters;
  
@@ -203,7 +203,7 @@
  
  HvacParameters::HvacParameters(Supla::Control::HvacBase* hvac)
      : HtmlElement(HTML_SECTION_FORM), hvac(hvac) {
-@@ -119,618 +29,7 @@
+@@ -120,651 +30,7 @@ void HvacParameters::setHvacPtr(Supla::Control::HvacBase* hvac) {
  }
  
  void HvacParameters::send(Supla::WebSender* sender) {
@@ -212,6 +212,12 @@
 -    return;
 -  }
 -
+-  using Field = Supla::Control::HvacBase::ReferenceField;
+-  const auto remote = [&](Field field) {
+-    const auto ref = hvac->channelReference(field);
+-    return ref.kind == ChannelReferenceKind::SERVER_CHANNEL &&
+-           localReferenceNumber(ref) < 0;
+-  };
 -  char key[16] = {};
 -  int32_t channelFunc = hvac->getChannel()->getDefaultFunction();
 -
@@ -289,14 +295,20 @@
 -    }
 -  }
 -
--  if (hvacCount > 1 && !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
+-  if ((hvacCount > 1 || remote(Field::MasterThermostat)) &&
+-      !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
 -    hvac->generateKey(key, "master");
 -    emitSelectField(
 -        sender,
 -        key,
 -        "Master thermostat",
 -        [&]() {
--          sender->selectOption(-1, "Not set", !hvac->isMasterThermostatSet());
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::MasterThermostat));
+-          sender->selectOption(
+-              -1, "Not set",
+-              hvac->channelReference(Field::MasterThermostat).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -305,8 +317,8 @@
 -                channelNumber != hvac->getChannelNumber()) {
 -              auto el =
 -                  Supla::Element::getElementByChannelNumber(channelNumber);
--              auto otherHvac = reinterpret_cast<Supla::Control::HvacBase*>(el);
--              if (!otherHvac->isMasterThermostatSet()) {
+-              auto otherHvac = el ? el->getHvacBase() : nullptr;
+-              if (otherHvac && !otherHvac->isMasterThermostatSet()) {
 -                char buf[100] = {};
 -                snprintf(buf, sizeof(buf), "Thermostat #%d", channelNumber);
 -                sender->selectOption(
@@ -378,10 +390,13 @@
 -        key,
 -        "Main thermometer channel number",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::MainThermometer));
 -          sender->selectOption(
 -              hvac->getChannelNumber(),
 -              "Not set",
--              hvac->getMainThermometerChannelNo() == hvac->getChannelNumber());
+-              hvac->channelReference(Field::MainThermometer).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -408,10 +423,13 @@
 -        key,
 -        "Auxiliary thermometer channel number",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::AuxThermometer));
 -          sender->selectOption(
 -              hvac->getChannelNumber(),
 -              "Not set",
--              hvac->getAuxThermometerChannelNo() == hvac->getChannelNumber());
+-              hvac->channelReference(Field::AuxThermometer).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -609,17 +627,21 @@
 -      sensorId = ch->getChannelNumber();
 -    }
 -  }
--  if (countSensors > 0 && !hvac->parameterFlags.BinarySensorChannelNoHidden) {
+-  if ((countSensors > 0 || remote(Field::BinarySensor)) &&
+-      !hvac->parameterFlags.BinarySensorChannelNoHidden) {
 -    hvac->generateKey(key, "sensor");
 -    emitSelectField(
 -        sender,
 -        key,
 -        "Turn off based on sensor state",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::BinarySensor));
 -          sender->selectOption(
 -              hvac->getChannelNumber(),
 -              "Disabled",
--              hvac->getBinarySensorChannelNo() == hvac->getChannelNumber());
+-              hvac->channelReference(Field::BinarySensor).kind ==
+-                  ChannelReferenceKind::NONE);
 -          if (countSensors == 1) {
 -            sender->selectOption(sensorId,
 -                                 "Enabled",
@@ -643,14 +665,20 @@
 -        hvac->parameterFlags.BinarySensorChannelNoReadonly);
 -  }
 -
--  if (pumpCount > 0 && !hvac->parameterFlags.PumpSwitchHidden) {
+-  if ((pumpCount > 0 || remote(Field::PumpSwitch)) &&
+-      !hvac->parameterFlags.PumpSwitchHidden) {
 -    hvac->generateKey(key, "pump");
 -    emitSelectField(
 -        sender,
 -        key,
 -        "Pump switch",
 -        [&]() {
--          sender->selectOption(-1, "Not set", !hvac->isPumpSwitchSet());
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::PumpSwitch));
+-          sender->selectOption(
+-              -1, "Not set",
+-              hvac->channelReference(Field::PumpSwitch).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -671,15 +699,20 @@
 -        hvac->parameterFlags.PumpSwitchReadonly);
 -  }
 -
--  if (hocsCount > 0 && !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
+-  if ((hocsCount > 0 || remote(Field::HeatOrColdSourceSwitch)) &&
+-      !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
 -    hvac->generateKey(key, "hocs");
 -    emitSelectField(
 -        sender,
 -        key,
 -        "Heat or cold source switch",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::HeatOrColdSourceSwitch));
 -          sender->selectOption(
--              -1, "Not set", !hvac->isHeatOrColdSourceSwitchSet());
+-              -1, "Not set",
+-              hvac->channelReference(Field::HeatOrColdSourceSwitch).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();

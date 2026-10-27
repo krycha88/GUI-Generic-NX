@@ -150,10 +150,12 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
   name = Supla::IoExpander::configuredDeviceName(address, bus);
 #endif
 #ifdef SUPLA_I2C_SENSOR_UI
-  for (uint8_t i = 0; bus == 0 && !name && i < MAX_I2C_SENSORS; ++i) {
+  for (uint8_t i = 0; !name && i < MAX_I2C_SENSORS; ++i) {
     if (!config.i2cSensors[i].enabled) continue;
+    const auto location = getI2CSensorLocation(config.i2cSensors[i].type);
+    if (location.bus != bus + 1 || location.address != address) continue;
     for (uint8_t j = 0; j < i2cSensorListCount; ++j) {
-      if (config.i2cSensors[i].type == i2cSensorList[j].type && address == i2cSensorList[j].address) {
+      if (config.i2cSensors[i].type == i2cSensorList[j].type) {
         name = i2cSensorList[j].label;
         break;
       }

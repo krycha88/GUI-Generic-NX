@@ -15,15 +15,15 @@ namespace Sensor {
 
 class INA219 : public OnePhaseElectricityMeter {
  public:
-  INA219(uint8_t address, uint8_t channelNumber)
-      : sensor(address) {
+  INA219(uint8_t address, uint8_t channelNumber, TwoWire *wire = &Wire)
+      : sensor(address), wire(wire) {
     getChannel()->setChannelNumber(channelNumber);
     getChannel()->setInitialCaption("INA219 DC");
     setRefreshRate(1);
   }
 
   void onInit() override {
-    ready = sensor.begin(&Wire);
+    ready = sensor.begin(wire);
     lastReadTime = millis();
     setFwdActEnergy(0, forwardEnergy / 3600000000ULL);
     setRvrActEnergy(0, reverseEnergy / 3600000000ULL);
@@ -34,7 +34,7 @@ class INA219 : public OnePhaseElectricityMeter {
   void readValuesFromDevice() override {
     const uint32_t now = millis();
     if (!ready) {
-      ready = sensor.begin(&Wire);
+      ready = sensor.begin(wire);
       hasSample = false;
       getChannel()->setStateOffline();
       return;
@@ -88,6 +88,7 @@ class INA219 : public OnePhaseElectricityMeter {
 
  private:
   Adafruit_INA219 sensor;
+  TwoWire *wire;
   bool ready = false;
   bool hasSample = false;
   uint32_t lastSample = 0;

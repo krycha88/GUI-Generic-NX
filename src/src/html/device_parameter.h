@@ -4,6 +4,9 @@
 #pragma once
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
+#ifdef SUPLA_TFT_ILI9341
+#include "../device/device_types.h"
+#endif
 
 namespace Supla {
 namespace Html {
@@ -20,6 +23,9 @@ class DeviceParameter : public Supla::HtmlElement {
  public:
   DeviceParameter();
 
+#ifdef SUPLA_TFT_ILI9341
+  static bool setPinRole(::ChannelType type, int pin);
+#endif
   void send(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
   void onProcessingEnd() override;

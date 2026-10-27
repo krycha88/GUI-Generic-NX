@@ -90,11 +90,8 @@ void WebMessage::sendRestartButton(Supla::WebSender *sender) {
 }
 
 void WebMessage::send(Supla::WebSender *sender) {
-  if (!count)
-    return;
-
   Supla::sendFlash(sender, PSTR("<script>"
-      "document.addEventListener('DOMContentLoaded',function(){"
+      "(function(){var timer;window.WebMessage={show:function(msg,type){"
       "var el=document.getElementById('saveMsg');"
       "if(!el){"
       "el=document.createElement('div');"
@@ -109,47 +106,39 @@ void WebMessage::send(Supla::WebSender *sender) {
       "el.style.boxShadow='0 2px 8px rgba(0,0,0,0.2)';"
       "el.style.zIndex='9999';"
       "document.body.appendChild(el);"
-      "}"));
+      "}"
+      "el.innerText=msg;"
+      "el.style.background=type===1?'#2ecc71':type===2?'#e74c3c':'#3498db';"
+      "el.style.display='block';"
+      "clearTimeout(timer);"
+      "timer=setTimeout(function(){el.style.display='none';},"));
 
   char buf[8];
+  utoa(DISPLAY_TIME, buf, 10);
+  sender->send(buf);
+  Supla::sendFlash(sender, PSTR(");},error:function(msg){this.show(msg,2);}};})();</script>"));
+
+  if (!count)
+    return;
+
+  Supla::sendFlash(sender, PSTR("<script>"
+      "document.addEventListener('DOMContentLoaded',function(){"));
 
   for (uint8_t i = 0; i < count; i++) {
     Supla::sendFlash(sender, PSTR("setTimeout(function(){"));
 
-    Supla::sendFlash(sender, PSTR("el.innerText='"));
+    Supla::sendFlash(sender, PSTR("WebMessage.show('"));
     sender->send(messages[i]);
-    Supla::sendFlash(sender, PSTR("';"));
-
-    switch (types[i]) {
-      case TYPE_SUCCESS:
-        Supla::sendFlash(sender, PSTR("el.style.background='#2ecc71';"));
-        break;
-
-      case TYPE_ERROR:
-        Supla::sendFlash(sender, PSTR("el.style.background='#e74c3c';"));
-        break;
-
-      default:
-        Supla::sendFlash(sender, PSTR("el.style.background='#3498db';"));
-        break;
-    }
-
-    Supla::sendFlash(sender, PSTR("el.style.display='block';},"));
+    Supla::sendFlash(sender, PSTR("',"));
+    utoa(types[i], buf, 10);
+    sender->send(buf);
+    Supla::sendFlash(sender, PSTR(");},"));
 
     utoa(i * DISPLAY_TIME, buf, 10);
     sender->send(buf);
 
     Supla::sendFlash(sender, PSTR(");"));
   }
-
-  Supla::sendFlash(sender, PSTR("setTimeout(function(){"
-      "el.style.display='none';"
-      "},"));
-
-  utoa(count * DISPLAY_TIME, buf, 10);
-  sender->send(buf);
-
-  Supla::sendFlash(sender, PSTR(");"));
 
   if (waitForRestart) {
     Supla::sendFlash(sender, PSTR(

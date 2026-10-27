@@ -8,6 +8,31 @@ See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
 release requirements and outstanding provenance questions.
 
+## SHT3x temperature and humidity
+
+Enable `-D SUPLA_SHT3X` for one SHT30, SHT31 or SHT35. Assign **I2C SDA**
+and **I2C SCL** in **GPIO Functions**, enable **SHT3x** in **I2C Sensors**,
+save and restart. Detection tries `0x44` and `0x45` on I2C 1, then I2C 2
+when `SUPLA_SECOND_I2C` is enabled. A status response with valid CRC confirms
+the SHT3x protocol; individual models in the family are not distinguished.
+The detected bus and address are kept only in RAM; moving a sensor requires
+a restart. One SUPLA temperature and humidity channel is created.
+
+The local SuplaDevice `ThermHygroMeter` wrapper uses nonblocking periodic
+measurements, validates both CRCs and publishes at the standard refresh
+interval. After four failed reads it reports unavailable and retries
+initialization on the same bus and address. A missing sensor on startup
+uses the existing I2C fallback: I2C 1 and `0x44` if that bus is configured;
+other locations require a restart for detection. Disabling `SUPLA_SHT3X`
+removes its driver, detection and UI. No additional library is required.
+Protocol reference: [Sensirion SHT3x driver](https://github.com/Sensirion/embedded-i2c-sht3x).
+
+Storage reuses one existing four-byte I2C record in the `cfg` blob in
+`/supla-dev.cfg`: zero new keys and zero increase in serialized size or
+configuration RAM, for either one sensor or a full I2C configuration.
+ESP8266 configuration capacity and backup/restore paths remain unchanged.
+No separate blob or persistent bus/address fields are needed.
+
 ## AHT10 temperature and humidity
 
 Enable `-D SUPLA_AHT10`; SuplaDevice uses the `Adafruit AHTX0` library.
@@ -21,18 +46,18 @@ Configuration reuses an existing four-byte I2C record in the `cfg` blob in
 the existing blob remains 114 bytes on ESP8266 and 226 bytes on ESP32.
 Existing sensor type values and backup/restore remain compatible.
 
-## BME280 altitude correction
+## BME280 and BMP280 altitude correction
 
-Enable `SUPLA_BME280` to show the
+Enable `SUPLA_BME280` or `SUPLA_BMP280` to show the corresponding
 altitude field in **I2C Sensors**. Enter the sensor installation altitude in
-whole metres above sea level (-500 to 9000), save and restart. The BME280
+whole metres above sea level (-500 to 9000), save and restart. The sensor
 pressure reading is then reduced to sea level. Leave the field empty to disable
 correction; zero enables correction at sea level. Existing configurations keep
 uncorrected pressure until an altitude is entered.
 
-The optional value uses one `int32` key (`bme_alt`) in `/supla-dev.cfg`, included
+The optional value uses one `int32` key (`bme_alt` or `bmp_alt`) in `/supla-dev.cfg`, included
 in configuration backup and restore. Empty values remove the key. Maximum
-additional serialized storage is 22 bytes (one key); no sensor arrays grow.
+additional serialized storage is 22 bytes per sensor (44 bytes and two keys with both configured); no sensor arrays grow.
 A blob offers no saving for this single scalar value.
 
 ## Home page channel readings
@@ -102,10 +127,26 @@ Only buses with configured SDA/SCL pins are scanned. I2C 2 uses `Wire1`
 and is initialized from its existing GPIO assignments if needed.
 Normal processing continues between probes; each transaction uses SUPLA's
 existing timer access mutex. JavaScript is required. Results and their count
-exist only in the browser; configured sensors on I2C 1 and expanders on the
+exist only in the browser; detected configured sensors and expanders on the
 scanned bus supply names,
 otherwise **Unknown** is shown. Bus errors stop the scan and display an error.
 No GPIO assignments, persistent configuration or periodic scanning is changed.
+
+Enabled I2C sensors (BME280, BMP280, BMP180, AHT10, BH1750, INA219 and
+VL53L0X and OLED, each under its existing `SUPLA_*` flag) select their bus at startup.
+The first matching device on configured I2C 1 is preferred, followed by I2C 2
+when `SUPLA_SECOND_I2C` is enabled. BME280/BMP280 check chip IDs at `0x76`
+and `0x77`; BMP180 checks its chip ID at `0x77`. BH1750 also accepts `0x5C`.
+Other sensors use their listed address; an address acknowledgement alone does
+not identify their model, so enable only the matching sensor type.
+**I2C Sensors** shows the detected address, bus and SUPLA channel (`[53]`
+means channel 53). An enabled sensor without a detected location is marked
+**Unknown**. Restart after moving a sensor. One device per configured sensor
+type is supported. OLED automatically checks `0x3C` and `0x3D`; manual bus
+selection is removed and its previously stored value is ignored. The display
+controller type (SSD1306/SH1106) still needs to be selected manually.
+Detection uses RAM only (two bytes per supported list entry), adds no
+persistent keys or serialized configuration and does not reserve unused slots.
 
 Project-owned settings views are the default configuration interface:
 `/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
@@ -162,13 +203,12 @@ checks the selected patches and refuses incompatible library states.
 Firmware already running on the device changes only after rebuilding and
 uploading the restored version; no configuration format migration is needed.
 
-With `SUPLA_OLED` and `SUPLA_SECOND_I2C`, **OLED > OLED General > I2C bus**
-selects I2C 1 (default) or I2C 2. Configure that bus's SDA/SCL in GPIO Functions,
-save OLED settings, wait one second and restart. For boneIO v0.6, select
-I2C 2 with SDA GPIO17 and SCL GPIO33, and SH1106 1.3 display type.
-The selected bus works independently of whether I2C 1 is configured.
-The bus selection uses bit 1 of the existing channel-view byte; the overview
-setting uses bit 0. The existing OLED blob stores this selection without another key or migration.
+With `SUPLA_OLED`, the OLED bus and address are detected at startup.
+Configure SDA/SCL in GPIO Functions and restart. With `SUPLA_SECOND_I2C`,
+OLED can also use I2C 2 independently of whether I2C 1 is configured.
+For boneIO v0.6, configure I2C 2 with SDA GPIO17 and SCL GPIO33 and select
+the SH1106 1.3 display type. No manual bus selection is needed.
+The existing OLED blob format is preserved; its legacy bus-selection bit is ignored.
 The existing `/supla/oledConfig` backup/restore path remains unchanged.
 
 **OLED General** provides **OLED Minus**, **OLED Plus** and **OLED Menu / OK**
@@ -232,7 +272,7 @@ One screen and the maximum
 screen count still use one existing blob. Appending one byte avoids another key
 and preserves the existing description layout.
 
-## TFT ILI9341 2.8 SPI (ESP32)
+## TFT ILI9341 SPI (ESP32)
 
 Connection indicator in TFT General is enabled by default. The top bar shows
 Wi-Fi signal bars (green when connected, crossed out when disconnected) and an
@@ -279,15 +319,16 @@ their icons change with the reported channel state. This does not add relay cont
 `SUPLA_OLED` enables OLED and `SUPLA_TFT_ILI9341` independently enables TFT.
 Either flag enables the shared configuration, channel data and panel buttons;
 TFT does not require `SUPLA_OLED` or the OLED driver libraries. The
-`SuplaDevice_ESP32` environment enables TFT and declares Adafruit ILI9341 1.6.2
-(with Adafruit GFX and BusIO). Touch libraries are ignored. Other environments
-do not enable TFT or declare its dependencies. When disabling TFT in this
-environment, remove its flag and its ILI9341 dependency together.
+`GUI-Generic-NX-ESP32` and `GUI-Generic-NX-ESP32C6-ZIGBEE-8MB-OTA`
+environments declare Adafruit ILI9341 1.6.2 (with Adafruit GFX and BusIO).
+XPT2046 touch is included under `SUPLA_TFT_ILI9341`, disabled at runtime by
+default, and needs no extra touch library or compile-time flag. When disabling TFT in
+these environments, remove its flag and its ILI9341 dependency together.
 
 In **GPIO Parameters**, assign **SPI MOSI**, **SPI SCK**, **TFT CS**, **TFT DC**,
 **TFT RST** and optionally **TFT BL** to unused output pins. Leave BL unassigned
 to keep it unmanaged. Save the GPIO configuration. Open **OLED** (or **TFT**
-when only TFT is enabled), select **ILI9341 2.8 SPI**, and set rotation to
+when only TFT is enabled), select **TFT ILI9341 — SPI**, and set rotation to
 0, 1, 2 or 3 for 0, 90, 180 or 270 degrees. Save, wait five seconds, and
 restart. TFT does not need an OLED entry in I2C Sensors.
 Only one display backend is active; selecting an OLED restores the I2C path.
@@ -310,7 +351,7 @@ Example wiring for an ESP32 DevKit with these GPIOs unused:
 
 Use 3.3 V logic and power the module according to its board specification.
 BL is an active-high PWM control: use a suitable driver if the module exposes
-the bare backlight LED rather than a logic input. MISO and touch are unused.
+the bare backlight LED rather than a logic input. MISO is unnecessary without touch.
 Pins must support output, be distinct, and not be assigned to other configured
 GPIO functions. Classic ESP32 flash GPIOs 6–11 are rejected. Avoid pins reserved
 by your board, flash or PSRAM. Invalid assignments disable TFT at startup.
@@ -319,8 +360,8 @@ The display shows two configured channel readings at a time, with the same chann
 values, units, names, visibility settings, Polish fonts and button menu.
 Values use the existing formatting, with a smaller font for long readings.
 Screen time advances by two positions; Screen Selection can select any position.
-No sensor acquisition or conversion is duplicated. There are no touch controls,
-charts or frame animations. Two readings may belong to the same sensor (for
+No sensor acquisition or conversion is duplicated. There are no charts or frame
+animations. Two readings may belong to the same sensor (for
 example temperature and humidity). OLED and TFT each own their rendering,
 value formatting, button bindings and menu state. `display_common` shares SUPLA
 channel data, configuration and button-assignment lookup. OLED overview pages
@@ -396,6 +437,106 @@ No new keys are added; the existing 264-byte
 60005 preserve the six GPIO roles on export/import; these are project extensions.
 No TFT RAM or configuration is introduced on ESP8266.
 Firmware size and hardware behavior require a successful build and device test.
+
+### XPT2046 touch (optional, ESP32)
+
+Enable `SUPLA_TFT_ILI9341` in the firmware. The Builder offers **TFT ILI9341
+display — SPI**, including optional XPT2046 touch. No separate touch flag is
+required; **Enable touch** is disabled by default in the device settings. With
+TFT excluded, the Touch settings, GPIO roles and runtime processing are excluded.
+The SUPLA template extensions
+60006 (SPI MISO), 60007 (Touch CS) and 60008 (Touch IRQ) preserve these roles
+on export and import.
+
+In **GPIO Parameters**, keep the existing **SPI MOSI** and **SPI SCK** assignments,
+then assign **SPI MISO**, **Touch CS** and optionally **Touch IRQ**. These are
+ordinary GPIO assignments; there is no second copy of pin numbers in TFT settings.
+The TFT settings include a **Touch** section with **Enable touch** and
+**Swipe navigation**. Touch CS and Touch IRQ are assigned only in GPIO Parameters.
+Touch is disabled by default; swipe navigation is enabled by default when touch
+is enabled. After changing pins or enabling touch, save and restart using the
+shared restart notice. Changing Swipe navigation applies without a restart. The
+Swipe navigation setting is hidden and disabled while Enable touch is off.
+
+Connect the XPT2046 to the same SPI bus as the display, with its own chip select:
+
+| XPT2046 signal | Connection |
+| --- | --- |
+| T_CLK | Existing TFT SPI SCK |
+| T_DIN | Existing TFT SPI MOSI |
+| T_DO | GPIO assigned to SPI MISO |
+| T_CS | Separate GPIO assigned to Touch CS |
+| T_IRQ | Optional GPIO assigned to Touch IRQ, or unconnected |
+| GND | Common ESP32/TFT ground |
+| VCC | Supply according to the module specification; ESP32 logic is 3.3 V |
+
+The TFT CS and Touch CS pins must be distinct. If the display's SDO/MISO is
+connected too, it shares SPI MISO only when the module releases the line with
+its CS high. Check this behavior on the actual module. The TFT and touch reader
+use separate SPI transactions. Without IRQ, touch is polled; no interrupt is
+required and no extra full-screen framebuffer is allocated. With IRQ connected,
+ensure a pull-up to 3.3 V is present on the module or add an external one; the
+firmware configures this GPIO as an input.
+
+Swipe left selects the next page and swipe right selects the previous page.
+Navigation reuses the existing page list, Screen order, Show/Hide rules and
+wrapping. A single gesture changes at most one page. On a single thermostat
+screen, tap the **52 × 44 pixel −/+ buttons** to change the setpoint by **0.1°C**.
+They appear below the temperature arc in portrait orientation and below the
+current temperature on the right in landscape. When the thermostat toolbar is
+shown, its power button
+turns the thermostat on or opens the off confirmation; its middle button switches
+between **Auto** and **Manual**, and its settings button opens the menu.
+
+In layouts with two or four tiles, or **List — 8 rows**, tap a thermostat tile
+to open controls for that thermostat. Use **− / OK / +** to change its setpoint
+or turn it on/off, and **…** to open its menu. Turning off shows two large touch
+buttons: tap **Yes** to confirm and turn the thermostat off, or **No** to cancel.
+Physical **− / + / OK** buttons retain their selection and confirmation behavior.
+Temperature adjustment is unavailable while the thermostat is off.
+
+Tap the top clock bar to open the menu even when the current page has no
+thermostat. In menus, the bottom **− / OK / + / back** controls change the
+selection, confirm it or return. Swipe navigation is suspended while a menu or
+thermostat control panel is open. Touch control does not require physical panel
+buttons. Tap a relay tile to toggle it. Shutter tiles remain read-only.
+If the display is asleep, the first touch only wakes it; lift the finger before
+performing another gesture.
+
+For future integration, `TftIli9341::lastTouchEvent()` exposes the latest event
+without allocating memory. Its `sequence` changes for each update; `events`
+contains the `TftTouch::Event` bits, and `x`/`y` are screen coordinates. `page`
+is the configured page ID in the page editor, or the legacy frame index; `tile`
+is zero-based and `screen` identifies the source. A value of 255 indicates no
+matching tile/source, for example an empty cell, gap or top bar. The target is
+captured on Press and retained for Tap/Release, including Release after a swipe
+has already changed the displayed page.
+
+The **Touch diagnostics** fields in the existing **Touch** settings section show
+the latest raw X/Y and pressure, mapped screen position, event, action, axis
+mapping and button areas. Touch the TFT, then select **Refresh readings** to
+update this snapshot. The button refreshes only the diagnostic fields and
+preserves unsaved form values; it does not save settings or require a restart.
+In device configuration mode, touch samples remain available for diagnostics
+and do not trigger display control actions.
+
+Raw X/Y samples are filtered before conversion to screen coordinates. The
+default raw ranges, axis swap and inversion are constants in `tft_touch.h`,
+with mapping for all four rotations and clamping to the screen area. These
+defaults require verification on the module and may need adjustment; there is
+no calibration wizard, GUI setting or stored calibration data.
+
+Enable touch and Swipe navigation reuse spare bits of the existing two-byte
+`tftConfig` header: no new key and no increase in its serialized size, including
+the existing 3,333-byte worst case. Only assigned touch GPIO roles use the
+existing `cfg` slots; each assigned role uses a five-byte slot, up to
+15 bytes already reserved in the fixed-size blob. Its serialized size does not
+grow, and unused IRQ creates no assignment. Backup/restore continues to
+use `/supla/tftConfig` and `/supla/cfg`. No touch RAM or configuration is added
+on ESP8266. SPI wiring, calibration accuracy and touch behavior require a device
+test; host tests do not replace those checks. The added runtime state
+is estimated at approximately 72 bytes per TFT instance on ESP32, plus temporary
+sample arrays of 30 bytes on the stack; firmware Flash growth is not measured.
 
 ### ESP32-2432S028 / CYD2USB: GPIO examples
 
@@ -1126,6 +1267,94 @@ button functions so the direction remains explicit.
 Only configured expanders and pins are stored. Expander addresses and SUPLA
 channel numbers must be unique.
 
+Expanders prefer the following channel ranges. When the preferred range is full,
+allocation searches other ranges in ascending order, skipping occupied and retired
+numbers. Channels 64-73 remain reserved for DS buses and are not borrowed by
+expander outputs or inputs.
+
+| Function | Preferred channel numbers | Primary capacity |
+| --- | --- | --- |
+| Relay / roller shutter / RGB / CCT / dimmer / HVAC | 0-31 | 32 shared |
+| Button / action trigger / binary sensor | 32-63 | 32 shared |
+| DS18B20 bus reservation (new assignments with expanders configured) | 64-73 | 10 |
+| Other sensors (new assignments with expanders configured) | 74-127 | 54 shared |
+
+Buttons and binary sensors use one input pool, matching the configurable
+function of each physical input. There are no separate per-type limits or
+spare ranges. The primary pool holds 32 input channels, with additional channels
+borrowed from free ranges when needed, within the existing limit of 68 configured
+expander pins in total, including outputs. Occupied GPIO and I2C channel numbers
+are skipped. Unused pins create no configuration entries.
+
+Panel MINUS, PLUS and OK roles must be unique across GPIO and expander buttons.
+The complete form is validated before saving; a duplicate role rejects the
+expander changes instead of writing a partially processed configuration.
+
+Relays, roller shutters, lighting groups and HVAC share the output pool. Each
+relay, roller shutter, RGB/CCT/dimmer group or HVAC uses one SUPLA channel. HVAC
+retains its shared limit of 2 thermostats on ESP8266 / 4 on ESP32. A roller shutter
+uses two physical outputs and a lighting group uses the outputs of its colors;
+these outputs are not also configured as relays. Mixing these functions does
+not reserve a separate channel pool for each output type.
+
+Existing channel numbers remain stable when adding or removing pins. A new
+channel uses the next never-used available number in its preferred pool, then
+borrows a free number from another range if needed;
+deleting a channel or changing its type does not release its old number. For
+example, changing a button to a binary sensor allocates a new input number.
+Other features' occupied numbers are skipped. Numbers below each pool's cursor
+remain reserved, including any skipped numbers. New assignments take
+effect after restarting the device. Loading existing configuration does not
+renumber its channels.
+
+The GUI groups channel readings by type: relays, roller shutters, RGB/CCT/dimmer
+groups, HVAC, buttons, binary sensors and other channels. Within each group it
+displays channel numbers in ascending order. Display grouping does not change
+SUPLA channel numbers or the ordering in Cloud or mobile clients.
+
+Reservation history uses up to two optional bytes in version 4 of the existing
+`ioExpanders` blob (maximum 433 bytes; no new configuration keys). Only the
+cursors of numeric ranges that have been used are stored, with one byte for
+0-31 and one for 32-127, including channels borrowed from another pool.
+Versions 1-3 remain readable without changing their channel numbers.
+The cursors also account for legacy channel numbers already present in each
+numeric range. For example, a legacy channel 127 makes the input cursor 128,
+so further expander channels can only use never-used numbers below 32.
+The JSON fields `EXPANDER_NEXT_OUTPUT` and `EXPANDER_NEXT_INPUT` preserve both cursors
+during template export and import, including when all expanders have been
+removed. Native backup and restore preserve the same blob. A full preferred
+pool allows borrowing from other ranges; an allocation error occurs only when
+no eligible number remains. Deleted and skipped numbers below the cursors
+are not reused. Reclaiming these numbers requires
+clearing the configuration and reconciling the device in SUPLA Cloud; an
+ordinary save, restart or template import does not reset reservation history.
+Valid reservation history is retained even when active expander settings fail
+startup validation. Unreadable or malformed existing configuration blocks new
+channel allocation until the configuration is recovered or cleared.
+
+Local GPIO retains its existing primary ranges, except that with configured
+expanders, new local binary sensors share the input pool 32-63 to avoid the DS
+reservation 64-73. Existing assignments are preserved. With configured expanders,
+an exhausted local GPIO range also falls back to other free ranges. For example,
+32 expander relays can occupy 0-31 and the next local relay can use 32 if free.
+Without configured expanders, the existing GPIO and sensor allocation rules
+remain unchanged, including 43-52 for DS sensors. Virtual relays are unchanged.
+With at least one
+configured expander, new DS bus assignments reserve 64-73; other new sensor
+assignments use 74-127, including temperature sensors with a single channel,
+humidity, pressure, meters and general purpose measurements. When a preferred
+sensor range is full, a free range can be borrowed as well. A DS bus requires
+10 consecutive free numbers; other sensors do not borrow its 64-73 reservation.
+Existing sensor numbers are preserved; adding an expander does not migrate them.
+When importing GPIO and expanders together, new sensor assignments use the
+imported expander layout even if no expander was configured before the import.
+All features share the same SUPLA channel namespace. Numbers occupied by GPIO,
+sensors, virtual relays or Zigbee are skipped, so the capacities above assume
+the range is otherwise free; occupied numbers can create gaps and reduce the
+available expander capacity. Unused channel numbers do not create configuration
+entries. Existing channel assignments are not migrated; reconfigure expanders
+to use this layout.
+
 `SUPLA_PZEM` enables PZEM-004T v3 meters. Select matching PZEM TX/RX 1F
 functions for a single-phase meter, or matching PZEM TX/RX 3F functions for
 three meters on one RX/TX pair. Set the three meter addresses to 0x01,
@@ -1217,6 +1446,16 @@ RX reserves two consecutive SUPLA channels for inputs A and B; TX reserves no
 channel. Both meters share the voltage reading and have independent current,
 signed active power, forward energy and reverse energy. No relay is required.
 Tasmota GPIO codes 7296 (TX) and 7328 (RX) import/export symmetrically.
+With `SUPLA_CSE7761`, select `CSE7761 RX - Sonoff Dual R3` for the Dual R3:
+both inputs use absolute active power before publishing and energy integration.
+The regular CSE7761 RX retains signed power. TX is shared by both variants;
+only one RX/TX pair is allowed. Save the GPIO settings and restart the device.
+The Dual R3 variant reserves the same two channels and uses project template
+code 60009 for symmetrical export/import; it is not a standard Tasmota code.
+Standard Tasmota RX code 7328 still imports as regular signed CSE7761 RX.
+No additional persistent keys or configuration bytes are required: the mode
+uses the existing GPIO channel type. Previously accumulated energy counters
+are not changed.
 
 The GPIO integration supports one IC at 38400 baud, 8E1. ESP8266/ESP8285 uses
 the core's EspSoftwareSerial on the configured free GPIOs, for example RX12
@@ -1442,3 +1681,34 @@ packed ChannelConfig entries (2 x 5 bytes within the existing configuration
 blob, unchanged maximum blob size/RAM). The single supported meter adds 16 bytes
 of persisted energy state (uint64 counter and double fraction), like BL0939.
 No separate blob is needed, and unused meters create no state entries.
+
+
+### Termopary MAX6675, MAX31855 i MAX31856
+
+Flaga `SUPLA_THERMOCOUPLE` włącza obsługę termopar bez dodatkowych bibliotek.
+W GPIO Functions przypisz `SPI SCK`, `SPI MISO` oraz osobny pin CS z funkcją
+`MAX6675 CS (K)`, `MAX31855 CS` lub `MAX31856 CS (K)` dla każdego modułu.
+MAX31856 wymaga również `SPI MOSI`. Moduły współdzielą linie SPI; każdy ma własny CS
+oraz jeden kanał temperatury SUPLA. Po zapisaniu przypisań uruchom urządzenie ponownie.
+
+MAX6675 i MAX31856 są skonfigurowane dla termopary K. Dla MAX31855 typ termopary
+musi odpowiadać wariantowi sprzętowemu konwertera. MAX6675 nie mierzy temperatur ujemnych.
+Odczyty co sekundę korzystają z harmonogramu termometru SUPLA.
+Pierwszy pomiar jest dostępny po zakończeniu konwersji; przerwa termopary lub błąd
+konwertera oznacza niedostępny pomiar. Przetworniki nie mają automatycznej identyfikacji:
+wybierz właściwą funkcję CS. Brak urządzenia z linią MISO w stanie wysokim jest
+rozpoznawany jako błąd; linia pływająca lub zwarta do masy może dawać pozorny pomiar.
+Konfiguracja korzysta wyłącznie z istniejącego `ChannelConfig` i kopii zapasowej GPIO.
+Import i eksport szablonów obsługuje identyfikatory Tasmoty: MAX31855 CS
+`2496` (kolejne CS: `2497` itd.), CLK `2528` i DO `2560`, a także stare
+identyfikatory `119`, `120`, `121` przy imporcie. Importowany CS oznacza MAX31855;
+jeżeli modułem jest MAX6675, zmień funkcję tego GPIO na MAX6675 CS po imporcie.
+Szablon GPIO nie przenosi ustawienia Tasmoty `SetOption94`. Eksport MAX6675
+zachowuje własny identyfikator CS, aby import nie zmieniał modelu konwertera.
+MAX31856 i wcześniejsze własne identyfikatory CS pozostają obsługiwane.
+Nie dodaje kluczy ani bajtów do istniejącego bloba `cfg`: jeden moduł zajmuje
+3 wpisy GPIO (15 bajtów), MAX31856 4 wpisy (20 bajtów), a kolejne moduły
+współdzielą linie i zajmują po jednym wpisie CS (5 bajtów). Na ESP8266 limit
+16 wpisów pozostaje bez zmian (80 bajtów w istniejącym blobie); nie są tworzone
+osobne rekordy dla nieużywanych termopar. Obiekty termometrów powstają tylko dla
+skonfigurowanych modułów. Osobny blob dublowałby przypisania GPIO.

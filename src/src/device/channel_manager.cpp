@@ -200,6 +200,30 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
 #endif
 
+#ifdef SUPLA_THERMOCOUPLE
+      case CHANNEL_MAX6675_CS:
+      case CHANNEL_MAX31855_CS:
+      case CHANNEL_MAX31856_CS: {
+        const int8_t clock = getChannelGpio(CHANNEL_SPI_SCK, 1);
+        const int8_t miso = getChannelGpio(CHANNEL_SPI_MISO, 1);
+        const int8_t mosi = getChannelGpio(CHANNEL_SPI_MOSI, 1);
+        if (clock < 0 || miso < 0 ||
+            (channelBase(c.type) == CHANNEL_MAX31856_CS && mosi < 0) ||
+            !Supla::Sensor::Thermocouple::validGpio(c.type, c.gpio) ||
+            !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_SCK, clock) ||
+            !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_MISO, miso) ||
+            (channelBase(c.type) == CHANNEL_MAX31856_CS &&
+             !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_MOSI, mosi)) ||
+            !isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) {
+          SUPLA_LOG_WARNING("Thermocouple GPIO %d: incomplete SPI pins or channel conflict", c.gpio);
+          break;
+        }
+        auto *sensor = new Supla::Sensor::Thermocouple(
+            channelBase(c.type), c.gpio, clock, miso, mosi);
+        sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        break;
+      }
+#endif
 #ifdef SUPLA_DHT22
       case CHANNEL_DHT22:
         processDht(c);
@@ -548,6 +572,12 @@ int16_t ChannelManager::findFirstThermometerChannel() const {
     if (config.channels[i].type == CHANNEL_DS18X20)
       return config.channels[i].suplaChannelNumber;
 #endif
+#ifdef SUPLA_THERMOCOUPLE
+    if (channelBase(config.channels[i].type) == CHANNEL_MAX6675_CS ||
+        channelBase(config.channels[i].type) == CHANNEL_MAX31855_CS ||
+        channelBase(config.channels[i].type) == CHANNEL_MAX31856_CS)
+      return config.channels[i].suplaChannelNumber;
+#endif
 #ifdef SUPLA_DHT22
     if (config.channels[i].type == CHANNEL_DHT22)
       return config.channels[i].suplaChannelNumber;
@@ -565,6 +595,10 @@ int16_t ChannelManager::findFirstThermometerChannel() const {
       case I2C_SENSOR_BMP180:
       case I2C_SENSOR_BMP280:
       case I2C_SENSOR_BME280:
+        return sensor.suplaChannelNumber;
+#endif
+#ifdef SUPLA_SHT3X
+      case I2C_SENSOR_SHT3X:
         return sensor.suplaChannelNumber;
 #endif
 #ifdef SUPLA_AHT10
@@ -706,7 +740,7 @@ void ChannelManager::initCse7761() {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
     const auto type = channelBase(c.type);
-    if (type == CHANNEL_CSE7761_RX) {
+    if (type == CHANNEL_CSE7761_RX || type == CHANNEL_CSE7761_RX_DUAL_R3) {
       if (rx) conflict = true;
       rx = &c;
     } else if (type == CHANNEL_CSE7761_TX) {
@@ -736,7 +770,8 @@ void ChannelManager::initCse7761() {
   auto *inputB = new Supla::Sensor::CSE7761Meter;
   inputA->getChannel()->setChannelNumber(first);
   inputB->getChannel()->setChannelNumber(first + 1);
-  new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+  auto *monitor = new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+  monitor->setConsumptionOnly(channelBase(rx->type) == CHANNEL_CSE7761_RX_DUAL_R3);
 }
 #endif
 
@@ -1137,19 +1172,16 @@ void ChannelManager::initI2C() {
 #endif
 
 #ifdef SUPLA_I2C_SENSOR_UI
+#ifdef SUPLA_SECOND_I2C
+  const uint8_t secondSda = getChannelGpio(CHANNEL_I2C_SDA, 2);
+  const uint8_t secondScl = getChannelGpio(CHANNEL_I2C_SCL, 2);
+  if (secondSda != 255 && secondScl != 255) Wire1.begin(secondSda, secondScl);
+#endif
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     auto &cfg = config.i2cSensors[i];
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;
-    if (sdaPin < 0 || sclPin < 0) {
-#ifdef SUPLA_OLED
-      if (cfg.type != I2C_OLED) continue;
-#else
-      continue;
-#endif
-    }
-
     const I2CSensorDesc *desc = nullptr;
 
     for (uint8_t j = 0; j < i2cSensorListCount; j++) {
@@ -1163,25 +1195,51 @@ void ChannelManager::initI2C() {
     if (!desc)
       continue;
 
+    if (desc->base != BASE_NONE &&
+        (cfg.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+         Supla::Channel::GetByChannelNumber(cfg.suplaChannelNumber))) continue;
+    if (desc->secondaryBase != BASE_NONE &&
+        (cfg.pressureChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+         cfg.pressureChannelNumber == cfg.suplaChannelNumber ||
+         Supla::Channel::GetByChannelNumber(cfg.pressureChannelNumber))) continue;
+
+#if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
+    if (desc->type == I2C_OLED && oledConfig.type == TFT_ILI9341_2_8) continue;
+#endif
+    I2CSensorLocation location = detectI2CSensor(*desc);
+    if (!location.bus) {
+      if (desc->type == I2C_OLED) continue;
+      location = {1, desc->address};
+      if (sdaPin < 0 || sclPin < 0) continue;
+    }
+    TwoWire *wire = &Wire;
+#ifdef SUPLA_SECOND_I2C
+    if (location.bus == 2) wire = &Wire1;
+#endif
+
     switch (desc->type) {
 #ifdef SUPLA_VL53L0X
       case I2C_SENSOR_VL53L0X: {
-        if (cfg.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
-            Supla::Channel::GetByChannelNumber(cfg.suplaChannelNumber)) break;
-        auto *s = new Supla::Sensor::Vl53l0x();
+        auto *s = new Supla::Sensor::Vl53l0x(wire);
+        s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      } break;
+#endif
+#ifdef SUPLA_SHT3X
+      case I2C_SENSOR_SHT3X: {
+        auto *s = new Supla::Sensor::SHT3x(location.address, wire);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
       } break;
 #endif
 #ifdef SUPLA_AHT10
       case I2C_SENSOR_AHT10: {
-        auto *s = new Supla::Sensor::AHT();
+        auto *s = new Supla::Sensor::AHT(wire);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
       } break;
 #endif
 
 #ifdef SUPLA_BME280
       case I2C_SENSOR_BME280: {
-        auto *s = new Supla::Sensor::BME280(desc->address);
+        auto *s = new Supla::Sensor::BME280(location.address, wire);
         int32_t altitude = 0;
         auto storage = Supla::Storage::ConfigInstance();
         if (storage && storage->getInt32("bme_alt", &altitude) &&
@@ -1194,11 +1252,12 @@ void ChannelManager::initI2C() {
 
 #ifdef SUPLA_BMP280
       case I2C_SENSOR_BMP280: {
-        uint8_t address = desc->address;
-        Adafruit_BMP280 probe;
-        if (!probe.begin(address) && probe.begin(0x77))
-          address = 0x77;
-        auto *s = new Supla::Sensor::BMP280(address);
+        auto *s = new Supla::Sensor::BMP280(location.address, wire);
+        int32_t altitude = 0;
+        auto storage = Supla::Storage::ConfigInstance();
+        if (storage && storage->getInt32("bmp_alt", &altitude) &&
+            altitude >= -500 && altitude <= 9000)
+          s->setAltitude(static_cast<float>(altitude));
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;
@@ -1206,7 +1265,7 @@ void ChannelManager::initI2C() {
 
 #ifdef SUPLA_BMP180
       case I2C_SENSOR_BMP180: {
-        auto *s = new Supla::Sensor::BMP180(desc->address);
+        auto *s = new Supla::Sensor::BMP180(wire);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
         s->getSecondaryChannel()->setChannelNumber(cfg.pressureChannelNumber);
       } break;
@@ -1214,30 +1273,21 @@ void ChannelManager::initI2C() {
 
 #ifdef SUPLA_BH1750
       case I2C_SENSOR_BH1750: {
-        auto *s = new Supla::Sensor::Bh1750(desc->address);
+        auto *s = new Supla::Sensor::Bh1750(location.address, wire);
         s->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
       } break;
 #endif
 
 #ifdef SUPLA_INA219
       case I2C_SENSOR_INA219:
-        if (cfg.suplaChannelNumber < SUPLA_CHANNELMAXCOUNT)
-          new Supla::Sensor::INA219(desc->address, cfg.suplaChannelNumber);
+        new Supla::Sensor::INA219(location.address, cfg.suplaChannelNumber, wire);
         break;
 #endif
 
 #ifdef SUPLA_OLED
       case I2C_OLED: {
-#ifdef SUPLA_TFT_ILI9341
-        if (oledConfig.type == TFT_ILI9341_2_8)
-          break;
-#endif
-        uint8_t group = 1;
-#ifdef SUPLA_SECOND_I2C
-        if (oledConfig.channelView & OLED_BUS_2) group = 2;
-#endif
-        const uint8_t oledSda = getChannelGpio(CHANNEL_I2C_SDA, group);
-        const uint8_t oledScl = getChannelGpio(CHANNEL_I2C_SCL, group);
+        const uint8_t oledSda = getChannelGpio(CHANNEL_I2C_SDA, location.bus);
+        const uint8_t oledScl = getChannelGpio(CHANNEL_I2C_SCL, location.bus);
         if (oledSda != 255 && oledScl != 255)
           new SuplaOled(oledSda, oledScl);
         break;
