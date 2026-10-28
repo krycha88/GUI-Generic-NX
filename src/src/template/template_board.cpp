@@ -117,6 +117,52 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
   return false;
 }
 
+#ifdef SUPLA_BUTTON
+struct TemplateButtonConfig {
+  uint8_t gpio;
+  uint8_t function;
+};
+
+const char *const templateButtonFunctionCodes[] = {
+    "lighting", "hvac_minus", "hvac_plus", "hvac_mode", "roller_up",
+    "roller_down", "panel_minus", "panel_plus", "panel_ok"};
+
+bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
+                        uint8_t &count) {
+  const char *cursor = strstr(board, "\"BUTTONS\"");
+  count = 0;
+  if (!cursor) return true;
+  cursor = strchr(cursor + 9, '[');
+  if (!cursor) return false;
+  ++cursor;
+  while (count < MAX_CHANNELS) {
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor == ']') return true;
+    unsigned gpio = 0;
+    char function[20] = {};
+    int consumed = 0;
+    if (sscanf(cursor,
+               " { \"gpio\" : %u , \"button_function\" : \"%19[^\"]\" } %n",
+               &gpio, function, &consumed) != 2 || gpio > 255 || !consumed)
+      return false;
+    auto &button = buttons[count];
+    button.gpio = static_cast<uint8_t>(gpio);
+    button.function = 0xFF;
+    for (uint8_t i = 0; i < 9; ++i)
+      if (!strcmp(function, templateButtonFunctionCodes[i])) button.function = i;
+    if (!isButtonFunctionValid(button.function)) return false;
+    for (uint8_t i = 0; i < count; ++i)
+      if (buttons[i].gpio == button.gpio) return false;
+    ++count;
+    cursor += consumed;
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor == ']') return true;
+    if (*cursor++ != ',') return false;
+  }
+  return false;
+}
+#endif
+
 bool containsExpanderField(const char *board) {
   if (!board) return false;
   for (const char *field = strstr(board, "\"EXPANDERS\""); field;
@@ -288,6 +334,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewButton2:
     case NewButton3:
     case NewButton4:
+    case NewButton5:
+    case NewButton6:
+    case NewButton7:
+    case NewButton8:
     case NewSwitch1:
     case NewSwitch2:
     case NewSwitch3:
@@ -605,6 +655,24 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     sender->send(value);
   }
   sender->send("]");
+#ifdef SUPLA_BUTTON
+  bool firstButton = true;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channelBase(channel.type) != CHANNEL_BUTTON) continue;
+    const uint8_t function = getButtonFunction(channel.gpio);
+    if (function == BUTTON_FUNCTION_LEGACY) continue;
+    sender->send(firstButton ? ",\"BUTTONS\":[" : ",");
+    firstButton = false;
+    char record[80];
+    snprintf(record, sizeof(record),
+             "{\"gpio\":%u,\"button_function\":\"%s\"}",
+             unsigned(channel.gpio),
+             templateButtonFunctionCodes[function]);
+    sender->send(record);
+  }
+  if (!firstButton) sender->send("]");
+#endif
 #ifdef SUPLA_I2C_SENSOR_UI
   bool firstSensor = true;
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
@@ -795,6 +863,14 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 #endif
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+#ifdef SUPLA_BUTTON
+  TemplateButtonConfig importedButtons[MAX_CHANNELS] = {};
+  uint8_t importedButtonCount = 0;
+  if (!parseButtonConfigs(board, importedButtons, importedButtonCount)) {
+    WebMessage::error("Invalid BUTTONS settings");
+    return;
+  }
+#endif
   I2CSensorConfig importedSensors[MAX_I2C_SENSORS] = {};
   uint8_t importedCount = 0;
   bool i2cPresent = false;
@@ -1186,6 +1262,25 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     gpioStart++;  // skip comma
     index++;
   }
+
+#ifdef SUPLA_BUTTON
+  for (uint8_t i = 0; i < importedButtonCount; ++i) {
+    bool configured = false;
+    for (uint8_t channel = 0; channel < config.channelCount; ++channel) {
+      auto &ch = config.channels[channel];
+      if (ch.gpio != importedButtons[i].gpio ||
+          channelBase(ch.type) != CHANNEL_BUTTON) continue;
+      ch.buttonType = (ch.buttonType & ~BUTTON_FUNCTION_MASK) |
+                      (importedButtons[i].function << BUTTON_FUNCTION_SHIFT);
+      configured = true;
+      break;
+    }
+    if (!configured) {
+      WebMessage::error("BUTTONS entry requires a configured button GPIO");
+      return;
+    }
+  }
+#endif
 
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   if (btnAdcCount) {
