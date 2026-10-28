@@ -1,6 +1,6 @@
 ---
 name: dodaj-czujnik-i2c
-description: Dodaj obsługę nowego czujnika I2C do GUI-Generic-NX, z wykrywaniem magistrali i adresu, sterownikiem SUPLA oraz wpisem w builder.yaml. Użyj przy rozszerzaniu istniejącej listy czujników I2C, nie przy dodawaniu ekspanderów GPIO.
+description: Dodaj obsługę nowego czujnika I2C do GUI-Generic-NX, z wykrywaniem magistrali i adresu, sterownikiem SUPLA, importem JSON opartym na szablonach Tasmota oraz wpisem w builder.yaml. Użyj przy rozszerzaniu istniejącej listy czujników I2C, nie przy dodawaniu ekspanderów GPIO.
 ---
 
 <!-- SPDX-FileCopyrightText: 2026 krycha88 -->
@@ -94,6 +94,34 @@ ustal rodzinę przed implementacją; nie dodawaj automatycznie wszystkich modeli
   zachowanie po błędzie i konieczność restartu po zmianie lokalizacji.
   Zwykły zapis ustawień używa wspólnego `WebMessage::requireRestart()`.
 - Nie podbijaj `BUILD_VERSION`, nie generuj wydania ani commita bez zlecenia.
+
+## Import JSON oparty na Tasmota
+
+- Dodanie czujnika obejmuje również obsługę jego konfiguracji w istniejącym
+  imporcie JSON opartym na szablonach Tasmota. Sprawdź właściwe funkcje w
+  `src/src/template/template_board.cpp` oraz identyfikatory w
+  `src/src/template/tasmota_functions.h`.
+- Najpierw sprawdź import, eksport i mapowanie odwrotne dla nowego typu
+  czujnika oraz przypisania I2C SDA/SCL i numeru magistrali. Jeśli ścieżki
+  już istnieją i są symetryczne, pozostaw je bez zmian i wskaż to w wyniku.
+- Uzupełnij tylko brakującą obsługę, zgodnie z istniejącym formatem rozszerzeń
+  projektu i pod flagą czujnika. Zachowaj istniejące identyfikatory i zgodność
+  wcześniejszych JSON-ów. Reużyj konfiguracji I2C i wspólnej alokacji kanałów;
+  nie zapisuj wykrytego adresu ani magistrali jako nowej konfiguracji.
+- Nie wnioskuj o modelu czujnika wyłącznie z GPIO SDA/SCL: szablon Tasmota
+  może określać tylko magistralę. Jeśli potrzebne jest jawne wskazanie typu,
+  użyj rozszerzenia `I2C_SENSORS` projektu: tablica rekordów
+  `["SHT4X",1,40]` oznacza typ, włączenie (0/1) i kanał SUPLA.
+  Rozszerz istniejący parser i eksporter o zamówiony typ; dla czujników
+  wymagających drugiego kanału zachowaj go jawnie w formacie. Jeśli wymagane
+  rozszerzenie jeszcze nie istnieje, dodaj import i eksport razem, z walidacją
+  przed zmianą konfiguracji. Nie wymyślaj identyfikatorów
+  Tasmota; nowe oficjalne identyfikatory potwierdź w źródłach Tasmota.
+- Sprawdź import przykładowego JSON-a z nowym czujnikiem oraz cykl
+  eksport → import: typ, włączenie, kanały i przypisania GPIO muszą zostać
+  zachowane. Uwzględnij wyłączoną flagę i nieobsługiwany typ zgodnie z
+  dotychczasowym zachowaniem importera. Nie dodawaj pliku przykładu ani testu,
+  jeśli wystarczy lokalna weryfikacja istniejącej ścieżki.
 
 ## Walidacja i zakończenie
 

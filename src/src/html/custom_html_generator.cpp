@@ -244,18 +244,17 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
       }
 #endif
       switch (channel->getChannelType()) {
-#if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
-    defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_ZIGBEE)
+#ifdef SUPLA_THERMOMETER
         case SUPLA_CHANNELTYPE_THERMOMETER:
           sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
 #endif
-#if defined(SUPLA_DHT22) || defined(SUPLA_I2C_THERM_HYGRO) || defined(SUPLA_ZIGBEE)
+#ifdef SUPLA_THERM_HYGRO
         case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
           sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), PSTR("\xC2\xB0" "C"));
           sendReading(sender, PSTR(S_HUMIDITY), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), PSTR("%")); break;
         case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: sendReading(sender, PSTR(S_HUMIDITY), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("%")); break;
 #endif
-#if defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_BME280)
+#ifdef SUPLA_PRESSURE_SENSOR
         case SUPLA_CHANNELTYPE_PRESSURESENSOR: sendReading(sender, PSTR(S_PRESSURE), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("hPa")); break;
 #endif
 #if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_ADC)

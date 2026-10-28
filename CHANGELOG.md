@@ -26,6 +26,24 @@
 - GPIO Parameters: opcjonalne sortowanie pinów według grupy urządzenia.
 - GPIO Parameters: przy pinie przycisku jest odnośnik do jego ustawień w Button Parameters.
 
+## NX26.10.27.1
+
+<!-- codex-changelog: edf03903baefba56083ecc87ce88ec008ac98594..6edb8e0daba5e66f5de86351559c1067c173baa1 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne zmiany SHT4x, importu/eksportu I2C_SENSORS, dokumentacji i BUILD_VERSION NX26.10.27.1. Lokalne zmiany nie są zawarte w hashu końcowym. Pominięto zmiany skilla i builder.yaml oraz wcześniej opisane przygotowanie NX26.10.26.2. Opis oparto na różnicach kodu i lokalnym sterowniku SHT4x; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę termopar przez MAX6675, MAX31855 i MAX31856 (`SUPLA_THERMOCOUPLE`) z przypisaniem pinów SPI i CS w GPIO Functions oraz importem i eksportem szablonów. MAX6675 i MAX31856 korzystają z termopar typu K. Flaga jest włączona w domyślnej konfiguracji kompilacji.
+- Dodano czujniki temperatury LM75, LM75B i LM75C (`SUPLA_LM75`) z rozdzielczością 0,5°C i automatycznym wykrywaniem adresu 0x48–0x4F na skonfigurowanych magistralach I2C. Wykrywanie ACK nie potwierdza modelu.
+- Dodano SHT40, SHT41 i SHT45 (`SUPLA_SHT4X`) jako jeden kanał temperatury i wilgotności SUPLA. Wykrywanie sprawdza adresy 0x44 i 0x45 na skonfigurowanych magistralach I2C; ACK nie potwierdza modelu. Pomiary nie blokują oczekiwania na konwersję, sprawdzają CRC obu wartości i ponawiają odczyt po błędzie na tej samej magistrali i pod tym samym adresem.
+- Rozszerzono szablony JSON projektu o `I2C_SENSORS`: import i eksport typu, włączenia i kanałów dla LM75, VL53L0X, BMP180, BMP280, BME280, SHT3x, SHT4x, AHT10, BH1750, INA219 oraz OLED. Obsługiwanych jest wiele rekordów, w tym kanały ciśnienia; import sprawdza dostępność flag, duplikaty, limity i konflikty kanałów. Rozszerzenie nie jest łączone z `EXPANDERS`.
+
+### Konfiguracja
+
+- Dodano ustawienie wysokości n.p.m. dla BMP280 (`SUPLA_BMP280`) w zakresie od −500 do 9000 m, przekazywane do sterownika czujnika.
+- Dodano opcjonalne sortowanie GPIO według numeru grupy urządzenia.
+- Dodano odnośniki z GPIO Functions do ustawień konkretnego przycisku, również przycisków drabinki rezystorowej.
+
 ## NX26.10.26.2
 
 <!-- codex-changelog: b02e2b1204f3f9b22cbfc4998826f4a94041fdf6..edf03903baefba56083ecc87ce88ec008ac98594 -->
