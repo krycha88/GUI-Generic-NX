@@ -12,6 +12,7 @@
 #include "../device/device_config.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
+#include "../sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_TFT_ILI9341
 #include "../display/tft_ili9341.h"
 #endif
@@ -28,6 +29,140 @@
 namespace Supla {
 namespace Html {
 namespace {
+#ifdef SUPLA_I2C_SENSOR_UI
+const char *i2cTemplateName(I2CSensorType type) {
+  switch (type) {
+    case I2C_SENSOR_LM75: return "LM75";
+    case I2C_SENSOR_VL53L0X: return "VL53L0X";
+    case I2C_SENSOR_BMP280: return "BMP280";
+    case I2C_SENSOR_BMP180: return "BMP180";
+    case I2C_SENSOR_BME280: return "BME280";
+    case I2C_SENSOR_SHT4X: return "SHT4X";
+    case I2C_SENSOR_SHT3X: return "SHT3X";
+    case I2C_SENSOR_AHT10: return "AHT10";
+    case I2C_SENSOR_BH1750: return "BH1750";
+    case I2C_SENSOR_INA219: return "INA219";
+    case I2C_OLED: return "OLED";
+    default: return nullptr;
+  }
+}
+#endif
+
+bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
+                     uint8_t &count, bool &present) {
+  const char *cursor = strstr(board, "\"I2C_SENSORS\"");
+  present = cursor != nullptr;
+  count = 0;
+  if (!present) return true;
+  cursor += 13;
+  const auto consume = [&cursor](char token) {
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor != token) return false;
+    ++cursor;
+    return true;
+  };
+#ifdef SUPLA_I2C_SENSOR_UI
+  const auto number = [&cursor](uint8_t &value) {
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor < '0' || *cursor > '9') return false;
+    char *end = nullptr;
+    const long parsed = strtol(cursor, &end, 10);
+    if (parsed < 0 || parsed > 255) return false;
+    value = parsed;
+    cursor = end;
+    return true;
+  };
+#else
+  (void)sensors;
+#endif
+  if (!consume(':') || !consume('[')) return false;
+  cursor += strspn(cursor, " \t\r\n");
+  if (*cursor == ']') return true;
+#ifdef SUPLA_I2C_SENSOR_UI
+  for (uint8_t index = 0; index < MAX_I2C_SENSORS; ++index) {
+    if (!consume('[') || !consume('"')) return false;
+    const I2CSensorDesc *desc = nullptr;
+    for (uint8_t i = 0; i < i2cSensorListCount; ++i) {
+      const char *name = i2cTemplateName(i2cSensorList[i].type);
+      if (name && strncmp(cursor, name, strlen(name)) == 0 &&
+          cursor[strlen(name)] == '"') {
+        desc = &i2cSensorList[i];
+        cursor += strlen(name) + 1;
+        break;
+      }
+    }
+    if (!desc) return false;
+    for (uint8_t i = 0; i < count; ++i)
+      if (sensors[i].type == desc->type) return false;
+    uint8_t enabled = 0;
+    auto &sensor = sensors[count];
+    sensor = {desc->type, false, 0xFF, 0xFF};
+    if (!consume(',') || !number(enabled) || enabled > 1 ||
+        !consume(',') || !number(sensor.suplaChannelNumber)) return false;
+    sensor.enabled = enabled;
+    if (desc->secondaryBase != BASE_NONE &&
+        (!consume(',') || !number(sensor.pressureChannelNumber))) return false;
+    if ((desc->base == BASE_NONE ? sensor.suplaChannelNumber != 0xFF :
+         sensor.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT) ||
+        (desc->secondaryBase != BASE_NONE &&
+         (sensor.pressureChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+          sensor.pressureChannelNumber == sensor.suplaChannelNumber))) return false;
+    if (!consume(']')) return false;
+    ++count;
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor == ']') return true;
+    if (!consume(',')) return false;
+  }
+#endif
+  return false;
+}
+
+#ifdef SUPLA_BUTTON
+struct TemplateButtonConfig {
+  uint8_t gpio;
+  uint8_t function;
+};
+
+const char *const templateButtonFunctionCodes[] = {
+    "lighting", "hvac_minus", "hvac_plus", "hvac_mode", "roller_up",
+    "roller_down", "panel_minus", "panel_plus", "panel_ok"};
+
+bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
+                        uint8_t &count) {
+  const char *cursor = strstr(board, "\"BUTTONS\"");
+  count = 0;
+  if (!cursor) return true;
+  cursor = strchr(cursor + 9, '[');
+  if (!cursor) return false;
+  ++cursor;
+  while (count < MAX_CHANNELS) {
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor == ']') return true;
+    unsigned gpio = 0;
+    char function[20] = {};
+    int consumed = 0;
+    if (sscanf(cursor,
+               " { \"gpio\" : %u , \"button_function\" : \"%19[^\"]\" } %n",
+               &gpio, function, &consumed) != 2 || gpio > 255 || !consumed)
+      return false;
+    auto &button = buttons[count];
+    button.gpio = static_cast<uint8_t>(gpio);
+    button.function = 0xFF;
+    for (uint8_t i = 0; i < 9; ++i)
+      if (!strcmp(function, templateButtonFunctionCodes[i])) button.function = i;
+    if (!isButtonFunctionValid(button.function)) return false;
+    for (uint8_t i = 0; i < count; ++i)
+      if (buttons[i].gpio == button.gpio) return false;
+    ++count;
+    cursor += consumed;
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor == ']') return true;
+    if (*cursor++ != ',') return false;
+  }
+  return false;
+}
+#endif
+
 bool containsExpanderField(const char *board) {
   if (!board) return false;
   for (const char *field = strstr(board, "\"EXPANDERS\""); field;
@@ -199,6 +334,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewButton2:
     case NewButton3:
     case NewButton4:
+    case NewButton5:
+    case NewButton6:
+    case NewButton7:
+    case NewButton8:
     case NewSwitch1:
     case NewSwitch2:
     case NewSwitch3:
@@ -516,6 +655,48 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
     sender->send(value);
   }
   sender->send("]");
+#ifdef SUPLA_BUTTON
+  bool firstButton = true;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channelBase(channel.type) != CHANNEL_BUTTON) continue;
+    const uint8_t function = getButtonFunction(channel.gpio);
+    if (function == BUTTON_FUNCTION_LEGACY) continue;
+    sender->send(firstButton ? ",\"BUTTONS\":[" : ",");
+    firstButton = false;
+    char record[80];
+    snprintf(record, sizeof(record),
+             "{\"gpio\":%u,\"button_function\":\"%s\"}",
+             unsigned(channel.gpio),
+             templateButtonFunctionCodes[function]);
+    sender->send(record);
+  }
+  if (!firstButton) sender->send("]");
+#endif
+#ifdef SUPLA_I2C_SENSOR_UI
+  bool firstSensor = true;
+  for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
+    const auto &sensor = config.i2cSensors[i];
+    if (sensor.type == I2C_SENSOR_NONE) continue;
+    const I2CSensorDesc *desc = nullptr;
+    for (uint8_t j = 0; j < i2cSensorListCount; ++j)
+      if (i2cSensorList[j].type == sensor.type) desc = &i2cSensorList[j];
+    const char *name = i2cTemplateName(sensor.type);
+    if (!desc || !name) { unsupported = true; continue; }
+    sender->send(firstSensor ? ",\"I2C_SENSORS\":[" : ",");
+    firstSensor = false;
+    char record[64];
+    if (desc->secondaryBase == BASE_NONE)
+      snprintf(record, sizeof(record), "[\"%s\",%u,%u]", name,
+               sensor.enabled ? 1U : 0U, unsigned(sensor.suplaChannelNumber));
+    else
+      snprintf(record, sizeof(record), "[\"%s\",%u,%u,%u]", name,
+               sensor.enabled ? 1U : 0U, unsigned(sensor.suplaChannelNumber),
+               unsigned(sensor.pressureChannelNumber));
+    sender->send(record);
+  }
+  if (!firstSensor) sender->send("]");
+#endif
 #ifdef SUPLA_ADC
   Adc::exportJson(sender);
 #endif
@@ -682,6 +863,44 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 #endif
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+#ifdef SUPLA_BUTTON
+  TemplateButtonConfig importedButtons[MAX_CHANNELS] = {};
+  uint8_t importedButtonCount = 0;
+  if (!parseButtonConfigs(board, importedButtons, importedButtonCount)) {
+    WebMessage::error("Invalid BUTTONS settings");
+    return;
+  }
+#endif
+  I2CSensorConfig importedSensors[MAX_I2C_SENSORS] = {};
+  uint8_t importedCount = 0;
+  bool i2cPresent = false;
+  if (!parseI2cSensors(board, importedSensors, importedCount, i2cPresent) ||
+      (i2cPresent && containsExpanderField(board))) {
+    WebMessage::error("Invalid or unsupported I2C_SENSORS settings");
+    return;
+  }
+  for (uint8_t i = 0; i < importedCount; ++i) {
+    const auto &sensor = importedSensors[i];
+    const uint8_t channels[] = {sensor.suplaChannelNumber, sensor.pressureChannelNumber};
+    for (uint8_t channel : channels) {
+      if (channel == 0xFF) continue;
+      bool ownChannel = false;
+      for (uint8_t j = 0; j < MAX_I2C_SENSORS; ++j) {
+        const auto &old = config.i2cSensors[j];
+        if (old.type == sensor.type &&
+            (old.suplaChannelNumber == channel || old.pressureChannelNumber == channel))
+          ownChannel = true;
+      }
+      bool duplicate = false;
+      for (uint8_t j = 0; j < i; ++j)
+        if (importedSensors[j].suplaChannelNumber == channel ||
+            importedSensors[j].pressureChannelNumber == channel) duplicate = true;
+      if (duplicate || (!ownChannel && !isSuplaChannelRangeAvailable(channel, 1))) {
+        WebMessage::error("I2C sensor channel unavailable");
+        return;
+      }
+    }
+  }
 #ifdef SUPLA_ADC
   if (!Adc::importJson(board, false)) {
     WebMessage::error(PSTR(S_TPL_ADC_SETTINGS));
@@ -880,7 +1099,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
   importTemplateName(board);
   // -------- RESET CONFIG --------
+#ifdef SUPLA_I2C_SENSOR_UI
+  const ConfigData previousConfig = config;
+#endif
   cleanupChannelsAndI2C();
+  for (uint8_t i = 0; i < importedCount; ++i)
+    config.i2cSensors[i] = importedSensors[i];
+  config.i2cSensorCount = importedCount;
 #ifdef SUPLA_ADC
   Adc::clear();
 #endif
@@ -1038,6 +1263,25 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     index++;
   }
 
+#ifdef SUPLA_BUTTON
+  for (uint8_t i = 0; i < importedButtonCount; ++i) {
+    bool configured = false;
+    for (uint8_t channel = 0; channel < config.channelCount; ++channel) {
+      auto &ch = config.channels[channel];
+      if (ch.gpio != importedButtons[i].gpio ||
+          channelBase(ch.type) != CHANNEL_BUTTON) continue;
+      ch.buttonType = (ch.buttonType & ~BUTTON_FUNCTION_MASK) |
+                      (importedButtons[i].function << BUTTON_FUNCTION_SHIFT);
+      configured = true;
+      break;
+    }
+    if (!configured) {
+      WebMessage::error("BUTTONS entry requires a configured button GPIO");
+      return;
+    }
+  }
+#endif
+
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   if (btnAdcCount) {
     if (addAdcLadder && config.channelCount < MAX_CHANNELS) {
@@ -1077,7 +1321,22 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   }
   if (!Adc::syncAndSave()) return;
 #endif
+#ifdef SUPLA_I2C_SENSOR_UI
+  bool i2cPinsAvailable = getChannelGpio(CHANNEL_I2C_SDA, 1) != 255 &&
+                          getChannelGpio(CHANNEL_I2C_SCL, 1) != 255;
+#ifdef SUPLA_SECOND_I2C
+  i2cPinsAvailable = i2cPinsAvailable ||
+      (getChannelGpio(CHANNEL_I2C_SDA, 2) != 255 &&
+       getChannelGpio(CHANNEL_I2C_SCL, 2) != 255);
+#endif
+  if (importedCount && !i2cPinsAvailable) {
+    config = previousConfig;
+    WebMessage::error("I2C sensor requires configured I2C GPIOs");
+    return;
+  }
+#endif
   saveChannels();
+  if (i2cPresent) WebMessage::requireRestart();
 
   // -------- UI MESSAGE --------
   if (unsupportedFound) {

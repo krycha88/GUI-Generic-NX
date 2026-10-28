@@ -22,6 +22,7 @@ struct I2CSensorDesc {
   uint8_t alternateAddress;
   uint8_t chipIdD0;
   bool (*detect)(TwoWire *wire, uint8_t address);
+  uint8_t lastAddress;
 };
 
 extern const I2CSensorDesc i2cSensorList[];

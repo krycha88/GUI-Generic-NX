@@ -48,6 +48,14 @@
 #include "../sensor/BME280.h"
 #endif
 
+#ifdef SUPLA_LM75
+#include "../sensor/LM75.h"
+#endif
+
+#ifdef SUPLA_SHT4X
+#include "../sensor/SHT4x.h"
+#endif
+
 #ifdef SUPLA_SHT3X
 #include "../sensor/SHT3x.h"
 #endif

@@ -17,6 +17,11 @@
 #endif
 
 const I2CSensorDesc i2cSensorList[] = {
+#ifdef SUPLA_LM75
+    {I2C_SENSOR_LM75, 0x48, "LM75 (0x48-0x4F)", BASE_TEMP, BASE_NONE,
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr, /* lastAddress */ 0x4F},
+#endif
+
 #ifdef SUPLA_VL53L0X
     {I2C_SENSOR_VL53L0X, 0x29, "VL53L0X", BASE_KPOP, BASE_NONE,
      /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr},
@@ -35,6 +40,11 @@ const I2CSensorDesc i2cSensorList[] = {
 #ifdef SUPLA_BME280
     {I2C_SENSOR_BME280, 0x76, "BME280 (0x76/0x77)", BASE_TEMP_HUMID, BASE_PRESSURE,
      /* alternateAddress */ 0x77, /* chipIdD0 */ 0x60, /* detect */ nullptr},
+#endif
+
+#ifdef SUPLA_SHT4X
+    {I2C_SENSOR_SHT4X, 0x44, "SHT4x (0x44/0x45)", BASE_TEMP_HUMID, BASE_NONE,
+     /* alternateAddress */ 0x45, /* chipIdD0 */ 0, /* detect */ nullptr},
 #endif
 
 #ifdef SUPLA_SHT3X
@@ -88,7 +98,11 @@ I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
     if (bus == 2) wire = &Wire1;
 #endif
     const uint8_t addresses[] = {desc.address, desc.alternateAddress};
-    for (const uint8_t address : addresses) {
+    const uint16_t addressCount = desc.lastAddress >= desc.address ?
+        uint16_t(desc.lastAddress) - desc.address + 1 : 2;
+    for (uint16_t i = 0; i < addressCount; ++i) {
+      const uint8_t address = desc.lastAddress >= desc.address ?
+          desc.address + i : addresses[i];
       if (!address) continue;
       wire->beginTransmission(address);
       if (wire->endTransmission() != 0) continue;
