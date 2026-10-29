@@ -396,7 +396,8 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
 }
 
 #ifdef SUPLA_IO_EXPANDER
-uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved) {
+uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
+                                        const uint8_t *replaceable) {
   uint16_t end = 0;
   switch (base) {
     case BASE_RELAY:
@@ -411,17 +412,23 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved)
       break;
     default: return 0xFF;
   }
-  const uint16_t first = Supla::IoExpander::firstUnusedChannel(base);
+  const uint16_t first = replaceable ?
+      (base == BASE_BUTTON || base == BASE_BINARY_SENSOR ? EXPANDER_OUTPUT_END : 0) :
+      Supla::IoExpander::firstUnusedChannel(base);
   const auto available = [&](uint16_t channel) -> bool {
     return (!reserved || !(reserved[channel / 8] & (1u << (channel % 8)))) &&
-        isSuplaChannelRangeAvailable(channel, 1);
+        (isSuplaChannelRangeAvailable(channel, 1) ||
+         (replaceable && (replaceable[channel / 8] & (1u << (channel % 8)))));
   };
   for (uint16_t channel = first; channel < end; ++channel)
     if (available(channel)) return channel;
   for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
     if (channel >= EXPANDER_INPUT_END && channel < EXPANDER_SENSOR_FIRST) continue;
-    if (channel < Supla::IoExpander::firstUnusedChannel(
-                      channel < EXPANDER_OUTPUT_END ? BASE_RELAY : BASE_BUTTON)) continue;
+    const uint16_t firstAvailable = replaceable ?
+        (channel < EXPANDER_OUTPUT_END ? 0 : EXPANDER_OUTPUT_END) :
+        Supla::IoExpander::firstUnusedChannel(
+            channel < EXPANDER_OUTPUT_END ? BASE_RELAY : BASE_BUTTON);
+    if (channel < firstAvailable) continue;
     if (available(channel)) return channel;
   }
   return 0xFF;

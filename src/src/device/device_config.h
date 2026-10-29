@@ -25,7 +25,8 @@ extern const uint8_t gpioFunctionsCount;
 // ===================== DEKLARACJE FUNKCJI =====================
 uint8_t findLowestFreeSuplaChannel(SuplaBase base);
 #ifdef SUPLA_IO_EXPANDER
-uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved);
+uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
+                                        const uint8_t *replaceable = nullptr);
 #endif
 uint8_t getReservedChannelSpan(ChannelType type);
 bool isLocalSuplaChannelConfigured(uint8_t channelNumber,
