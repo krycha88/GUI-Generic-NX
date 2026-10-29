@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.27.5"
+version: "26.10.29"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -64,6 +64,10 @@ BOARDS:
   esp32s2: {}
   esp32s3: {}
 PARTITIONS:
+  min_spiffs_4mb_no_ota:
+    name: No OTA 4MB (3.75MB APP/128KB SPIFFS)
+  min_spiffs_8mb_ota:
+    name: 8MB (3.75MB APP with OTA/128KB SPIFFS)
   zigbee_zczr_4mb:
     name: Zigbee 4MB (3.75MB No OTA/128KB SPIFFS)
     soc:
@@ -214,7 +218,7 @@ SPI:
     name: Wyświetlacz TFT ILI9341 — SPI
     desc: 'Wyświetlacz ILI9341 przez SPI na ESP32 z opcjonalnym dotykiem XPT2046. W GPIO Parameters przypisz magistralę SPI i piny TFT, a strony, orientację i układ skonfiguruj w sekcji TFT. Dotyk jest domyślnie wyłączony; włącz go przez Enable touch, przypisz SPI MISO i osobny Touch CS, opcjonalnie Touch IRQ. Swipe zmienia strony, dotknięcie tylko identyfikuje kafelek. Nie wymaga OLED.'
     defOn: false
-    alertOn: '<ul><li><strong>Wyświetlacz ILI9341</strong><br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC i RESET. LED/BL jest opcjonalny.</li><li><strong>Dotyk XPT2046</strong><br>T_CLK do SPI SCK, T_DIN do SPI MOSI, T_DO do SPI MISO, T_CS do Touch CS. T_IRQ jest opcjonalny.</li><li>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS muszą być podłczone do różnych pinów.</li></ul>'
+    alertOn: '<ul><li><strong>Wyświetlacz ILI9341</strong><br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC i RESET. LED/BL jest opcjonalny.</li><li><strong>Dotyk XPT2046</strong><br>T_CLK do SPI SCK, T_DIN do SPI MOSI, T_DO do SPI MISO, T_CS do Touch CS. T_IRQ jest opcjonalny.</li><li>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS muszą być podłączone do różnych pinów.</li></ul>'
     soc:
       exclude: [esp8266, esp8285]
     en:
