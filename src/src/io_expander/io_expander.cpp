@@ -1120,8 +1120,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       "var expanderForm=document.getElementById('expander-config');"
       "expanderForm.addEventListener('change',function(event){"
       "var target=event.target;"
-      "if(target.id==='expander-sort-group'){sortExpanderPins(target.checked);return;}"
-      "if(target.classList.contains('expander-local-sort')){sortExpanderDevice(target);return;}"
+      "if(target.id==='expander-sort-group'||target.classList.contains('expander-local-sort'))return;"
       "if(!target.name)return;"
       "if(target.name.startsWith('ep')&&target.name.endsWith('_f')){"
       "var row=target.closest('.expander-pin'),group=row&&row.querySelector('input[type=number]');"
@@ -1146,7 +1145,8 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     Supla::sendFlash(sender, PSTR(" " S_SHOW_UNUSED));
   });
   sender->tag("label").body([&]() {
-    sender->voidTag("input").attr("type", "checkbox").attr("id", "expander-sort-group");
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "expander-sort-group")
+        .attr("onchange", "sortExpanderPins(this.checked)");
     Supla::sendFlash(sender, PSTR(" " S_SORT_BY_DEVICE_GROUP));
   });
   sender->tag("div").attr("id", "expander-sorted-pins").attr("class", "box")
@@ -1161,7 +1161,8 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
              deviceName(device->type), device->address);
     sender->tag("summary").attr("style", "cursor:pointer;font-weight:bold").body(label);
     sender->tag("label").body([&]() {
-      sender->voidTag("input").attr("type", "checkbox").attr("class", "expander-local-sort");
+      sender->voidTag("input").attr("type", "checkbox").attr("class", "expander-local-sort")
+          .attr("onchange", "sortExpanderDevice(this)");
       Supla::sendFlash(sender, PSTR(" " S_SORT_BY_DEVICE_GROUP));
     });
     const uint8_t count = device->type == DEVICE_PCF8574 ? 8 : 16;

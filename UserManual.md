@@ -177,25 +177,17 @@ No GPIO assignments, persistent configuration or periodic scanning is changed.
 Enabled I2C sensors (BME280, BMP280, BMP180, AHT10, BH1750, INA219 and
 VL53L0X and OLED, each under its existing `SUPLA_*` flag) select their bus at startup.
 The first matching device on configured I2C 1 is preferred, followed by I2C 2
-when `SUPLA_SECOND_I2C` is enabled. BME280, BMP280 and SHT3x support every
-declared address on each configured bus (two instances on one bus or four on
-two buses). LM75 supports `0x48`-`0x4F` on each bus, capped by the platform-wide
-I2C sensor-slot limit. Each instance uses its own saved SUPLA channels and a
-stable slot identified by sensor type, bus and address.
-BME280/BMP280 check chip IDs at `0x76`
+when `SUPLA_SECOND_I2C` is enabled. BME280/BMP280 check chip IDs at `0x76`
 and `0x77`; BMP180 checks its chip ID at `0x77`. BH1750 also accepts `0x5C`.
 Other sensors use their listed address; an address acknowledgement alone does
 not identify their model, so enable only the matching sensor type.
 **I2C Sensors** shows the detected address, bus and SUPLA channel (`[53]`
 means channel 53). An enabled sensor without a detected location is marked
-**Unknown**. Restart after moving a sensor. Multiple instances are supported
-for BME280, BMP280, SHT3x and LM75; other types remain limited to one. LM75 has
-no model-specific identification command, so an ACK from another device in its
-address range can still be identified as LM75. OLED automatically
-checks `0x3C` and `0x3D`; manual bus
+**Unknown**. Restart after moving a sensor. One device per configured sensor
+type is supported. OLED automatically checks `0x3C` and `0x3D`; manual bus
 selection is removed and its previously stored value is ignored. The display
 controller type (SSD1306/SH1106) still needs to be selected manually.
-Detected locations use four bytes per configured I2C sensor slot, add no
+Detection uses RAM only (two bytes per supported list entry), adds no
 persistent keys or serialized configuration and does not reserve unused slots.
 
 Project-owned settings views are the default configuration interface:

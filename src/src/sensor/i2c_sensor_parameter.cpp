@@ -75,102 +75,50 @@ const I2CSensorDesc i2cSensorList[] = {
 
 const uint8_t i2cSensorListCount = sizeof(i2cSensorList) / sizeof(i2cSensorList[0]);
 
-struct DetectedSensorLocation {
-  I2CSensorType type;
-  uint8_t instance;
-  I2CSensorLocation location;
-};
-static DetectedSensorLocation sensorLocations[MAX_I2C_SENSORS] = {};
+static I2CSensorLocation sensorLocations[i2cSensorListCount] = {};
 
-uint8_t getI2CSensorMaxInstances(I2CSensorType type) {
-  bool multiple = false;
-#ifdef SUPLA_BME280
-  multiple |= type == I2C_SENSOR_BME280;
-#endif
-#ifdef SUPLA_BMP280
-  multiple |= type == I2C_SENSOR_BMP280;
-#endif
-#ifdef SUPLA_SHT3X
-  multiple |= type == I2C_SENSOR_SHT3X;
-#endif
-#ifdef SUPLA_LM75
-  multiple |= type == I2C_SENSOR_LM75;
-#endif
-  if (!multiple) return 1;
-  for (uint8_t i = 0; i < i2cSensorListCount; ++i) {
-    const auto &desc = i2cSensorList[i];
-    if (desc.type != type) continue;
-    const uint8_t addresses = desc.lastAddress >= desc.address ?
-        desc.lastAddress - desc.address + 1 : 1 + (desc.alternateAddress ? 1 : 0);
-#ifdef SUPLA_SECOND_I2C
-    const uint16_t candidates = uint16_t(addresses) * 2;
-#else
-    const uint16_t candidates = addresses;
-#endif
-    return candidates < MAX_I2C_SENSORS ? candidates : MAX_I2C_SENSORS;
-  }
-  return 1;
-}
-
-I2CSensorLocation getI2CSensorLocation(I2CSensorType type, uint8_t instance) {
-  if (instance >= getI2CSensorMaxInstances(type)) return {0, 0};
-  for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i)
-    if (sensorLocations[i].type == type && sensorLocations[i].instance == instance)
-      return sensorLocations[i].location;
+I2CSensorLocation getI2CSensorLocation(I2CSensorType type) {
+  for (uint8_t i = 0; i < i2cSensorListCount; ++i)
+    if (i2cSensorList[i].type == type) return sensorLocations[i];
   return {0, 0};
 }
 
-I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc, uint8_t instance) {
+I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
   I2CSensorLocation location = {0, 0};
-  if (instance >= getI2CSensorMaxInstances(desc.type)) return location;
-  const uint8_t addressCount = desc.lastAddress >= desc.address ?
-      desc.lastAddress - desc.address + 1 : 1 + (desc.alternateAddress ? 1 : 0);
 #ifdef SUPLA_SECOND_I2C
   const uint8_t busCount = 2;
 #else
   const uint8_t busCount = 1;
 #endif
-  const bool scanAllCandidates = getI2CSensorMaxInstances(desc.type) == 1;
-  const uint8_t firstBus = scanAllCandidates ? 1 : instance / addressCount + 1;
-  const uint8_t lastBus = scanAllCandidates ? busCount : firstBus;
-  const uint8_t firstAddress = scanAllCandidates ? 0 : instance % addressCount;
-  const uint8_t lastAddress = scanAllCandidates ? addressCount : firstAddress + 1;
-  const uint8_t addresses[] = {desc.address, desc.alternateAddress};
-  for (uint8_t bus = firstBus; bus <= lastBus && !location.bus; ++bus) {
-    if (bus > busCount || getChannelGpio(CHANNEL_I2C_SDA, bus) == 255 ||
+  for (uint8_t bus = 1; bus <= busCount && !location.bus; ++bus) {
+    if (getChannelGpio(CHANNEL_I2C_SDA, bus) == 255 ||
         getChannelGpio(CHANNEL_I2C_SCL, bus) == 255) continue;
     TwoWire *wire = &Wire;
 #ifdef SUPLA_SECOND_I2C
     if (bus == 2) wire = &Wire1;
 #endif
-    for (uint8_t addressIndex = firstAddress;
-         addressIndex < lastAddress && !location.bus; ++addressIndex) {
+    const uint8_t addresses[] = {desc.address, desc.alternateAddress};
+    const uint16_t addressCount = desc.lastAddress >= desc.address ?
+        uint16_t(desc.lastAddress) - desc.address + 1 : 2;
+    for (uint16_t i = 0; i < addressCount; ++i) {
       const uint8_t address = desc.lastAddress >= desc.address ?
-          desc.address + addressIndex : addresses[addressIndex];
+          desc.address + i : addresses[i];
       if (!address) continue;
       wire->beginTransmission(address);
-      bool detected = wire->endTransmission() == 0;
-      if (detected && desc.chipIdD0) {
+      if (wire->endTransmission() != 0) continue;
+      if (desc.chipIdD0) {
         wire->beginTransmission(address);
         wire->write(0xD0);
-        detected = wire->endTransmission(false) == 0 &&
-            wire->requestFrom(address, uint8_t(1)) == 1 &&
-            wire->read() == desc.chipIdD0;
+        if (wire->endTransmission(false) != 0 || wire->requestFrom(address, uint8_t(1)) != 1) continue;
+        if (wire->read() != desc.chipIdD0) continue;
       }
-      if (detected && desc.detect) detected = desc.detect(wire, address);
-      if (detected) location = {bus, address};
+      if (desc.detect && !desc.detect(wire, address)) continue;
+      location = {bus, address};
+      break;
     }
   }
-  DetectedSensorLocation *freeSlot = nullptr;
-  for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
-    if (sensorLocations[i].type == desc.type && sensorLocations[i].instance == instance) {
-      sensorLocations[i].location = location;
-      return location;
-    }
-    if (!freeSlot && sensorLocations[i].type == I2C_SENSOR_NONE)
-      freeSlot = &sensorLocations[i];
-  }
-  if (freeSlot) *freeSlot = {desc.type, instance, location};
+  for (uint8_t i = 0; i < i2cSensorListCount; ++i)
+    if (i2cSensorList[i].type == desc.type) sensorLocations[i] = location;
   return location;
 }
 
@@ -202,25 +150,20 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
   sender->tag("style").body("#i2c-form .form-field{border-top:0}"
                             "#i2c-form .i2c-sensor+.i2c-sensor{border-top:1px solid #00d150;margin:0 -10px;padding:0 10px}");
 
-  auto sendSensor = [&](uint8_t idx, uint8_t instance) {
+  auto sendSensor = [&](uint8_t idx) {
     const auto &d = i2cSensorList[idx];
     auto section = sender->tag("div");
     section.attr("class", "i2c-sensor").close();
 
     char name[24];
-    if (instance)
-      snprintf(name, sizeof(name), "i2c_%u_%u", idx, instance);
-    else
-      snprintf(name, sizeof(name), "i2c_%u", idx);
+    snprintf(name, sizeof(name), "i2c_%u", idx);
 
     int16_t suplaCh = -1;
     bool enabled = false;
 
-    uint8_t foundInstance = 0;
     for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
       auto &cfg = config.i2cSensors[i];
       if (cfg.type == d.type && cfg.type != I2C_SENSOR_NONE) {
-        if (foundInstance++ != instance) continue;
         suplaCh = cfg.suplaChannelNumber;
         enabled = cfg.enabled;
         break;
@@ -228,16 +171,12 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     }
 
     char label[96];
-    const auto location = getI2CSensorLocation(d.type, instance);
-    if (getI2CSensorMaxInstances(d.type) > 1)
-      snprintf(label, sizeof(label), "%s #%u", d.label, instance + 1);
-    else
-      snprintf(label, sizeof(label), "%s", d.label);
+    const auto location = getI2CSensorLocation(d.type);
+    snprintf(label, sizeof(label), "%s", d.label);
     if (location.bus || !enabled) {
       const size_t length = strlen(label);
       snprintf(label + length, sizeof(label) - length, " (0x%02X)",
-               location.bus ? location.address :
-               (instance && d.alternateAddress ? d.alternateAddress : d.address));
+               location.bus ? location.address : d.address);
     }
     if (suplaCh >= 0 && suplaCh != 0xFF) {
       const size_t length = strlen(label);
@@ -271,7 +210,7 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
       });
     }, "form-field right-checkbox");
 #ifdef SUPLA_BME280
-    if (d.type == I2C_SENSOR_BME280 && instance == 0) {
+    if (d.type == I2C_SENSOR_BME280) {
       char altitude[16] = {};
       int32_t meters = 0;
       auto cfg = Supla::Storage::ConfigInstance();
@@ -313,7 +252,7 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     auto devices = sender->tag("div");
     devices.attr("class", "box").close();
     sender->tag("h3").body("I2C Devices");
-    sendSensor(idx, 0);
+    sendSensor(idx);
     devices.end();
   }
 #endif
@@ -337,9 +276,7 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
       if (i2cSensorList[idx].type == I2C_OLED)
         continue;
 #endif
-      for (uint8_t instance = 0;
-           instance < getI2CSensorMaxInstances(i2cSensorList[idx].type); ++instance)
-        sendSensor(idx, instance);
+      sendSensor(idx);
     }
     sensors.end();
   }
@@ -400,23 +337,18 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   if (strncmp(key, "i2c_", 4) != 0)
     return false;
 
-  unsigned listIdx = 0, instance = 0;
-  const int fields = sscanf(key, "i2c_%u_%u", &listIdx, &instance);
-  if (fields < 1)
-    return false;
-  if (listIdx >= i2cSensorListCount)
+  int listIdx = atoi(key + 4);
+  if (listIdx < 0 || listIdx >= i2cSensorListCount)
     return false;
 
   const auto type = i2cSensorList[listIdx].type;
-  if (instance >= getI2CSensorMaxInstances(type))
-    return false;
 #ifdef SUPLA_VL53L0X
   if (type == I2C_SENSOR_VL53L0X) {
     pendingVlEnabled = atoi(value) != 0;
     return true;
   }
 #endif
-  return setSensorEnabled(type, atoi(value) != 0, instance);
+  return setSensorEnabled(type, atoi(value) != 0);
 }
 
 #ifdef SUPLA_VL53L0X
@@ -431,25 +363,14 @@ void I2CSensorParameter::onProcessingEnd() {
 }
 #endif
 
-bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled, uint8_t instance) {
+bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled) {
   const I2CSensorDesc *description = nullptr;
   for (uint8_t i = 0; i < i2cSensorListCount; ++i)
     if (i2cSensorList[i].type == type) description = &i2cSensorList[i];
   if (!description) return false;
   const auto &desc = *description;
-  if (instance >= getI2CSensorMaxInstances(type)) return false;
-  if (enabled && instance) {
-    const auto location = detectI2CSensor(desc, instance);
-    if (!location.bus) return false;
-    for (uint8_t i = 0; i < instance; ++i) {
-      const auto used = getI2CSensorLocation(type, i);
-      if (used.bus == location.bus && used.address == location.address) return false;
-    }
-  }
-  uint8_t foundInstance = 0;
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     if (config.i2cSensors[i].type == desc.type) {
-      if (foundInstance++ != instance) continue;
       const bool changed = config.i2cSensors[i].enabled != enabled;
       if (enabled && !config.i2cSensors[i].enabled && desc.base != BASE_NONE) {
         const bool hasSecondary = desc.secondaryBase != BASE_NONE;
@@ -474,33 +395,23 @@ bool I2CSensorParameter::setSensorEnabled(I2CSensorType type, bool enabled, uint
   }
 
   if (enabled) {
-    const uint8_t missing = instance - foundInstance + 1;
-    uint8_t slots[MAX_I2C_SENSORS] = {};
-    uint8_t slotCount = 0;
-    int8_t lastTypeSlot = -1;
-    for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i)
-      if (config.i2cSensors[i].type == desc.type) lastTypeSlot = i;
-    for (uint8_t i = lastTypeSlot + 1; i < MAX_I2C_SENSORS && slotCount < missing; ++i)
-      if (config.i2cSensors[i].type == I2C_SENSOR_NONE || !config.i2cSensors[i].enabled)
-        slots[slotCount++] = i;
-    if (slotCount != missing) return false;
-    const uint8_t primary = desc.base == BASE_NONE ? 0xFF :
-        findFreeSensorChannel(desc.base);
-    const uint8_t secondary = desc.secondaryBase == BASE_NONE ? 0xFF :
-        findFreeSensorChannel(desc.secondaryBase, 1, primary);
-    if ((desc.base != BASE_NONE && primary == 0xFF) ||
-        (desc.secondaryBase != BASE_NONE && secondary == 0xFF)) return false;
-    for (uint8_t i = 0; i < missing; ++i) {
-      auto &sensor = config.i2cSensors[slots[i]];
-      sensor = {desc.type, i + 1 == missing, 0xFF, 0xFF};
-      if (sensor.enabled) {
-        sensor.suplaChannelNumber = primary;
-        sensor.pressureChannelNumber = secondary;
+    for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
+      if (config.i2cSensors[i].type == I2C_SENSOR_NONE || !config.i2cSensors[i].enabled) {
+        const uint8_t primary = desc.base == BASE_NONE ? 0xFF :
+            findFreeSensorChannel(desc.base);
+        const uint8_t secondary = desc.secondaryBase == BASE_NONE ? 0xFF :
+            findFreeSensorChannel(desc.secondaryBase, 1, primary);
+        if ((desc.base != BASE_NONE && primary == 0xFF) ||
+            (desc.secondaryBase != BASE_NONE && secondary == 0xFF)) return false;
+        config.i2cSensors[i].type = desc.type;
+        config.i2cSensors[i].enabled = true;
+        config.i2cSensors[i].suplaChannelNumber = primary;
+        config.i2cSensors[i].pressureChannelNumber = secondary;
+        saveChannels();
+        WebMessage::requireRestart();
+        return true;
       }
     }
-    saveChannels();
-    WebMessage::requireRestart();
-    return true;
   }
 
   return !enabled;
