@@ -1,4 +1,68 @@
-{"pin": 6, "function": "button", "group": 7, "active_level": "LOW", "button_type": 0, "button_function": 0},
+{
+  "NAME": "boneIO 32x10A v0.6 PP",
+  "GPIO": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 640, 608, 0, 641, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 609, 0, 0, 0, 0, 0, 0],
+  "EXPANDERS": [
+    {
+      "slot": 0,
+      "type": "PCF8575",
+      "address": "0x21",
+      "bus": 1,
+      "pins": [
+        {"pin": 15, "function": "relay", "group": 1, "active_level": "LOW", "startup": "off"},
+        {"pin": 14, "function": "relay", "group": 2, "active_level": "LOW", "startup": "off"},
+        {"pin": 13, "function": "relay", "group": 3, "active_level": "LOW", "startup": "off"},
+        {"pin": 12, "function": "relay", "group": 4, "active_level": "LOW", "startup": "off"},
+        {"pin": 11, "function": "relay", "group": 5, "active_level": "LOW", "startup": "off"},
+        {"pin": 10, "function": "relay", "group": 6, "active_level": "LOW", "startup": "off"},
+        {"pin": 9, "function": "relay", "group": 7, "active_level": "LOW", "startup": "off"},
+        {"pin": 8, "function": "relay", "group": 8, "active_level": "LOW", "startup": "off"},
+        {"pin": 0, "function": "relay", "group": 17, "active_level": "LOW", "startup": "off"},
+        {"pin": 1, "function": "relay", "group": 18, "active_level": "LOW", "startup": "off"},
+        {"pin": 2, "function": "relay", "group": 19, "active_level": "LOW", "startup": "off"},
+        {"pin": 3, "function": "relay", "group": 20, "active_level": "LOW", "startup": "off"},
+        {"pin": 4, "function": "relay", "group": 21, "active_level": "LOW", "startup": "off"},
+        {"pin": 5, "function": "relay", "group": 22, "active_level": "LOW", "startup": "off"},
+        {"pin": 6, "function": "relay", "group": 23, "active_level": "LOW", "startup": "off"},
+        {"pin": 7, "function": "relay", "group": 24, "active_level": "LOW", "startup": "off"}
+      ]
+    },
+    {
+      "slot": 1,
+      "type": "PCF8575",
+      "address": "0x20",
+      "bus": 1,
+      "pins": [
+        {"pin": 15, "function": "relay", "group": 9, "active_level": "LOW", "startup": "off"},
+        {"pin": 14, "function": "relay", "group": 10, "active_level": "LOW", "startup": "off"},
+        {"pin": 13, "function": "relay", "group": 11, "active_level": "LOW", "startup": "off"},
+        {"pin": 12, "function": "relay", "group": 12, "active_level": "LOW", "startup": "off"},
+        {"pin": 11, "function": "relay", "group": 13, "active_level": "LOW", "startup": "off"},
+        {"pin": 10, "function": "relay", "group": 14, "active_level": "LOW", "startup": "off"},
+        {"pin": 9, "function": "relay", "group": 15, "active_level": "LOW", "startup": "off"},
+        {"pin": 8, "function": "relay", "group": 16, "active_level": "LOW", "startup": "off"},
+        {"pin": 0, "function": "relay", "group": 25, "active_level": "LOW", "startup": "off"},
+        {"pin": 1, "function": "relay", "group": 26, "active_level": "LOW", "startup": "off"},
+        {"pin": 2, "function": "relay", "group": 27, "active_level": "LOW", "startup": "off"},
+        {"pin": 3, "function": "relay", "group": 28, "active_level": "LOW", "startup": "off"},
+        {"pin": 4, "function": "relay", "group": 29, "active_level": "LOW", "startup": "off"},
+        {"pin": 5, "function": "relay", "group": 30, "active_level": "LOW", "startup": "off"},
+        {"pin": 6, "function": "relay", "group": 31, "active_level": "LOW", "startup": "off"},
+        {"pin": 7, "function": "relay", "group": 32, "active_level": "LOW", "startup": "off"}
+      ]
+    },
+    {
+      "slot": 2,
+      "type": "PCF8575",
+      "address": "0x20",
+      "bus": 0,
+      "pins": [
+        {"pin": 0, "function": "button", "group": 1, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 1, "function": "button", "group": 2, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 2, "function": "button", "group": 3, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 3, "function": "button", "group": 4, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 4, "function": "button", "group": 5, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 5, "function": "button", "group": 6, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 6, "function": "button", "group": 7, "active_level": "LOW", "button_type": 0, "button_function": 0},
         {"pin": 8, "function": "button", "group": 8, "active_level": "LOW", "button_type": 0, "button_function": 0},
         {"pin": 9, "function": "button", "group": 9, "active_level": "LOW", "button_type": 0, "button_function": 0},
         {"pin": 10, "function": "button", "group": 10, "active_level": "LOW", "button_type": 0, "button_function": 0},
@@ -24,10 +88,10 @@
         {"pin": 8, "function": "button", "group": 22, "active_level": "LOW", "button_type": 0, "button_function": 0},
         {"pin": 9, "function": "button", "group": 23, "active_level": "LOW", "button_type": 0, "button_function": 0},
         {"pin": 10, "function": "button", "group": 24, "active_level": "LOW", "button_type": 0, "button_function": 0},
-        {"pin": 11, "function": "button", "active_level": "LOW", "group": 25, "button_type": 0, "button_function": 0},
-        {"pin": 12, "function": "button", "active_level": "LOW", "group": 26, "button_type": 0, "button_function": 0},
-        {"pin": 13, "function": "button", "active_level": "LOW", "group": 27, "button_type": 0, "button_function": 0},
-        {"pin": 14, "function": "button", "active_level": "LOW", "group": 28, "button_type": 0, "button_function": 0}
+        {"pin": 11, "function": "button", "group": 25, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 12, "function": "button", "group": 26, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 13, "function": "button", "group": 27, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 14, "function": "button", "group": 28, "active_level": "LOW", "button_type": 0, "button_function": 0}
       ]
     },
     {
@@ -36,13 +100,13 @@
       "address": "0x22",
       "bus": 0,
       "pins": [
-        {"pin": 0, "function": "button", "active_level": "LOW", "group": 29, "button_type": 0, "button_function": 0},
-        {"pin": 1, "function": "button", "active_level": "LOW", "group": 30, "button_type": 0, "button_function": 0},
-        {"pin": 2, "function": "button", "active_level": "LOW", "group": 31, "button_type": 0, "button_function": 0},
-        {"pin": 3, "function": "button", "active_level": "LOW", "group": 32, "button_type": 0, "button_function": 0},
-        {"pin": 4, "function": "binary", "active_level": "LOW"},
-        {"pin": 5, "function": "binary", "active_level": "LOW"},
-        {"pin": 6, "function": "binary", "active_level": "LOW"},
+        {"pin": 0, "function": "button", "group": 29, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 1, "function": "button", "group": 30, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 2, "function": "button", "group": 31, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 3, "function": "button", "group": 32, "active_level": "LOW", "button_type": 0, "button_function": 0},
+        {"pin": 4, "function": "binary", "group": 33, "active_level": "LOW"},
+        {"pin": 5, "function": "binary", "group": 34, "active_level": "LOW"},
+        {"pin": 6, "function": "binary", "group": 35, "active_level": "LOW"},
         {"pin": 7, "function": "button", "active_level": "LOW", "button_type": 0, "button_function": 7, "config_button": true}
       ]
     }

@@ -92,8 +92,10 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
       }
     }
     if (!desc) return false;
+    uint8_t instances = 0;
     for (uint8_t i = 0; i < count; ++i)
-      if (sensors[i].type == desc->type) return false;
+      if (sensors[i].type == desc->type) ++instances;
+    if (instances >= getI2CSensorMaxInstances(desc->type)) return false;
     uint8_t enabled = 0;
     auto &sensor = sensors[count];
     sensor = {desc->type, false, 0xFF, 0xFF};

@@ -1187,6 +1187,9 @@ void ChannelManager::initI2C() {
 #endif
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     auto &cfg = config.i2cSensors[i];
+    uint8_t instance = 0;
+    for (uint8_t j = 0; j < i; ++j)
+      if (config.i2cSensors[j].type == cfg.type) ++instance;
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;
@@ -1214,9 +1217,17 @@ void ChannelManager::initI2C() {
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
     if (desc->type == I2C_OLED && oledConfig.type == TFT_ILI9341_2_8) continue;
 #endif
-    I2CSensorLocation location = detectI2CSensor(*desc);
+    I2CSensorLocation location = detectI2CSensor(*desc, instance);
+    uint8_t configuredInstances = 0;
+    for (uint8_t j = 0; j < MAX_I2C_SENSORS; ++j)
+      if (config.i2cSensors[j].type == cfg.type) ++configuredInstances;
+    if (!location.bus && instance == 0 && configuredInstances == 1)
+      for (uint8_t candidate = 1;
+           candidate < getI2CSensorMaxInstances(cfg.type) && !location.bus; ++candidate)
+        location = detectI2CSensor(*desc, candidate);
     if (!location.bus) {
       if (desc->type == I2C_OLED) continue;
+      if (instance) continue;
       location = {1, desc->address};
       if (sdaPin < 0 || sclPin < 0) continue;
     }
