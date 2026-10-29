@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.10.29.1
+
+<!-- codex-changelog: 6edb8e0daba5e66f5de86351559c1067c173baa1..a14f77488415f8c87915c322016adc59972dc230 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne przygotowanie BUILD_VERSION NX26.10.29.1 i tego wpisu. Lokalne zmiany wydania nie są zawarte w hashu końcowym. Pominięto zmiany .agents, builder.yaml oraz wcześniejsze wpisy CHANGELOG.md. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano import i eksport funkcji przycisków w szablonach JSON, w tym obsługę przycisków 5–8.
+- Dodano obsługę wielu instancji BME280, BMP280, SHT3x i LM75 na dostępnych adresach obu magistral I2C. Każda instancja zachowuje własne kanały SUPLA, a wykryta magistrala i adres są prezentowane w konfiguracji oraz diagnostyce.
+
+### Poprawki
+
+- Poprawiono import konfiguracji ekspanderów: kanały przekaźników grupowanych odpowiadają numerowi grupy, istniejące kanały mogą zostać bezpiecznie zastąpione, a konflikty kanałów są odrzucane.
+- Zaktualizowano przykładowe konfiguracje boneIO pod kątem przypisań kanałów i grup ekspanderów.
+
 ## NX26.10.27.1
 
 <!-- codex-changelog: edf03903baefba56083ecc87ce88ec008ac98594..6edb8e0daba5e66f5de86351559c1067c173baa1 -->
