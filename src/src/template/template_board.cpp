@@ -445,10 +445,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
       return getFunctionByType(CHANNEL_PZEM_RX);
 
 #ifdef SUPLA_RGBW
-    case PWM1:
     case NewPWM1:
       return getFunctionByType(CHANNEL_CCT_WARM);
-    case PWM2:
     case NewPWM2:
       return getFunctionByType(CHANNEL_CCT_COLD);
 #endif
