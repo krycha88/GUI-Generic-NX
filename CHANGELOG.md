@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.10.29.3
+
+<!-- codex-changelog: a14f77488415f8c87915c322016adc59972dc230..f4b48a24fe803e6c5ff7d179c48d4bbc370e220c -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.29.3. Uwzględniono wynik końcowy kodu, w tym wycofanie wieloinstancyjnej obsługi I2C. Lokalna zmiana wersji nie jest zawarta w hashu końcowym. Pominięto zmiany .agents, builder.yaml oraz wcześniejsze wpisy CHANGELOG.md. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano dla ESP32 układ partycji 4 MB bez OTA oraz układ 8 MB z OTA, oba z aplikacją do 3,75 MB i SPIFFS 128 KB.
+
+### Poprawki
+
+- Przywrócono pojedynczą skonfigurowaną instancję każdego typu czujnika I2C oraz wcześniejsze wykrywanie pierwszego pasującego urządzenia.
+- Poprawiono działanie globalnego i lokalnego sortowania pinów ekspanderów według grupy urządzenia.
+- Usunięto zduplikowane mapowania PWM w imporcie szablonów dla konfiguracji RGBW.
+
 ## NX26.10.29.1
 
 <!-- codex-changelog: 6edb8e0daba5e66f5de86351559c1067c173baa1..a14f77488415f8c87915c322016adc59972dc230 -->
