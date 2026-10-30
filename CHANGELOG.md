@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.10.30.2
+
+<!-- codex-changelog: 9b11f158497ef3df076b3625566d1b7b56b943d3..d9a5a52709be23fdba16737a9ba3736c7ed3a78a -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.30.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto zmiany .agents, platformio.ini dotyczące poprzedniego wydania oraz wcześniejszy wpis CHANGELOG.md. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Przekaźniki ekspanderów są rejestrowane rosnąco według numeru kanału SUPLA, niezależnie od kolejności zapisanych rekordów pinów.
+
 ## NX26.10.30.1
 
 <!-- codex-changelog: f4b48a24fe803e6c5ff7d179c48d4bbc370e220c..9b11f158497ef3df076b3625566d1b7b56b943d3 -->
