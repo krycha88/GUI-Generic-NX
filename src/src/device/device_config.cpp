@@ -97,6 +97,10 @@ constexpr bool bl0942HardwareUart = false;
 constexpr bool bl0942HardwareUart = true;
 #endif
 #endif
+#ifdef SUPLA_ADE7953
+static const char gpioFunctionsAde7953Irq[] PROGMEM = "ADE7953 IRQ model";
+static const char gpioFunctionsAde7953Rst[] PROGMEM = "ADE7953 RST";
+#endif
 static const char gpioFunctionsText32[] PROGMEM = S_FN_BINARY_SENSOR;
 #ifdef SUPLA_PZEM
 #if defined(ESP32)
@@ -234,6 +238,10 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsBl0942Tx, CHANNEL_BL0942_TX, BASE_NONE, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
     {gpioFunctionsBl0942Rx, CHANNEL_BL0942_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
 #endif
+#ifdef SUPLA_ADE7953
+    {gpioFunctionsAde7953Irq, CHANNEL_ADE7953_IRQ, BASE_ELECTRICITY_METER, true, false},
+    {gpioFunctionsAde7953Rst, CHANNEL_ADE7953_RST, BASE_NONE, false, false},
+#endif
 
 #ifdef SUPLA_LIMIT_SWITCH
     {gpioFunctionsText32, CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
@@ -256,6 +264,9 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 uint8_t getReservedChannelSpan(ChannelType type) {
 #ifdef SUPLA_BL0939
   if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
+#endif
+#ifdef SUPLA_ADE7953
+  if (channelBase(type) == CHANNEL_ADE7953_IRQ) return 2;
 #endif
 #ifdef SUPLA_CSE7761
   if (channelBase(type) == CHANNEL_CSE7761_RX ||

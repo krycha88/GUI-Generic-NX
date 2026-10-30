@@ -13,6 +13,12 @@
 #include "../sensor/AdcPin.h"
 #include "web_message.h"
 #endif
+#ifdef SUPLA_ADE7953
+#include "../sensor/ADE7953.h"
+#if !defined(SUPLA_ADC) && !defined(SUPLA_VIRTUAL_RELAY)
+#include "web_message.h"
+#endif
+#endif
 #include "../device/output_startup.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "../device/virtual_relays.h"
@@ -160,6 +166,13 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   OutputProtection::send(sender);
 #endif
 
+#ifdef SUPLA_ADE7953
+  Supla::Sensor::ADE7953::sendCalibration(sender);
+#if !defined(SUPLA_ADC) && !defined(SUPLA_VIRTUAL_RELAY)
+  WebMessage::send(sender);
+#endif
+#endif
+
 #ifdef SUPLA_ADC
   Adc::send(sender);
   WebMessage::send(sender);
@@ -169,6 +182,9 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_ADE7953
+  if (Supla::Sensor::ADE7953::handleCalibration(key, value)) return true;
+#endif
 #ifdef SUPLA_ADC
   if (Adc::handle(key, value)) return true;
 #endif
@@ -212,6 +228,9 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
+#ifdef SUPLA_ADE7953
+  Supla::Sensor::ADE7953::finishCalibration();
+#endif
 #ifdef SUPLA_ADC
   Adc::finish();
 #endif

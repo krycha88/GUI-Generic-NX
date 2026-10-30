@@ -525,6 +525,11 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
                  channelBase(newFunc.type) == CHANNEL_CSE7761_RX_DUAL_R3) &&
                 getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
 #endif
+#ifdef SUPLA_ADE7953
+            || ((channelBase(oldType) == CHANNEL_ADE7953_IRQ ||
+                 channelBase(newFunc.type) == CHANNEL_ADE7953_IRQ) &&
+                getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
+#endif
         ) {
           ch.suplaChannelNumber = getReservedChannelSpan(newFunc.type) > 1 ?
               findFreeSensorChannel(newFunc.base, getReservedChannelSpan(newFunc.type)) :

@@ -696,6 +696,44 @@ only input A gains a second consecutive channel, so check channel assignments
 before enabling this version. Calibration GUI, temperature, alarms and SPI
 are not implemented.
 
+## ADE7953 / Shelly 2PM Gen3
+
+Enable `-D SUPLA_ADE7953` and select the `Shelly 2PM Gen3` template, or assign
+primary I2C SDA GPIO6, I2C SCL GPIO7, ADE7953 RST GPIO0 and ADE7953 IRQ model 3
+GPIO1. The Gen3 board uses I2C address `0x38`, not SPI. IRQ is kept as an input
+and identifies the Tasmota model; measurements are polled without interrupts.
+The reset sequence is non-blocking: GPIO0 is held low for at least 1 ms, released,
+and the driver waits 100 ms before probing and initializing the chip.
+
+Two consecutive SUPLA electricity-meter channels are reserved. ADE input A is
+reported as Relay 1 (GPIO5) and input B as Relay 2 (GPIO3); unlike Shelly 2.5,
+the Gen3 mapping is not swapped. Both channels report the common mains voltage
+and separate current, active power and imported active energy. Energy is
+integrated from positive active power in firmware, so volatile ADE accumulation
+register overflow cannot corrupt the total. Communication gaps and failed or
+partial I2C reads are excluded. After three read failures both channels go
+offline and the driver performs a delayed reset/retry without blocking.
+
+Initial scaling follows the Tasmota/ESPHome values: 26000 counts/V, 100000
+counts/A and 154 counts/W. These are safe bring-up defaults, not a guarantee of
+factory accuracy for every Shelly revision. Adjust the five A/B reference values
+under I/O Parameters while comparing against a reference meter. Non-default
+calibration uses one versioned `adeCal` blob in `/supla-dev.cfg`: one key,
+21 bytes payload and one record at maximum; default values store no key. The
+ESP8266 RAM cost of the editable calibration snapshot is 42 bytes when the
+feature is compiled. No fixed per-slot records are created.
+
+Each channel persists a `uint64_t` energy counter and fractional remainder
+(32 bytes total state for A/B) through the existing SUPLA state storage every
+10 minutes. Counters survive normal restart, support the standard reset command
+and saturate instead of wrapping at `UINT64_MAX`. A sudden power loss can lose
+only energy accumulated since the last state save. Template import/export is
+symmetrical for IRQ IDs 3456..3461 and reset ID 9472; Gen3 uses IRQ ID 3458.
+
+References:
+https://github.com/arendst/Tasmota/blob/development/tasmota/tasmota_xnrg_energy/xnrg_07_ade7953.ino
+https://www.analog.com/media/en/technical-documentation/data-sheets/ADE7953.pdf
+
 ## BTNADC template import and export
 
 Enable `-D SUPLA_BTNADC` together with `SUPLA_BUTTON` to import and export
