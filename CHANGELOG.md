@@ -1,5 +1,23 @@
 # Lista zmian
 
+## NX26.10.30.1
+
+<!-- codex-changelog: f4b48a24fe803e6c5ff7d179c48d4bbc370e220c..9b11f158497ef3df076b3625566d1b7b56b943d3 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.30.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto zmiany builder.yaml, UserManual.md oraz wcześniejsze wpisy CHANGELOG.md. Opis oparto na różnicach kodu; kompilacja ESP32-C3 nie rozpoczęła się z powodu niezgodnej wersji PlatformIO Core, bez testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę dwukanałowego licznika ADE7953 w Shelly 2PM Gen3 (`SUPLA_ADE7953`) przez I2C. Oba tory raportują wspólne napięcie oraz osobny prąd, moc czynną i trwałą energię czynną, z obsługą błędów komunikacji, ponownej inicjalizacji i kalibracji.
+- Dodano szablon Shelly 2PM Gen3 oraz symetryczny import i eksport funkcji ADE7953 IRQ i RST w szablonach Tasmota.
+
+### Poprawki
+
+- Poprawiono inicjalizację wyjść MCP23017 przez ustawienie zapisanego stanu przed przełączeniem pinu w tryb wyjściowy.
+
+### Konfiguracja
+
+- W domyślnej konfiguracji kompilacji włączono obsługę BME280, LM75, INA219 i ADE7953.
+
 ## NX26.10.29.3
 
 <!-- codex-changelog: a14f77488415f8c87915c322016adc59972dc230..f4b48a24fe803e6c5ff7d179c48d4bbc370e220c -->
