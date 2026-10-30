@@ -761,30 +761,32 @@ void setup() {
   }
 #endif
 
-  for (uint8_t i = 0; i < pinCount; ++i) {
-    const auto &pin = pins[i];
-    if (pin.function != PIN_RELAY) continue;
-    const auto output = DeviceIo::resolveIoPin(pin.pin, !(pin.flags & FLAG_INVERTED), pin.deviceSlot);
-    if (!output.isSet()) {
-      SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", pin.suplaChannel);
-      continue;
-    }
-    auto *relay = new Supla::Control::Relay(output);
-    relay->keepTurnOnDuration();
-    relay->setDefaultStateRestore();
-    relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
-    relay->getChannel()->setChannelNumber(pin.suplaChannel);
-    char caption[8];
-    snprintf(caption, sizeof(caption), "OUT%02u",
-             static_cast<unsigned>(pin.suplaChannel) + 1u);
-    relay->setInitialCaption(caption);
-    OutputStartup::configure(pin.suplaChannel, relay);
-    relay->setPreloadStateOnSoftReset(true);
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    for (uint8_t i = 0; i < pinCount; ++i) {
+      const auto &pin = pins[i];
+      if (pin.function != PIN_RELAY || pin.suplaChannel != channel) continue;
+      const auto output = DeviceIo::resolveIoPin(pin.pin, !(pin.flags & FLAG_INVERTED), pin.deviceSlot);
+      if (!output.isSet()) {
+        SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", pin.suplaChannel);
+        continue;
+      }
+      auto *relay = new Supla::Control::Relay(output);
+      relay->keepTurnOnDuration();
+      relay->setDefaultStateRestore();
+      relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
+      relay->getChannel()->setChannelNumber(pin.suplaChannel);
+      char caption[8];
+      snprintf(caption, sizeof(caption), "OUT%02u",
+               static_cast<unsigned>(pin.suplaChannel) + 1u);
+      relay->setInitialCaption(caption);
+      OutputStartup::configure(pin.suplaChannel, relay);
+      relay->setPreloadStateOnSoftReset(true);
 #ifdef SUPLA_OUTPUT_PROTECTION
-    OutputProtection::registerOutput(pin.suplaChannel, relay);
+      OutputProtection::registerOutput(pin.suplaChannel, relay);
 #endif
-    if (pin.group && pin.group <= MAX_CONTROL_GROUPS && expanderRelayCount < MAX_PINS)
-      expanderRelays[expanderRelayCount++] = {pin.group, relay};
+      if (pin.group && pin.group <= MAX_CONTROL_GROUPS && expanderRelayCount < MAX_PINS)
+        expanderRelays[expanderRelayCount++] = {pin.group, relay};
+    }
   }
   for (uint8_t i = 0; i < pinCount; ++i) {
     const auto &pin = pins[i];
