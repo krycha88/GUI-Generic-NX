@@ -723,7 +723,8 @@ void setup() {
       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", up->suplaChannel);
       continue;
     }
-    auto *roller = new Supla::Control::RollerShutter(upPin, downPin, true);
+    auto *roller = new Supla::Control::RollerShutter(upPin, downPin);
+    roller->addTiltFunctions();
     roller->getChannel()->setChannelNumber(up->suplaChannel);
     rollerByGroup[group] = roller;
   }
