@@ -65,6 +65,19 @@ namespace Supla {
 namespace IoExpander {
 namespace {
 
+#ifdef SUPLA_MCP23017
+class MCP23017OutputInit : public Supla::Io::MCP23017 {
+ public:
+  using Supla::Io::MCP23017::MCP23017;
+
+  void customPinMode(int channelNumber, uint8_t pin, uint8_t mode) override {
+    if (pin < 16 && mode == OUTPUT)
+      mcp_.write16((outState_ >> 8) | (outState_ << 8));
+    Supla::Io::MCP23017::customPinMode(channelNumber, pin, mode);
+  }
+};
+#endif
+
 constexpr char kConfigKey[] = "ioExpanders";
 constexpr uint8_t kConfigVersion = 4;
 constexpr size_t kJsonLimit = 8192;
@@ -683,7 +696,7 @@ void setup() {
 #endif
 #ifdef SUPLA_MCP23017
     if (device.type == DEVICE_MCP23017)
-      ioDevices[device.slot] = new Supla::Io::MCP23017(device.address, nullptr, wire);
+      ioDevices[device.slot] = new MCP23017OutputInit(device.address, nullptr, wire, true);
 #endif
 #ifdef SUPLA_PCA9685
     if (device.type == DEVICE_PCA9685) {
