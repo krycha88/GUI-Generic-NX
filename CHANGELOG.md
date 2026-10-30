@@ -14,10 +14,6 @@
 
 - Poprawiono inicjalizację wyjść MCP23017 przez ustawienie zapisanego stanu przed przełączeniem pinu w tryb wyjściowy.
 
-### Konfiguracja
-
-- W domyślnej konfiguracji kompilacji włączono obsługę BME280, LM75, INA219 i ADE7953.
-
 ## NX26.10.29.3
 
 <!-- codex-changelog: a14f77488415f8c87915c322016adc59972dc230..f4b48a24fe803e6c5ff7d179c48d4bbc370e220c -->
