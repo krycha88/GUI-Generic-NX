@@ -708,13 +708,20 @@ void setup() {
   }
 
 #ifdef SUPLA_ROLLERSHUTTER
-  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
     const PinConfig *up = nullptr;
     const PinConfig *down = nullptr;
+    uint8_t group = 0;
     for (uint8_t i = 0; i < pinCount; ++i) {
-      if (pins[i].group != group) continue;
-      if (pins[i].function == PIN_ROLLER_SHUTTER_UP) up = &pins[i];
-      else if (pins[i].function == PIN_ROLLER_SHUTTER_DOWN) down = &pins[i];
+      if (pins[i].suplaChannel != channel) continue;
+      if (pins[i].function == PIN_ROLLER_SHUTTER_UP) {
+        up = &pins[i];
+        group = pins[i].group;
+      }
+      else if (pins[i].function == PIN_ROLLER_SHUTTER_DOWN) {
+        down = &pins[i];
+        group = pins[i].group;
+      }
     }
     if (!up || !down) continue;
     const auto upPin = DeviceIo::resolveIoPin(up->pin, !(up->flags & FLAG_INVERTED), up->deviceSlot);
@@ -731,16 +738,22 @@ void setup() {
 #endif
 
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    const PinConfig *channelConfig = nullptr;
+    for (uint8_t i = 0; i < pinCount; ++i)
+      if (pins[i].suplaChannel == channel && isPwmFunction(pins[i].function)) {
+        channelConfig = &pins[i];
+        break;
+      }
+    if (!channelConfig) continue;
+    const uint8_t group = channelConfig->group;
     Supla::Io::IoPin outputs[5] = {};
     uint8_t outputCount = 0;
-    const PinConfig *channelConfig = nullptr;
     const PinFunction functions[] = {
         PIN_RGB_R, PIN_RGB_G, PIN_RGB_B, PIN_CCT_WARM, PIN_CCT_COLD};
     for (const auto function : functions) {
       const auto *pin = findGroupedPin(group, function);
       if (pin) {
-        if (!channelConfig) channelConfig = pin;
         outputs[outputCount++] = makeIoPin(pin);
       }
     }
@@ -788,58 +801,61 @@ void setup() {
         expanderRelays[expanderRelayCount++] = {pin.group, relay};
     }
   }
-  for (uint8_t i = 0; i < pinCount; ++i) {
-    const auto &pin = pins[i];
-    auto *io = pin.deviceSlot < MAX_DEVICES ? ioDevices[pin.deviceSlot] : nullptr;
-    if (!io) continue;
-    if (pin.function == PIN_BUTTON) {
-      auto *button = new Supla::Control::Button(io, pin.pin, true, pin.flags & FLAG_INVERTED);
-      button->setButtonType(static_cast<Supla::Control::Button::ButtonType>(
-          (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT));
-      button->setHoldTime(400);
-      button->setMulticlickTime(350);
-      button->dontUseOnLoadConfig();
-      auto cfg = Supla::Storage::ConfigInstance();
-      bool configHold = false;
-      if (pin.flags & BUTTON_CONFIG_FLAG) {
-        uint8_t hold = 0;
-        if (!button->isCentral()) {
-          if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
-            configHold = true;
-            button->setHoldTime(5000);
-            button->addAction(Supla::ENTER_CONFIG_MODE,
-                              &SuplaDevice, Supla::ON_HOLD, true);
-            button->repeatOnHoldEvery(0);
-          } else {
-            button->addAction(Supla::ENTER_CONFIG_MODE,
-                              &SuplaDevice, Supla::ON_CLICK_10, true);
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    for (uint8_t i = 0; i < pinCount; ++i) {
+      const auto &pin = pins[i];
+      if (pin.suplaChannel != channel) continue;
+      auto *io = pin.deviceSlot < MAX_DEVICES ? ioDevices[pin.deviceSlot] : nullptr;
+      if (!io) continue;
+      if (pin.function == PIN_BUTTON) {
+        auto *button = new Supla::Control::Button(io, pin.pin, true, pin.flags & FLAG_INVERTED);
+        button->setButtonType(static_cast<Supla::Control::Button::ButtonType>(
+            (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT));
+        button->setHoldTime(400);
+        button->setMulticlickTime(350);
+        button->dontUseOnLoadConfig();
+        auto cfg = Supla::Storage::ConfigInstance();
+        bool configHold = false;
+        if (pin.flags & BUTTON_CONFIG_FLAG) {
+          uint8_t hold = 0;
+          if (!button->isCentral()) {
+            if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
+              configHold = true;
+              button->setHoldTime(5000);
+              button->addAction(Supla::ENTER_CONFIG_MODE,
+                                &SuplaDevice, Supla::ON_HOLD, true);
+              button->repeatOnHoldEvery(0);
+            } else {
+              button->addAction(Supla::ENTER_CONFIG_MODE,
+                                &SuplaDevice, Supla::ON_CLICK_10, true);
+            }
+            button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
+                              &SuplaDevice, Supla::ON_CLICK_1, true);
+            button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
+                              &SuplaDevice, Supla::ON_LONG_CLICK_1, true);
           }
-          button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
-                            &SuplaDevice, Supla::ON_CLICK_1, true);
-          button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
-                            &SuplaDevice, Supla::ON_LONG_CLICK_1, true);
         }
+        if (cfg) {
+          uint32_t timing = 0;
+          if (cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &timing))
+            button->setMulticlickTime(constrain(timing, 200u, 10000u), button->isBistable());
+          if (!configHold && cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
+            button->setHoldTime(constrain(timing, 200u, 10000u));
+        }
+        auto *trigger = new Supla::Control::ActionTrigger;
+        trigger->getChannel()->setChannelNumber(pin.suplaChannel);
+        trigger->attach(button);
+        const uint8_t buttonFunction =
+            decodeButtonFunction(pin.flags);
+        attachButtonToTargets(pin.group, buttonFunction,
+                              button, trigger);
+        if (expanderButtonCount < MAX_PINS)
+          expanderButtons[expanderButtonCount++] = {
+              pin.group, buttonFunction, button, trigger};
+      } else if (pin.function == PIN_BINARY_SENSOR) {
+        auto *sensor = new Supla::Sensor::Binary(io, pin.pin, true, pin.flags & FLAG_INVERTED);
+        sensor->getChannel()->setChannelNumber(pin.suplaChannel);
       }
-      if (cfg) {
-        uint32_t timing = 0;
-        if (cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &timing))
-          button->setMulticlickTime(constrain(timing, 200u, 10000u), button->isBistable());
-        if (!configHold && cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
-          button->setHoldTime(constrain(timing, 200u, 10000u));
-      }
-      auto *trigger = new Supla::Control::ActionTrigger;
-      trigger->getChannel()->setChannelNumber(pin.suplaChannel);
-      trigger->attach(button);
-      const uint8_t buttonFunction =
-          decodeButtonFunction(pin.flags);
-      attachButtonToTargets(pin.group, buttonFunction,
-                            button, trigger);
-      if (expanderButtonCount < MAX_PINS)
-        expanderButtons[expanderButtonCount++] = {
-            pin.group, buttonFunction, button, trigger};
-    } else if (pin.function == PIN_BINARY_SENSOR) {
-      auto *sensor = new Supla::Sensor::Binary(io, pin.pin, true, pin.flags & FLAG_INVERTED);
-      sensor->getChannel()->setChannelNumber(pin.suplaChannel);
     }
   }
 }
