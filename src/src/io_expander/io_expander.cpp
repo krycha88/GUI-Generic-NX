@@ -789,7 +789,7 @@ void setup() {
       relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
       relay->getChannel()->setChannelNumber(pin.suplaChannel);
       char caption[8];
-      snprintf(caption, sizeof(caption), "OUT%02u",
+      snprintf(caption, sizeof(caption), "OUT_%02u",
                static_cast<unsigned>(pin.suplaChannel) + 1u);
       relay->setInitialCaption(caption);
       OutputStartup::configure(pin.suplaChannel, relay);
