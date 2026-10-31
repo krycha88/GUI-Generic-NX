@@ -100,6 +100,10 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   TftTouch::Tracker touchTracker;
   TouchEvent touchEvent;
   TftTouch::Point touchStart = {};
+#ifdef SUPLA_RELAY
+  TftTouch::Point touchRelayStart = {};
+  bool touchRelayMoved = true;
+#endif
   TftTouch::RawPoint touchRaw = {};
   TftTouch::Point touchPosition = {};
   uint16_t touchWidth = 0;
@@ -131,6 +135,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
     ConfirmOff,
     Menu,
     Screens,
+    Network,
 #ifdef SUPLA_HVAC
     Thermostat,
     Mode,

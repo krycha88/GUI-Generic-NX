@@ -526,9 +526,9 @@ wrapping. A single gesture changes at most one page. On a single thermostat
 screen, tap the **52 × 44 pixel −/+ buttons** to change the setpoint by **0.1°C**.
 They appear below the temperature arc in portrait orientation and below the
 current temperature on the right in landscape. When the thermostat toolbar is
-shown, its power button
-turns the thermostat on or opens the off confirmation; its middle button switches
-between **Auto** and **Manual**, and its settings button opens the menu.
+shown, its two buttons turn the thermostat on or open the off confirmation
+(power), and switch between **Auto** and **Manual**. The gear icon in the top
+bar opens the menu.
 
 In layouts with two or four tiles, or **List — 8 rows**, tap a thermostat tile
 to open controls for that thermostat. Use **− / OK / +** to change its setpoint
@@ -538,12 +538,20 @@ Physical **− / + / OK** buttons retain their selection and confirmation behavi
 Temperature adjustment is unavailable while the thermostat is off.
 
 Tap the top clock bar to open the menu even when the current page has no
-thermostat. In menus, the bottom **− / OK / + / back** controls change the
+thermostat. A gear icon on the left of the top bar marks the menu when touch
+control is enabled. In menus, the bottom **− / OK / + / back** controls change the
 selection, confirm it or return. Swipe navigation is suspended while a menu or
 thermostat control panel is open. Touch control does not require physical panel
-buttons. Tap a relay tile to toggle it. Shutter tiles remain read-only.
+buttons. With `SUPLA_RELAY`, tap a relay tile to toggle it. This works
+in tile and list layouts, including when **Swipe navigation** is disabled.
+Only online relays managed by this device can be controlled. Shutter tiles remain read-only.
 If the display is asleep, the first touch only wakes it; lift the finger before
 performing another gesture.
+
+The **Network / Sieć** menu shows the active Wi-Fi/LAN interface, its current
+IPv4 address and the SUPLA connection status. Values refresh while this screen
+is open; **OK** or **back** returns to the menu. This is part of
+`SUPLA_TFT_ILI9341` and requires no additional configuration.
 
 For future integration, `TftIli9341::lastTouchEvent()` exposes the latest event
 without allocating memory. Its `sequence` changes for each update; `events`
