@@ -1,5 +1,25 @@
 # Lista zmian
 
+## NX26.10.31.1
+
+<!-- codex-changelog: d9a5a52709be23fdba16737a9ba3736c7ed3a78a..d0d987356fdba39888542b9663772f476154eb91 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.31.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto wcześniej opisane przygotowanie wydania NX26.10.30.2; zmiany dokumentacji nie stanowią osobnych punktów. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wygładzoną ikonę zębatki po lewej stronie górnego paska TFT, wskazującą wejście do menu przy aktywnym dotyku (`SUPLA_TFT_ILI9341`, ESP32).
+- Dodano pozycję „Sieć” w menu TFT z aktualnym adresem IPv4, typem połączenia Wi-Fi/LAN i stanem połączenia z SUPLA. Dane są odświeżane podczas wyświetlania.
+
+### Poprawki
+
+- Uzupełniono jednostki °C i % na kafelkach temperatury i wilgotności oraz °C przy temperaturze bieżącej i zadanej na małym kafelku termostatu. Dobór czcionki uwzględnia miejsce na jednostki.
+- Poprawiono wyświetlanie ciśnienia BME280 i innych czujników z kanałem wtórnym na skonfigurowanych stronach TFT oraz numer kanału prezentowany na liście źródeł.
+- W podsumowaniu liczników trójfazowych TFT moc, napięcie i prąd są pokazywane osobno dla L1, L2 i L3, a energia kWh jako suma faz. Ujednolicono rozmiar cyfr w podsumowaniach i dopasowanie długich wartości do komórek tabeli.
+- Wygładzono łuk małego termostatu i usunięto jego podziałkę. Dolny pasek pełnego widoku termostatu zawiera dwa przyciski: zasilanie i Auto/Ręczny; usunięto z niego zduplikowaną zębatkę menu.
+- Ograniczono przypadkowe przełączenia przekaźników podczas przewijania TFT: ruch palca większy niż 8 pikseli anuluje kliknięcie. Poprawiono dopasowanie kółka przełącznika OFF na kafelkach 2×2.
+- Rozszerzono rejestrację rosnąco według numeru kanału SUPLA na rolety, wyjścia PWM PCA9685, przyciski i wejścia binarne ekspanderów.
+- Zmieniono format domyślnych nazw wyjść przekaźnikowych ekspanderów z `OUT01` na `OUT_01`.
+
 ## NX26.10.30.2
 
 <!-- codex-changelog: 9b11f158497ef3df076b3625566d1b7b56b943d3..d9a5a52709be23fdba16737a9ba3736c7ed3a78a -->
