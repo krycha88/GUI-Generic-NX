@@ -999,12 +999,9 @@ void ChannelManager::attachButtonToTargets(
   for (auto &rollerEntry : rollers) {
     auto &rollerConfig = rollerEntry.second;
     if (rollerConfig.index != group || !rollerConfig.ptr) continue;
-    if (function == BUTTON_FUNCTION_ROLLER_UP)
-      rollerConfig.ptr->attach(button, true, true);
-    else if (function == BUTTON_FUNCTION_ROLLER_DOWN)
-      rollerConfig.ptr->attach(button, false, true);
-    else
+    if (function != BUTTON_FUNCTION_ROLLER_UP && function != BUTTON_FUNCTION_ROLLER_DOWN)
       continue;
+    attachRollerButton(rollerConfig.ptr, button, function == BUTTON_FUNCTION_ROLLER_UP);
     actionTrigger->setRelatedChannel(rollerConfig.ptr);
   }
 #endif
@@ -1061,12 +1058,9 @@ void ChannelManager::initButtons() {
       auto &rollerConfig = rollerEntry.second;
       if (rollerConfig.index != buttonConfig.index || rollerConfig.ptr == nullptr)
         continue;
-      if (buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP)
-        rollerConfig.ptr->attach(button, true, true);
-      else if (buttonConfig.function == BUTTON_FUNCTION_ROLLER_DOWN)
-        rollerConfig.ptr->attach(button, false, true);
-      else
+      if (buttonConfig.function != BUTTON_FUNCTION_ROLLER_UP && buttonConfig.function != BUTTON_FUNCTION_ROLLER_DOWN)
         continue;
+      attachRollerButton(rollerConfig.ptr, button, buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP);
       actionTrigger->setRelatedChannel(rollerConfig.ptr);
     }
 #endif

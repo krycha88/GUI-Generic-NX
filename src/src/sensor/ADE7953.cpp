@@ -10,14 +10,8 @@
 #include "ADE7953.h"
 
 #include <math.h>
-#include <stdlib.h>
-#include <string.h>
 #include <supla/log_wrapper.h>
-#include <supla/storage/config.h>
 #include <supla/storage/storage.h>
-
-#include "../html/web_message.h"
-#include "../network/flash_web.h"
 
 #ifndef SUPLA_ADE7953_VOLTAGE_REFERENCE
 #define SUPLA_ADE7953_VOLTAGE_REFERENCE 26000UL
@@ -38,9 +32,14 @@
 namespace Supla {
 namespace Sensor {
 namespace {
+static_assert(SUPLA_ADE7953_VOLTAGE_REFERENCE > 0 &&
+                  SUPLA_ADE7953_CURRENT_REFERENCE_A > 0 &&
+                  SUPLA_ADE7953_CURRENT_REFERENCE_B > 0 &&
+                  SUPLA_ADE7953_POWER_REFERENCE_A > 0 &&
+                  SUPLA_ADE7953_POWER_REFERENCE_B > 0,
+              "ADE7953 references must be positive");
+
 constexpr uint8_t kAddress = 0x38;
-constexpr uint8_t kCalibrationVersion = 1;
-constexpr char kCalibrationKey[] = "adeCal";
 constexpr uint32_t kRetryMs = 10000;
 constexpr uint32_t kSampleMs = 1000;
 constexpr uint32_t kNoLoadThreshold = 29196;
@@ -69,18 +68,6 @@ bool due(uint32_t now, uint32_t target) {
   return static_cast<int32_t>(now - target) >= 0;
 }
 }  // namespace
-
-ADE7953::Calibration ADE7953::calibration = {
-    kCalibrationVersion,
-    SUPLA_ADE7953_VOLTAGE_REFERENCE,
-    SUPLA_ADE7953_CURRENT_REFERENCE_A,
-    SUPLA_ADE7953_CURRENT_REFERENCE_B,
-    SUPLA_ADE7953_POWER_REFERENCE_A,
-    SUPLA_ADE7953_POWER_REFERENCE_B};
-ADE7953::Calibration ADE7953::pendingCalibration = ADE7953::calibration;
-bool ADE7953::calibrationLoaded = false;
-bool ADE7953::calibrationPending = false;
-bool ADE7953::calibrationInvalid = false;
 
 void ADE7953Meter::onInit() {
   extChannel.setFlag(SUPLA_CHANNEL_FLAG_CALCFG_RESET_COUNTERS);
@@ -145,14 +132,7 @@ ADE7953::ADE7953(TwoWire &wire, int8_t irqPin, int8_t resetPin,
     : wire(wire), irqPin(irqPin), resetPin(resetPin), meters{inputA, inputB} {}
 
 void ADE7953::onInit() {
-  loadCalibration();
   pinMode(irqPin, INPUT);
-  if (!validCalibration(calibration)) {
-    SUPLA_LOG_ERROR("ADE7953: invalid calibration, measurements disabled");
-    setMetersOffline();
-    state = State::Disabled;
-    return;
-  }
   startReset(millis());
 }
 
@@ -258,15 +238,16 @@ bool ADE7953::readSample(uint32_t now) {
       !readRegister(kPowerB, &rawPowerB, 4))
     return false;
 
-  const double voltage = rawVoltage / static_cast<double>(calibration.voltage);
+  const double voltage =
+      rawVoltage / static_cast<double>(SUPLA_ADE7953_VOLTAGE_REFERENCE);
   const double currents[] = {
-      rawCurrentA / static_cast<double>(calibration.currentA),
-      rawCurrentB / static_cast<double>(calibration.currentB)};
+      rawCurrentA / static_cast<double>(SUPLA_ADE7953_CURRENT_REFERENCE_A),
+      rawCurrentB / static_cast<double>(SUPLA_ADE7953_CURRENT_REFERENCE_B)};
   const double powers[] = {
       fabs(static_cast<double>(static_cast<int32_t>(rawPowerA))) /
-          calibration.powerA,
+          SUPLA_ADE7953_POWER_REFERENCE_A,
       fabs(static_cast<double>(static_cast<int32_t>(rawPowerB))) /
-          calibration.powerB};
+          SUPLA_ADE7953_POWER_REFERENCE_B};
 
   if (!isfinite(voltage) || voltage < 0 || voltage > 655.35) return false;
   for (uint8_t input = 0; input < 2; ++input)
@@ -333,119 +314,6 @@ void ADE7953::communicationError(uint32_t now) {
 void ADE7953::setMetersOffline() {
   meters[0]->setOffline();
   meters[1]->setOffline();
-}
-
-bool ADE7953::validCalibration(const Calibration &value) {
-  return value.version == kCalibrationVersion && value.voltage > 0 &&
-         value.currentA > 0 && value.currentB > 0 && value.powerA > 0 &&
-         value.powerB > 0;
-}
-
-bool ADE7953::defaultCalibration(const Calibration &value) {
-  const Calibration defaults = {kCalibrationVersion,
-                                SUPLA_ADE7953_VOLTAGE_REFERENCE,
-                                SUPLA_ADE7953_CURRENT_REFERENCE_A,
-                                SUPLA_ADE7953_CURRENT_REFERENCE_B,
-                                SUPLA_ADE7953_POWER_REFERENCE_A,
-                                SUPLA_ADE7953_POWER_REFERENCE_B};
-  return memcmp(&value, &defaults, sizeof(value)) == 0;
-}
-
-void ADE7953::loadCalibration() {
-  static_assert(sizeof(Calibration) == 21,
-                "Unexpected ADE7953 calibration size");
-  if (calibrationLoaded) return;
-  calibrationLoaded = true;
-  auto cfg = Supla::Storage::ConfigInstance();
-  Calibration stored = {};
-  if (cfg && cfg->getBlobSize(kCalibrationKey) == sizeof(stored) &&
-      cfg->getBlob(kCalibrationKey, reinterpret_cast<char *>(&stored),
-                   sizeof(stored)) &&
-      validCalibration(stored))
-    calibration = stored;
-  pendingCalibration = calibration;
-}
-
-void ADE7953::sendCalibration(Supla::WebSender *sender) {
-  loadCalibration();
-  Supla::sendFlash(sender, PSTR("<div class='box'><h3>ADE7953 calibration</h3>"
-                               "<p>Raw register counts per displayed unit.</p>"));
-  const char *keys[] = {"ade_v", "ade_ia", "ade_ib", "ade_pa", "ade_pb"};
-  const char *labels[] = {"Voltage counts/V", "Current A counts/A",
-                          "Current B counts/A", "Power A counts/W",
-                          "Power B counts/W"};
-  const uint32_t values[] = {calibration.voltage, calibration.currentA,
-                             calibration.currentB, calibration.powerA,
-                             calibration.powerB};
-  for (uint8_t i = 0; i < 5; ++i) {
-    Supla::sendFlash(sender, PSTR("<div class='form-field'><label for='"));
-    sender->send(keys[i]);
-    Supla::sendFlash(sender, PSTR("'>"));
-    sender->send(labels[i]);
-    Supla::sendFlash(sender, PSTR("</label><input type='number' min='1' max='100000000' name='"));
-    sender->send(keys[i]);
-    Supla::sendFlash(sender, PSTR("' id='"));
-    sender->send(keys[i]);
-    Supla::sendFlash(sender, PSTR("' value='"));
-    char text[12];
-    snprintf(text, sizeof(text), "%lu", static_cast<unsigned long>(values[i]));
-    sender->send(text);
-    Supla::sendFlash(sender, PSTR("' required></div>"));
-  }
-  Supla::sendFlash(sender, PSTR("</div>"));
-}
-
-bool ADE7953::handleCalibration(const char *key, const char *value) {
-  uint32_t *target = nullptr;
-  if (!strcmp(key, "ade_v")) target = &pendingCalibration.voltage;
-  else if (!strcmp(key, "ade_ia")) target = &pendingCalibration.currentA;
-  else if (!strcmp(key, "ade_ib")) target = &pendingCalibration.currentB;
-  else if (!strcmp(key, "ade_pa")) target = &pendingCalibration.powerA;
-  else if (!strcmp(key, "ade_pb")) target = &pendingCalibration.powerB;
-  else return false;
-
-  if (!calibrationPending) {
-    loadCalibration();
-    pendingCalibration = calibration;
-    calibrationPending = true;
-    calibrationInvalid = false;
-  }
-  char *end = nullptr;
-  const unsigned long parsed = strtoul(value, &end, 10);
-  if (!value[0] || !end || *end || parsed == 0 || parsed > 100000000UL)
-    calibrationInvalid = true;
-  else
-    *target = static_cast<uint32_t>(parsed);
-  return true;
-}
-
-void ADE7953::finishCalibration() {
-  if (!calibrationPending) return;
-  calibrationPending = false;
-  if (calibrationInvalid || !validCalibration(pendingCalibration)) {
-    WebMessage::error("Invalid ADE7953 calibration");
-    return;
-  }
-  if (memcmp(&pendingCalibration, &calibration, sizeof(calibration)) == 0)
-    return;
-
-  auto cfg = Supla::Storage::ConfigInstance();
-  bool saved = false;
-  if (cfg) {
-    if (defaultCalibration(pendingCalibration))
-      saved = cfg->getBlobSize(kCalibrationKey) < 0 ||
-              cfg->eraseKey(kCalibrationKey);
-    else
-      saved = cfg->setBlob(kCalibrationKey,
-                           reinterpret_cast<const char *>(&pendingCalibration),
-                           sizeof(pendingCalibration));
-  }
-  if (!saved) {
-    WebMessage::error("ADE7953 calibration save failed");
-    return;
-  }
-  calibration = pendingCalibration;
-  WebMessage::success("ADE7953 calibration saved");
 }
 
 }  // namespace Sensor

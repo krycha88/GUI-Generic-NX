@@ -722,14 +722,13 @@ register overflow cannot corrupt the total. Communication gaps and failed or
 partial I2C reads are excluded. After three read failures both channels go
 offline and the driver performs a delayed reset/retry without blocking.
 
-Initial scaling follows the Tasmota/ESPHome values: 26000 counts/V, 100000
-counts/A and 154 counts/W. These are safe bring-up defaults, not a guarantee of
-factory accuracy for every Shelly revision. Adjust the five A/B reference values
-under I/O Parameters while comparing against a reference meter. Non-default
-calibration uses one versioned `adeCal` blob in `/supla-dev.cfg`: one key,
-21 bytes payload and one record at maximum; default values store no key. The
-ESP8266 RAM cost of the editable calibration snapshot is 42 bytes when the
-feature is compiled. No fixed per-slot records are created.
+Scaling uses the Tasmota/ESPHome defaults: 26000 counts/V, 100000 counts/A
+and 154 counts/W. These do not guarantee factory accuracy for every Shelly
+revision. References can be overridden at build time with
+`SUPLA_ADE7953_VOLTAGE_REFERENCE`, `SUPLA_ADE7953_CURRENT_REFERENCE_A/B`
+and `SUPLA_ADE7953_POWER_REFERENCE_A/B` (separate macros for A and B).
+There is no calibration form or persistent calibration configuration;
+previously saved `adeCal` values are ignored.
 
 Each channel persists a `uint64_t` energy counter and fractional remainder
 (32 bytes total state for A/B) through the existing SUPLA state storage every
@@ -1827,3 +1826,22 @@ bus or address require a restart for detection. Disabling `SUPLA_LM75`
 removes its descriptor, UI option and runtime driver.
 
 Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).
+
+## Roller shutter physical button mode
+
+With `SUPLA_ROLLERSHUTTER`, **I/O Parameters → Roller shutters — physical
+buttons** offers a mode per roller shutter channel. Assign UP and DOWN buttons
+through the existing GPIO or expander configuration and control group.
+**Automatic** is the default and preserves the existing click/hold behavior.
+**Hold to run** maps monostable buttons' debounced `ON_PRESS` to SUPLA movement
+and `ON_RELEASE` directly to STOP. Release also stops a later app command;
+there is no separate tracking of which source owns the movement.
+Other button types and SUPLA tilt control keep their existing behavior.
+Local, expander and mixed connections use the same existing button bindings,
+debounce, motor interlocks, calibration and automatic end-position overrun.
+
+Save the page and apply the change with the shared restart notice.
+The mode uses one optional UInt8 key per held-mode roller in `/supla-dev.cfg`
+(channel-generated `rs_btn` key): 19 serialized bytes per configured roller,
+at most 798 bytes for 42 rollers; Automatic stores no key. Ordinary scalar
+settings avoid a custom blob format. Existing backup/restore includes the file.

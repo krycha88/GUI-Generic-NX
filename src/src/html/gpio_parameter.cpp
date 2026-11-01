@@ -9,15 +9,16 @@
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
+#ifdef SUPLA_ROLLERSHUTTER
+#include "../device/channel_manager.h"
+#include "../io_expander/io_expander.h"
+#include <supla/channels/channel.h>
+#include "web_message.h"
+extern ChannelManager cm;
+#endif
 #ifdef SUPLA_ADC
 #include "../sensor/AdcPin.h"
 #include "web_message.h"
-#endif
-#ifdef SUPLA_ADE7953
-#include "../sensor/ADE7953.h"
-#if !defined(SUPLA_ADC) && !defined(SUPLA_VIRTUAL_RELAY)
-#include "web_message.h"
-#endif
 #endif
 #include "../device/output_startup.h"
 #ifdef SUPLA_VIRTUAL_RELAY
@@ -33,6 +34,77 @@
 
 namespace Supla {
 namespace Html {
+
+#ifdef SUPLA_ROLLERSHUTTER
+static int rollerGroup(int channel) {
+  for (const auto &entry : cm.rollers)
+    if (entry.second.ptr && entry.second.ptr->getChannelNumber() == channel)
+      return entry.second.index;
+#ifdef SUPLA_IO_EXPANDER
+  for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+    const auto *pin = Supla::IoExpander::getPinConfig(i);
+    if (!pin) break;
+    if (pin->function == Supla::IoExpander::PIN_ROLLER_SHUTTER_UP && pin->suplaChannel == channel)
+      return pin->group;
+  }
+#endif
+  return -2;
+}
+
+static void sendRollerButtonParameters(Supla::WebSender *sender) {
+  bool opened = false;
+  for (auto roller = Supla::Channel::Begin(); roller; roller = roller->next()) {
+    if (!roller->isRollerShutterRelayType()) continue;
+    const int group = rollerGroup(roller->getChannelNumber());
+    if (group == -2) continue;
+    if (!opened) {
+      sendFlash(sender, PSTR("<div class=\"box io-group-source\">"));
+      sender->tag("h3").body(flashText(sender, PSTR(S_ROLLER_BUTTONS)));
+      opened = true;
+    }
+    const int channel = roller->getChannelNumber();
+    char title[40];
+    snprintf(title, sizeof(title), "roller-%d", channel);
+    auto settings = sender->tag("div");
+    settings.attr("id", title).attr("data-io-group", group).close();
+    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_CHANNEL_FMT, channel);
+    sender->tag("h4").body(title);
+    Supla::Config::generateKey(title, channel, "rs_btn");
+    const bool held = rollerButtonsHeld(channel);
+    labeledFieldP(sender, title, PSTR(S_ROLLER_BUTTON_MODE), [&]() {
+      sender->selectInput(title, title, [&]() {
+        selectOptionP(sender, 0, PSTR(S_ROLLER_BUTTON_AUTO), !held);
+        selectOptionP(sender, 1, PSTR(S_ROLLER_BUTTON_HELD), held);
+      });
+    });
+    settings.end();
+  }
+  if (opened) sendFlash(sender, PSTR("</div>"));
+}
+
+static bool handleRollerButtonParameter(const char *key, const char *value) {
+  for (auto roller = Supla::Channel::Begin(); roller; roller = roller->next()) {
+    if (!roller->isRollerShutterRelayType()) continue;
+    const int channel = roller->getChannelNumber();
+    if (rollerGroup(channel) == -2) continue;
+    char expected[16];
+    Supla::Config::generateKey(expected, channel, "rs_btn");
+    if (strcmp(key, expected) != 0) continue;
+    if (!value || (value[0] != '0' && value[0] != '1') || value[1] != 0) return true;
+    const bool held = value[0] == '1';
+    if (held == rollerButtonsHeld(channel)) return true;
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (cfg && (held ? cfg->setUInt8(key, 1) : cfg->eraseKey(key))) {
+      cfg->saveWithDelay(1000);
+      WebMessage::requireRestart();
+    } else {
+      WebMessage::error(PSTR(S_SAVE_FAILED));
+    }
+    return true;
+  }
+  return false;
+}
+#endif
 
 #ifdef SUPLA_GPIO_PARAMETERS
 static bool isElectricalGpio(::ChannelType type) {
@@ -83,20 +155,21 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
     return;
 
   auto box = sender->tag("div");
-  box.attr("class", "box").close();
+  box.attr("class", "box io-group-source").close();
   char sectionTitle[64];
   char typeName[32];
   Supla::copyFlash(typeName, electricalTypeName(expectedType), sizeof(typeName));
   SUPLA_WEB_SNPRINTF(sectionTitle, sizeof(sectionTitle), S_PARAMETERS_FMT, typeName);
   sender->tag("h3").body(sectionTitle);
 
-  for (uint8_t i = 0; i < config.channelCount; ++i) {
+  for (uint8_t group = 0; group <= MAX_CONTROL_GROUPS; ++group) for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != expectedType)
+    if (channel.gpio < 0 || channelBase(channel.type) != expectedType || channel.group != group)
       continue;
 
     auto settings = sender->tag("div");
-    settings.attr("class", "gpio-settings").attr("style", "margin:0 -10px;padding:0 10px");
+    settings.attr("class", "gpio-settings").attr("data-io-group", group)
+        .attr("style", "margin:0 -10px;padding:0 10px");
 
     char title[40];
     snprintf(title, sizeof(title), "gpio-%d", channel.gpio);
@@ -140,8 +213,11 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 void IoParameter::sendCustom(Supla::WebSender *sender) {
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/io-parameters").close();
-  sender->tag("style").body(
-      ".button-settings h4+.form-field,.gpio-settings h4+.form-field{border-top:0}");
+  sendFlash(sender, PSTR(
+      "<style>.button-settings h4+.form-field,.gpio-settings h4+.form-field{border-top:0}"
+      ".io-groups{display:flex;flex-direction:column}"
+      ".io-groups>.box{order:var(--io-group)}"
+      "#io-group-0{order:999}</style>"));
 
 #ifdef SUPLA_BUTTON
   ButtonParameter::send(sender);
@@ -156,6 +232,7 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_ROLLERSHUTTER
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_UP);
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN);
+  sendRollerButtonParameters(sender);
 #endif
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
@@ -166,24 +243,42 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   OutputProtection::send(sender);
 #endif
 
-#ifdef SUPLA_ADE7953
-  Supla::Sensor::ADE7953::sendCalibration(sender);
-#if !defined(SUPLA_ADC) && !defined(SUPLA_VIRTUAL_RELAY)
-  WebMessage::send(sender);
-#endif
-#endif
-
 #ifdef SUPLA_ADC
   Adc::send(sender);
   WebMessage::send(sender);
 #endif
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
+  sendFlash(sender, PSTR("<script>(function(){"
+      "var p=new URLSearchParams(location.search),g=p.get('gpio'),c=p.get('channel');"
+      "var f=document.querySelector('form[action=\"/io-parameters\"]');"
+      "if(!f)return;"
+      "var t=g&&/^\\d+$/.test(g)?document.getElementById('gpio-'+g):null;"
+      "var r=c&&/^\\d+$/.test(c)?document.getElementById('roller-'+c):null;"
+      "if(!t&&c&&/^\\d+$/.test(c))t=r||document.getElementById('startup'+c);"
+      "var v=document.createElement('div');v.className='io-groups';f.insertBefore(v,f.querySelector('button[type=submit]'));"
+      "function box(g){var id='io-group-'+g,d=document.getElementById(id);if(d)return d;"
+      "d=document.createElement('div');d.id=id;d.className='box';d.style.setProperty('--io-group',g);"
+      "var s=document.createElement('h3');s.textContent=g?'" S_DEVICE_GROUP " '+g:'" S_ADDITIONAL_SETTINGS "';"
+      "d.appendChild(s);v.appendChild(d);return d;}"
+      "f.querySelectorAll('[data-io-group]').forEach(function(n){var d=box(Number(n.dataset.ioGroup));"
+      "var title=n.parentElement.querySelector('h3').textContent;"
+      "if(d.lastTitle!==title){var h=document.createElement('h3');h.textContent=title;d.appendChild(h);d.lastTitle=title;}"
+      "d.appendChild(n);});"
+      "f.querySelectorAll('.io-group-source').forEach(function(n){n.remove();});"
+      "for(var n=f.firstElementChild,next;n;n=next){next=n.nextElementSibling;"
+      "if(n!==v&&!n.matches('style,script,button,input'))box(0).appendChild(n);}"
+      "var b=t&&t.closest('[id^=io-group-]');"
+      "if(b){var a=r&&r.closest('[id^=io-group-]');"
+      "v.querySelectorAll(':scope>.box').forEach(function(n){"
+      "if(n!==b&&n!==a)n.style.display='none';});"
+      "b.scrollIntoView();}"
+      "})();</script>"));
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
-#ifdef SUPLA_ADE7953
-  if (Supla::Sensor::ADE7953::handleCalibration(key, value)) return true;
+#ifdef SUPLA_ROLLERSHUTTER
+  if (handleRollerButtonParameter(key, value)) return true;
 #endif
 #ifdef SUPLA_ADC
   if (Adc::handle(key, value)) return true;
@@ -228,9 +323,6 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
-#ifdef SUPLA_ADE7953
-  Supla::Sensor::ADE7953::finishCalibration();
-#endif
 #ifdef SUPLA_ADC
   Adc::finish();
 #endif

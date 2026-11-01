@@ -199,8 +199,8 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER
-    {gpioFunctionsText24, CHANNEL_ROLLER_SHUTTER_MOTOR_UP, BASE_ROLLER_SHUTTER, true, false},
-    {gpioFunctionsText25, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN, BASE_ROLLER_SHUTTER, true, false},
+    {gpioFunctionsText24, CHANNEL_ROLLER_SHUTTER_MOTOR_UP, BASE_ROLLER_SHUTTER, true, true},
+    {gpioFunctionsText25, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN, BASE_ROLLER_SHUTTER, true, true},
 #endif
 
 #ifdef SUPLA_HLW8012
@@ -473,8 +473,23 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
     return findLowestFreeSuplaChannel(base);
   }
 
-  const uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
-  if (candidate >= rangeEnd(base))
+  uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
+  bool shared = false;
+#ifdef SUPLA_ROLLERSHUTTER
+  if (base == BASE_ROLLER_SHUTTER) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto &c = config.channels[i];
+      const auto type = channelBase(c.type);
+      if (c.group == group && c.suplaChannelNumber != 0xFF &&
+          (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)) {
+        candidate = c.suplaChannelNumber;
+        shared = true;
+        break;
+      }
+    }
+  }
+#endif
+  if (!shared && candidate >= rangeEnd(base))
     return findLowestFreeSuplaChannel(base);
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(candidate))
@@ -489,7 +504,7 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     auto &c = config.channels[i];
 
-    auto f = getFunctionByType(c.type);
+    auto f = getFunctionByType(base == BASE_ROLLER_SHUTTER ? channelBase(c.type) : c.type);
     if (!f.name)
       continue;
 

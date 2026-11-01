@@ -248,8 +248,8 @@ const char *functionName(PinFunction function) {
   if (function == PIN_BUTTON) return S_FN_BUTTON;
   if (function == PIN_BINARY_SENSOR) return S_FN_BINARY_SENSOR;
 #ifdef SUPLA_ROLLERSHUTTER
-  if (function == PIN_ROLLER_SHUTTER_UP) return S_EXP_ROLLER_UP;
-  if (function == PIN_ROLLER_SHUTTER_DOWN) return S_EXP_ROLLER_DOWN;
+  if (function == PIN_ROLLER_SHUTTER_UP) return S_FN_SHUTTER_UP;
+  if (function == PIN_ROLLER_SHUTTER_DOWN) return S_FN_SHUTTER_DOWN;
 #endif
 #ifdef SUPLA_RGBW
   if (function == PIN_RGB_R) return S_FN_RED;
@@ -880,12 +880,9 @@ bool attachButtonToTargets(uint8_t group,
     }
   }
 #ifdef SUPLA_ROLLERSHUTTER
-  if (rollerByGroup[group] && function == BUTTON_FUNCTION_ROLLER_UP) {
-    rollerByGroup[group]->attach(button, true, true);
-    actionTrigger->setRelatedChannel(rollerByGroup[group]);
-    attached = true;
-  } else if (rollerByGroup[group] && function == BUTTON_FUNCTION_ROLLER_DOWN) {
-    rollerByGroup[group]->attach(button, false, true);
+  if (rollerByGroup[group] &&
+      (function == BUTTON_FUNCTION_ROLLER_UP || function == BUTTON_FUNCTION_ROLLER_DOWN)) {
+    attachRollerButton(rollerByGroup[group], button, function == BUTTON_FUNCTION_ROLLER_UP);
     actionTrigger->setRelatedChannel(rollerByGroup[group]);
     attached = true;
   }
@@ -1156,7 +1153,19 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       "if(!target.name)return;"
       "if(target.name.startsWith('ep')&&target.name.endsWith('_f')){"
       "var row=target.closest('.expander-pin'),group=row&&row.querySelector('input[type=number]');"
-      "if(group){group.disabled=target.value==='0';if(group.disabled)group.value='';}}"
+      "if(group){group.disabled=target.value==='0';if(group.disabled)group.value='';}"
+#ifdef SUPLA_ROLLERSHUTTER
+      "var button=row&&row.querySelector('select[name^=xb][name$=\"_f\"]');"
+      "var role=target.options[target.selectedIndex].dataset.button;"
+      "if(button&&role!==undefined)button.value=role;"
+#endif
+      "}"
+#ifdef SUPLA_ROLLERSHUTTER
+      "if(target.name.startsWith('xb')&&target.name.endsWith('_f')){"
+      "var row=target.closest('.expander-pin'),functionSelect=row.querySelector('select[name^=ep][name$=\"_f\"]');"
+      "var option=functionSelect.querySelector('option[data-button=\"'+target.value+'\"]')||functionSelect.querySelector('option[data-button=\"0\"]');"
+      "if(option)functionSelect.value=option.value;}"
+#endif
       "if(!/_(f|g)$/.test(target.name))return;"
       "var globalSort=document.getElementById('expander-sort-group');"
       "if(globalSort.checked){sortExpanderPins(true);return;}"
@@ -1225,11 +1234,36 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       labeledFieldP(sender, key, PSTR(S_FUNCTION), [&]() {
         sender->selectInput(key, key, [&]() {
           sender->selectOption(PIN_NONE, functionName(PIN_NONE), !pinCfg);
+#ifdef SUPLA_ROLLERSHUTTER
+          const uint8_t buttonFunction = pinCfg && pinCfg->function == PIN_BUTTON ?
+              decodeButtonFunction(pinCfg->flags) : BUTTON_FUNCTION_LEGACY;
+#endif
           for (uint8_t f = PIN_RELAY; f <= PIN_HVAC; ++f) {
             const auto function = static_cast<PinFunction>(f);
-            if (isFunctionAllowed(device->type, function))
-              sender->selectOption(f, functionName(function),
-                                   pinCfg && pinCfg->function == f);
+            if (!isFunctionAllowed(device->type, function)) continue;
+            bool selected = pinCfg && pinCfg->function == f;
+#ifdef SUPLA_ROLLERSHUTTER
+            if (function == PIN_BUTTON &&
+                (buttonFunction == BUTTON_FUNCTION_ROLLER_UP || buttonFunction == BUTTON_FUNCTION_ROLLER_DOWN))
+              selected = false;
+#endif
+            auto option = sender->tag("option");
+            option.attr("value", f).attrIf("selected", selected);
+#ifdef SUPLA_ROLLERSHUTTER
+            if (function == PIN_BUTTON) option.attr("data-button", BUTTON_FUNCTION_LEGACY);
+#endif
+            option.body(functionName(function));
+            option.end();
+#ifdef SUPLA_ROLLERSHUTTER
+            if (function == PIN_ROLLER_SHUTTER_DOWN && isFunctionAllowed(device->type, PIN_BUTTON)) {
+              sender->tag("option").attr("value", "roller-up").attr("data-button", BUTTON_FUNCTION_ROLLER_UP)
+                  .attrIf("selected", pinCfg && pinCfg->function == PIN_BUTTON && buttonFunction == BUTTON_FUNCTION_ROLLER_UP)
+                  .body(flashText(sender, PSTR(S_FN_ROLLER_BUTTON_UP)));
+              sender->tag("option").attr("value", "roller-down").attr("data-button", BUTTON_FUNCTION_ROLLER_DOWN)
+                  .attrIf("selected", pinCfg && pinCfg->function == PIN_BUTTON && buttonFunction == BUTTON_FUNCTION_ROLLER_DOWN)
+                  .body(flashText(sender, PSTR(S_FN_ROLLER_BUTTON_DOWN)));
+            }
+#endif
           }
         });
       });
@@ -1361,7 +1395,15 @@ bool Parameter::handleResponse(const char *key, const char *value) {
   if (sscanf(key, "ep%u_%u_%c", &slot, &pin, &field) != 3 || slot >= MAX_DEVICES || pin >= 16) return false;
   if (!findDevice(slot)) return true;
   auto *cfg = findPin(slot, pin);
-  if (!cfg && field == 'f' && atoi(value) != PIN_NONE) {
+  auto function = static_cast<PinFunction>(atoi(value));
+#ifdef SUPLA_ROLLERSHUTTER
+  int buttonFunction = -1;
+  if (field == 'f' && (strcmp(value, "roller-up") == 0 || strcmp(value, "roller-down") == 0)) {
+    function = PIN_BUTTON;
+    buttonFunction = strcmp(value, "roller-up") == 0 ? BUTTON_FUNCTION_ROLLER_UP : BUTTON_FUNCTION_ROLLER_DOWN;
+  }
+#endif
+  if (!cfg && field == 'f' && function != PIN_NONE) {
     if (pinCount >= MAX_PINS || !reservePins(pinCount + 1)) {
       changed = true;
       invalid = true;
@@ -1372,7 +1414,12 @@ bool Parameter::handleResponse(const char *key, const char *value) {
   }
   if (!cfg) return true;
   if (field == 'f') {
-    const auto function = static_cast<PinFunction>(atoi(value));
+#ifdef SUPLA_ROLLERSHUTTER
+    if (function == PIN_BUTTON && buttonFunction < 0 && cfg->function == PIN_BUTTON &&
+        (decodeButtonFunction(cfg->flags) == BUTTON_FUNCTION_ROLLER_UP ||
+         decodeButtonFunction(cfg->flags) == BUTTON_FUNCTION_ROLLER_DOWN))
+      buttonFunction = BUTTON_FUNCTION_LEGACY;
+#endif
     if (function != cfg->function) {
       const bool groupedTransition = isRollerFunction(function) || isPwmFunction(function) ||
           isRollerFunction(cfg->function) || isPwmFunction(cfg->function);
@@ -1381,6 +1428,9 @@ bool Parameter::handleResponse(const char *key, const char *value) {
       cfg->flags &= ~CHANNEL_STARTUP_MASK;
       cfg->function = function;
     }
+#ifdef SUPLA_ROLLERSHUTTER
+    if (buttonFunction >= 0) cfg->flags = encodeButtonFunction(cfg->flags, buttonFunction);
+#endif
   }
   else if (field == 'g') {
     const int group = atoi(value);

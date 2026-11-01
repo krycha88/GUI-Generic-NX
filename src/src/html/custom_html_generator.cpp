@@ -14,6 +14,7 @@
 #include <supla/channels/channel.h>
 #include <math.h>
 #include <cstring>
+#include <supla/network/esp_web_server.h>
 #if defined(SUPLA_PZEM) || defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766) || \
     defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_ADE7953) || defined(SUPLA_INA219) || defined(SUPLA_ZIGBEE)
 #define SUPLA_CHANNEL_READINGS_METER
@@ -384,6 +385,14 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
 }
 
 void CustomHtmlGenerator::sendPageEnd(Supla::WebSender *sender) {
+#ifdef SUPLA_GPIO_CONFIG_LINKS
+  auto request = static_cast<Supla::EspWebServer*>(Supla::WebServer::Instance())->getServerPtr();
+  const auto &uri = request->uri();
+  if (uri == "/io-parameters" || uri == "/hvac" ||
+      uri == "/i2c-sensors" || uri == "/ultrasonic")
+    sender->tag("a").attr("href", "/gpio").attr("class", "wide-link")
+        .body(flashText(sender, PSTR(S_GPIO_FUNCTIONS)));
+#endif
   Supla::sendFlash(sender, PSTR("<button type=\"button\" onclick=\"location.href='/';\">"
       S_HOME
       "</button>"));

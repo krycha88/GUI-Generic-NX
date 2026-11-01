@@ -49,6 +49,10 @@
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC)
+#define SUPLA_GPIO_CONFIG_LINKS
+#endif
+
 #if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER) || defined(SUPLA_ADE7953)
 #define SUPLA_I2C
 #endif
