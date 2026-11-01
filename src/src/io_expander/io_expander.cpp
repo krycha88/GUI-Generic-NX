@@ -305,8 +305,8 @@ SuplaBase baseForFunction(PinFunction function) {
   return BASE_NONE;
 }
 
-uint8_t channelForRelayGroup(const PinConfig &pin) {
-  return pin.function == PIN_RELAY && pin.group ?
+uint8_t channelForPinGroup(const PinConfig &pin) {
+  return (pin.function == PIN_RELAY || pin.function == PIN_BINARY_SENSOR) && pin.group ?
       static_cast<uint8_t>(pin.group - 1) : 0xFF;
 }
 
@@ -484,7 +484,7 @@ bool prepareChannels(const uint8_t *replaceable) {
   nextOutputChannel = 0;
   nextInputChannel = EXPANDER_OUTPUT_END;
   for (uint8_t i = 0; i < pinCount; ++i) {
-    const uint8_t groupChannel = channelForRelayGroup(pins[i]);
+    const uint8_t groupChannel = channelForPinGroup(pins[i]);
     if (pins[i].function != PIN_NONE && pins[i].suplaChannel != 0xFF &&
         groupChannel == 0xFF)
       reserved[pins[i].suplaChannel / 8] |= 1u << (pins[i].suplaChannel % 8);
@@ -492,7 +492,7 @@ bool prepareChannels(const uint8_t *replaceable) {
   for (uint8_t index = 0; index < pinCount; ++index) {
     auto &pin = pins[index];
     if (pin.function == PIN_NONE) continue;
-    const uint8_t groupChannel = channelForRelayGroup(pin);
+    const uint8_t groupChannel = channelForPinGroup(pin);
     if (groupChannel != 0xFF) {
       pin.suplaChannel = groupChannel;
       reserved[groupChannel / 8] |= 1u << (groupChannel % 8);
@@ -855,6 +855,10 @@ void setup() {
       } else if (pin.function == PIN_BINARY_SENSOR) {
         auto *sensor = new Supla::Sensor::Binary(io, pin.pin, true, pin.flags & FLAG_INVERTED);
         sensor->getChannel()->setChannelNumber(pin.suplaChannel);
+        char caption[8];
+        snprintf(caption, sizeof(caption), "IN_%02u",
+                 static_cast<unsigned>(pin.suplaChannel) + 1u);
+        sensor->setInitialCaption(caption);
       }
     }
   }
@@ -1880,7 +1884,7 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
       return reader.fail(PSTR(S_EJ_CAPACITY));
     if (grouped(pin) && !pin.group)
       return reader.fail(PSTR(S_EJ_GROUP_ZERO));
-    const uint8_t groupChannel = channelForRelayGroup(pin);
+    const uint8_t groupChannel = channelForPinGroup(pin);
     if (groupChannel != 0xFF) {
       if (pin.suplaChannel != 0xFF && pin.suplaChannel != groupChannel)
         return reader.fail(PSTR(S_EJ_CH_CONFLICT));
