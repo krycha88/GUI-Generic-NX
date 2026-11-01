@@ -1,5 +1,26 @@
 # Lista zmian
 
+## NX26.11.01.1
+
+<!-- codex-changelog: d0d987356fdba39888542b9663772f476154eb91..4e60d4eede6b9616da55e2c8beb8c56d287725f3 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.01.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania i zmiany dokumentacji jako osobne punkty. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wybór działania fizycznych przycisków rolet: ruch automatyczny po naciśnięciu albo ruch podczas trzymania z zatrzymaniem po puszczeniu przycisku monostabilnego (`SUPLA_ROLLERSHUTTER`). Ustawienie jest dostępne osobno dla każdej rolety i obsługuje przyciski lokalne oraz ekspanderów.
+
+### Poprawki
+
+- Wejścia binarne ekspanderów z przypisaną grupą otrzymują numer kanału SUPLA według reguły „grupa − 1”, analogicznie do przekaźników. Ta sama reguła obowiązuje przy imporcie JSON; zachowano kontrolę kolizji kanałów.
+- Dodano domyślne nazwy wejść binarnych ekspanderów w formacie `IN_01`, wyznaczane z numeru kanału SUPLA.
+- Poprawiono współdzielenie kanału przez oba kierunki silnika rolety oraz zmianę grupy silnika, także przy odwróconej polaryzacji GPIO.
+- Dodano bezpośredni wybór funkcji przycisku rolety góra/dół w konfiguracji GPIO i ekspanderów oraz ujednolicono nazwy funkcji silnika i przycisków.
+- Uporządkowano parametry I/O według grup, z jednym przyciskiem zapisu. Odnośniki z GPIO otwierają parametry właściwej grupy; dodano powrót do funkcji GPIO i poprawiono układ konfiguracji GPIO na telefonach.
+
+### Konfiguracja
+
+- Usunięto formularz kalibracji ADE7953 i odczyt zapisanych współczynników `adeCal`. Przeliczanie pomiarów korzysta ze współczynników ustalonych podczas kompilacji przez `SUPLA_ADE7953_*_REFERENCE` (`SUPLA_ADE7953`).
+
 ## NX26.10.31.1
 
 <!-- codex-changelog: d9a5a52709be23fdba16737a9ba3736c7ed3a78a..d0d987356fdba39888542b9663772f476154eb91 -->
