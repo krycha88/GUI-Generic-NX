@@ -727,6 +727,9 @@ void ChannelManager::initializeAll() {
 #ifdef SUPLA_I2C
   initI2C();
 #endif
+#ifdef SUPLA_ADE7953
+  initAde7953();
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::initialize();
 #endif
@@ -855,6 +858,48 @@ void ChannelManager::initBl0942() {
 }
 #endif
 
+#ifdef SUPLA_ADE7953
+void ChannelManager::initAde7953() {
+  const ChannelConfig *irq = nullptr;
+  const ChannelConfig *reset = nullptr;
+  bool conflict = false;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &c = config.channels[i];
+    if (c.gpio < 0) continue;
+    const auto type = channelBase(c.type);
+    if (type == CHANNEL_ADE7953_IRQ) {
+      if (irq) conflict = true;
+      irq = &c;
+    }
+    else if (type == CHANNEL_ADE7953_RST) {
+      if (reset) conflict = true;
+      reset = &c;
+    }
+  }
+  if (!irq && !reset) return;
+  if (!irq || conflict || irq->group != 3) {
+    SUPLA_LOG_ERROR("ADE7953: require one IRQ model 3 GPIO");
+    return;
+  }
+  if (sdaPin < 0 || sclPin < 0) {
+    SUPLA_LOG_ERROR("ADE7953: primary I2C SDA/SCL GPIOs are required");
+    return;
+  }
+  if (!isSuplaChannelRangeAvailable(irq->suplaChannelNumber, 2, irq)) {
+    SUPLA_LOG_ERROR("ADE7953: unavailable SUPLA channel range");
+    return;
+  }
+  auto *inputA = new Supla::Sensor::ADE7953Meter;
+  auto *inputB = new Supla::Sensor::ADE7953Meter;
+  inputA->getChannel()->setChannelNumber(irq->suplaChannelNumber);
+  inputB->getChannel()->setChannelNumber(irq->suplaChannelNumber + 1);
+  inputA->getChannel()->setInitialCaption("ADE7953 A / Relay 1");
+  inputB->getChannel()->setInitialCaption("ADE7953 B / Relay 2");
+  new Supla::Sensor::ADE7953(Wire, irq->gpio, reset ? reset->gpio : -1,
+                            inputA, inputB);
+}
+#endif
+
 #ifdef SUPLA_RELAY
 void ChannelManager::initRelays() {
   for (auto &entry : relays) {
@@ -954,12 +999,9 @@ void ChannelManager::attachButtonToTargets(
   for (auto &rollerEntry : rollers) {
     auto &rollerConfig = rollerEntry.second;
     if (rollerConfig.index != group || !rollerConfig.ptr) continue;
-    if (function == BUTTON_FUNCTION_ROLLER_UP)
-      rollerConfig.ptr->attach(button, true, true);
-    else if (function == BUTTON_FUNCTION_ROLLER_DOWN)
-      rollerConfig.ptr->attach(button, false, true);
-    else
+    if (function != BUTTON_FUNCTION_ROLLER_UP && function != BUTTON_FUNCTION_ROLLER_DOWN)
       continue;
+    attachRollerButton(rollerConfig.ptr, button, function == BUTTON_FUNCTION_ROLLER_UP);
     actionTrigger->setRelatedChannel(rollerConfig.ptr);
   }
 #endif
@@ -1016,12 +1058,9 @@ void ChannelManager::initButtons() {
       auto &rollerConfig = rollerEntry.second;
       if (rollerConfig.index != buttonConfig.index || rollerConfig.ptr == nullptr)
         continue;
-      if (buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP)
-        rollerConfig.ptr->attach(button, true, true);
-      else if (buttonConfig.function == BUTTON_FUNCTION_ROLLER_DOWN)
-        rollerConfig.ptr->attach(button, false, true);
-      else
+      if (buttonConfig.function != BUTTON_FUNCTION_ROLLER_UP && buttonConfig.function != BUTTON_FUNCTION_ROLLER_DOWN)
         continue;
+      attachRollerButton(rollerConfig.ptr, button, buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP);
       actionTrigger->setRelatedChannel(rollerConfig.ptr);
     }
 #endif
@@ -1187,9 +1226,6 @@ void ChannelManager::initI2C() {
 #endif
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     auto &cfg = config.i2cSensors[i];
-    uint8_t instance = 0;
-    for (uint8_t j = 0; j < i; ++j)
-      if (config.i2cSensors[j].type == cfg.type) ++instance;
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;
@@ -1217,17 +1253,9 @@ void ChannelManager::initI2C() {
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
     if (desc->type == I2C_OLED && oledConfig.type == TFT_ILI9341_2_8) continue;
 #endif
-    I2CSensorLocation location = detectI2CSensor(*desc, instance);
-    uint8_t configuredInstances = 0;
-    for (uint8_t j = 0; j < MAX_I2C_SENSORS; ++j)
-      if (config.i2cSensors[j].type == cfg.type) ++configuredInstances;
-    if (!location.bus && instance == 0 && configuredInstances == 1)
-      for (uint8_t candidate = 1;
-           candidate < getI2CSensorMaxInstances(cfg.type) && !location.bus; ++candidate)
-        location = detectI2CSensor(*desc, candidate);
+    I2CSensorLocation location = detectI2CSensor(*desc);
     if (!location.bus) {
       if (desc->type == I2C_OLED) continue;
-      if (instance) continue;
       location = {1, desc->address};
       if (sdaPin < 0 || sclPin < 0) continue;
     }

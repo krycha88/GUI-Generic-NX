@@ -39,6 +39,11 @@ rzeczywiste poprawki. Zachowaj wcześniejsze wpisy, a lokalne zmiany i zakres
 porównania odnotuj w komentarzu HTML. Nie przypisuj lokalnym zmianom hasha,
 który jeszcze ich nie zawiera.
 
+Pomijaj techniczne zmiany domyślnego zestawu flag kompilacji w
+`platformio.ini`, takie jak samo włączenie lub wyłączenie `SUPLA_*`. Nie twórz
+dla nich sekcji „Konfiguracja”. Funkcję użytkową opisuj na podstawie jej kodu,
+nie na podstawie technicznej zmiany flagi.
+
 ## Commit i wysłanie
 
 - Samo przygotowanie wydania nie upoważnia do publikacji. Jeśli użytkownik

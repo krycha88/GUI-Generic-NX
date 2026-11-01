@@ -177,25 +177,17 @@ No GPIO assignments, persistent configuration or periodic scanning is changed.
 Enabled I2C sensors (BME280, BMP280, BMP180, AHT10, BH1750, INA219 and
 VL53L0X and OLED, each under its existing `SUPLA_*` flag) select their bus at startup.
 The first matching device on configured I2C 1 is preferred, followed by I2C 2
-when `SUPLA_SECOND_I2C` is enabled. BME280, BMP280 and SHT3x support every
-declared address on each configured bus (two instances on one bus or four on
-two buses). LM75 supports `0x48`-`0x4F` on each bus, capped by the platform-wide
-I2C sensor-slot limit. Each instance uses its own saved SUPLA channels and a
-stable slot identified by sensor type, bus and address.
-BME280/BMP280 check chip IDs at `0x76`
+when `SUPLA_SECOND_I2C` is enabled. BME280/BMP280 check chip IDs at `0x76`
 and `0x77`; BMP180 checks its chip ID at `0x77`. BH1750 also accepts `0x5C`.
 Other sensors use their listed address; an address acknowledgement alone does
 not identify their model, so enable only the matching sensor type.
 **I2C Sensors** shows the detected address, bus and SUPLA channel (`[53]`
 means channel 53). An enabled sensor without a detected location is marked
-**Unknown**. Restart after moving a sensor. Multiple instances are supported
-for BME280, BMP280, SHT3x and LM75; other types remain limited to one. LM75 has
-no model-specific identification command, so an ACK from another device in its
-address range can still be identified as LM75. OLED automatically
-checks `0x3C` and `0x3D`; manual bus
+**Unknown**. Restart after moving a sensor. One device per configured sensor
+type is supported. OLED automatically checks `0x3C` and `0x3D`; manual bus
 selection is removed and its previously stored value is ignored. The display
 controller type (SSD1306/SH1106) still needs to be selected manually.
-Detected locations use four bytes per configured I2C sensor slot, add no
+Detection uses RAM only (two bytes per supported list entry), adds no
 persistent keys or serialized configuration and does not reserve unused slots.
 
 Project-owned settings views are the default configuration interface:
@@ -534,9 +526,9 @@ wrapping. A single gesture changes at most one page. On a single thermostat
 screen, tap the **52 × 44 pixel −/+ buttons** to change the setpoint by **0.1°C**.
 They appear below the temperature arc in portrait orientation and below the
 current temperature on the right in landscape. When the thermostat toolbar is
-shown, its power button
-turns the thermostat on or opens the off confirmation; its middle button switches
-between **Auto** and **Manual**, and its settings button opens the menu.
+shown, its two buttons turn the thermostat on or open the off confirmation
+(power), and switch between **Auto** and **Manual**. The gear icon in the top
+bar opens the menu.
 
 In layouts with two or four tiles, or **List — 8 rows**, tap a thermostat tile
 to open controls for that thermostat. Use **− / OK / +** to change its setpoint
@@ -546,12 +538,20 @@ Physical **− / + / OK** buttons retain their selection and confirmation behavi
 Temperature adjustment is unavailable while the thermostat is off.
 
 Tap the top clock bar to open the menu even when the current page has no
-thermostat. In menus, the bottom **− / OK / + / back** controls change the
+thermostat. A gear icon on the left of the top bar marks the menu when touch
+control is enabled. In menus, the bottom **− / OK / + / back** controls change the
 selection, confirm it or return. Swipe navigation is suspended while a menu or
 thermostat control panel is open. Touch control does not require physical panel
-buttons. Tap a relay tile to toggle it. Shutter tiles remain read-only.
+buttons. With `SUPLA_RELAY`, tap a relay tile to toggle it. This works
+in tile and list layouts, including when **Swipe navigation** is disabled.
+Only online relays managed by this device can be controlled. Shutter tiles remain read-only.
 If the display is asleep, the first touch only wakes it; lift the finger before
 performing another gesture.
+
+The **Network / Sieć** menu shows the active Wi-Fi/LAN interface, its current
+IPv4 address and the SUPLA connection status. Values refresh while this screen
+is open; **OK** or **back** returns to the menu. This is part of
+`SUPLA_TFT_ILI9341` and requires no additional configuration.
 
 For future integration, `TftIli9341::lastTouchEvent()` exposes the latest event
 without allocating memory. Its `sequence` changes for each update; `events`
@@ -703,6 +703,43 @@ payload and no configuration keys or additional files. Existing firmware with
 only input A gains a second consecutive channel, so check channel assignments
 before enabling this version. Calibration GUI, temperature, alarms and SPI
 are not implemented.
+
+## ADE7953 / Shelly 2PM Gen3
+
+Enable `-D SUPLA_ADE7953` and select the `Shelly 2PM Gen3` template, or assign
+primary I2C SDA GPIO6, I2C SCL GPIO7, ADE7953 RST GPIO0 and ADE7953 IRQ model 3
+GPIO1. The Gen3 board uses I2C address `0x38`, not SPI. IRQ is kept as an input
+and identifies the Tasmota model; measurements are polled without interrupts.
+The reset sequence is non-blocking: GPIO0 is held low for at least 1 ms, released,
+and the driver waits 100 ms before probing and initializing the chip.
+
+Two consecutive SUPLA electricity-meter channels are reserved. ADE input A is
+reported as Relay 1 (GPIO5) and input B as Relay 2 (GPIO3); unlike Shelly 2.5,
+the Gen3 mapping is not swapped. Both channels report the common mains voltage
+and separate current, active power and imported active energy. Energy is
+integrated from positive active power in firmware, so volatile ADE accumulation
+register overflow cannot corrupt the total. Communication gaps and failed or
+partial I2C reads are excluded. After three read failures both channels go
+offline and the driver performs a delayed reset/retry without blocking.
+
+Scaling uses the Tasmota/ESPHome defaults: 26000 counts/V, 100000 counts/A
+and 154 counts/W. These do not guarantee factory accuracy for every Shelly
+revision. References can be overridden at build time with
+`SUPLA_ADE7953_VOLTAGE_REFERENCE`, `SUPLA_ADE7953_CURRENT_REFERENCE_A/B`
+and `SUPLA_ADE7953_POWER_REFERENCE_A/B` (separate macros for A and B).
+There is no calibration form or persistent calibration configuration;
+previously saved `adeCal` values are ignored.
+
+Each channel persists a `uint64_t` energy counter and fractional remainder
+(32 bytes total state for A/B) through the existing SUPLA state storage every
+10 minutes. Counters survive normal restart, support the standard reset command
+and saturate instead of wrapping at `UINT64_MAX`. A sudden power loss can lose
+only energy accumulated since the last state save. Template import/export is
+symmetrical for IRQ IDs 3456..3461 and reset ID 9472; Gen3 uses IRQ ID 3458.
+
+References:
+https://github.com/arendst/Tasmota/blob/development/tasmota/tasmota_xnrg_energy/xnrg_07_ade7953.ino
+https://www.analog.com/media/en/technical-documentation/data-sheets/ADE7953.pdf
 
 ## BTNADC template import and export
 
@@ -1789,3 +1826,22 @@ bus or address require a restart for detection. Disabling `SUPLA_LM75`
 removes its descriptor, UI option and runtime driver.
 
 Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).
+
+## Roller shutter physical button mode
+
+With `SUPLA_ROLLERSHUTTER`, **I/O Parameters → Roller shutters — physical
+buttons** offers a mode per roller shutter channel. Assign UP and DOWN buttons
+through the existing GPIO or expander configuration and control group.
+**Automatic** is the default and preserves the existing click/hold behavior.
+**Hold to run** maps monostable buttons' debounced `ON_PRESS` to SUPLA movement
+and `ON_RELEASE` directly to STOP. Release also stops a later app command;
+there is no separate tracking of which source owns the movement.
+Other button types and SUPLA tilt control keep their existing behavior.
+Local, expander and mixed connections use the same existing button bindings,
+debounce, motor interlocks, calibration and automatic end-position overrun.
+
+Save the page and apply the change with the shared restart notice.
+The mode uses one optional UInt8 key per held-mode roller in `/supla-dev.cfg`
+(channel-generated `rs_btn` key): 19 serialized bytes per configured roller,
+at most 798 bytes for 42 rollers; Automatic stores no key. Ordinary scalar
+settings avoid a custom blob format. Existing backup/restore includes the file.

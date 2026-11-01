@@ -32,12 +32,58 @@
 
 #include <supla/device/register_device.h>
 
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC)
-#define SUPLA_GPIO_CONFIG_LINKS
+#if defined(SUPLA_BUTTON) && defined(SUPLA_ROLLERSHUTTER)
+#define SUPLA_ROLLER_BUTTON_GPIO
 #endif
 
 namespace Supla {
 namespace Html {
+
+#ifdef SUPLA_GPIO_CONFIG_LINKS
+static const char *gpioParameterPath(::ChannelType type) {
+  switch (channelBase(type)) {
+#ifdef SUPLA_IO_PARAMETERS
+    case CHANNEL_RELAY:
+#ifdef SUPLA_BUTTON
+    case CHANNEL_BUTTON:
+    case CHANNEL_BUTTON_RESISTOR_LADDER:
+#endif
+#ifdef SUPLA_ADC
+    case CHANNEL_ADC:
+#endif
+#ifdef SUPLA_GPIO_PARAMETERS
+    case CHANNEL_LED:
+    case CHANNEL_STATUS_LED:
+    case CHANNEL_BINARY_SENSOR:
+#ifdef SUPLA_ROLLERSHUTTER
+    case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
+    case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
+#endif
+#endif
+#ifdef SUPLA_RGBW
+    case CHANNEL_RGB_R:
+    case CHANNEL_RGB_G:
+    case CHANNEL_RGB_B:
+    case CHANNEL_CCT_WARM:
+    case CHANNEL_CCT_COLD:
+#endif
+      return "/io-parameters";
+#endif
+#ifdef SUPLA_HVAC
+    case CHANNEL_HVAC: return "/hvac";
+#endif
+#ifdef SUPLA_I2C_SENSOR_UI
+    case CHANNEL_I2C_SCL:
+    case CHANNEL_I2C_SDA: return "/i2c-sensors";
+#endif
+#ifdef SUPLA_ULTRASONIC
+    case CHANNEL_ULTRASONIC_TRIG:
+    case CHANNEL_ULTRASONIC_ECHO: return "/ultrasonic";
+#endif
+    default: return nullptr;
+  }
+}
+#endif
 
 static void saveGpioConfiguration(bool changed) {
 #ifdef SUPLA_ADC
@@ -118,7 +164,17 @@ bool DeviceNameParameter::handleResponse(const char *key, const char *value) {
 }
 
 void DeviceParameter::send(Supla::WebSender* sender) {
-  Supla::sendFlash(sender, PSTR("<style>.box .form-field:first-of-type { border-top: 0; }</style>"));
+  Supla::sendFlash(sender, PSTR("<style>.box .form-field:first-of-type { border-top: 0; }"
+      "@media(max-width:600px){"
+      "#gpio-list>.form-field{flex-direction:row!important;flex-wrap:wrap;gap:8px;padding:10px!important;min-height:0!important}"
+      "#gpio-list>.form-field>label{display:flex!important;flex:0 0 100%;width:auto!important;"
+      "align-items:center;justify-content:space-between;text-align:left;margin:0;padding:0}"
+      "#gpio-list>.form-field>label>a{display:inline-flex!important;align-items:center;padding:4px 0;font-size:inherit}"
+      "#gpio-list>.form-field>select{flex:1;min-width:0;width:0!important;max-width:100%;"
+      "min-height:40px;margin:0;box-sizing:border-box}"
+      "#gpio-list>.form-field>input[type=number]{flex:0 0 64px;width:64px!important;"
+      "min-height:40px;margin:0!important;box-sizing:border-box}"
+      "}</style>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<script>"
       "function updateUI(){"
@@ -129,6 +185,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       "});"
       "}"
       "function suggestGroup(s){"
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+      "if(s.value==='roller-up'||s.value==='roller-down')return;"
+#endif
       "if(s.options[s.selectedIndex].dataset.hasnum!=='1')return;"
       "var n=document.getElementById('num'+s.id.replace('func',''));"
       "if(!n)return;"
@@ -206,72 +265,53 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       }
     }
 
+    const ::ChannelType selectedBase = channelBase(selectedType);
+#ifdef SUPLA_ROLLERSHUTTER
+    const auto selectedButtonFunction = getButtonFunction(g.gpio);
+#endif
     Supla::sendFlash(sender, PSTR("<div class=\"form-field\" style=\"display:flex;align-items:center;padding:4px 0 4px 10px;min-height:50px;\">"));
     Supla::sendFlash(sender, PSTR("<label for=\""));
     Supla::sendFlash(sender, g.gpioStr);
     Supla::sendFlash(sender, PSTR("\" style=\"width:160px;display:inline-block;\">"));
 #ifdef SUPLA_GPIO_CONFIG_LINKS
-    bool hasIoParameters = false;
-    const char *linkTitle = PSTR(S_IO_PARAMETERS);
-#ifdef SUPLA_IO_PARAMETERS
-    hasIoParameters = channelBase(selectedType) == CHANNEL_RELAY;
-#ifdef SUPLA_BUTTON
-    const bool hasButtonParameters = channelBase(selectedType) == CHANNEL_BUTTON ||
-                                     selectedType == CHANNEL_BUTTON_RESISTOR_LADDER;
-    hasIoParameters |= hasButtonParameters;
-    if (hasButtonParameters) linkTitle = PSTR(S_BUTTON_PARAMETERS);
-#endif
-#ifdef SUPLA_ADC
-    hasIoParameters |= channelBase(selectedType) == CHANNEL_ADC;
-#endif
-#ifdef SUPLA_GPIO_PARAMETERS
-    hasIoParameters |= channelBase(selectedType) == CHANNEL_LED ||
-                       channelBase(selectedType) == CHANNEL_STATUS_LED ||
-                       channelBase(selectedType) == CHANNEL_BINARY_SENSOR;
+    char parameterHref[48] = {};
+    const char *parameterPath = gpioParameterPath(selectedType);
+    if (parameterPath) {
+      if (strcmp(parameterPath, "/io-parameters") == 0) {
+        const auto type = selectedBase;
+        if ((type >= CHANNEL_RGB_R && type <= CHANNEL_RGB_B) || type == CHANNEL_CCT_WARM || type == CHANNEL_CCT_COLD) {
+          snprintf(parameterHref, sizeof(parameterHref), "%s?channel=%d", parameterPath, suplaCh);
+        } else {
+          snprintf(parameterHref, sizeof(parameterHref), "%s?gpio=%d", parameterPath, g.gpio);
 #ifdef SUPLA_ROLLERSHUTTER
-    hasIoParameters |= channelBase(selectedType) == CHANNEL_ROLLER_SHUTTER_MOTOR_UP ||
-                       channelBase(selectedType) == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN;
+          int rollerChannel = -1;
+          if (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
+            rollerChannel = suplaCh;
+          else if (type == CHANNEL_BUTTON &&
+                   (selectedButtonFunction == BUTTON_FUNCTION_ROLLER_UP || selectedButtonFunction == BUTTON_FUNCTION_ROLLER_DOWN)) {
+            for (uint8_t j = 0; j < config.channelCount; ++j) {
+              const auto &motor = config.channels[j];
+              const auto motorType = channelBase(motor.type);
+              if (motor.group == selectedNumber &&
+                  (motorType == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || motorType == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN))
+                rollerChannel = motor.suplaChannelNumber;
+            }
+          }
+          if (rollerChannel >= 0 && rollerChannel != 0xFF) {
+            const size_t length = strlen(parameterHref);
+            snprintf(parameterHref + length, sizeof(parameterHref) - length, "&channel=%d", rollerChannel);
+          }
 #endif
-#endif
-#endif
-#ifdef SUPLA_HVAC
-    const bool hasHvacParameters = channelBase(selectedType) == CHANNEL_HVAC && suplaCh >= 0 && suplaCh != 0xFF;
-    hasIoParameters |= hasHvacParameters;
-    if (hasHvacParameters) linkTitle = PSTR("HVAC");
-#endif
-#ifdef SUPLA_I2C_SENSOR_UI
-    const bool hasI2cParameters = selectedType == CHANNEL_I2C_SCL || selectedType == CHANNEL_I2C_SDA;
-    hasIoParameters |= hasI2cParameters;
-    if (hasI2cParameters) linkTitle = PSTR(S_I2C_SENSORS);
-#endif
-#ifdef SUPLA_ULTRASONIC
-    const bool hasUltrasonicParameters = selectedType == CHANNEL_ULTRASONIC_TRIG ||
-                                        selectedType == CHANNEL_ULTRASONIC_ECHO;
-    hasIoParameters |= hasUltrasonicParameters;
-    if (hasUltrasonicParameters) linkTitle = PSTR(S_ULTRASONIC);
-#endif
-    if (hasIoParameters) {
-      char href[40];
-#ifdef SUPLA_ULTRASONIC
-      if (hasUltrasonicParameters)
-        snprintf(href, sizeof(href), "/ultrasonic");
-      else
-#endif
-#ifdef SUPLA_I2C_SENSOR_UI
-      if (hasI2cParameters)
-        snprintf(href, sizeof(href), "/i2c-sensors");
-      else
-#endif
-#ifdef SUPLA_HVAC
-      if (hasHvacParameters)
-        snprintf(href, sizeof(href), "/hvac?channel=%d", suplaCh);
-      else
-#endif
-      snprintf(href, sizeof(href), "/io-parameters#gpio-%d", g.gpio);
+        }
+      } else if (selectedBase == CHANNEL_HVAC) {
+        if (suplaCh >= 0 && suplaCh != 0xFF)
+          snprintf(parameterHref, sizeof(parameterHref), "%s?channel=%d", parameterPath, suplaCh);
+      } else
+        snprintf(parameterHref, sizeof(parameterHref), "%s", parameterPath);
+    }
+    if (parameterHref[0]) {
       Supla::sendFlash(sender, PSTR("<a href=\""));
-      sender->send(href);
-      Supla::sendFlash(sender, PSTR("\" title=\""));
-      Supla::sendFlash(sender, linkTitle);
+      sender->send(parameterHref);
       Supla::sendFlash(sender, PSTR("\">"));
     }
 #endif
@@ -282,11 +322,14 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       Supla::sendFlash(sender, PSTR("]"));
     }
 #ifdef SUPLA_GPIO_CONFIG_LINKS
-    if (hasIoParameters) Supla::sendFlash(sender, PSTR("</a>"));
+    if (parameterHref[0]) Supla::sendFlash(sender, PSTR("</a>"));
 #endif
     Supla::sendFlash(sender, PSTR("</label>"));
 
-    const ::ChannelType selectedBase = channelBase(selectedType);
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+    const bool selectedRollerButton = selectedBase == CHANNEL_BUTTON &&
+        (selectedButtonFunction == BUTTON_FUNCTION_ROLLER_UP || selectedButtonFunction == BUTTON_FUNCTION_ROLLER_DOWN);
+#endif
     bool selectedHasNumber = false;
     Supla::sendFlash(sender, PSTR("<select style=\"width:225px;\" name=\""));
     Supla::sendFlash(sender, g.gpioStr);
@@ -328,14 +371,29 @@ void DeviceParameter::send(Supla::WebSender* sender) {
       Supla::sendFlash(sender, PSTR("<option value=\""));
       sender->send(buf);
       Supla::sendFlash(sender, PSTR("\""));
-      if (f.type == selectedBase)
+      if (f.type == selectedBase
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+          && !selectedRollerButton
+#endif
+      )
         Supla::sendFlash(sender, PSTR(" selected"));
       Supla::sendFlash(sender, PSTR(" data-hasnum=\""));
       sender->send(f.hasNumber ? "1" : "0");
       Supla::sendFlash(sender, PSTR("\">"));
       Supla::sendFlash(sender, f.name);
       Supla::sendFlash(sender, PSTR("</option>"));
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+      if (f.type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN) {
+        sender->tag("option").attr("value", "roller-up").attr("data-hasnum", "1")
+            .attrIf("selected", selectedRollerButton && selectedButtonFunction == BUTTON_FUNCTION_ROLLER_UP)
+            .body(flashText(sender, PSTR(S_FN_ROLLER_BUTTON_UP)));
+        sender->tag("option").attr("value", "roller-down").attr("data-hasnum", "1")
+            .attrIf("selected", selectedRollerButton && selectedButtonFunction == BUTTON_FUNCTION_ROLLER_DOWN)
+            .body(flashText(sender, PSTR(S_FN_ROLLER_BUTTON_DOWN)));
+      }
+#endif
     }
+
     Supla::sendFlash(sender, PSTR("</select>"));
     Supla::sendFlash(sender, PSTR("<input type=\"number\" min=\"1\" max=\""));
     sender->send(MAX_CONTROL_GROUPS);
@@ -386,8 +444,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         const uint8_t oldChannel = ch.suplaChannelNumber;
         ch.group = number;
 
-        auto f = getFunctionByType(ch.type);
+        const auto type = channelBase(ch.type);
+        auto f = getFunctionByType(type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP ||
+                                  type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN ? type : ch.type);
         if (f.name && f.grouped) {
+          if (f.base == BASE_ROLLER_SHUTTER && oldGroup != number)
+            ch.suplaChannelNumber = 0xFF;
           ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base);
           if (ch.suplaChannelNumber == 0xFF) {
             ch.group = oldGroup;
@@ -414,6 +476,18 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+  int buttonFunction = -1;
+  const auto oldButtonFunction = getButtonFunction(gpio);
+  if (strcmp(value, "roller-up") == 0 || strcmp(value, "roller-down") == 0) {
+    funcType = CHANNEL_BUTTON;
+    buttonFunction = strcmp(value, "roller-up") == 0 ? BUTTON_FUNCTION_ROLLER_UP : BUTTON_FUNCTION_ROLLER_DOWN;
+  } else if (funcType == CHANNEL_BUTTON &&
+             (oldButtonFunction == BUTTON_FUNCTION_ROLLER_UP || oldButtonFunction == BUTTON_FUNCTION_ROLLER_DOWN)) {
+    buttonFunction = BUTTON_FUNCTION_LEGACY;
+  }
+  const bool buttonFunctionChanged = buttonFunction >= 0 && oldButtonFunction != buttonFunction;
+#endif
 #ifdef SUPLA_THERMOCOUPLE
   if (!Supla::Sensor::Thermocouple::validGpio(funcType, gpio)) {
     WebMessage::error(PSTR("Invalid thermocouple/SPI GPIO"));
@@ -514,6 +588,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       }
 
       if (newFunc.grouped) {
+        if (newFunc.base == BASE_ROLLER_SHUTTER &&
+            oldBase != CHANNEL_ROLLER_SHUTTER_MOTOR_UP && oldBase != CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
+          ch.suplaChannelNumber = 0xFF;
         ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, newFunc.base);
       }
       else {
@@ -523,6 +600,11 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
                  channelBase(oldType) == CHANNEL_CSE7761_RX_DUAL_R3 ||
                  channelBase(newFunc.type) == CHANNEL_CSE7761_RX ||
                  channelBase(newFunc.type) == CHANNEL_CSE7761_RX_DUAL_R3) &&
+                getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
+#endif
+#ifdef SUPLA_ADE7953
+            || ((channelBase(oldType) == CHANNEL_ADE7953_IRQ ||
+                 channelBase(newFunc.type) == CHANNEL_ADE7953_IRQ) &&
                 getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
 #endif
         ) {
@@ -543,7 +625,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 #ifdef SUPLA_ADC
       if (newBase == CHANNEL_ADC && oldBase != CHANNEL_ADC) ch.group = 0;
 #endif
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+      if (buttonFunction >= 0) setButtonFunction(gpio, buttonFunction);
+      saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber || buttonFunctionChanged);
+#else
       saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber);
+#endif
       SUPLA_LOG_DEBUG("[UPDATE] GPIO=%d type=%d group=%d supla=%d", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;
     }
@@ -584,6 +671,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   }
 
   config.channelCount++;
+#ifdef SUPLA_ROLLER_BUTTON_GPIO
+  if (buttonFunction >= 0) setButtonFunction(gpio, buttonFunction);
+#endif
   saveGpioConfiguration(true);
   SUPLA_LOG_DEBUG("[NEW] GPIO=%d type=%d group=%d supla=%d", gpio, newCh.type, newCh.group, newCh.suplaChannelNumber);
 

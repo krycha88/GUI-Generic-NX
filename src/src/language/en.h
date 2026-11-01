@@ -14,6 +14,16 @@
 
 #pragma once
 
+#ifndef S_GPIO_PARAMETERS
+#define S_GPIO_PARAMETERS "Parameters"
+#endif
+#ifndef S_FN_ROLLER_BUTTON_UP
+#define S_FN_ROLLER_BUTTON_UP "Roller shutter button — up"
+#endif
+#ifndef S_FN_ROLLER_BUTTON_DOWN
+#define S_FN_ROLLER_BUTTON_DOWN "Roller shutter button — down"
+#endif
+
 // Common
 #ifndef S_SAVE
 #define S_SAVE "Save"
@@ -323,10 +333,10 @@
 #define S_FN_COLD_WHITE "Cold white"
 #endif
 #ifndef S_FN_SHUTTER_UP
-#define S_FN_SHUTTER_UP "Shutter motor up"
+#define S_FN_SHUTTER_UP "Roller shutter motor up"
 #endif
 #ifndef S_FN_SHUTTER_DOWN
-#define S_FN_SHUTTER_DOWN "Shutter motor down"
+#define S_FN_SHUTTER_DOWN "Roller shutter motor down"
 #endif
 #ifndef S_FN_BINARY_SENSOR
 #define S_FN_BINARY_SENSOR "Binary sensor"
@@ -437,6 +447,18 @@
 #endif
 #ifndef S_BUTTON_ROLLER_DOWN
 #define S_BUTTON_ROLLER_DOWN "Roller shutter: Down"
+#endif
+#ifndef S_ROLLER_BUTTONS
+#define S_ROLLER_BUTTONS "Roller shutter control"
+#endif
+#ifndef S_ROLLER_BUTTON_MODE
+#define S_ROLLER_BUTTON_MODE "Up/down button operation"
+#endif
+#ifndef S_ROLLER_BUTTON_AUTO
+#define S_ROLLER_BUTTON_AUTO "Press and release — automatic movement"
+#endif
+#ifndef S_ROLLER_BUTTON_HELD
+#define S_ROLLER_BUTTON_HELD "Hold — release to stop the shutter"
 #endif
 #ifndef S_PANEL_MINUS
 #define S_PANEL_MINUS "Minus"
