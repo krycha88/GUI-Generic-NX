@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.29.1"
+version: "26.11.01"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -367,6 +367,14 @@ ENERGY_METER:
     en:
       name: BL0942 energy meter
       desc: 'Select BL0942 RX and TX in GPIO Functions. One channel: voltage, current, active power and imported energy integrated from positive power. UART 4800 8N1; Tasmota template import/export preserves the RX variant (4800/9600/19200/38400 and power sign). ESP8266 software UART; ESP32 exclusive UART1. Default Tasmota scaling; other measurement circuits require adjusted reference constants. Counter saved every 10 minutes.'
+  SUPLA_ADE7953:
+    name: Licznik ADE7953 (tory A/B)
+    new: true
+    desc: 'Shelly 2PM Gen3: I2C 0x38, SDA GPIO6, SCL GPIO7, RST GPIO0 i IRQ model 3 GPIO1. Dwa niezależne kanały A/B raportują wspólne napięcie oraz osobny prąd, moc czynną i energię. Kalibracja jest dostępna w I/O Parameters; liczniki energii są zapisywane co 10 minut.'
+    defOn: false
+    en:
+      name: ADE7953 meter (inputs A/B)
+      desc: 'Shelly 2PM Gen3: I2C 0x38, SDA GPIO6, SCL GPIO7, RST GPIO0 and IRQ model 3 GPIO1. Two independent A/B channels report common voltage plus separate current, active power and energy. Calibration is available in I/O Parameters; energy counters are saved every 10 minutes.'
   SUPLA_CSE7766:
     name: Licznik energii CSE7766
     desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.

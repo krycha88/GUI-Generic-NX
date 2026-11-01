@@ -73,10 +73,10 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
   if (anyNormalButton) {
     auto box = sender->tag("div");
-    box.attr("class", "box").close();
+    box.attr("class", "box io-group-source").close();
     sender->tag("h3").body(flashText(sender, PSTR(S_BUTTON_PARAMETERS)));
 
-    for (size_t i = 0; i < gpioListSize; i++) {
+    for (uint8_t group = 0; group <= MAX_CONTROL_GROUPS; ++group) for (size_t i = 0; i < gpioListSize; i++) {
       const auto g = getGpioInfo(i);
 
       // Szukamy typ kanału w konfiguracji dla tego GPIO
@@ -85,7 +85,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
       for (uint8_t j = 0; j < config.channelCount; j++) {
         auto &ch = config.channels[j];
-        if (ch.gpio == g.gpio) {
+        if (ch.gpio == g.gpio && ch.group == group) {
           selectedType = ch.type;
           selectedButtonType = ch.buttonType;
           break;
@@ -96,7 +96,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
       if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED || selectedType == CHANNEL_BUTTON_NOPULLUP ||
           selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
         auto buttonSettings = sender->tag("div");
-        buttonSettings.attr("class", "button-settings");
+        buttonSettings.attr("class", "button-settings").attr("data-io-group", group);
         char anchor[24];
         snprintf(anchor, sizeof(anchor), "gpio-%d", g.gpio);
         buttonSettings.attr("id", anchor);

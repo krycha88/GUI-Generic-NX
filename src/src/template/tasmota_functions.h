@@ -185,6 +185,7 @@ enum FunctionNew
 #endif
   NewADE7953_IRQ = 3456,
   NewButtonResistorLadder = 4704,
+  NewADE7953_RST = 9472,
   NewAdcPin = 12000,
   NewTemperatureAnalog = 4736,
   NewEthPOWER = 5536,

@@ -20,7 +20,7 @@
 #define SUPLA_SPI_GPIO
 #endif
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_THERMOCOUPLE)
+#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_THERMOCOUPLE) || defined(SUPLA_ADE7953)
 #define SUPLA_GPIO_PARAMETERS
 #endif
 
@@ -49,7 +49,11 @@
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
-#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER)
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC)
+#define SUPLA_GPIO_CONFIG_LINKS
+#endif
+
+#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER) || defined(SUPLA_ADE7953)
 #define SUPLA_I2C
 #endif
 
@@ -168,6 +172,8 @@ enum ChannelType : uint8_t
   CHANNEL_MAX31855_CS,
   CHANNEL_MAX31856_CS,
 #endif
+  CHANNEL_ADE7953_IRQ = 59,
+  CHANNEL_ADE7953_RST,
 };
 
 #ifdef SUPLA_THERMOCOUPLE
@@ -183,6 +189,7 @@ static_assert(CHANNEL_BL0942_RX <= 0x3F, "Channel type bits overlap channel flag
 static_assert(CHANNEL_TOUCH_IRQ <= 0x3F, "Touch GPIO type overlaps channel flags");
 #endif
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
+static_assert(CHANNEL_ADE7953_RST <= 0x3F, "ADE7953 GPIO type overlaps channel flags");
 #ifdef SUPLA_TFT_ILI9341
 static_assert(CHANNEL_TFT_BL <= 0x3F, "TFT GPIO type overlaps channel flags");
 #endif

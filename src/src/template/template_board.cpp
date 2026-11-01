@@ -92,10 +92,8 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
       }
     }
     if (!desc) return false;
-    uint8_t instances = 0;
     for (uint8_t i = 0; i < count; ++i)
-      if (sensors[i].type == desc->type) ++instances;
-    if (instances >= getI2CSensorMaxInstances(desc->type)) return false;
+      if (sensors[i].type == desc->type) return false;
     uint8_t enabled = 0;
     auto &sensor = sensors[count];
     sensor = {desc->type, false, 0xFF, 0xFF};
@@ -298,6 +296,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
   if (id >= NewBL0942Rx && id < NewBL0942Rx + 8)
     return getFunctionByType(CHANNEL_BL0942_RX);
 #endif
+#ifdef SUPLA_ADE7953
+  if (id >= NewADE7953_IRQ && id < NewADE7953_IRQ + 6)
+    return getFunctionByType(CHANNEL_ADE7953_IRQ);
+#endif
   switch (id) {
 #ifdef SUPLA_SPI_GPIO
     case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
@@ -438,6 +440,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewBL0939Rx:
       return getFunctionByType(CHANNEL_BL0939_RX);
 #endif
+#ifdef SUPLA_ADE7953
+    case NewADE7953_RST:
+      return getFunctionByType(CHANNEL_ADE7953_RST);
+#endif
 
     case NewPZEM0XXTx:
       return getFunctionByType(CHANNEL_PZEM_TX);
@@ -445,10 +451,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
       return getFunctionByType(CHANNEL_PZEM_RX);
 
 #ifdef SUPLA_RGBW
-    case PWM1:
     case NewPWM1:
       return getFunctionByType(CHANNEL_CCT_WARM);
-    case PWM2:
     case NewPWM2:
       return getFunctionByType(CHANNEL_CCT_COLD);
 #endif
@@ -548,6 +552,12 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewBL0939Tx;
     case CHANNEL_BL0942_RX:
       return group <= 8 ? NewBL0942Rx + group - 1 : NewNone;
+#endif
+#ifdef SUPLA_ADE7953
+    case CHANNEL_ADE7953_IRQ:
+      return group >= 1 && group <= 6 ? NewADE7953_IRQ + group - 1 : NewNone;
+    case CHANNEL_ADE7953_RST:
+      return NewADE7953_RST;
 #endif
     case CHANNEL_PZEM_TX:
     case CHANNEL_PZEM_TX_3PHASE:
@@ -737,6 +747,9 @@ int TemplateParameter::getFunctionIndexFromEnum(int id) {
 #endif
 #ifdef SUPLA_BL0942
   if (id >= NewBL0942Rx && id < NewBL0942Rx + 8) return id - NewBL0942Rx + 1;
+#endif
+#ifdef SUPLA_ADE7953
+  if (id >= NewADE7953_IRQ && id < NewADE7953_IRQ + 6) return id - NewADE7953_IRQ + 1;
 #endif
   if (id == NewI2CSCL2 || id == NewI2CSDA2) return 2;
   if (id >= NewRelay1 && id <= NewRelay8)

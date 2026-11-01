@@ -32,9 +32,8 @@ struct I2CSensorLocation {
   uint8_t bus;
   uint8_t address;
 };
-uint8_t getI2CSensorMaxInstances(I2CSensorType type);
-I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc, uint8_t instance = 0);
-I2CSensorLocation getI2CSensorLocation(I2CSensorType type, uint8_t instance = 0);
+I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc);
+I2CSensorLocation getI2CSensorLocation(I2CSensorType type);
 
 // ======================================================================
 //   KLASA HTML PARAMETER (BEZ ZMIAN W INTERFEJSIE)
@@ -46,7 +45,7 @@ namespace Html {
 class I2CSensorParameter : public Supla::CustomHtmlElement {
  public:
   I2CSensorParameter();
-  static bool setSensorEnabled(I2CSensorType type, bool enabled, uint8_t instance = 0);
+  static bool setSensorEnabled(I2CSensorType type, bool enabled);
 
   bool isTypeEnabledInConfig(I2CSensorType t);
   void send(Supla::WebSender *sender) override;

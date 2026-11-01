@@ -23,6 +23,30 @@
 
 #ifdef SUPLA_ROLLERSHUTTER
 #include <supla/control/roller_shutter.h>
+#include <supla/control/button.h>
+#include <supla/actions.h>
+#include <supla/storage/config.h>
+#include <supla/storage/storage.h>
+
+inline bool rollerButtonsHeld(int channel) {
+  char key[16];
+  Supla::Config::generateKey(key, channel, "rs_btn");
+  uint8_t mode = 0;
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg) cfg->getUInt8(key, &mode);
+  return mode == 1;
+}
+
+inline void attachRollerButton(Supla::Control::RollerShutter *roller,
+                              Supla::Control::Button *button, bool up) {
+  if (rollerButtonsHeld(roller->getChannelNumber()) && button->isMonostable()) {
+    button->addAction(up ? Supla::INTERNAL_BUTTON_MOVE_UP : Supla::INTERNAL_BUTTON_MOVE_DOWN,
+                      roller, Supla::ON_PRESS);
+    button->addAction(Supla::STOP, roller, Supla::ON_RELEASE, true);
+  } else {
+    roller->attach(button, up, true);
+  }
+}
 #endif
 
 #ifdef SUPLA_RGBW
@@ -102,6 +126,9 @@
 #endif
 #ifdef SUPLA_BL0942
 #include "../sensor/BL0942.h"
+#endif
+#ifdef SUPLA_ADE7953
+#include "../sensor/ADE7953.h"
 #endif
 
 #ifdef SUPLA_LIMIT_SWITCH

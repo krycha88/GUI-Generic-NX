@@ -25,6 +25,84 @@
 
 - GPIO Parameters: opcjonalne sortowanie pinów według grupy urządzenia.
 - GPIO Parameters: przy pinie przycisku jest odnośnik do jego ustawień w Button Parameters.
+## NX26.11.01.1
+
+<!-- codex-changelog: d0d987356fdba39888542b9663772f476154eb91..4e60d4eede6b9616da55e2c8beb8c56d287725f3 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.01.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania i zmiany dokumentacji jako osobne punkty. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wybór działania fizycznych przycisków rolet: ruch automatyczny po naciśnięciu albo ruch podczas trzymania z zatrzymaniem po puszczeniu przycisku monostabilnego (`SUPLA_ROLLERSHUTTER`). Ustawienie jest dostępne osobno dla każdej rolety i obsługuje przyciski lokalne oraz ekspanderów.
+
+### Poprawki
+
+- Wejścia binarne ekspanderów z przypisaną grupą otrzymują numer kanału SUPLA według reguły „grupa − 1”, analogicznie do przekaźników. Ta sama reguła obowiązuje przy imporcie JSON; zachowano kontrolę kolizji kanałów.
+- Dodano domyślne nazwy wejść binarnych ekspanderów w formacie `IN_01`, wyznaczane z numeru kanału SUPLA.
+- Poprawiono współdzielenie kanału przez oba kierunki silnika rolety oraz zmianę grupy silnika, także przy odwróconej polaryzacji GPIO.
+- Dodano bezpośredni wybór funkcji przycisku rolety góra/dół w konfiguracji GPIO i ekspanderów oraz ujednolicono nazwy funkcji silnika i przycisków.
+- Uporządkowano parametry I/O według grup, z jednym przyciskiem zapisu. Odnośniki z GPIO otwierają parametry właściwej grupy; dodano powrót do funkcji GPIO i poprawiono układ konfiguracji GPIO na telefonach.
+
+### Konfiguracja
+
+- Usunięto formularz kalibracji ADE7953 i odczyt zapisanych współczynników `adeCal`. Przeliczanie pomiarów korzysta ze współczynników ustalonych podczas kompilacji przez `SUPLA_ADE7953_*_REFERENCE` (`SUPLA_ADE7953`).
+
+## NX26.10.31.1
+
+<!-- codex-changelog: d9a5a52709be23fdba16737a9ba3736c7ed3a78a..d0d987356fdba39888542b9663772f476154eb91 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.31.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto wcześniej opisane przygotowanie wydania NX26.10.30.2; zmiany dokumentacji nie stanowią osobnych punktów. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wygładzoną ikonę zębatki po lewej stronie górnego paska TFT, wskazującą wejście do menu przy aktywnym dotyku (`SUPLA_TFT_ILI9341`, ESP32).
+- Dodano pozycję „Sieć” w menu TFT z aktualnym adresem IPv4, typem połączenia Wi-Fi/LAN i stanem połączenia z SUPLA. Dane są odświeżane podczas wyświetlania.
+
+### Poprawki
+
+- Uzupełniono jednostki °C i % na kafelkach temperatury i wilgotności oraz °C przy temperaturze bieżącej i zadanej na małym kafelku termostatu. Dobór czcionki uwzględnia miejsce na jednostki.
+- Poprawiono wyświetlanie ciśnienia BME280 i innych czujników z kanałem wtórnym na skonfigurowanych stronach TFT oraz numer kanału prezentowany na liście źródeł.
+- W podsumowaniu liczników trójfazowych TFT moc, napięcie i prąd są pokazywane osobno dla L1, L2 i L3, a energia kWh jako suma faz. Ujednolicono rozmiar cyfr w podsumowaniach i dopasowanie długich wartości do komórek tabeli.
+- Wygładzono łuk małego termostatu i usunięto jego podziałkę. Dolny pasek pełnego widoku termostatu zawiera dwa przyciski: zasilanie i Auto/Ręczny; usunięto z niego zduplikowaną zębatkę menu.
+- Ograniczono przypadkowe przełączenia przekaźników podczas przewijania TFT: ruch palca większy niż 8 pikseli anuluje kliknięcie. Poprawiono dopasowanie kółka przełącznika OFF na kafelkach 2×2.
+- Rozszerzono rejestrację rosnąco według numeru kanału SUPLA na rolety, wyjścia PWM PCA9685, przyciski i wejścia binarne ekspanderów.
+- Zmieniono format domyślnych nazw wyjść przekaźnikowych ekspanderów z `OUT01` na `OUT_01`.
+
+## NX26.10.30.2
+
+<!-- codex-changelog: 9b11f158497ef3df076b3625566d1b7b56b943d3..d9a5a52709be23fdba16737a9ba3736c7ed3a78a -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.30.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto zmiany .agents, platformio.ini dotyczące poprzedniego wydania oraz wcześniejszy wpis CHANGELOG.md. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Przekaźniki ekspanderów są rejestrowane rosnąco według numeru kanału SUPLA, niezależnie od kolejności zapisanych rekordów pinów.
+
+## NX26.10.30.1
+
+<!-- codex-changelog: f4b48a24fe803e6c5ff7d179c48d4bbc370e220c..9b11f158497ef3df076b3625566d1b7b56b943d3 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.30.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto zmiany builder.yaml, UserManual.md oraz wcześniejsze wpisy CHANGELOG.md. Opis oparto na różnicach kodu; kompilacja ESP32-C3 nie rozpoczęła się z powodu niezgodnej wersji PlatformIO Core, bez testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę dwukanałowego licznika ADE7953 w Shelly 2PM Gen3 (`SUPLA_ADE7953`) przez I2C. Oba tory raportują wspólne napięcie oraz osobny prąd, moc czynną i trwałą energię czynną, z obsługą błędów komunikacji, ponownej inicjalizacji i kalibracji.
+- Dodano szablon Shelly 2PM Gen3 oraz symetryczny import i eksport funkcji ADE7953 IRQ i RST w szablonach Tasmota.
+
+### Poprawki
+
+- Poprawiono inicjalizację wyjść MCP23017 przez ustawienie zapisanego stanu przed przełączeniem pinu w tryb wyjściowy.
+
+## NX26.10.29.3
+
+<!-- codex-changelog: a14f77488415f8c87915c322016adc59972dc230..f4b48a24fe803e6c5ff7d179c48d4bbc370e220c -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.10.29.3. Uwzględniono wynik końcowy kodu, w tym wycofanie wieloinstancyjnej obsługi I2C. Lokalna zmiana wersji nie jest zawarta w hashu końcowym. Pominięto zmiany .agents, builder.yaml oraz wcześniejsze wpisy CHANGELOG.md. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano dla ESP32 układ partycji 4 MB bez OTA oraz układ 8 MB z OTA, oba z aplikacją do 3,75 MB i SPIFFS 128 KB.
+
+### Poprawki
+
+- Przywrócono pojedynczą skonfigurowaną instancję każdego typu czujnika I2C oraz wcześniejsze wykrywanie pierwszego pasującego urządzenia.
+- Poprawiono działanie globalnego i lokalnego sortowania pinów ekspanderów według grupy urządzenia.
+- Usunięto zduplikowane mapowania PWM w imporcie szablonów dla konfiguracji RGBW.
 
 ## NX26.10.29.1
 

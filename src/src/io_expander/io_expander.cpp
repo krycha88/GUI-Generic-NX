@@ -65,6 +65,19 @@ namespace Supla {
 namespace IoExpander {
 namespace {
 
+#ifdef SUPLA_MCP23017
+class MCP23017OutputInit : public Supla::Io::MCP23017 {
+ public:
+  using Supla::Io::MCP23017::MCP23017;
+
+  void customPinMode(int channelNumber, uint8_t pin, uint8_t mode) override {
+    if (pin < 16 && mode == OUTPUT)
+      mcp_.write16((outState_ >> 8) | (outState_ << 8));
+    Supla::Io::MCP23017::customPinMode(channelNumber, pin, mode);
+  }
+};
+#endif
+
 constexpr char kConfigKey[] = "ioExpanders";
 constexpr uint8_t kConfigVersion = 4;
 constexpr size_t kJsonLimit = 8192;
@@ -235,8 +248,8 @@ const char *functionName(PinFunction function) {
   if (function == PIN_BUTTON) return S_FN_BUTTON;
   if (function == PIN_BINARY_SENSOR) return S_FN_BINARY_SENSOR;
 #ifdef SUPLA_ROLLERSHUTTER
-  if (function == PIN_ROLLER_SHUTTER_UP) return S_EXP_ROLLER_UP;
-  if (function == PIN_ROLLER_SHUTTER_DOWN) return S_EXP_ROLLER_DOWN;
+  if (function == PIN_ROLLER_SHUTTER_UP) return S_FN_SHUTTER_UP;
+  if (function == PIN_ROLLER_SHUTTER_DOWN) return S_FN_SHUTTER_DOWN;
 #endif
 #ifdef SUPLA_RGBW
   if (function == PIN_RGB_R) return S_FN_RED;
@@ -292,8 +305,8 @@ SuplaBase baseForFunction(PinFunction function) {
   return BASE_NONE;
 }
 
-uint8_t channelForRelayGroup(const PinConfig &pin) {
-  return pin.function == PIN_RELAY && pin.group ?
+uint8_t channelForPinGroup(const PinConfig &pin) {
+  return (pin.function == PIN_RELAY || pin.function == PIN_BINARY_SENSOR) && pin.group ?
       static_cast<uint8_t>(pin.group - 1) : 0xFF;
 }
 
@@ -471,7 +484,7 @@ bool prepareChannels(const uint8_t *replaceable) {
   nextOutputChannel = 0;
   nextInputChannel = EXPANDER_OUTPUT_END;
   for (uint8_t i = 0; i < pinCount; ++i) {
-    const uint8_t groupChannel = channelForRelayGroup(pins[i]);
+    const uint8_t groupChannel = channelForPinGroup(pins[i]);
     if (pins[i].function != PIN_NONE && pins[i].suplaChannel != 0xFF &&
         groupChannel == 0xFF)
       reserved[pins[i].suplaChannel / 8] |= 1u << (pins[i].suplaChannel % 8);
@@ -479,7 +492,7 @@ bool prepareChannels(const uint8_t *replaceable) {
   for (uint8_t index = 0; index < pinCount; ++index) {
     auto &pin = pins[index];
     if (pin.function == PIN_NONE) continue;
-    const uint8_t groupChannel = channelForRelayGroup(pin);
+    const uint8_t groupChannel = channelForPinGroup(pin);
     if (groupChannel != 0xFF) {
       pin.suplaChannel = groupChannel;
       reserved[groupChannel / 8] |= 1u << (groupChannel % 8);
@@ -683,7 +696,7 @@ void setup() {
 #endif
 #ifdef SUPLA_MCP23017
     if (device.type == DEVICE_MCP23017)
-      ioDevices[device.slot] = new Supla::Io::MCP23017(device.address, nullptr, wire);
+      ioDevices[device.slot] = new MCP23017OutputInit(device.address, nullptr, wire, true);
 #endif
 #ifdef SUPLA_PCA9685
     if (device.type == DEVICE_PCA9685) {
@@ -695,13 +708,20 @@ void setup() {
   }
 
 #ifdef SUPLA_ROLLERSHUTTER
-  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
     const PinConfig *up = nullptr;
     const PinConfig *down = nullptr;
+    uint8_t group = 0;
     for (uint8_t i = 0; i < pinCount; ++i) {
-      if (pins[i].group != group) continue;
-      if (pins[i].function == PIN_ROLLER_SHUTTER_UP) up = &pins[i];
-      else if (pins[i].function == PIN_ROLLER_SHUTTER_DOWN) down = &pins[i];
+      if (pins[i].suplaChannel != channel) continue;
+      if (pins[i].function == PIN_ROLLER_SHUTTER_UP) {
+        up = &pins[i];
+        group = pins[i].group;
+      }
+      else if (pins[i].function == PIN_ROLLER_SHUTTER_DOWN) {
+        down = &pins[i];
+        group = pins[i].group;
+      }
     }
     if (!up || !down) continue;
     const auto upPin = DeviceIo::resolveIoPin(up->pin, !(up->flags & FLAG_INVERTED), up->deviceSlot);
@@ -710,23 +730,30 @@ void setup() {
       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", up->suplaChannel);
       continue;
     }
-    auto *roller = new Supla::Control::RollerShutter(upPin, downPin, true);
+    auto *roller = new Supla::Control::RollerShutter(upPin, downPin);
+    roller->addTiltFunctions();
     roller->getChannel()->setChannelNumber(up->suplaChannel);
     rollerByGroup[group] = roller;
   }
 #endif
 
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-  for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    const PinConfig *channelConfig = nullptr;
+    for (uint8_t i = 0; i < pinCount; ++i)
+      if (pins[i].suplaChannel == channel && isPwmFunction(pins[i].function)) {
+        channelConfig = &pins[i];
+        break;
+      }
+    if (!channelConfig) continue;
+    const uint8_t group = channelConfig->group;
     Supla::Io::IoPin outputs[5] = {};
     uint8_t outputCount = 0;
-    const PinConfig *channelConfig = nullptr;
     const PinFunction functions[] = {
         PIN_RGB_R, PIN_RGB_G, PIN_RGB_B, PIN_CCT_WARM, PIN_CCT_COLD};
     for (const auto function : functions) {
       const auto *pin = findGroupedPin(group, function);
       if (pin) {
-        if (!channelConfig) channelConfig = pin;
         outputs[outputCount++] = makeIoPin(pin);
       }
     }
@@ -747,83 +774,92 @@ void setup() {
   }
 #endif
 
-  for (uint8_t i = 0; i < pinCount; ++i) {
-    const auto &pin = pins[i];
-    if (pin.function != PIN_RELAY) continue;
-    const auto output = DeviceIo::resolveIoPin(pin.pin, !(pin.flags & FLAG_INVERTED), pin.deviceSlot);
-    if (!output.isSet()) {
-      SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", pin.suplaChannel);
-      continue;
-    }
-    auto *relay = new Supla::Control::Relay(output);
-    relay->keepTurnOnDuration();
-    relay->setDefaultStateRestore();
-    relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
-    relay->getChannel()->setChannelNumber(pin.suplaChannel);
-    char caption[8];
-    snprintf(caption, sizeof(caption), "OUT%02u",
-             static_cast<unsigned>(pin.suplaChannel) + 1u);
-    relay->setInitialCaption(caption);
-    OutputStartup::configure(pin.suplaChannel, relay);
-    relay->setPreloadStateOnSoftReset(true);
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    for (uint8_t i = 0; i < pinCount; ++i) {
+      const auto &pin = pins[i];
+      if (pin.function != PIN_RELAY || pin.suplaChannel != channel) continue;
+      const auto output = DeviceIo::resolveIoPin(pin.pin, !(pin.flags & FLAG_INVERTED), pin.deviceSlot);
+      if (!output.isSet()) {
+        SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", pin.suplaChannel);
+        continue;
+      }
+      auto *relay = new Supla::Control::Relay(output);
+      relay->keepTurnOnDuration();
+      relay->setDefaultStateRestore();
+      relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);
+      relay->getChannel()->setChannelNumber(pin.suplaChannel);
+      char caption[8];
+      snprintf(caption, sizeof(caption), "OUT_%02u",
+               static_cast<unsigned>(pin.suplaChannel) + 1u);
+      relay->setInitialCaption(caption);
+      OutputStartup::configure(pin.suplaChannel, relay);
+      relay->setPreloadStateOnSoftReset(true);
 #ifdef SUPLA_OUTPUT_PROTECTION
-    OutputProtection::registerOutput(pin.suplaChannel, relay);
+      OutputProtection::registerOutput(pin.suplaChannel, relay);
 #endif
-    if (pin.group && pin.group <= MAX_CONTROL_GROUPS && expanderRelayCount < MAX_PINS)
-      expanderRelays[expanderRelayCount++] = {pin.group, relay};
+      if (pin.group && pin.group <= MAX_CONTROL_GROUPS && expanderRelayCount < MAX_PINS)
+        expanderRelays[expanderRelayCount++] = {pin.group, relay};
+    }
   }
-  for (uint8_t i = 0; i < pinCount; ++i) {
-    const auto &pin = pins[i];
-    auto *io = pin.deviceSlot < MAX_DEVICES ? ioDevices[pin.deviceSlot] : nullptr;
-    if (!io) continue;
-    if (pin.function == PIN_BUTTON) {
-      auto *button = new Supla::Control::Button(io, pin.pin, true, pin.flags & FLAG_INVERTED);
-      button->setButtonType(static_cast<Supla::Control::Button::ButtonType>(
-          (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT));
-      button->setHoldTime(400);
-      button->setMulticlickTime(350);
-      button->dontUseOnLoadConfig();
-      auto cfg = Supla::Storage::ConfigInstance();
-      bool configHold = false;
-      if (pin.flags & BUTTON_CONFIG_FLAG) {
-        uint8_t hold = 0;
-        if (!button->isCentral()) {
-          if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
-            configHold = true;
-            button->setHoldTime(5000);
-            button->addAction(Supla::ENTER_CONFIG_MODE,
-                              &SuplaDevice, Supla::ON_HOLD, true);
-            button->repeatOnHoldEvery(0);
-          } else {
-            button->addAction(Supla::ENTER_CONFIG_MODE,
-                              &SuplaDevice, Supla::ON_CLICK_10, true);
+  for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+    for (uint8_t i = 0; i < pinCount; ++i) {
+      const auto &pin = pins[i];
+      if (pin.suplaChannel != channel) continue;
+      auto *io = pin.deviceSlot < MAX_DEVICES ? ioDevices[pin.deviceSlot] : nullptr;
+      if (!io) continue;
+      if (pin.function == PIN_BUTTON) {
+        auto *button = new Supla::Control::Button(io, pin.pin, true, pin.flags & FLAG_INVERTED);
+        button->setButtonType(static_cast<Supla::Control::Button::ButtonType>(
+            (pin.flags & BUTTON_TYPE_MASK) >> BUTTON_TYPE_SHIFT));
+        button->setHoldTime(400);
+        button->setMulticlickTime(350);
+        button->dontUseOnLoadConfig();
+        auto cfg = Supla::Storage::ConfigInstance();
+        bool configHold = false;
+        if (pin.flags & BUTTON_CONFIG_FLAG) {
+          uint8_t hold = 0;
+          if (!button->isCentral()) {
+            if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
+              configHold = true;
+              button->setHoldTime(5000);
+              button->addAction(Supla::ENTER_CONFIG_MODE,
+                                &SuplaDevice, Supla::ON_HOLD, true);
+              button->repeatOnHoldEvery(0);
+            } else {
+              button->addAction(Supla::ENTER_CONFIG_MODE,
+                                &SuplaDevice, Supla::ON_CLICK_10, true);
+            }
+            button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
+                              &SuplaDevice, Supla::ON_CLICK_1, true);
+            button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
+                              &SuplaDevice, Supla::ON_LONG_CLICK_1, true);
           }
-          button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
-                            &SuplaDevice, Supla::ON_CLICK_1, true);
-          button->addAction(Supla::LEAVE_CONFIG_MODE_AND_RESET,
-                            &SuplaDevice, Supla::ON_LONG_CLICK_1, true);
         }
+        if (cfg) {
+          uint32_t timing = 0;
+          if (cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &timing))
+            button->setMulticlickTime(constrain(timing, 200u, 10000u), button->isBistable());
+          if (!configHold && cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
+            button->setHoldTime(constrain(timing, 200u, 10000u));
+        }
+        auto *trigger = new Supla::Control::ActionTrigger;
+        trigger->getChannel()->setChannelNumber(pin.suplaChannel);
+        trigger->attach(button);
+        const uint8_t buttonFunction =
+            decodeButtonFunction(pin.flags);
+        attachButtonToTargets(pin.group, buttonFunction,
+                              button, trigger);
+        if (expanderButtonCount < MAX_PINS)
+          expanderButtons[expanderButtonCount++] = {
+              pin.group, buttonFunction, button, trigger};
+      } else if (pin.function == PIN_BINARY_SENSOR) {
+        auto *sensor = new Supla::Sensor::Binary(io, pin.pin, true, pin.flags & FLAG_INVERTED);
+        sensor->getChannel()->setChannelNumber(pin.suplaChannel);
+        char caption[8];
+        snprintf(caption, sizeof(caption), "IN_%02u",
+                 static_cast<unsigned>(pin.suplaChannel) + 1u);
+        sensor->setInitialCaption(caption);
       }
-      if (cfg) {
-        uint32_t timing = 0;
-        if (cfg->getUInt32(Supla::ConfigTag::BtnMulticlickTag, &timing))
-          button->setMulticlickTime(constrain(timing, 200u, 10000u), button->isBistable());
-        if (!configHold && cfg->getUInt32(Supla::ConfigTag::BtnHoldTag, &timing))
-          button->setHoldTime(constrain(timing, 200u, 10000u));
-      }
-      auto *trigger = new Supla::Control::ActionTrigger;
-      trigger->getChannel()->setChannelNumber(pin.suplaChannel);
-      trigger->attach(button);
-      const uint8_t buttonFunction =
-          decodeButtonFunction(pin.flags);
-      attachButtonToTargets(pin.group, buttonFunction,
-                            button, trigger);
-      if (expanderButtonCount < MAX_PINS)
-        expanderButtons[expanderButtonCount++] = {
-            pin.group, buttonFunction, button, trigger};
-    } else if (pin.function == PIN_BINARY_SENSOR) {
-      auto *sensor = new Supla::Sensor::Binary(io, pin.pin, true, pin.flags & FLAG_INVERTED);
-      sensor->getChannel()->setChannelNumber(pin.suplaChannel);
     }
   }
 }
@@ -848,12 +884,9 @@ bool attachButtonToTargets(uint8_t group,
     }
   }
 #ifdef SUPLA_ROLLERSHUTTER
-  if (rollerByGroup[group] && function == BUTTON_FUNCTION_ROLLER_UP) {
-    rollerByGroup[group]->attach(button, true, true);
-    actionTrigger->setRelatedChannel(rollerByGroup[group]);
-    attached = true;
-  } else if (rollerByGroup[group] && function == BUTTON_FUNCTION_ROLLER_DOWN) {
-    rollerByGroup[group]->attach(button, false, true);
+  if (rollerByGroup[group] &&
+      (function == BUTTON_FUNCTION_ROLLER_UP || function == BUTTON_FUNCTION_ROLLER_DOWN)) {
+    attachRollerButton(rollerByGroup[group], button, function == BUTTON_FUNCTION_ROLLER_UP);
     actionTrigger->setRelatedChannel(rollerByGroup[group]);
     attached = true;
   }
@@ -1120,12 +1153,23 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       "var expanderForm=document.getElementById('expander-config');"
       "expanderForm.addEventListener('change',function(event){"
       "var target=event.target;"
-      "if(target.id==='expander-sort-group'){sortExpanderPins(target.checked);return;}"
-      "if(target.classList.contains('expander-local-sort')){sortExpanderDevice(target);return;}"
+      "if(target.id==='expander-sort-group'||target.classList.contains('expander-local-sort'))return;"
       "if(!target.name)return;"
       "if(target.name.startsWith('ep')&&target.name.endsWith('_f')){"
       "var row=target.closest('.expander-pin'),group=row&&row.querySelector('input[type=number]');"
-      "if(group){group.disabled=target.value==='0';if(group.disabled)group.value='';}}"
+      "if(group){group.disabled=target.value==='0';if(group.disabled)group.value='';}"
+#ifdef SUPLA_ROLLERSHUTTER
+      "var button=row&&row.querySelector('select[name^=xb][name$=\"_f\"]');"
+      "var role=target.options[target.selectedIndex].dataset.button;"
+      "if(button&&role!==undefined)button.value=role;"
+#endif
+      "}"
+#ifdef SUPLA_ROLLERSHUTTER
+      "if(target.name.startsWith('xb')&&target.name.endsWith('_f')){"
+      "var row=target.closest('.expander-pin'),functionSelect=row.querySelector('select[name^=ep][name$=\"_f\"]');"
+      "var option=functionSelect.querySelector('option[data-button=\"'+target.value+'\"]')||functionSelect.querySelector('option[data-button=\"0\"]');"
+      "if(option)functionSelect.value=option.value;}"
+#endif
       "if(!/_(f|g)$/.test(target.name))return;"
       "var globalSort=document.getElementById('expander-sort-group');"
       "if(globalSort.checked){sortExpanderPins(true);return;}"
@@ -1146,7 +1190,8 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
     Supla::sendFlash(sender, PSTR(" " S_SHOW_UNUSED));
   });
   sender->tag("label").body([&]() {
-    sender->voidTag("input").attr("type", "checkbox").attr("id", "expander-sort-group");
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "expander-sort-group")
+        .attr("onchange", "sortExpanderPins(this.checked)");
     Supla::sendFlash(sender, PSTR(" " S_SORT_BY_DEVICE_GROUP));
   });
   sender->tag("div").attr("id", "expander-sorted-pins").attr("class", "box")
@@ -1161,7 +1206,8 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
              deviceName(device->type), device->address);
     sender->tag("summary").attr("style", "cursor:pointer;font-weight:bold").body(label);
     sender->tag("label").body([&]() {
-      sender->voidTag("input").attr("type", "checkbox").attr("class", "expander-local-sort");
+      sender->voidTag("input").attr("type", "checkbox").attr("class", "expander-local-sort")
+          .attr("onchange", "sortExpanderDevice(this)");
       Supla::sendFlash(sender, PSTR(" " S_SORT_BY_DEVICE_GROUP));
     });
     const uint8_t count = device->type == DEVICE_PCF8574 ? 8 : 16;
@@ -1192,11 +1238,36 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       labeledFieldP(sender, key, PSTR(S_FUNCTION), [&]() {
         sender->selectInput(key, key, [&]() {
           sender->selectOption(PIN_NONE, functionName(PIN_NONE), !pinCfg);
+#ifdef SUPLA_ROLLERSHUTTER
+          const uint8_t buttonFunction = pinCfg && pinCfg->function == PIN_BUTTON ?
+              decodeButtonFunction(pinCfg->flags) : BUTTON_FUNCTION_LEGACY;
+#endif
           for (uint8_t f = PIN_RELAY; f <= PIN_HVAC; ++f) {
             const auto function = static_cast<PinFunction>(f);
-            if (isFunctionAllowed(device->type, function))
-              sender->selectOption(f, functionName(function),
-                                   pinCfg && pinCfg->function == f);
+            if (!isFunctionAllowed(device->type, function)) continue;
+            bool selected = pinCfg && pinCfg->function == f;
+#ifdef SUPLA_ROLLERSHUTTER
+            if (function == PIN_BUTTON &&
+                (buttonFunction == BUTTON_FUNCTION_ROLLER_UP || buttonFunction == BUTTON_FUNCTION_ROLLER_DOWN))
+              selected = false;
+#endif
+            auto option = sender->tag("option");
+            option.attr("value", f).attrIf("selected", selected);
+#ifdef SUPLA_ROLLERSHUTTER
+            if (function == PIN_BUTTON) option.attr("data-button", BUTTON_FUNCTION_LEGACY);
+#endif
+            option.body(functionName(function));
+            option.end();
+#ifdef SUPLA_ROLLERSHUTTER
+            if (function == PIN_ROLLER_SHUTTER_DOWN && isFunctionAllowed(device->type, PIN_BUTTON)) {
+              sender->tag("option").attr("value", "roller-up").attr("data-button", BUTTON_FUNCTION_ROLLER_UP)
+                  .attrIf("selected", pinCfg && pinCfg->function == PIN_BUTTON && buttonFunction == BUTTON_FUNCTION_ROLLER_UP)
+                  .body(flashText(sender, PSTR(S_FN_ROLLER_BUTTON_UP)));
+              sender->tag("option").attr("value", "roller-down").attr("data-button", BUTTON_FUNCTION_ROLLER_DOWN)
+                  .attrIf("selected", pinCfg && pinCfg->function == PIN_BUTTON && buttonFunction == BUTTON_FUNCTION_ROLLER_DOWN)
+                  .body(flashText(sender, PSTR(S_FN_ROLLER_BUTTON_DOWN)));
+            }
+#endif
           }
         });
       });
@@ -1328,7 +1399,15 @@ bool Parameter::handleResponse(const char *key, const char *value) {
   if (sscanf(key, "ep%u_%u_%c", &slot, &pin, &field) != 3 || slot >= MAX_DEVICES || pin >= 16) return false;
   if (!findDevice(slot)) return true;
   auto *cfg = findPin(slot, pin);
-  if (!cfg && field == 'f' && atoi(value) != PIN_NONE) {
+  auto function = static_cast<PinFunction>(atoi(value));
+#ifdef SUPLA_ROLLERSHUTTER
+  int buttonFunction = -1;
+  if (field == 'f' && (strcmp(value, "roller-up") == 0 || strcmp(value, "roller-down") == 0)) {
+    function = PIN_BUTTON;
+    buttonFunction = strcmp(value, "roller-up") == 0 ? BUTTON_FUNCTION_ROLLER_UP : BUTTON_FUNCTION_ROLLER_DOWN;
+  }
+#endif
+  if (!cfg && field == 'f' && function != PIN_NONE) {
     if (pinCount >= MAX_PINS || !reservePins(pinCount + 1)) {
       changed = true;
       invalid = true;
@@ -1339,7 +1418,12 @@ bool Parameter::handleResponse(const char *key, const char *value) {
   }
   if (!cfg) return true;
   if (field == 'f') {
-    const auto function = static_cast<PinFunction>(atoi(value));
+#ifdef SUPLA_ROLLERSHUTTER
+    if (function == PIN_BUTTON && buttonFunction < 0 && cfg->function == PIN_BUTTON &&
+        (decodeButtonFunction(cfg->flags) == BUTTON_FUNCTION_ROLLER_UP ||
+         decodeButtonFunction(cfg->flags) == BUTTON_FUNCTION_ROLLER_DOWN))
+      buttonFunction = BUTTON_FUNCTION_LEGACY;
+#endif
     if (function != cfg->function) {
       const bool groupedTransition = isRollerFunction(function) || isPwmFunction(function) ||
           isRollerFunction(cfg->function) || isPwmFunction(cfg->function);
@@ -1348,6 +1432,9 @@ bool Parameter::handleResponse(const char *key, const char *value) {
       cfg->flags &= ~CHANNEL_STARTUP_MASK;
       cfg->function = function;
     }
+#ifdef SUPLA_ROLLERSHUTTER
+    if (buttonFunction >= 0) cfg->flags = encodeButtonFunction(cfg->flags, buttonFunction);
+#endif
   }
   else if (field == 'g') {
     const int group = atoi(value);
@@ -1797,7 +1884,7 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
       return reader.fail(PSTR(S_EJ_CAPACITY));
     if (grouped(pin) && !pin.group)
       return reader.fail(PSTR(S_EJ_GROUP_ZERO));
-    const uint8_t groupChannel = channelForRelayGroup(pin);
+    const uint8_t groupChannel = channelForPinGroup(pin);
     if (groupChannel != 0xFF) {
       if (pin.suplaChannel != 0xFF && pin.suplaChannel != groupChannel)
         return reader.fail(PSTR(S_EJ_CH_CONFLICT));
