@@ -7,6 +7,9 @@
 #include "virtual_relays.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_CALCULATED_SENSORS
+#include "../sensor/calculated_sensors.h"
+#endif
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
@@ -281,6 +284,9 @@ uint8_t getReservedChannelSpan(ChannelType type) {
 }
 
 bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+#ifdef SUPLA_CALCULATED_SENSORS
+  if (CalculatedSensors::isChannelUsed(channelNumber)) return true;
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(channelNumber)) return true;
 #endif

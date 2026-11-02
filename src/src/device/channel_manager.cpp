@@ -16,6 +16,9 @@
 #include "../display/tft_ili9341.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_CALCULATED_SENSORS
+#include "../sensor/calculated_sensors.h"
+#endif
 #include "channel_manager_config.h"
 #include "device_utils.h"
 #include "storage.h"
@@ -101,6 +104,9 @@ class RelayStatusLed : public Supla::Device::StatusLed {
 void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t count) {
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::load();
+#endif
+#ifdef SUPLA_CALCULATED_SENSORS
+  CalculatedSensors::load();
 #endif
   (void)channels;
   for (uint8_t i = 0; i < count; i++) {

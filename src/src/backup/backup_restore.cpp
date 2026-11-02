@@ -293,6 +293,7 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/adcCfg1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/tftConfig") &&
+                    sendExistingArchiveFile(nativeServer, "/supla/calcSens1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&

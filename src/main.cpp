@@ -53,6 +53,9 @@
 #include "src/device/storage.h"
 #include "src/device/device_utils.h"
 #include "src/device/channel_manager.h"
+#ifdef SUPLA_CALCULATED_SENSORS
+#include "src/sensor/calculated_sensors.h"
+#endif
 #ifdef SUPLA_DISTANCE_SENSOR
 #include "src/sensor/distance_sensor_parameter.h"
 #endif
@@ -173,6 +176,9 @@ void setup() {
 
 #ifdef SUPLA_I2C_SENSOR_UI
   new Supla::Html::I2CSensorParameter;
+#endif
+#ifdef SUPLA_CALCULATED_SENSORS
+  new Supla::Html::CalculatedSensorsParameter;
 #endif
 #ifdef SUPLA_I2C
   static Supla::Html::I2cDiagnostics i2cDiagnostics;

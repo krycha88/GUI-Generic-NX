@@ -1204,6 +1204,23 @@ metadata grows by 5 B at maximum; runtime allocates one PCF8575 object per
 configured PCF8575. Wire1 buffers are allocated by the Arduino core when the
 second bus starts, only if a configured expander needs it.
 
+`SUPLA_CALCULATED_SENSORS` enables **Hardware → Thermal comfort**.
+Configure up to eight sets of temperature and humidity sources. Enable **Dew
+point**, **Heat index**, or both in each set; disable both to remove a set.
+Save before adding another set, and restart to apply changes. Each enabled
+calculation uses its own SUPLA temperature channel and is available in the
+TFT source selector.
+If either source is unavailable, the result is unavailable. The Magnus
+approximation uses Alduchov–Eskridge coefficients 17.625 and 243.04 °C over
+water; both air temperature and dew point are limited to −40…50 °C. The heat
+index follows the NWS algorithm, accepts 0–100% relative humidity and air
+temperatures from −40 to 50 °C, and does not account for wind or sunlight.
+Sources: [Alduchov and Eskridge (1996)](https://journals.ametsoc.org/view/journals/apme/35/4/1520-0450_1996_035_0601_imfaos_2_0_co_2.xml)
+and [NWS heat index equation](https://www.wpc.ncep.noaa.gov/html/heatindex_equation.shtml).
+One versioned blob stores only configured sets: 1 byte plus 4 bytes per set,
+up to 33 bytes. No blob is stored when all results are disabled. The
+`/supla/calcSens1` path is included in backups.
+
 `SUPLA_VIRTUAL_RELAY` (requires `SUPLA_RELAY`) enables **Virtual Relays** in
 **I/O Parameters**. Set **Number of virtual relays**, select each channel's
 **Startup state** (**OFF**, **ON**, **Restore**) and press the shared **Save**.

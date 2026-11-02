@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#ifndef SUPLA_DEVICE_TYPES_H
+#define SUPLA_DEVICE_TYPES_H
 #include <Arduino.h>
 
 #if defined(SUPLA_OLED) || defined(SUPLA_TFT_ILI9341)
@@ -33,7 +35,7 @@
 #endif
 
 #if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
-    defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_LM75) || defined(SUPLA_ZIGBEE)
+    defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_LM75) || defined(SUPLA_ZIGBEE) || defined(SUPLA_CALCULATED_SENSORS)
 #define SUPLA_THERMOMETER
 #endif
 
@@ -326,3 +328,5 @@ constexpr uint8_t EXPANDER_SENSOR_FIRST = 74;
 constexpr uint8_t EXPANDER_HVAC_FIRST = 120;
 constexpr uint8_t EXPANDER_PWM_FIRST = 124;
 #endif
+
+#endif  // SUPLA_DEVICE_TYPES_H

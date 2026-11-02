@@ -77,6 +77,13 @@ PARTITIONS:
     soc:
       only: [esp32c6]
 BASIC:
+  SUPLA_CALCULATED_SENSORS:
+    name: Punkt rosy i indeks cieplny
+    desc: Oblicza wartości z istniejących kanałów temperatury i wilgotności; każdy włączony wynik tworzy kanał temperatury SUPLA.
+    defOn: false
+    en:
+      name: Dew point and heat index
+      desc: Calculates values from existing temperature and humidity channels; each enabled result creates a SUPLA temperature channel.
   SUPLA_HTTP_UPDATE:
     name: Aktualizacja przez HTTP
     desc: Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.

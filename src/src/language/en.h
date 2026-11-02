@@ -134,6 +134,36 @@
 #ifndef S_I2C_SENSORS
 #define S_I2C_SENSORS "I2C Sensors"
 #endif
+#ifndef S_CALC_TITLE
+#define S_CALC_TITLE "Thermal comfort"
+#endif
+#ifndef S_CALC_MENU
+#define S_CALC_MENU "Dew point and heat"
+#endif
+#ifndef S_CALC_SET
+#define S_CALC_SET "Set"
+#endif
+#ifndef S_CALC_DESCRIPTION
+#define S_CALC_DESCRIPTION "Calculations use existing sensors and require no additional hardware. Sending to SUPLA creates additional channels."
+#endif
+#ifndef S_CALC_TEMPERATURE
+#define S_CALC_TEMPERATURE "Temperature source"
+#endif
+#ifndef S_CALC_HUMIDITY
+#define S_CALC_HUMIDITY "Humidity source"
+#endif
+#ifndef S_CALC_DEW
+#define S_CALC_DEW "Dew point"
+#endif
+#ifndef S_CALC_HEAT
+#define S_CALC_HEAT "Heat index"
+#endif
+#ifndef S_CALC_ERROR
+#define S_CALC_ERROR "Invalid settings or no free channel."
+#endif
+#ifndef S_CALC_SAVED
+#define S_CALC_SAVED "Calculated values saved."
+#endif
 #ifndef S_ULTRASONIC
 #define S_ULTRASONIC "Ultrasonic"
 #endif
