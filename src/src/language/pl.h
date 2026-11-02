@@ -743,6 +743,7 @@
 #define S_TOUCH                         "Dotyk"
 #define S_ENABLE_TOUCH                  "Włącz dotyk"
 #define S_TOUCH_SWIPE                   "Nawigacja gestami"
+#define S_TOUCH_INVERTED                "Obróć dotyk o 180 stopni"
 #define S_TFT_WIRING                  "ILI9341 + XPT2046 (ESP32): TFT i dotyk współdzielą SCK oraz MOSI. TFT: zasilanie 3,3 V, GND, SCK, MOSI, TFT CS, DC, RESET i opcjonalnie LED/BL. Dotyk: wspólne SCK/MOSI, SPI MISO, osobny Touch CS oraz opcjonalny Touch IRQ. Przypisz sygnały w GPIO Parameters; Touch CS i TFT CS to różne piny."
 #define S_TOUCH_DIAGNOSTICS             "Diagnostyka dotyku"
 #define S_TOUCH_DIAGNOSTICS_HINT        "Dotknij ekranu i odśwież odczyty. Porównaj surowe współrzędne, pozycję ekranową i wykonaną akcję."

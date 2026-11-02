@@ -366,6 +366,10 @@ environments declare Adafruit ILI9341 1.6.2 (with Adafruit GFX and BusIO).
 XPT2046 touch is included under `SUPLA_TFT_ILI9341`, disabled at runtime by
 default, and needs no extra touch library or compile-time flag. When disabling TFT in
 these environments, remove its flag and its ILI9341 dependency together.
+If both touch axes are reversed, enable **Rotate touch by 180 degrees** in
+the TFT touch settings, save and restart. Leave it disabled for panels that
+already work correctly. The option uses a spare bit in the existing `tftConfig`
+blob and does not add storage keys or increase its size.
 
 In **GPIO Parameters**, assign **SPI MOSI**, **SPI SCK**, **TFT CS**, **TFT DC**,
 **TFT RST** and optionally **TFT BL** to unused output pins. Leave BL unassigned

@@ -2116,6 +2116,9 @@
 #ifndef S_ENABLE_TOUCH
 #define S_ENABLE_TOUCH "Enable touch"
 #endif
+#ifndef S_TOUCH_INVERTED
+#define S_TOUCH_INVERTED "Rotate touch by 180 degrees"
+#endif
 #ifndef S_TOUCH_SWIPE
 #define S_TOUCH_SWIPE "Swipe navigation"
 #define S_TFT_WIRING                  "ILI9341 + XPT2046 (ESP32): the display and touch controller share SCK and MOSI. TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET and optional LED/BL. Touch: shared SCK/MOSI, SPI MISO, separate Touch CS and optional Touch IRQ. Assign signals in GPIO Parameters; Touch CS and TFT CS are different pins."
