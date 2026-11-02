@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.11.02.2
+
+<!-- codex-changelog: 2f7d94988c60943e098708c2b6c28b351e0fc1f8..9385c730de27efd20d3b51fa91a569f24f30c672 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.02.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania, builder.yaml, zmiany dokumentacji jako osobne punkty oraz lokalne włączenie SUPLA_OUTPUT_PROTECTION i SUPLA_OUTPUT_CONDITIONS. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obliczanie punktu rosy i indeksu cieplnego na podstawie istniejących kanałów temperatury i wilgotności (`SUPLA_CALCULATED_SENSORS`). Można skonfigurować do ośmiu zestawów, z osobnym wyborem obu obliczeń. Wyniki otrzymują własne kanały temperatury SUPLA, dostępne również jako źródła na TFT; niedostępność źródła oznacza niedostępny wynik. Konfiguracja jest uwzględniana w kopii zapasowej.
+- Dodano opcję obrotu dotyku TFT o 180° dla paneli z odwróconymi obiema osiami (`SUPLA_TFT_ILI9341`, ESP32). Domyślne mapowanie pozostaje bez zmian, a diagnostyka pokazuje kalibrację używaną przez urządzenie.
+
+### Poprawki
+
+- Naprawiono przełączanie przekaźników wirtualnych przez dotknięcie kafelka TFT (`SUPLA_TFT_ILI9341`, `SUPLA_VIRTUAL_RELAY`, ESP32). Zachowano anulowanie kliknięcia przy przesunięciu palca.
+
 ## NX26.11.02.1
 
 <!-- codex-changelog: 4e60d4eede6b9616da55e2c8beb8c56d287725f3..2f7d94988c60943e098708c2b6c28b351e0fc1f8 -->
