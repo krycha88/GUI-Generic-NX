@@ -680,15 +680,15 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
     display->setColor(active ? BLACK : WHITE);
     uint16_t label = number;
 #ifdef SUPLA_IO_EXPANDER
-    if (!inputs) {
-      for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
-        const auto pin = Supla::IoExpander::getPinConfig(i);
-        if (!pin) break;
-        if (pin->function == Supla::IoExpander::PIN_RELAY &&
-            pin->suplaChannel == channel->getChannelNumber() && pin->group) {
-          label = pin->group;
-          break;
-        }
+    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+      const auto pin = Supla::IoExpander::getPinConfig(i);
+      if (!pin) break;
+      if ((inputs ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
+                     pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
+                  : pin->function == Supla::IoExpander::PIN_RELAY) &&
+          pin->suplaChannel == channel->getChannelNumber() && pin->group) {
+        label = pin->group;
+        break;
       }
     }
 #endif
