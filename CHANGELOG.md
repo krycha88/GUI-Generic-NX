@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.02.1
+
+<!-- codex-changelog: 4e60d4eede6b9616da55e2c8beb8c56d287725f3..2f7d94988c60943e098708c2b6c28b351e0fc1f8 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.02.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicy kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na siatce kanałów OLED etykiety przycisków i wejść binarnych ekspanderów uwzględniają przypisany numer grupy, tak jak etykiety przekaźników (`SUPLA_IO_EXPANDER`).
+
 ## NX26.11.01.1
 
 <!-- codex-changelog: d0d987356fdba39888542b9663772f476154eb91..4e60d4eede6b9616da55e2c8beb8c56d287725f3 -->
