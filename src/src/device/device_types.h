@@ -6,6 +6,10 @@
 #define SUPLA_DEVICE_TYPES_H
 #include <Arduino.h>
 
+#ifdef ARDUINO_ARCH_ESP32
+#define SUPLA_WS2812_STATUS_LED
+#endif
+
 #if defined(SUPLA_OLED) || defined(SUPLA_TFT_ILI9341)
 #define SUPLA_DISPLAY
 #endif
@@ -176,6 +180,9 @@ enum ChannelType : uint8_t
 #endif
   CHANNEL_ADE7953_IRQ = 59,
   CHANNEL_ADE7953_RST,
+#ifdef SUPLA_WS2812_STATUS_LED
+  CHANNEL_STATUS_LED_WS2812 = 61,
+#endif
 };
 
 #ifdef SUPLA_THERMOCOUPLE

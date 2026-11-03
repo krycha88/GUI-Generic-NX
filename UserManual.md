@@ -8,6 +8,19 @@ See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
 release requirements and outstanding provenance questions.
 
+## WS2812 status LED (ESP32)
+
+Support is enabled by default on ESP32. Assign **Status LED WS2812** to the LED's
+data GPIO in **GPIO Functions**. Save and restart using the shared restart
+notice. ESP32-C6-DevKitC-1 uses GPIO8; other ESP32 boards can use their
+LED's data GPIO. This option requires the Arduino ESP32 core provided by
+the project's ESP32 environments and is unavailable on ESP8266.
+
+The LED blinks green at low brightness using the standard SUPLA `StatusLed`
+sequences and status LED settings. It controls one WS2812 pixel through
+Arduino's `rgbLedWrite()`, without an additional library or configuration
+keys. The GPIO assignment uses the existing `ChannelConfig` storage.
+
 ## SHT4x temperature and humidity
 
 Enable `-D SUPLA_SHT4X` for one SHT40, SHT41 or SHT45 at `0x44` or
