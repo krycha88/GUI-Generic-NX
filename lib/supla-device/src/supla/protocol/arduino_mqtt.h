@@ -1,12 +1,10 @@
-// SPDX-FileCopyrightText: 2026 Goral64
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: Goral64
+// SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifndef SRC_NETWORK_ARDUINO_MQTT_H_
-#define SRC_NETWORK_ARDUINO_MQTT_H_
+#ifndef SRC_SUPLA_PROTOCOL_ARDUINO_MQTT_H_
+#define SRC_SUPLA_PROTOCOL_ARDUINO_MQTT_H_
 
-#include "../device/device_types.h"
-
-#if defined(SUPLA_MQTT) && defined(ARDUINO_ARCH_ESP8266)
+#ifdef ARDUINO_ARCH_ESP8266
 #include <supla/protocol/mqtt.h>
 
 namespace Supla {
@@ -79,5 +77,5 @@ class ArduinoMqtt : public Mqtt {
 }  // namespace Protocol
 }  // namespace Supla
 
-#endif  // SUPLA_MQTT && ARDUINO_ARCH_ESP8266
-#endif  // SRC_NETWORK_ARDUINO_MQTT_H_
+#endif  // ARDUINO_ARCH_ESP8266
+#endif  // SRC_SUPLA_PROTOCOL_ARDUINO_MQTT_H_
