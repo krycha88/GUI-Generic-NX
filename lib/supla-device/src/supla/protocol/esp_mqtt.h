@@ -1,12 +1,19 @@
 // SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifndef SRC_NETWORK_MQTT_TRANSPORT_H_
-#define SRC_NETWORK_MQTT_TRANSPORT_H_
+#ifndef SRC_SUPLA_PROTOCOL_ESP_MQTT_H_
+#define SRC_SUPLA_PROTOCOL_ESP_MQTT_H_
 
-#include "../device/device_types.h"
+#if defined(ARDUINO_ARCH_ESP32) && __has_include(<esp_arduino_version.h>)
+#include <esp_arduino_version.h>
+#endif
 
-#if defined(SUPLA_MQTT) && defined(ARDUINO_ARCH_ESP32)
+// Arduino ESP32 core 2.x (ESP-IDF 4.4) has a different esp-mqtt config API
+#if defined(SUPLA_DEVICE_ESP32) ||                                \
+    (defined(ARDUINO_ARCH_ESP32) && defined(ESP_ARDUINO_VERSION_MAJOR) && \
+     ESP_ARDUINO_VERSION_MAJOR >= 3)
+#define SUPLA_ESP_MQTT_AVAILABLE
+
 #include <mqtt_client.h>
 #include <supla/protocol/mqtt.h>
 
@@ -53,5 +60,6 @@ class EspMqtt : public Mqtt {
 }  // namespace Protocol
 }  // namespace Supla
 
-#endif  // SUPLA_MQTT && ARDUINO_ARCH_ESP32
-#endif  // SRC_NETWORK_MQTT_TRANSPORT_H_
+#endif  // SUPLA_ESP_MQTT_AVAILABLE
+
+#endif  // SRC_SUPLA_PROTOCOL_ESP_MQTT_H_

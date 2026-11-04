@@ -1,9 +1,9 @@
-// SPDX-FileCopyrightText: 2026 Goral64
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: Goral64
+// SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "arduino_mqtt.h"
 
-#if defined(SUPLA_MQTT) && defined(ARDUINO_ARCH_ESP8266)
+#ifdef ARDUINO_ARCH_ESP8266
 #include <Arduino.h>
 #include <string.h>
 
@@ -554,4 +554,4 @@ void Supla::Protocol::ArduinoMqtt::unsubscribeImp(const char *topic) {
   }
 }
 
-#endif  // SUPLA_MQTT && ARDUINO_ARCH_ESP8266
+#endif  // ARDUINO_ARCH_ESP8266

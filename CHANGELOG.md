@@ -25,6 +25,61 @@
 
 - GPIO Parameters: opcjonalne sortowanie pinów według grupy urządzenia.
 - GPIO Parameters: przy pinie przycisku jest odnośnik do jego ustawień w Button Parameters.
+
+## SPLAN26.10.24.1
+
+<!-- codex-changelog: f1a16abfb5a27a4cba26fd9f046deabba3b9b51a..ca4397842d21820c3bc86e3e890318b27181d436 -->
+<!-- Wydanie gałęzi suplan. Zakres od scalenia NX26.10.23.5 (f1a16ab) do HEAD suplan (ca43978) plus lokalne podbicie BUILD_VERSION. Obejmuje nieopisaną wcześniej wersję SPLAN26.10.23.1 (biblioteka supla-device z gałęzi suplan, flaga SUPLA_SUPLAN, strona /suplan), zmianę TFT z main (5e7fa42) oraz PR #58 i #59. Pominięto builder.yaml i kod biblioteki w lib/; łatki w patches/ są częścią aktualizacji biblioteki. SupLAN sprawdzony na ESP32 i ESP8266 (wersja odchudzona) z serwerem suplan-cloud.supla.org; zmiany TFT nietestowane. -->
+
+### Nowe funkcje
+
+- SupLAN (`SUPLA_SUPLAN`, wersja testowa): bezpośrednia komunikacja urządzeń SUPLA w sieci lokalnej, bez serwera i internetu. Wymaga serwera testowego SupLAN (`suplan-cloud.supla.org`), protokołu 29 i połączenia TLS. Na ESP8266 brakuje pamięci przy wielu funkcjach; działa bez HVAC, rolet, ADC, MQTT, Improv i ekspanderów I/O.
+- SupLAN: strona „SupLAN” w menu Integracje z powiązaniami do kanałów innych urządzeń (do 4 na ESP8266, do 8 na ESP32): zdalna temperatura włącza i wyłącza lokalny przekaźnik według progów, kliknięcie zdalnego przycisku przełącza lokalny przekaźnik, lokalny przekaźnik steruje zdalnym. Przy powiązaniu widać status dostępu i odczytaną temperaturę. Powiązania trafiają do kopii zapasowej konfiguracji.
+- SupLAN: pod opisem strony jest przycisk „Restartuj teraz”.
+- TFT ILI9341: nowy układ strony „Lista - 8 wierszy”, w którym na jednej stronie mieszają się pomiary, stany przekaźników i wejść binarnych, zegary i skrócony odczyt termostatu.
+
+### Poprawki
+
+- SupLAN: lokalny przekaźnik powiązany ze zdalnym co 3 s porównuje z nim stan i ponawia komendę przy różnicy. Komenda wysłana, gdy drugie urządzenie się restartowało, nie gubi się już do następnej zmiany. Zdalny przekaźnik przełączony inną drogą wraca do stanu lokalnego.
+- TFT ILI9341: większe nazwy i lepsze dopasowanie kafelków w układzie 2x2. Przyciski termostatu zmieniają nastawę co 0,1 °C, a tryb jest opisany jako „Auto” albo „Ręczny”.
+
+## NX26.11.04.1
+
+<!-- codex-changelog: 9385c730de27efd20d3b51fa91a569f24f30c672..a147c94b09fe8f0b7d17aaa6f2c5c173bc0ba34b -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD na main oraz lokalne podbicie BUILD_VERSION do NX26.11.04.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania, zmiany dokumentacji jako osobne punkty oraz techniczne zmiany zestawu flag kompilacji. Wewnętrzne zmiany biblioteki supla-device pominięto zgodnie z procedurą. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano diodę statusową WS2812 na ESP32, dostępną jako funkcja GPIO (`SUPLA_WS2812_STATUS_LED`, włączona domyślnie na ESP32). Jeden piksel świeci na zielono z niską jasnością i korzysta ze standardowych sekwencji oraz ustawień diody statusowej SUPLA.
+
+### Poprawki
+
+- Pozycje przycisków, wejść binarnych i przekaźników ekspanderów w siatce OLED odpowiadają przypisanym numerom grup. Liczba stron uwzględnia również przerwy w numeracji grup (`SUPLA_OLED`, `SUPLA_IO_EXPANDER`).
+- Ujednolicono przypinanie przycisków góra/dół rolet jako przycisków wewnętrznych biblioteki SUPLA (`SUPLA_ROLLERSHUTTER`). Usunięto osobne akcje naciśnięcia i zwolnienia dla ustawienia ruchu podczas trzymania przycisku.
+
+## NX26.11.02.2
+
+<!-- codex-changelog: 2f7d94988c60943e098708c2b6c28b351e0fc1f8..9385c730de27efd20d3b51fa91a569f24f30c672 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.02.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania, builder.yaml, zmiany dokumentacji jako osobne punkty oraz lokalne włączenie SUPLA_OUTPUT_PROTECTION i SUPLA_OUTPUT_CONDITIONS. Opis oparto na różnicach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obliczanie punktu rosy i indeksu cieplnego na podstawie istniejących kanałów temperatury i wilgotności (`SUPLA_CALCULATED_SENSORS`). Można skonfigurować do ośmiu zestawów, z osobnym wyborem obu obliczeń. Wyniki otrzymują własne kanały temperatury SUPLA, dostępne również jako źródła na TFT; niedostępność źródła oznacza niedostępny wynik. Konfiguracja jest uwzględniana w kopii zapasowej.
+- Dodano opcję obrotu dotyku TFT o 180° dla paneli z odwróconymi obiema osiami (`SUPLA_TFT_ILI9341`, ESP32). Domyślne mapowanie pozostaje bez zmian, a diagnostyka pokazuje kalibrację używaną przez urządzenie.
+
+### Poprawki
+
+- Naprawiono przełączanie przekaźników wirtualnych przez dotknięcie kafelka TFT (`SUPLA_TFT_ILI9341`, `SUPLA_VIRTUAL_RELAY`, ESP32). Zachowano anulowanie kliknięcia przy przesunięciu palca.
+
+## NX26.11.02.1
+
+<!-- codex-changelog: 4e60d4eede6b9616da55e2c8beb8c56d287725f3..2f7d94988c60943e098708c2b6c28b351e0fc1f8 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.02.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicy kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na siatce kanałów OLED etykiety przycisków i wejść binarnych ekspanderów uwzględniają przypisany numer grupy, tak jak etykiety przekaźników (`SUPLA_IO_EXPANDER`).
+
 ## NX26.11.01.1
 
 <!-- codex-changelog: d0d987356fdba39888542b9663772f476154eb91..4e60d4eede6b9616da55e2c8beb8c56d287725f3 -->
@@ -189,23 +244,6 @@
 ### Konfiguracja
 
 - Piny SPI MISO, Touch CS i opcjonalny Touch IRQ można przypisać w GPIO Parameters. Konfiguracja dotyku i gestów jest dostępna w ustawieniach TFT; funkcja działa pod istniejącą flagą `SUPLA_TFT_ILI9341`.
-
-## SPLAN26.10.24.1
-
-<!-- codex-changelog: f1a16abfb5a27a4cba26fd9f046deabba3b9b51a..ca4397842d21820c3bc86e3e890318b27181d436 -->
-<!-- Wydanie gałęzi suplan. Zakres od scalenia NX26.10.23.5 (f1a16ab) do HEAD suplan (ca43978) plus lokalne podbicie BUILD_VERSION. Obejmuje nieopisaną wcześniej wersję SPLAN26.10.23.1 (biblioteka supla-device z gałęzi suplan, flaga SUPLA_SUPLAN, strona /suplan), zmianę TFT z main (5e7fa42) oraz PR #58 i #59. Pominięto builder.yaml i kod biblioteki w lib/; łatki w patches/ są częścią aktualizacji biblioteki. SupLAN sprawdzony na ESP32 i ESP8266 (wersja odchudzona) z serwerem suplan-cloud.supla.org; zmiany TFT nietestowane. -->
-
-### Nowe funkcje
-
-- SupLAN (`SUPLA_SUPLAN`, wersja testowa): bezpośrednia komunikacja urządzeń SUPLA w sieci lokalnej, bez serwera i internetu. Wymaga serwera testowego SupLAN (`suplan-cloud.supla.org`), protokołu 29 i połączenia TLS. Na ESP8266 brakuje pamięci przy wielu funkcjach; działa bez HVAC, rolet, ADC, MQTT, Improv i ekspanderów I/O.
-- SupLAN: strona „SupLAN” w menu Integracje z powiązaniami do kanałów innych urządzeń (do 4 na ESP8266, do 8 na ESP32): zdalna temperatura włącza i wyłącza lokalny przekaźnik według progów, kliknięcie zdalnego przycisku przełącza lokalny przekaźnik, lokalny przekaźnik steruje zdalnym. Przy powiązaniu widać status dostępu i odczytaną temperaturę. Powiązania trafiają do kopii zapasowej konfiguracji.
-- SupLAN: pod opisem strony jest przycisk „Restartuj teraz”.
-- TFT ILI9341: nowy układ strony „Lista - 8 wierszy”, w którym na jednej stronie mieszają się pomiary, stany przekaźników i wejść binarnych, zegary i skrócony odczyt termostatu.
-
-### Poprawki
-
-- SupLAN: lokalny przekaźnik powiązany ze zdalnym co 3 s porównuje z nim stan i ponawia komendę przy różnicy. Komenda wysłana, gdy drugie urządzenie się restartowało, nie gubi się już do następnej zmiany. Zdalny przekaźnik przełączony inną drogą wraca do stanu lokalnego.
-- TFT ILI9341: większe nazwy i lepsze dopasowanie kafelków w układzie 2x2. Przyciski termostatu zmieniają nastawę co 0,1 °C, a tryb jest opisany jako „Auto” albo „Ręczny”.
 
 ## NX26.10.23.5
 

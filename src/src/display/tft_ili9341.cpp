@@ -9,6 +9,7 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/channel_manager.h"
+#include "../device/virtual_relays.h"
 #include "../html/device_parameter.h"
 #include "../html/web_message.h"
 #include <supla/control/button.h>
@@ -133,11 +134,20 @@ struct __attribute__((packed)) TftConfigBlob {
 };
 static_assert(sizeof(TftConfigBlob) == 2, "Unexpected TFT configuration size");
 TftConfigBlob tftConfig;
-constexpr uint8_t kRotationReserved = 0x60;
+constexpr uint8_t kRotationReserved = 0x40;
 constexpr uint8_t kTouchEnabled = 0x08;
 constexpr uint8_t kTouchSwipeDisabled = 0x10;
+constexpr uint8_t kTouchInverted = 0x20;
 bool touchEnabled() { return tftConfig.rotation & kTouchEnabled; }
 bool touchSwipeEnabled() { return !(tftConfig.rotation & kTouchSwipeDisabled); }
+TftTouch::Calibration configuredTouchCalibration() {
+  TftTouch::Calibration calibration;
+  if (tftConfig.rotation & kTouchInverted) {
+    calibration.reverseX = true;
+    calibration.reverseY = false;
+  }
+  return calibration;
+}
 uint8_t screenOrder[TFT_MAX_FRAMES + 2] = {};
 uint8_t screenOrderCount = 0;
 uint8_t screenOrderRevision = 0;
@@ -538,6 +548,8 @@ void TftIli9341::preparePage() {
 
 void TftIli9341::onInit() {
   activeTft = this;
+  touchCalibration = configuredTouchCalibration();
+  touchTracker = TftTouch::Tracker(touchCalibration);
   tilesPerPage = configuredTiles();
   clockMode = configuredClock();
   clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() ? 24 : 0;
@@ -2687,9 +2699,15 @@ bool TftIli9341::handleTouchTap(const TouchEvent& event) {
   if (screen.kind == DisplayKind::Relay) {
     if (touchRelayMoved) return false;
     const auto relay = cm.relays.find(screen.channel->getChannelNumber());
-    if (relay == cm.relays.end() || !relay->second.ptr) return false;
+    auto *target = relay != cm.relays.end() ? relay->second.ptr : nullptr;
+#ifdef SUPLA_VIRTUAL_RELAY
+    if (!target && VirtualRelays::isChannelUsed(screen.channel->getChannelNumber()))
+      target = static_cast<Supla::Control::Relay *>(
+          Supla::Element::getElementByChannelNumber(screen.channel->getChannelNumber()));
+#endif
+    if (!target) return false;
     touchLastAction = "RELAY: TOGGLE";
-    relay->second.ptr->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
+    target->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
     return true;
   }
 #endif
@@ -2801,7 +2819,7 @@ void TftIli9341::pollTouch() {
     touchRotation = tft->getRotation();
     touchWidth = tft->width();
     touchHeight = tft->height();
-    touchPosition = TftTouch::mapPoint(raw, touchRotation, touchWidth, touchHeight);
+    touchPosition = TftTouch::mapPoint(raw, touchRotation, touchWidth, touchHeight, touchCalibration);
 #ifdef SUPLA_RELAY
     if (startRelayTouch) {
       touchRelayStart = touchPosition;
@@ -3115,7 +3133,7 @@ void TftIli9341::sendTouchDiagnostics(Supla::WebSender* sender) {
     snprintf(value, sizeof(value), "%lu ms", static_cast<unsigned long>(millis() - display->touchSampleAt));
   else strlcpy(value, "--", sizeof(value));
   field("tft_touch_diag_age", S_TOUCH_DIAGNOSTICS_AGE);
-  const TftTouch::Calibration calibration;
+  const auto calibration = display ? display->touchCalibration : configuredTouchCalibration();
   snprintf(value, sizeof(value), "X=%u..%u, Y=%u..%u; swapXY=%u, reverseX=%u, reverseY=%u",
            unsigned(calibration.minX), unsigned(calibration.maxX), unsigned(calibration.minY), unsigned(calibration.maxY),
            unsigned(calibration.swapXY), unsigned(calibration.reverseX), unsigned(calibration.reverseY));
@@ -3205,6 +3223,12 @@ void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto touch = sender->tag("fieldset");
   touch.attr("id", "tft_touch_settings").attr("style", "border:0;padding:0;margin:0").close();
   sender->tag("p").body(S_TFT_WIRING);
+  labeledFieldP(sender, "tft_touch_inverted", PSTR(S_TOUCH_INVERTED), [&]() {
+    sender->selectInput("tft_touch_inverted", "tft_touch_inverted", [&]() {
+      selectOptionP(sender, 0, PSTR(S_NO), !(tftConfig.rotation & kTouchInverted));
+      selectOptionP(sender, 1, PSTR(S_YES), tftConfig.rotation & kTouchInverted);
+    });
+  });
   labeledFieldP(sender, "tft_touch_swipe_enabled", PSTR(S_TOUCH_SWIPE), [&]() {
     sender->checkboxInput(nullptr, "tft_touch_swipe_enabled", touchSwipeEnabled());
   });
@@ -3393,7 +3417,8 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
   const bool touchIrqPin = strcmp(key, "tft_touch_irq") == 0;
   const bool touchEnable = strcmp(key, "tft_touch") == 0;
   const bool touchSwipe = strcmp(key, "tft_touch_swipe") == 0;
-  if (touchCs || touchIrqPin || touchEnable || touchSwipe) {
+  const bool touchInverted = strcmp(key, "tft_touch_inverted") == 0;
+  if (touchCs || touchIrqPin || touchEnable || touchSwipe || touchInverted) {
     if (oledConfig.type != TFT_ILI9341_2_8) return false;
     char* end = nullptr;
     const long number = strtol(value, &end, 10);
@@ -3413,6 +3438,8 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     const uint8_t previous = tftConfig.rotation;
     if (touchEnable)
       tftConfig.rotation = (tftConfig.rotation & ~kTouchEnabled) | (number ? kTouchEnabled : 0);
+    else if (touchInverted)
+      tftConfig.rotation = (tftConfig.rotation & ~kTouchInverted) | (number ? kTouchInverted : 0);
     else
       tftConfig.rotation = (tftConfig.rotation & ~kTouchSwipeDisabled) | (number ? 0 : kTouchSwipeDisabled);
     if (previous == tftConfig.rotation) return true;
@@ -3420,7 +3447,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
       tftConfig.rotation = previous;
       return false;
     }
-    if (touchEnable) WebMessage::requireRestart();
+    if (touchEnable || touchInverted) WebMessage::requireRestart();
     return true;
   }
   if (strcmp(key, "tft_pages") == 0) {

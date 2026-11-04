@@ -7,6 +7,9 @@
 #include "virtual_relays.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_CALCULATED_SENSORS
+#include "../sensor/calculated_sensors.h"
+#endif
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
@@ -43,6 +46,9 @@ static const char gpioFunctionsText3[] PROGMEM = S_FN_BUTTON;
 static const char gpioFunctionsText36[] PROGMEM = S_FN_BUTTON_LADDER;
 static const char gpioFunctionsText7[] PROGMEM = "LED";
 static const char gpioFunctionsText39[] PROGMEM = S_FN_STATUS_LED;
+#ifdef SUPLA_WS2812_STATUS_LED
+static const char gpioStatusLedWs2812[] PROGMEM = S_FN_STATUS_LED " WS2812";
+#endif
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
 static const char gpioFunctionsText11[] PROGMEM = S_FN_HVAC_OUTPUT;
@@ -159,6 +165,9 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_NONE, true, false},
     {gpioFunctionsText39, CHANNEL_STATUS_LED, BASE_NONE, false, false},
     {gpioFunctionsText39, CHANNEL_STATUS_LED_INVERTED, BASE_NONE, false, false},
+#ifdef SUPLA_WS2812_STATUS_LED
+    {gpioStatusLedWs2812, CHANNEL_STATUS_LED_WS2812, BASE_NONE, false, false},
+#endif
 
 #ifdef SUPLA_DS18B20
     {gpioFunctionsText9, CHANNEL_DS18X20, BASE_TEMP, false, false},
@@ -281,6 +290,9 @@ uint8_t getReservedChannelSpan(ChannelType type) {
 }
 
 bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+#ifdef SUPLA_CALCULATED_SENSORS
+  if (CalculatedSensors::isChannelUsed(channelNumber)) return true;
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(channelNumber)) return true;
 #endif

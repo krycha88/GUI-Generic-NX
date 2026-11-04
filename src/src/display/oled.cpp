@@ -664,9 +664,22 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
   for (auto element = Supla::Element::begin(); element; element = element->next()) {
     auto channel = element->getChannel();
     if (!channel || !gridChannel(channel, inputs)) continue;
-    const uint16_t number = ++index;
-    if (number <= frame.gridOffset || number > frame.gridOffset + capacity) continue;
-    const uint8_t cell = number - frame.gridOffset - 1;
+    uint16_t label = ++index;
+#ifdef SUPLA_IO_EXPANDER
+    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+      const auto pin = Supla::IoExpander::getPinConfig(i);
+      if (!pin) break;
+      if ((inputs ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
+                     pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
+                  : pin->function == Supla::IoExpander::PIN_RELAY) &&
+          pin->suplaChannel == channel->getChannelNumber() && pin->group) {
+        label = pin->group;
+        break;
+      }
+    }
+#endif
+    if (label <= frame.gridOffset || label > frame.gridOffset + capacity) continue;
+    const uint8_t cell = label - frame.gridOffset - 1;
     bool active = channel->getValueBool();
     if (inputs && channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER) {
       const auto buttonState = DisplayCommon::buttonForChannel(channel->getChannelNumber())->getLastState();
@@ -678,20 +691,6 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
     if (active) display->fillRect(left, top, cellWidth - 1, cellHeight - 1);
     else display->drawRect(left, top, cellWidth - 1, cellHeight - 1);
     display->setColor(active ? BLACK : WHITE);
-    uint16_t label = number;
-#ifdef SUPLA_IO_EXPANDER
-    if (!inputs) {
-      for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
-        const auto pin = Supla::IoExpander::getPinConfig(i);
-        if (!pin) break;
-        if (pin->function == Supla::IoExpander::PIN_RELAY &&
-            pin->suplaChannel == channel->getChannelNumber() && pin->group) {
-          label = pin->group;
-          break;
-        }
-      }
-    }
-#endif
     snprintf(text, sizeof(text), "%u", label);
     display->drawString(left + 1, top - 1, text);
   }
@@ -714,6 +713,16 @@ void SuplaOled::collectFrames() {
         auto channel = element->getChannel();
         if (channel && gridChannel(channel, type == 2)) ++count;
       }
+#ifdef SUPLA_IO_EXPANDER
+      for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+        const auto pin = Supla::IoExpander::getPinConfig(i);
+        if (!pin) break;
+        if ((type == 2 ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
+                         pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
+                      : pin->function == Supla::IoExpander::PIN_RELAY) && pin->group > count)
+          count = pin->group;
+      }
+#endif
       for (uint16_t offset = 0; offset < count && frameCount < OLED_MAX_FRAMES; offset += capacity) {
         oled[frameCount].gridType = type;
         oled[frameCount].gridOffset = offset;
