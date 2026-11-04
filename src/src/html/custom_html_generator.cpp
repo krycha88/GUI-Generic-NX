@@ -81,6 +81,9 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_I2C_SENSOR_UI
   sendMenuLink(sender, "/i2c-sensors", PSTR(S_I2C_SENSORS));
 #endif
+#ifdef SUPLA_CALCULATED_SENSORS
+  sendMenuLink(sender, "/calculated-sensors", PSTR(S_CALC_MENU));
+#endif
 #ifdef SUPLA_ULTRASONIC
   sendMenuLink(sender, "/ultrasonic", PSTR(S_ULTRASONIC));
 #endif

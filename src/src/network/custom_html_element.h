@@ -56,6 +56,9 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_I2C_SENSOR_UI
       + 1
 #endif
+#ifdef SUPLA_CALCULATED_SENSORS
+      + 1
+#endif
 #ifdef SUPLA_I2C
       + 1
 #endif

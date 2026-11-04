@@ -16,7 +16,13 @@
 #include "../display/tft_ili9341.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_CALCULATED_SENSORS
+#include "../sensor/calculated_sensors.h"
+#endif
 #include "channel_manager_config.h"
+#ifdef SUPLA_WS2812_STATUS_LED
+#include "ws2812_status_led.h"
+#endif
 #include "device_utils.h"
 #include "storage.h"
 #include "output_startup.h"
@@ -102,6 +108,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::load();
 #endif
+#ifdef SUPLA_CALCULATED_SENSORS
+  CalculatedSensors::load();
+#endif
   (void)channels;
   for (uint8_t i = 0; i < count; i++) {
     const auto &c = config.channels[i];
@@ -129,6 +138,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #endif
 
       case CHANNEL_STATUS_LED:
+#ifdef SUPLA_WS2812_STATUS_LED
+      case CHANNEL_STATUS_LED_WS2812:
+#endif
         processStatusLed(c);
         break;
 
@@ -456,7 +468,11 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
   if (c.group == 1) {
     bool hasDedicatedStatusLed = false;
     for (uint8_t i = 0; i < config.channelCount; ++i) {
-      if (channelBase(config.channels[i].type) == CHANNEL_STATUS_LED) {
+      if (channelBase(config.channels[i].type) == CHANNEL_STATUS_LED
+#ifdef SUPLA_WS2812_STATUS_LED
+          || channelBase(config.channels[i].type) == CHANNEL_STATUS_LED_WS2812
+#endif
+      ) {
         hasDedicatedStatusLed = true;
         break;
       }
@@ -496,6 +512,13 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
 }
 
 void ChannelManager::processStatusLed(const ChannelConfig &c) {
+#ifdef SUPLA_WS2812_STATUS_LED
+  if (channelBase(c.type) == CHANNEL_STATUS_LED_WS2812) {
+    static Ws2812StatusLedIo io;
+    new Supla::Device::StatusLed(&io, c.gpio);
+    return;
+  }
+#endif
   new Supla::Device::StatusLed(c.gpio, channelIsInverted(c.type));
 }
 

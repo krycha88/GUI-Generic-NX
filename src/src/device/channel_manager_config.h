@@ -39,13 +39,7 @@ inline bool rollerButtonsHeld(int channel) {
 
 inline void attachRollerButton(Supla::Control::RollerShutter *roller,
                               Supla::Control::Button *button, bool up) {
-  if (rollerButtonsHeld(roller->getChannelNumber()) && button->isMonostable()) {
-    button->addAction(up ? Supla::INTERNAL_BUTTON_MOVE_UP : Supla::INTERNAL_BUTTON_MOVE_DOWN,
-                      roller, Supla::ON_PRESS);
-    button->addAction(Supla::STOP, roller, Supla::ON_RELEASE, true);
-  } else {
-    roller->attach(button, up, true);
-  }
+  roller->attach(button, up, true);
 }
 #endif
 
