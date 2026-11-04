@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.11.04.1
+
+<!-- codex-changelog: 9385c730de27efd20d3b51fa91a569f24f30c672..a147c94b09fe8f0b7d17aaa6f2c5c173bc0ba34b -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD na main oraz lokalne podbicie BUILD_VERSION do NX26.11.04.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania, zmiany dokumentacji jako osobne punkty oraz techniczne zmiany zestawu flag kompilacji. Wewnętrzne zmiany biblioteki supla-device pominięto zgodnie z procedurą. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano diodę statusową WS2812 na ESP32, dostępną jako funkcja GPIO (`SUPLA_WS2812_STATUS_LED`, włączona domyślnie na ESP32). Jeden piksel świeci na zielono z niską jasnością i korzysta ze standardowych sekwencji oraz ustawień diody statusowej SUPLA.
+
+### Poprawki
+
+- Pozycje przycisków, wejść binarnych i przekaźników ekspanderów w siatce OLED odpowiadają przypisanym numerom grup. Liczba stron uwzględnia również przerwy w numeracji grup (`SUPLA_OLED`, `SUPLA_IO_EXPANDER`).
+- Ujednolicono przypinanie przycisków góra/dół rolet jako przycisków wewnętrznych biblioteki SUPLA (`SUPLA_ROLLERSHUTTER`). Usunięto osobne akcje naciśnięcia i zwolnienia dla ustawienia ruchu podczas trzymania przycisku.
+
 ## NX26.11.02.2
 
 <!-- codex-changelog: 2f7d94988c60943e098708c2b6c28b351e0fc1f8..9385c730de27efd20d3b51fa91a569f24f30c672 -->
