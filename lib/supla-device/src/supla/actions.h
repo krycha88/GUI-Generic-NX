@@ -136,6 +136,23 @@ enum Action {
   SEQUENCE_3_START,
   SEQUENCE_3_STOP,
 
+  // Direction-specific roller shutter stops. Keep new actions at the end so
+  // ids of existing actions remain unchanged.
+  UP_STOP,
+  DOWN_STOP,
+  INTERNAL_BUTTON_UP_STOP,
+  INTERNAL_BUTTON_DOWN_STOP,
+
+  // ActionTrigger button mode controls. Keep these ids at the end so all
+  // previously stored/local action ids remain unchanged.
+  LOCK,
+  UNLOCK,
+  TOGGLE_LOCK,
+
+  // Append new action ids to preserve existing local action ids.
+  SEND_AT_ROTATE_RIGHT,
+  SEND_AT_ROTATE_LEFT,
+
   // Keep it as last item
   ACTION_ID_MAX
 };

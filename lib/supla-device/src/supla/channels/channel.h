@@ -249,7 +249,7 @@ class Channel : public LocalAction {
   virtual bool isExtended() const;
   bool isUpdateReady() const;
   int getChannelNumber() const;
-  uint32_t getChannelType() const;
+  virtual uint32_t getChannelType() const;
 
   void setType(uint32_t type);
 
@@ -354,6 +354,10 @@ class Channel : public LocalAction {
   bool isRollerShutterRelayType() const;
   void setRelayOvercurrentCutOff(bool value);
   bool isRelayOvercurrentCutOff() const;
+  void setRelayMode(uint8_t mode);
+  uint8_t getRelayMode() const;
+  void setRelayWeeklyScheduleEnabled(bool enabled);
+  bool isRelayWeeklyScheduleEnabled() const;
 
   void onRegistered();
   void setSendGetConfig();

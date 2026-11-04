@@ -4,12 +4,14 @@
 #include "linux_yaml_config.h"
 
 #include <supla-common/proto.h>
+#include <supla/control/action_trigger.h>
 #include <supla/control/action_trigger_parsed.h>
 #include <supla/control/cmd_relay.h>
 #include <supla/control/cmd_roller_shutter.h>
 #include <supla/control/cmd_valve.h>
 #include <supla/control/control_payload.h>
 #include <supla/control/custom_relay.h>
+#include <supla/control/relay.h>
 #include <supla/control/rgbcct_parsed.h>
 #include <supla/control/virtual_relay.h>
 #include <supla/custom_channel.h>
@@ -53,6 +55,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <climits>
+#include <set>
 #include <cstring>
 #include <filesystem>  // NOLINT(build/c++17)
 #include <fstream>
@@ -60,6 +64,7 @@
 #include <map>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "linux_channel_factory.h"
@@ -95,6 +100,20 @@ Supla::LinuxYamlConfig::LinuxYamlConfig(const std::string& file) : file(file) {
 }
 
 Supla::LinuxYamlConfig::~LinuxYamlConfig() {
+  // Parsers and payloads keep non-owning pointers to sources and outputs.
+  // Destroy those dependants before releasing the objects they reference.
+  for (const auto& entry : payloads) {
+    delete entry.second;
+  }
+  for (const auto& entry : parsers) {
+    delete entry.second;
+  }
+  for (const auto& entry : outputs) {
+    delete entry.second;
+  }
+  for (const auto& entry : sources) {
+    delete entry.second;
+  }
 }
 
 void Supla::LinuxYamlConfig::markChannelParameterUsed() {
@@ -138,6 +157,31 @@ bool Supla::LinuxYamlConfig::init() {
   if (config.size() == 0) {
     try {
       config = YAML::LoadFile(file);
+      if (config["security_level"]) {
+        int securityLevel = config["security_level"].as<int>();
+        if (securityLevel == 1) {
+          SUPLA_LOG_ERROR(
+              "Config: security_level 1 (custom CA) is not supported on "
+              "sd4linux");
+          return false;
+        }
+        if (securityLevel != 0 && securityLevel != 2) {
+          SUPLA_LOG_ERROR(
+              "Config: unsupported security_level %d (allowed values: 0, 2)",
+              securityLevel);
+          return false;
+        }
+      }
+      if (config["log_level"]) {
+        std::string logLevel = config["log_level"].as<std::string>();
+        if (logLevel != "info" && logLevel != "debug" &&
+            logLevel != "verbose" && logLevel != "warning" &&
+            logLevel != "error") {
+          SUPLA_LOG_ERROR("Config: unsupported log_level \"%s\"",
+                          logLevel.c_str());
+          return false;
+        }
+      }
       if (config[Supla::ManufacturerId]) {
         auto manufacturerId = config[Supla::ManufacturerId].as<int>();
         if (manufacturerId < 0 ||
@@ -314,19 +358,23 @@ bool Supla::LinuxYamlConfig::getUInt8(const char* key, uint8_t* result) {
 }
 
 void Supla::LinuxYamlConfig::commit() {
+  commitWithResult();
+}
+
+bool Supla::LinuxYamlConfig::commitWithResult() {
   uint8_t buf[SUPLA_LINUX_CONFIG_BUF_SIZE] = {};
 
   size_t dataSize = serializeToMemory(buf, SUPLA_LINUX_CONFIG_BUF_SIZE);
 
-  std::ofstream rwConfigFile(
-      getStateFilesPath() + Supla::ReadWriteConfigStorage,
-      std::ofstream::out | std::ios::binary);
-
-  for (size_t i = 0; i < dataSize; i++) {
-    rwConfigFile << buf[i];
+  if (!Supla::Linux::writeSecureFile(
+          getStateFilesPath() + Supla::ReadWriteConfigStorage,
+          buf,
+          dataSize,
+          false)) {
+    SUPLA_LOG_ERROR("Config: failed to write read/write config storage file");
+    return false;
   }
-
-  rwConfigFile.close();
+  return true;
 }
 
 bool Supla::LinuxYamlConfig::setDeviceName(const char* name) {
@@ -391,14 +439,8 @@ bool Supla::LinuxYamlConfig::getSuplaServer(char* result) {
 }
 
 int32_t Supla::LinuxYamlConfig::getSuplaServerPort() {
-  try {
-    if (config["port"]) {
-      auto port = config["port"].as<int>();
-      return port;
-    }
-  } catch (const YAML::Exception& ex) {
-    logError(file, ex);
-  }
+  // sd4linux uses only the TLS SUPLA endpoint.  Keep the shared Config API
+  // intact for other platforms, but do not expose a configurable port here.
   return 2016;
 }
 
@@ -419,12 +461,18 @@ int Supla::LinuxYamlConfig::getProtoVersion() {
   try {
     if (config["supla"] && config["supla"]["proto"]) {
       auto version = config["supla"]["proto"].as<int>();
+      if (version < 23) {
+        return 23;
+      }
+      if (version > SUPLA_PROTO_VERSION) {
+        return SUPLA_PROTO_VERSION;
+      }
       return version;
     }
   } catch (const YAML::Exception& ex) {
     logError(file, ex);
   }
-  return 23;
+  return 27;
 }
 
 bool Supla::LinuxYamlConfig::setGUID(const char* guidRaw) {
@@ -469,6 +517,57 @@ bool Supla::LinuxYamlConfig::getMqttClientHost(char* result) const {
   return false;
 }
 
+bool Supla::LinuxYamlConfig::isValidMqttConfig() const {
+  const auto mqtt = config["mqtt"];
+  if (!mqtt || !mqtt.IsMap()) {
+    SUPLA_LOG_ERROR("Config: mqtt.use_ssl is required (true/false)");
+    return false;
+  }
+  bool useSsl = false;
+  for (const char* key : {"use_ssl", "verify_ca"}) {
+    const auto value = mqtt[key];
+    if (!value) {
+      if (std::string(key) == "use_ssl") {
+        SUPLA_LOG_ERROR("Config: mqtt.use_ssl is required (true/false)");
+        return false;
+      }
+      if (useSsl) {
+        SUPLA_LOG_ERROR(
+            "Config: mqtt.verify_ca is required when mqtt.use_ssl=true");
+        return false;
+      }
+      continue;
+    }
+    bool enabled = false;
+    // Quoted scalars and explicit string tags are strings, not YAML booleans.
+    const auto tag = value.Tag();
+    if (!value.IsScalar() ||
+        (!tag.empty() && tag != "?" && tag != "tag:yaml.org,2002:bool") ||
+        !YAML::convert<bool>::decode(value, enabled)) {
+      SUPLA_LOG_ERROR("Config: mqtt.%s must be a boolean (true/false)", key);
+      return false;
+    }
+    if (std::string(key) == "use_ssl") {
+      useSsl = enabled;
+    }
+  }
+  if (mqtt["port"]) {
+    int port = 0;
+    try {
+      port = mqtt["port"].as<int>();
+    } catch (const YAML::Exception&) {
+      SUPLA_LOG_ERROR("Config: mqtt.port must be an integer");
+      return false;
+    }
+    if (!useSsl && port == 8883) {
+      SUPLA_LOG_ERROR(
+          "Config: mqtt.use_ssl=false conflicts with mqtt.port=8883");
+      return false;
+    }
+  }
+  return true;
+}
+
 int32_t Supla::LinuxYamlConfig::getMqttClientPort() const {
   try {
     if (config["mqtt"] && config["mqtt"]["port"]) {
@@ -478,7 +577,7 @@ int32_t Supla::LinuxYamlConfig::getMqttClientPort() const {
   } catch (const YAML::Exception& ex) {
     logError(file, ex);
   }
-  return config["mqtt"] && config["mqtt"]["use_ssl"] ? 8883 : 1883;
+  return getMqttClientUseSSL() ? 8883 : 1883;
 }
 
 bool Supla::LinuxYamlConfig::getMqttClientUsername(char* result) const {
@@ -524,27 +623,14 @@ bool Supla::LinuxYamlConfig::getMqttClientName(char* result) const {
 }
 
 bool Supla::LinuxYamlConfig::getMqttClientUseSSL() const {
-  try {
-    if (config["mqtt"] && config["mqtt"]["use_ssl"]) {
-      auto mqtt_use_ssl = config["mqtt"]["use_ssl"].as<bool>();
-      return mqtt_use_ssl;
-    }
-  } catch (const YAML::Exception& ex) {
-    logError(file, ex);
-  }
-  return false;
+  return config["mqtt"]["use_ssl"].as<bool>();
 }
 
 bool Supla::LinuxYamlConfig::getMqttClientVerifyCA() const {
-  try {
-    if (config["mqtt"] && config["mqtt"]["verify_ca"]) {
-      auto mqtt_secure = config["mqtt"]["verify_ca"].as<bool>();
-      return mqtt_secure;
-    }
-  } catch (const YAML::Exception& ex) {
-    logError(file, ex);
+  if (!getMqttClientUseSSL() && !config["mqtt"]["verify_ca"]) {
+    return false;
   }
-  return false;
+  return config["mqtt"]["verify_ca"].as<bool>();
 }
 
 bool Supla::LinuxYamlConfig::getMqttClientFileCA(char* result) const {
@@ -562,6 +648,7 @@ bool Supla::LinuxYamlConfig::getMqttClientFileCA(char* result) const {
 }
 
 bool Supla::LinuxYamlConfig::loadChannels() {
+  channelNames.clear();
   try {
     Supla::Linux::initExtensions();
     if (!loadTopLevelSources(config["sources"])) {
@@ -611,11 +698,13 @@ bool Supla::LinuxYamlConfig::loadChannels() {
         SUPLA_LOG_ERROR("Config: \"channels\" section missing in file");
         return false;
       }
-      return true;
+      return resolveActionTriggerRelatedChannels();
     } else {
       SUPLA_LOG_ERROR("Config: \"channels\" section missing in file");
       return false;
     }
+  } catch (const std::invalid_argument& ex) {
+    SUPLA_LOG_ERROR("Config: %s", ex.what());
   } catch (const YAML::Exception& ex) {
     logError(file, ex);
   }
@@ -771,18 +860,29 @@ bool Supla::LinuxYamlConfig::parseChannel(const YAML::Node& ch,
     }
 
     int channelNumber = -1;
+    bool channelNumberConfigured = false;
     if (auto channelNumberParameter =
             getAndMarkChannelParameter(ch, "channel_number")) {
+      channelNumberConfigured = true;
       channelNumber = channelNumberParameter.as<int>();
+      if (channelNumber < 0 || channelNumber >= SUPLA_CHANNELMAXCOUNT) {
+        SUPLA_LOG_ERROR(
+            "Config: channel_number has to be in range 0..%d",
+            SUPLA_CHANNELMAXCOUNT - 1);
+        return false;
+      }
     }
     if (channelNumber == -1) {
       channelNumber = channelIndex;
     }
-
-    if (auto nameParameter = getAndMarkChannelParameter(ch, "name")) {
-      std::string name = nameParameter.as<std::string>();
-      channelNames[name] = channelNumber;
+    if (channelNumberConfigured &&
+        !Supla::RegisterDevice::isChannelNumberFree(channelNumber)) {
+      SUPLA_LOG_ERROR("Config: channel_number %d is already in use",
+                      channelNumber);
+      return false;
     }
+
+    getAndMarkChannelParameter(ch, "name");
 
     if (type == "VirtualRelay") {
       return addVirtualRelay(ch, channelNumber);
@@ -923,11 +1023,22 @@ bool Supla::LinuxYamlConfig::parseChannel(const YAML::Node& ch,
 
 bool Supla::LinuxYamlConfig::addVirtualRelay(const YAML::Node& ch,
                                              int channelNumber) {
-  SUPLA_LOG_INFO("Channel[%d] config: adding VirtualRelay", channelNumber);
-  auto vr = new Supla::Control::VirtualRelay();
+  std::string initialState;
   if (auto initialStateParameter =
           getAndMarkChannelParameter(ch, "initial_state")) {
-    auto initialState = initialStateParameter.as<std::string>();
+    initialState = initialStateParameter.as<std::string>();
+    if (initialState != "on" && initialState != "off" &&
+        initialState != "restore") {
+      SUPLA_LOG_ERROR("Channel[%d] config: unknown initial state \"%s\"",
+                      channelNumber,
+                      initialState.c_str());
+      return false;
+    }
+  }
+
+  SUPLA_LOG_INFO("Channel[%d] config: adding VirtualRelay", channelNumber);
+  auto vr = new Supla::Control::VirtualRelay();
+  if (!initialState.empty()) {
     if (initialState == "on") {
       vr->setDefaultStateOn();
     } else if (initialState == "off") {
@@ -936,17 +1047,31 @@ bool Supla::LinuxYamlConfig::addVirtualRelay(const YAML::Node& ch,
       vr->setDefaultStateRestore();
     }
   }
+  if (!addRelayDefaultFunction(ch, vr)) {
+    return false;
+  }
   return addCommonParameters(ch, vr);
 }
 
 bool Supla::LinuxYamlConfig::addCmdRelay(const YAML::Node& ch,
                                          int channelNumber,
                                          Supla::Parser::Parser* parser) {
-  SUPLA_LOG_INFO("Channel[%d] config: adding CmdRelay", channelNumber);
-  auto cr = new Supla::Control::CmdRelay(parser);
+  std::string initialState;
   if (auto initialStateParameter =
           getAndMarkChannelParameter(ch, "initial_state")) {
-    auto initialState = initialStateParameter.as<std::string>();
+    initialState = initialStateParameter.as<std::string>();
+    if (initialState != "on" && initialState != "off" &&
+        initialState != "restore") {
+      SUPLA_LOG_ERROR("Channel[%d] config: unknown initial state \"%s\"",
+                      channelNumber,
+                      initialState.c_str());
+      return false;
+    }
+  }
+
+  SUPLA_LOG_INFO("Channel[%d] config: adding CmdRelay", channelNumber);
+  auto cr = new Supla::Control::CmdRelay(parser);
+  if (!initialState.empty()) {
     if (initialState == "on") {
       cr->setDefaultStateOn();
     } else if (initialState == "off") {
@@ -979,6 +1104,9 @@ bool Supla::LinuxYamlConfig::addCmdRelay(const YAML::Node& ch,
     return false;
   }
 
+  if (!addRelayDefaultFunction(ch, cr)) {
+    return false;
+  }
   return addCommonParametersParsed(ch, cr, parser);
 }
 
@@ -992,15 +1120,17 @@ bool Supla::LinuxYamlConfig::addCmdValve(const YAML::Node& ch,
     auto cmdOpen = cmdOpenParameter.as<std::string>();
     cv->setCmdOpen(cmdOpen);
   } else {
-    SUPLA_LOG_WARNING("CmdValve[%d]: missing \"cmd_open\" parameter",
-                      channelNumber);
+    SUPLA_LOG_ERROR("CmdValve[%d]: missing \"cmd_open\" parameter",
+                    channelNumber);
+    return false;
   }
   if (auto cmdCloseParameter = getAndMarkChannelParameter(ch, "cmd_close")) {
     auto cmdClose = cmdCloseParameter.as<std::string>();
     cv->setCmdClose(cmdClose);
   } else {
-    SUPLA_LOG_WARNING("CmdValve[%d]: missing \"cmd_close\" parameter",
-                      channelNumber);
+    SUPLA_LOG_ERROR("CmdValve[%d]: missing \"cmd_close\" parameter",
+                    channelNumber);
+    return false;
   }
 
   if (!addStateParser(ch, cv, parser, true)) {
@@ -1046,20 +1176,40 @@ bool Supla::LinuxYamlConfig::addCmdRollerShutter(
   if (auto cmdUpOnParameter = getAndMarkChannelParameter(ch, "cmd_up_on")) {
     auto cmdUpOn = cmdUpOnParameter.as<std::string>();
     cr->setCmdUpOn(cmdUpOn);
+  } else {
+    SUPLA_LOG_ERROR(
+        "CmdRollerShutter[%d]: missing \"cmd_up_on\" parameter",
+        channelNumber);
+    return false;
   }
   if (auto cmdUpOffParameter = getAndMarkChannelParameter(ch, "cmd_up_off")) {
     auto cmdUpOff = cmdUpOffParameter.as<std::string>();
     cr->setCmdUpOff(cmdUpOff);
+  } else {
+    SUPLA_LOG_ERROR(
+        "CmdRollerShutter[%d]: missing \"cmd_up_off\" parameter",
+        channelNumber);
+    return false;
   }
 
   if (auto cmdDownOnParameter = getAndMarkChannelParameter(ch, "cmd_down_on")) {
     auto cmdDownOn = cmdDownOnParameter.as<std::string>();
     cr->setCmdDownOn(cmdDownOn);
+  } else {
+    SUPLA_LOG_ERROR(
+        "CmdRollerShutter[%d]: missing \"cmd_down_on\" parameter",
+        channelNumber);
+    return false;
   }
   if (auto cmdDownOffParameter =
           getAndMarkChannelParameter(ch, "cmd_down_off")) {
     auto cmdDownOff = cmdDownOffParameter.as<std::string>();
     cr->setCmdDownOff(cmdDownOff);
+  } else {
+    SUPLA_LOG_ERROR(
+        "CmdRollerShutter[%d]: missing \"cmd_down_off\" parameter",
+        channelNumber);
+    return false;
   }
 
   return addCommonParametersParsed(ch, cr, parser);
@@ -1069,11 +1219,28 @@ bool Supla::LinuxYamlConfig::addCustomRelay(const YAML::Node& ch,
                                             int channelNumber,
                                             Parser::Parser* parser,
                                             Payload::Payload* payload) {
-  SUPLA_LOG_INFO("Channel[%d] config: adding CustomRelay", channelNumber);
-  auto cr = new Supla::Control::CustomRelay(parser, payload);
+  std::string initialState;
   if (auto initialStateParameter =
           getAndMarkChannelParameter(ch, "initial_state")) {
-    auto initialState = initialStateParameter.as<std::string>();
+    initialState = initialStateParameter.as<std::string>();
+    if (initialState != "on" && initialState != "off" &&
+        initialState != "restore") {
+      SUPLA_LOG_ERROR("Channel[%d] config: unknown initial state \"%s\"",
+                      channelNumber,
+                      initialState.c_str());
+      return false;
+    }
+  }
+
+  SUPLA_LOG_INFO("Channel[%d] config: adding CustomRelay", channelNumber);
+  if (payload == nullptr) {
+    SUPLA_LOG_ERROR(
+        "Channel[%d] config: CustomRelay requires output and payload",
+        channelNumber);
+    return false;
+  }
+  auto cr = new Supla::Control::CustomRelay(parser, payload);
+  if (!initialState.empty()) {
     if (initialState == "on") {
       cr->setDefaultStateOn();
     } else if (initialState == "off") {
@@ -1104,7 +1271,7 @@ bool Supla::LinuxYamlConfig::addCustomRelay(const YAML::Node& ch,
     return false;
   }
 
-  if (!addStatePayload(ch, cr, payload, false)) {
+  if (!addStatePayload(ch, cr, payload, !payload->isBasedOnIndex())) {
     return false;
   }
 
@@ -1112,6 +1279,9 @@ bool Supla::LinuxYamlConfig::addCustomRelay(const YAML::Node& ch,
     return false;
   }
 
+  if (!addRelayDefaultFunction(ch, cr)) {
+    return false;
+  }
   return addCommonParametersParsed(ch, cr, parser);
 }
 
@@ -1234,12 +1404,10 @@ bool Supla::LinuxYamlConfig::addAfore(const YAML::Node& ch, int channelNumber) {
   if (auto ipParameter = getAndMarkChannelParameter(ch, "ip")) {
     std::string ip = ipParameter.as<std::string>();
     SUPLA_LOG_INFO(
-        "Channel[%d] config: adding Afore with IP %s, port: %d,"
-        " login_and_password: %s",
+        "Channel[%d] config: adding Afore with IP %s, port: %d",
         channelNumber,
         ip.c_str(),
-        port,
-        loginAndPassword.c_str());
+        port);
 
     IPAddress ipAddr(ip);
     auto afore = new Supla::PV::Afore(ipAddr, port, loginAndPassword.c_str());
@@ -1354,6 +1522,11 @@ bool Supla::LinuxYamlConfig::addHvac(const YAML::Node& ch, int channelNumber) {
     } else if (function == "diff") {
       hvac->getChannel()->setDefaultFunction(
           SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL);
+    } else {
+      SUPLA_LOG_ERROR("Channel[%d] config: unknown default function \"%s\"",
+                      channelNumber,
+                      function.c_str());
+      return false;
     }
   }
   return addCommonParameters(ch, hvac);
@@ -1382,6 +1555,16 @@ bool Supla::LinuxYamlConfig::addCustomHvac(const YAML::Node& ch,
           getAndMarkChannelParameter(ch, "turn_off_payload")) {
     auto turnOffPayload = turnOffParameter.as<std::string>();
     hvac->setSetOffValue(turnOffPayload);
+  }
+  if (auto stateParameter =
+          getAndMarkChannelParameter(ch, Supla::Payload::HvacState)) {
+    if (payload->isBasedOnIndex()) {
+      int index = stateParameter.as<int>();
+      hvac->setMapping(Supla::Payload::HvacState, index);
+    } else {
+      std::string key = stateParameter.as<std::string>();
+      hvac->setMapping(Supla::Payload::HvacState, key);
+    }
   }
   if (auto mainThermometerParameter =
           getAndMarkChannelParameter(ch, "main_thermometer_channel_no")) {
@@ -1441,6 +1624,11 @@ bool Supla::LinuxYamlConfig::addCustomHvac(const YAML::Node& ch,
     } else if (function == "diff") {
       hvac->getChannel()->setDefaultFunction(
           SUPLA_CHANNELFNC_HVAC_THERMOSTAT_DIFFERENTIAL);
+    } else {
+      SUPLA_LOG_ERROR("Channel[%d] config: unknown default function \"%s\"",
+                      channelNumber,
+                      function.c_str());
+      return false;
     }
   }
   return addCommonParameters(ch, hvac);
@@ -1714,12 +1902,6 @@ bool Supla::LinuxYamlConfig::addImpulseCounterParsed(
       return false;
     }
   }
-  if (auto defaultFunctionNumberParameter =
-          getAndMarkChannelParameter(ch, Supla::DefaultFunctionNumber)) {
-    int32_t functionNumber = defaultFunctionNumberParameter.as<int32_t>();
-    ic->getChannel()->setDefaultFunction(functionNumber);
-  }
-
   return addCommonParametersParsed(ch, ic, parser);
 }
 
@@ -1978,7 +2160,9 @@ Supla::Parser::Parser* Supla::LinuxYamlConfig::addParser(
     if (type == "Simple") {
       prs = new Supla::Parser::Simple(src);
     } else if (type == "Json") {
-      prs = new Supla::Parser::Json(src);
+      prs = new Supla::Parser::Json(
+          src, parser["multi_document"] ?
+              parser["multi_document"].as<bool>() : false);
     } else {
       SUPLA_LOG_ERROR("Config: unknown parser type \"%s\"", type.c_str());
       return nullptr;
@@ -2054,6 +2238,10 @@ Supla::Payload::Payload* Supla::LinuxYamlConfig::addPayload(
 Supla::Source::Source* Supla::LinuxYamlConfig::addSource(
     const YAML::Node& source) {
   Supla::Source::Source* src = nullptr;
+  if (source["qos"]) {
+    SUPLA_LOG_ERROR("Config: unrecognized parameter \"qos\" for source");
+    return nullptr;
+  }
   if (source["use"]) {
     std::string use = source["use"].as<std::string>();
     src = findSource(use);
@@ -2096,12 +2284,31 @@ Supla::Source::Source* Supla::LinuxYamlConfig::addSource(
       std::string cmd = source["command"].as<std::string>();
       src = new Supla::Source::Cmd(cmd.c_str());
     } else if (type == "MQTT") {
+      if (!isValidMqttConfig()) {
+        return nullptr;
+      }
       auto base_state_topic = source["state_topic"].as<std::string>();
-      int qos = source["qos"].as<int>(0);
       std::vector<std::string> allSubTopics;
+      std::vector<std::string> documentIds;
+      unsigned int expirationTimeSec = 0;
+      if (source["expiration_time_sec"]) {
+        const auto expiration = source["expiration_time_sec"].as<int64_t>();
+        if (expiration < 0 ||
+            expiration > Supla::Source::Mqtt::MaximumExpirationTimeSec) {
+          SUPLA_LOG_ERROR("Config: MQTT expiration_time_sec out of range");
+          return nullptr;
+        }
+        expirationTimeSec = static_cast<unsigned int>(expiration);
+      }
       if (source["sub_topics"] && source["sub_topics"].size() > 0) {
         auto sub_topics = source["sub_topics"].as<std::vector<std::string>>();
+        std::set<std::string> seen;
         for (auto& sub_topic : sub_topics) {
+          if (sub_topic.empty() || !seen.insert(sub_topic).second) {
+            SUPLA_LOG_ERROR("Config: empty or duplicate MQTT sub_topics id");
+            return nullptr;
+          }
+          documentIds.push_back(sub_topic);
           std::string state_topic = base_state_topic;
           state_topic.append("/").append(sub_topic);
           allSubTopics.push_back(state_topic);
@@ -2109,7 +2316,8 @@ Supla::Source::Source* Supla::LinuxYamlConfig::addSource(
       } else {
         allSubTopics.push_back(base_state_topic);
       }
-      src = new Supla::Source::Mqtt(*this, allSubTopics, qos);
+      src = new Supla::Source::Mqtt(*this, allSubTopics, documentIds,
+                                    expirationTimeSec);
     } else if (type == "HTTP") {
 #ifndef SUPLA_LINUX_HTTP_SOURCE_ENABLED
       SUPLA_LOG_ERROR(
@@ -2256,8 +2464,17 @@ Supla::Output::Output* Supla::LinuxYamlConfig::addOutput(
       std::string fileName = output["file"].as<std::string>();
       out = new Supla::Output::File(fileName.c_str());
     } else if (type == "MQTT") {
+      if (!isValidMqttConfig()) {
+        return nullptr;
+      }
       std::string controlTopic = output["control_topic"].as<std::string>();
       int qos = output["qos"].as<int>(0);
+      if (qos < 0 || qos > 2) {
+        SUPLA_LOG_ERROR(
+            "Config: MQTT output qos has to be in range 0..2 (got %d)",
+            qos);
+        return nullptr;
+      }
       out = new Supla::Output::Mqtt(*this, controlTopic.c_str(), qos);
     } else {
       SUPLA_LOG_ERROR("Config: unknown output type \"%s\"", type.c_str());
@@ -2685,12 +2902,60 @@ bool Supla::LinuxYamlConfig::addActionTriggerParsed(const YAML::Node& ch,
                                                     int channelNumber) {
   SUPLA_LOG_INFO("Channel[%d] config: adding ActionTriggerParsed",
                  channelNumber);
+  if (auto related = getAndMarkChannelParameter(ch, "related_channel")) {
+    if (!related.IsScalar() || related.as<std::string>().empty()) {
+      SUPLA_LOG_ERROR("Channel[%d]: related_channel must be a channel name",
+          channelNumber);
+      return false;
+    }
+  }
   if (auto nameParameter = getAndMarkChannelParameter(ch, "name")) {
-    new Supla::Control::ActionTriggerParsed(nameParameter.as<std::string>());
+    auto name = nameParameter.as<std::string>();
+    auto at = new Supla::Control::ActionTriggerParsed(name);
+    return addCommonParameters(ch, at);
   } else {
     SUPLA_LOG_ERROR("Channel[%d] config: mandatory \"name\" parameter missing",
                     channelNumber);
     return false;
+  }
+}
+
+bool Supla::LinuxYamlConfig::resolveActionTriggerRelatedChannels() {
+  std::vector<std::pair<Supla::Control::ActionTrigger*, Supla::Channel*>> links;
+  for (const auto& entry : config["channels"]) {
+    if (entry["type"].as<std::string>() != "ActionTriggerParsed" ||
+        !entry["related_channel"]) {
+      continue;
+    }
+    const auto sourceName = entry["name"].as<std::string>();
+    const auto targetName = entry["related_channel"].as<std::string>();
+    auto source = channelNames.find(sourceName);
+    auto target = channelNames.find(targetName);
+    if (source == channelNames.end() || source->second < 0) {
+      SUPLA_LOG_ERROR("AT: unknown or ambiguous trigger name \"%s\"",
+          sourceName.c_str());
+      return false;
+    }
+    if (target == channelNames.end() || target->second < 0) {
+      SUPLA_LOG_ERROR(
+          "AT \"%s\": unknown or ambiguous related_channel \"%s\"",
+          sourceName.c_str(), targetName.c_str());
+      return false;
+    }
+    auto element = Supla::Element::getElementByChannelNumber(source->second);
+    auto at = element ? element->getActionTrigger() : nullptr;
+    auto channel = Supla::Channel::GetByChannelNumber(target->second);
+    if (!at || !channel || target->second >= 255 ||
+        source->second == target->second) {
+      SUPLA_LOG_ERROR("AT \"%s\": invalid related channel \"%s\"",
+          sourceName.c_str(), targetName.c_str());
+      return false;
+    }
+    links.emplace_back(at, channel);
+  }
+  // Validate every reference before applying any relationship.
+  for (const auto& link : links) {
+    link.first->setRelatedChannel(link.second);
   }
   return true;
 }
@@ -2756,14 +3021,7 @@ bool Supla::LinuxYamlConfig::addCustomChannel(const YAML::Node& ch,
   if (auto channelTypeParameter =
           getAndMarkChannelParameter(ch, Supla::ChannelType)) {
     uint32_t type = channelTypeParameter.as<uint32_t>();
-    custom->getChannel()->setType(type);
-    if (custom->getChannel()->getChannelType() != type) {
-      SUPLA_LOG_ERROR("Channel[%d] config: %s value %d not supported",
-                      channelNumber,
-                      Supla::ChannelType,
-                      type);
-      return false;
-    }
+    custom->setChannelType(type);
   } else {
     SUPLA_LOG_ERROR("Channel[%d] config: missing \"%s\" parameter",
                     channelNumber,
@@ -2773,12 +3031,6 @@ bool Supla::LinuxYamlConfig::addCustomChannel(const YAML::Node& ch,
 
   if (auto valueParameter = getAndMarkChannelParameter(ch, Supla::Value)) {
     custom->setValue(valueParameter.as<std::string>());
-  }
-
-  if (auto defaultFunctionNumberParameter =
-          getAndMarkChannelParameter(ch, Supla::DefaultFunctionNumber)) {
-    int32_t functionNumber = defaultFunctionNumberParameter.as<int32_t>();
-    custom->getChannel()->setDefaultFunction(functionNumber);
   }
 
   return addCommonParametersParsed(ch, custom, parser);
@@ -2895,8 +3147,20 @@ bool Supla::LinuxYamlConfig::addCommonParametersParsed(
   if (auto channelNumberParameter =
           getAndMarkChannelParameter(ch, "channel_number")) {  // optional
     int channelNumber = channelNumberParameter.as<int>();
+    if (channelNumber < 0 || channelNumber >= SUPLA_CHANNELMAXCOUNT) {
+      SUPLA_LOG_ERROR(
+          "Channel config: channel_number has to be in range 0..%d",
+          SUPLA_CHANNELMAXCOUNT - 1);
+      return false;
+    }
     auto ch = sensor->getChannel();
     if (ch) {
+      if (ch->getChannelNumber() != channelNumber &&
+          !Supla::RegisterDevice::isChannelNumberFree(channelNumber)) {
+        SUPLA_LOG_ERROR("Channel config: channel_number %d is already in use",
+                        channelNumber);
+        return false;
+      }
       if (!ch->setChannelNumber(channelNumber)) {
         SUPLA_LOG_ERROR("Failed to set channel number: %d", channelNumber);
         return false;
@@ -2906,19 +3170,35 @@ bool Supla::LinuxYamlConfig::addCommonParametersParsed(
   if (auto iconIdParameter =
           getAndMarkChannelParameter(ch, "icon_id")) {  // optional
     int iconId = iconIdParameter.as<int>();
+    if (iconId < 0 || iconId > 255) {
+      SUPLA_LOG_ERROR(
+          "Channel config: icon_id has to be in range 0..255");
+      return false;
+    }
     auto ch = sensor->getChannel();
     if (ch) {
-      ch->setDefaultIcon(iconId);
+      ch->setDefaultIcon(static_cast<uint8_t>(iconId));
     }
   }
   if (batteryAdded) {
     sensor->updateBatteryInfoFlags();
   }
+  if (!addWeeklyScheduleParameter(ch, dynamic_cast<Supla::Element*>(sensor))) {
+    return false;
+  }
+  auto element = dynamic_cast<Supla::Element*>(sensor);
+  if (!addDefaultFunctionNumber(ch, element)) {
+    return false;
+  }
+  registerChannelName(ch, element);
   return true;
 }
 
 bool Supla::LinuxYamlConfig::addCommonParameters(const YAML::Node& ch,
                                                  Supla::Element* element) {
+  if (!addWeeklyScheduleParameter(ch, element)) {
+    return false;
+  }
   if (auto initialCaptionParameter =
           getAndMarkChannelParameter(ch, Supla::InitialCaption)) {
     element->setInitialCaption(
@@ -2927,8 +3207,20 @@ bool Supla::LinuxYamlConfig::addCommonParameters(const YAML::Node& ch,
   if (auto channelNumberParameter =
           getAndMarkChannelParameter(ch, "channel_number")) {  // optional
     int channelNumber = channelNumberParameter.as<int>();
+    if (channelNumber < 0 || channelNumber >= SUPLA_CHANNELMAXCOUNT) {
+      SUPLA_LOG_ERROR(
+          "Channel config: channel_number has to be in range 0..%d",
+          SUPLA_CHANNELMAXCOUNT - 1);
+      return false;
+    }
     auto ch = element->getChannel();
     if (ch) {
+      if (ch->getChannelNumber() != channelNumber &&
+          !Supla::RegisterDevice::isChannelNumberFree(channelNumber)) {
+        SUPLA_LOG_ERROR("Channel config: channel_number %d is already in use",
+                        channelNumber);
+        return false;
+      }
       if (!ch->setChannelNumber(channelNumber)) {
         SUPLA_LOG_ERROR("Failed to set channel number: %d", channelNumber);
         return false;
@@ -2938,12 +3230,112 @@ bool Supla::LinuxYamlConfig::addCommonParameters(const YAML::Node& ch,
   if (auto iconIdParameter =
           getAndMarkChannelParameter(ch, "icon_id")) {  // optional
     int iconId = iconIdParameter.as<int>();
+    if (iconId < 0 || iconId > 255) {
+      SUPLA_LOG_ERROR(
+          "Channel config: icon_id has to be in range 0..255");
+      return false;
+    }
     auto ch = element->getChannel();
     if (ch) {
-      ch->setDefaultIcon(iconId);
+      ch->setDefaultIcon(static_cast<uint8_t>(iconId));
     }
   }
+  if (!addDefaultFunctionNumber(ch, element)) {
+    return false;
+  }
+  registerChannelName(ch, element);
   return true;
+}
+
+void Supla::LinuxYamlConfig::registerChannelName(const YAML::Node& ch,
+                                                Supla::Element* element) {
+  if (auto name = getAndMarkChannelParameter(ch, "name")) {
+    auto channel = element ? element->getChannel() : nullptr;
+    if (channel) {
+      // Record the final channel number, including explicit numbering and
+      // channels created by elements with more than one channel.
+      auto result = channelNames.emplace(name.as<std::string>(),
+          channel->getChannelNumber());
+      if (!result.second &&
+          result.first->second != channel->getChannelNumber()) {
+        result.first->second = -1;  // Ambiguous name; reject references to it.
+      }
+    }
+  }
+}
+
+bool Supla::LinuxYamlConfig::addWeeklyScheduleParameter(
+    const YAML::Node& ch, Supla::Element* element) {
+  auto parameter = getAndMarkChannelParameter(ch, "weekly_schedule");
+  if (!parameter) {
+    return true;
+  }
+
+  const bool available = parameter.as<bool>();
+  if (auto relay = dynamic_cast<Supla::Control::Relay*>(element)) {
+    relay->setWeeklyScheduleAvailable(available);
+    return true;
+  }
+  if (auto actionTrigger =
+          dynamic_cast<Supla::Control::ActionTrigger*>(element)) {
+    actionTrigger->setWeeklyScheduleAvailable(available);
+    return true;
+  }
+
+  SUPLA_LOG_ERROR(
+      "Channel config: weekly_schedule is supported only for Relay and "
+      "ActionTrigger channels");
+  return false;
+}
+
+bool Supla::LinuxYamlConfig::addDefaultFunctionNumber(
+    const YAML::Node& ch, Supla::Element* element) {
+  if (auto parameter =
+          getAndMarkChannelParameter(ch, Supla::DefaultFunctionNumber)) {
+    if (element == nullptr || element->getChannel() == nullptr) {
+      SUPLA_LOG_ERROR(
+          "Channel config: default_function_number requires a channel");
+      return false;
+    }
+    int32_t functionNumber = parameter.as<int32_t>();
+    element->setRuntimeFunction(functionNumber);
+  }
+  return true;
+}
+
+bool Supla::LinuxYamlConfig::addRelayDefaultFunction(
+    const YAML::Node& ch, Supla::Control::Relay* relay) {
+  auto parameter = getAndMarkChannelParameter(ch, Supla::DefaultFunction);
+  if (!parameter) {
+    return true;
+  }
+
+  struct RelayFunction {
+    const char* name;
+    uint32_t function;
+  };
+  static constexpr RelayFunction relayFunctions[] = {
+      {"gateway_lock", SUPLA_CHANNELFNC_CONTROLLINGTHEGATEWAYLOCK},
+      {"gate", SUPLA_CHANNELFNC_CONTROLLINGTHEGATE},
+      {"garage_door", SUPLA_CHANNELFNC_CONTROLLINGTHEGARAGEDOOR},
+      {"door_lock", SUPLA_CHANNELFNC_CONTROLLINGTHEDOORLOCK},
+      {"power_switch", SUPLA_CHANNELFNC_POWERSWITCH},
+      {"light_switch", SUPLA_CHANNELFNC_LIGHTSWITCH},
+      {"staircase_timer", SUPLA_CHANNELFNC_STAIRCASETIMER},
+  };
+
+  std::string function = parameter.as<std::string>();
+  for (const auto& item : relayFunctions) {
+    if (function == item.name) {
+      relay->setRuntimeFunction(item.function);
+      return true;
+    }
+  }
+
+  SUPLA_LOG_ERROR("Channel[%d] config: unknown relay default function \"%s\"",
+                  relay->getChannelNumber(),
+                  function.c_str());
+  return false;
 }
 
 std::variant<int, bool, std::string> Supla::LinuxYamlConfig::parseStateValue(

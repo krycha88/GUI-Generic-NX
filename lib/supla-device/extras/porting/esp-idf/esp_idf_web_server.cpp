@@ -4,6 +4,8 @@
 #include <arpa/inet.h>
 #include <ctype.h>
 #include <esp_tls.h>
+#include <esp_netif.h>
+#include <limits.h>
 #include <mbedtls/pk.h>
 #include <mbedtls/x509_crt.h>
 #include <netinet/in.h>
@@ -15,6 +17,8 @@
 #include <supla/device/register_device.h>
 #include <supla/log_wrapper.h>
 #include <supla/network/html_generator.h>
+#include <supla/network/network.h>
+#include <supla/network/web_host.h>
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <supla/time.h>
@@ -34,12 +38,13 @@
 #include <mbedtls/aes.h>
 #endif
 
+#include <memory>
+#include <new>
+
 #include "esp_https_server.h"
 #include "esp_idf_web_server.h"
 
 #define IV_SIZE                      16  // AES block size
-#define MAX_FAILED_LOGIN_ATTEMPTS    4
-#define FAILED_LOGIN_ATTEMPT_TIMEOUT 60000   // 1 minute
 #define SESSION_EXPIRATION_MS        600000  // 10 minutes
 
 static constexpr const char *HTTPS_CERT_KEY = "https_cert";
@@ -47,8 +52,128 @@ static constexpr const char *HTTPS_KEY_KEY = "https_key";
 static constexpr size_t HTTPS_CERT_BUFFER_SIZE = 4096;
 static constexpr size_t HTTPS_KEY_BUFFER_SIZE = 4096;
 static constexpr size_t HTTPS_RSA_KEY_BITS = 2048;
+// HTTP-only serves root, beta and favicon. HTTPS additionally serves login,
+// logout, setup and logs.
+static constexpr uint16_t HTTP_STANDARD_URI_HANDLER_COUNT = 3;
+static constexpr uint16_t HTTPS_STANDARD_URI_HANDLER_COUNT = 7;
+static constexpr size_t CUSTOM_POST_BODY_MAX_SIZE = 8192;
+// Setup can add authentication and cookie headers before its final redirect.
+static constexpr uint16_t WEB_RESPONSE_HEADER_COUNT = 12;
 
 static Supla::EspIdfWebServer *srvInst = nullptr;
+
+static void setFrameProtectionHeaders(httpd_req_t *req) {
+  httpd_resp_set_hdr(req, "X-Frame-Options", "DENY");
+  httpd_resp_set_hdr(req, "Content-Security-Policy", "frame-ancestors 'none'");
+}
+
+static bool matchesHostAddress(esp_netif_t *netif, void *context) {
+  const auto *host = static_cast<const Supla::WebHost *>(context);
+  if (!esp_netif_is_netif_up(netif)) {
+    return false;
+  }
+  if (host->ipv4) {
+    esp_netif_ip_info_t info = {};
+    return esp_netif_get_ip_info(netif, &info) == ESP_OK &&
+           info.ip.addr != 0 &&
+           memcmp(&info.ip.addr, host->address, sizeof(host->address)) == 0;
+  }
+#if CONFIG_LWIP_IPV6
+  if (host->ipv6) {
+    struct in6_addr address = {};
+    if (inet_pton(AF_INET6, host->name, &address) != 1) {
+      return false;
+    }
+    esp_ip6_addr_t addresses[LWIP_IPV6_NUM_ADDRESSES] = {};
+    const int count =
+        esp_netif_get_all_preferred_ip6(netif, addresses);
+    for (int i = 0; i < count; i++) {
+      if (memcmp(addresses[i].addr, &address, sizeof(address)) == 0) {
+        return true;
+      }
+    }
+  }
+#endif
+  return false;
+}
+
+static bool validateHost(httpd_req_t *req) {
+  char value[262] = {};
+  Supla::WebHost host;
+  const size_t length = httpd_req_get_hdr_value_len(req, "Host");
+  if (length == 0 || length >= sizeof(value) ||
+      httpd_req_get_hdr_value_str(
+          req, "Host", value, sizeof(value)) != ESP_OK ||
+      !host.parse(value)) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid Host");
+    return false;
+  }
+  struct in_addr ipv4 = {};
+#if CONFIG_LWIP_IPV6
+  struct in6_addr ipv6 = {};
+#endif
+  if ((host.ipv4 && inet_pton(AF_INET, host.name, &ipv4) != 1) ||
+#if CONFIG_LWIP_IPV6
+      (host.ipv6 && inet_pton(AF_INET6, host.name, &ipv6) != 1)) {
+#else
+      host.ipv6) {
+#endif
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid Host");
+    return false;
+  }
+#if CONFIG_LWIP_IPV6
+  struct sockaddr_storage local = {};
+#else
+  struct sockaddr_in local = {};
+#endif
+  socklen_t localSize = sizeof(local);
+  if (getsockname(httpd_req_to_sockfd(req),
+                 reinterpret_cast<struct sockaddr *>(&local),
+                 &localSize) != 0) {
+    httpd_resp_send_err(
+        req, HTTPD_500_INTERNAL_SERVER_ERROR, "Local address unavailable");
+    return false;
+  }
+  uint16_t port = 0;
+  bool allowed = false;
+#if CONFIG_LWIP_IPV6
+  if (local.ss_family == AF_INET6) {
+    const auto *addr = reinterpret_cast<const struct sockaddr_in6 *>(&local);
+    port = ntohs(addr->sin6_port);
+    allowed = host.ipv6 &&
+              memcmp(&ipv6, &addr->sin6_addr, sizeof(ipv6)) == 0;
+  } else if (local.ss_family == AF_INET) {
+    const auto *addr = reinterpret_cast<const struct sockaddr_in *>(&local);
+#else
+  if (local.sin_family == AF_INET) {
+    const auto *addr = &local;
+#endif
+    port = ntohs(addr->sin_port);
+    allowed = host.ipv4 && ipv4.s_addr != 0 &&
+              ipv4.s_addr == addr->sin_addr.s_addr;
+  }
+  if (port == 0) {
+    httpd_resp_send_err(
+        req, HTTPD_500_INTERNAL_SERVER_ERROR, "Local address unavailable");
+    return false;
+  }
+  for (auto *network = Supla::Network::FirstInstance(); network != nullptr;
+       network = Supla::Network::NextInstance(network)) {
+    if (host.matchesName(network->getHostname())) {
+      allowed = true;
+    }
+  }
+  // The predicate runs on the TCP/IP task, avoiding unsafe netif iteration.
+  if ((host.ipv4 || host.ipv6) &&
+      esp_netif_find_if(matchesHostAddress, &host) != nullptr) {
+    allowed = true;
+  }
+  if (!allowed || (host.hasPort && host.port != port)) {
+    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Host not allowed");
+    return false;
+  }
+  return true;
+}
 
 #ifndef SUPLA_CSRF_LOGIN_SETUP_PROTECTION
 // Temporary workaround for missing CSRF protection handling in mobile
@@ -389,6 +514,9 @@ static bool generateHttpsCertificates(char *serverCert,
 // request: GET /favicon.ico
 // no auth required, just send the icon
 esp_err_t getFavicon(httpd_req_t *req) {
+  if (!validateHost(req)) {
+    return ESP_OK;
+  }
   SUPLA_LOG_DEBUG("SERVER: get favicon.ico");
   if (srvInst) {
     srvInst->notifyClientConnected();
@@ -402,13 +530,12 @@ esp_err_t getFavicon(httpd_req_t *req) {
 // request: GET/POST /
 // - if not authorized, redirect to /login or /setup
 esp_err_t rootHandler(httpd_req_t *req) {
-  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
-  srvInst->reloadSaltPassword();
-  if (srvInst->isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Too many requests");
+  if (!validateHost(req)) {
     return ESP_OK;
   }
+  setFrameProtectionHeaders(req);
+  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
+  srvInst->reloadSaltPassword();
   char sessionCookie[256] = {};
   if (req->method == HTTP_GET) {
     SUPLA_LOG_DEBUG("SERVER: get request");
@@ -463,13 +590,12 @@ esp_err_t rootHandler(httpd_req_t *req) {
 
 // request: GET/POST /login
 esp_err_t loginHandler(httpd_req_t *req) {
-  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
-  srvInst->reloadSaltPassword();
-  if (srvInst->isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Too many requests");
+  if (!validateHost(req)) {
     return ESP_OK;
   }
+  setFrameProtectionHeaders(req);
+  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
+  srvInst->reloadSaltPassword();
 
   srvInst->notifyClientConnected();
   if (!srvInst->isPasswordConfigured()) {
@@ -503,12 +629,20 @@ esp_err_t loginHandler(httpd_req_t *req) {
       if (!loginResult &&
           !srvInst->ensureAuthorized(
               req, sessionCookie, sizeof(sessionCookie), true)) {
-        srvInst->addSecurityLog(req, "Failed login attempt");
+        const bool loginBlocked = srvInst->isAuthorizationBlocked(req);
+        const char *loginLog = loginBlocked
+                                  ? "Login blocked: too many failed attempts"
+                                  : "Failed login attempt";
+        srvInst->addSecurityLog(req, loginLog);
         SUPLA_LOG_DEBUG("SERVER: login failed, send login page");
         Supla::EspIdfSender sender(req,
                                    srvInst->getSendBufPtr(),
                                    Supla::SUPLA_HTML_OUTPUT_BUFFER_SIZE);
-        srvInst->htmlGenerator->sendLoginPage(&sender, true);
+        if (loginBlocked) {
+          srvInst->htmlGenerator->sendLoginBlockedPage(&sender);
+        } else {
+          srvInst->htmlGenerator->sendLoginPage(&sender, true);
+        }
       } else {
         // redirect based on cookie value
         srvInst->addSecurityLog(req, "Successful login");
@@ -524,20 +658,25 @@ esp_err_t loginHandler(httpd_req_t *req) {
 
 // request: POST /logout
 esp_err_t logoutHandler(httpd_req_t *req) {
+  if (!validateHost(req)) {
+    return ESP_OK;
+  }
+  setFrameProtectionHeaders(req);
   SUPLA_LOG_DEBUG("SERVER: post logout request");
   srvInst->reloadSaltPassword();
   httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
-  if (srvInst->isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Too many requests");
-    return ESP_OK;
-  }
 
   char csrfToken[65] = {};
   if (!readCsrfTokenFromBody(req, csrfToken, sizeof(csrfToken)) ||
       !srvInst->isCsrfTokenValid(csrfToken)) {
     SUPLA_LOG_WARNING("Invalid CSRF token on logout request");
     httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Invalid CSRF token");
+    return ESP_OK;
+  }
+
+  char sessionCookie[256] = {};
+  if (!srvInst->ensureAuthorized(req, sessionCookie, sizeof(sessionCookie))) {
+    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Valid session required");
     return ESP_OK;
   }
 
@@ -550,13 +689,12 @@ esp_err_t logoutHandler(httpd_req_t *req) {
 
 // request: GET/POST /setup
 esp_err_t setupHandler(httpd_req_t *req) {
-  srvInst->reloadSaltPassword();
-  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
-  if (srvInst->isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Too many requests");
+  if (!validateHost(req)) {
     return ESP_OK;
   }
+  setFrameProtectionHeaders(req);
+  srvInst->reloadSaltPassword();
+  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
 
   char sessionCookie[256] = {};
   if (req->method == HTTP_GET) {
@@ -601,13 +739,12 @@ esp_err_t setupHandler(httpd_req_t *req) {
 // request: GET /logs
 // - if not authorized, redirect to /login or /setup
 esp_err_t logsHandler(httpd_req_t *req) {
-  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
-  srvInst->reloadSaltPassword();
-  if (srvInst->isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Too many requests");
+  if (!validateHost(req)) {
     return ESP_OK;
   }
+  setFrameProtectionHeaders(req);
+  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
+  srvInst->reloadSaltPassword();
   char sessionCookie[256] = {};
   if (req->method == HTTP_GET) {
     SUPLA_LOG_DEBUG("SERVER: get request");
@@ -632,13 +769,12 @@ esp_err_t logsHandler(httpd_req_t *req) {
 
 // request: GET/POST /beta
 esp_err_t betaHandler(httpd_req_t *req) {
-  srvInst->reloadSaltPassword();
-  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
-  if (srvInst->isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Too many requests");
+  if (!validateHost(req)) {
     return ESP_OK;
   }
+  setFrameProtectionHeaders(req);
+  srvInst->reloadSaltPassword();
+  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
 
   char sessionCookie[256] = {};
   if (req->method == HTTP_GET) {
@@ -691,6 +827,20 @@ esp_err_t betaHandler(httpd_req_t *req) {
   }
 
   return ESP_FAIL;
+}
+
+esp_err_t Supla::EspIdfWebServer::customPageHandler(httpd_req_t *req) {
+  if (srvInst == nullptr || req == nullptr) {
+    if (req != nullptr) {
+      httpd_resp_send_err(
+          req, HTTPD_500_INTERNAL_SERVER_ERROR, "Web server unavailable");
+    }
+    return ESP_OK;
+  }
+
+  auto *page = static_cast<const Supla::EspIdfWebServer::CustomPage *>(
+      req->user_ctx);
+  return srvInst->handleCustomPage(req, page);
 }
 
 /**
@@ -747,16 +897,70 @@ bool uriMatchAll(const char *reference_uri,
 }
 
 esp_err_t redirectHandler(httpd_req_t *req) {
-  char host[64] = {0};
-  if (httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK) {
-    strncpy(host, "192.168.4.1", sizeof(host));
+  if (req->uri[0] != '/' || req->uri[1] == '/') {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid redirect path");
+    return ESP_OK;
+  }
+  for (const char *p = req->uri; *p; p++) {
+    if (*p == '\\' || static_cast<unsigned char>(*p) < 0x20 || *p == 0x7f) {
+      httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Invalid redirect path");
+      return ESP_OK;
+    }
+  }
+
+#if defined(CONFIG_LWIP_IPV6) && CONFIG_LWIP_IPV6
+  struct sockaddr_storage addr = {};
+#else
+  struct sockaddr_in addr = {};
+#endif
+  socklen_t addrLen = sizeof(addr);
+  int sockfd = httpd_req_to_sockfd(req);
+  if (getsockname(sockfd, reinterpret_cast<struct sockaddr *>(&addr),
+                  &addrLen) != 0) {
+    httpd_resp_send_err(
+        req, HTTPD_500_INTERNAL_SERVER_ERROR, "Local address unavailable");
+    return ESP_OK;
+  }
+
+  char host[48] = {};
+  bool ipv6 = false;
+  const char *converted = nullptr;
+#if defined(CONFIG_LWIP_IPV6) && CONFIG_LWIP_IPV6
+  if (addr.ss_family == AF_INET6) {
+    auto *addr6 = reinterpret_cast<struct sockaddr_in6 *>(&addr);
+    if (IN6_IS_ADDR_V4MAPPED(&addr6->sin6_addr)) {
+      struct in_addr addr4 = {};
+      memcpy(&addr4, &addr6->sin6_addr.s6_addr[12], sizeof(addr4));
+      converted = inet_ntop(AF_INET, &addr4, host, sizeof(host));
+    } else {
+      converted = inet_ntop(AF_INET6, &addr6->sin6_addr, host, sizeof(host));
+      ipv6 = true;
+    }
+  } else if (addr.ss_family == AF_INET) {
+#else
+  if (addr.sin_family == AF_INET) {
+#endif
+    auto *addr4 = reinterpret_cast<struct sockaddr_in *>(&addr);
+    converted = inet_ntop(AF_INET, &addr4->sin_addr, host, sizeof(host));
+  }
+  if (converted == nullptr) {
+    httpd_resp_send_err(
+        req, HTTPD_500_INTERNAL_SERVER_ERROR, "Local address unavailable");
+    return ESP_OK;
   }
 
   char httpsUrl[600];
-  snprintf(httpsUrl, sizeof(httpsUrl), "https://%s%s", host, req->uri);
+  int length = snprintf(httpsUrl, sizeof(httpsUrl),
+                         ipv6 ? "https://[%s]%s" : "https://%s%s",
+                         host, req->uri);
+  if (length < 0 || static_cast<size_t>(length) >= sizeof(httpsUrl)) {
+    httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST, "Redirect URL too long");
+    return ESP_OK;
+  }
   SUPLA_LOG_DEBUG("SERVER: redirect to %s (uri: %s)", httpsUrl, req->uri);
 
   httpd_resp_set_status(req, "301 Moved Permanently");
+  httpd_resp_set_hdr(req, "Cache-Control", "no-store");
   httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
   httpd_resp_set_hdr(req, "Location", httpsUrl);
   httpd_resp_send(req, NULL, 0);
@@ -772,6 +976,321 @@ Supla::EspIdfWebServer::EspIdfWebServer(Supla::HtmlGenerator *generator,
 Supla::EspIdfWebServer::~EspIdfWebServer() {
   srvInst = nullptr;
   cleanupCerts();
+}
+
+bool Supla::EspIdfWebServer::CustomPostRequest::getValue(
+    const char *field, char *value, size_t valueLen) const {
+  if (body == nullptr || bodyLen == 0 || field == nullptr ||
+      field[0] == '\0' || value == nullptr || valueLen == 0 ||
+      valueLen > static_cast<size_t>(INT_MAX)) {
+    return false;
+  }
+
+  value[0] = '\0';
+  std::unique_ptr<char[]> decoded(new (std::nothrow) char[bodyLen + 1]());
+  if (!decoded ||
+      httpd_query_key_value(body, field, decoded.get(), bodyLen + 1) !=
+          ESP_OK) {
+    return false;
+  }
+
+  if (!urlDecodeInplace(decoded.get(), static_cast<int>(bodyLen + 1))) {
+    return false;
+  }
+  const size_t decodedLen = strlen(decoded.get());
+  if (decodedLen >= valueLen) {
+    return false;
+  }
+  memcpy(value, decoded.get(), decodedLen + 1);
+  return true;
+}
+
+bool Supla::EspIdfWebServer::registerCustomPage(const CustomPage *page) {
+  const char *uri = page && page->uri ? page->uri : "<null>";
+  // The log macros can compile out their arguments when logging is disabled.
+  (void)uri;
+  if (page == nullptr || page->uri == nullptr || page->uri[0] != '/') {
+    SUPLA_LOG_ERROR("SERVER: rejecting custom page with invalid URI: %s", uri);
+    return false;
+  }
+
+  if (page->getHandler == nullptr && page->postHandler == nullptr) {
+    SUPLA_LOG_ERROR("SERVER: rejecting custom page %s without a handler", uri);
+    return false;
+  }
+
+  if (serverHttps || serverHttp) {
+    SUPLA_LOG_ERROR(
+        "SERVER: rejecting custom page %s because the server is running", uri);
+    return false;
+  }
+
+  if (customPageUriMethodConflicts(page)) {
+    SUPLA_LOG_ERROR(
+        "SERVER: rejecting custom page %s because URI/method is already "
+        "registered",
+        uri);
+    return false;
+  }
+
+  if (customPageHandlerCount() +
+          (page->getHandler != nullptr ? 1U : 0U) +
+          (page->postHandler != nullptr ? 1U : 0U) >
+      static_cast<size_t>(UINT16_MAX - HTTPS_STANDARD_URI_HANDLER_COUNT)) {
+    SUPLA_LOG_ERROR("SERVER: rejecting custom page %s: URI handler limit "
+                    "would be exceeded",
+                    uri);
+    return false;
+  }
+
+  customPages.push_back(page);
+  SUPLA_LOG_INFO("SERVER: registered custom page %s (GET=%d POST=%d)",
+                 uri,
+                 page->getHandler != nullptr,
+                 page->postHandler != nullptr);
+  return true;
+}
+
+bool Supla::EspIdfWebServer::customPageUriMethodConflicts(
+    const CustomPage *page) const {
+  if (page == nullptr || page->uri == nullptr) {
+    return true;
+  }
+
+  struct StandardUriMethod {
+    const char *uri;
+    httpd_method_t method;
+  };
+  static constexpr StandardUriMethod standardHandlers[] = {
+      {"/", static_cast<httpd_method_t>(HTTP_ANY)},
+      {"/beta", static_cast<httpd_method_t>(HTTP_ANY)},
+      {"/favicon.ico", HTTP_GET},
+      {"/login", static_cast<httpd_method_t>(HTTP_ANY)},
+      {"/logout", HTTP_POST},
+      {"/setup", static_cast<httpd_method_t>(HTTP_ANY)},
+      {"/logs", static_cast<httpd_method_t>(HTTP_ANY)},
+  };
+
+  auto methodsConflict = [](httpd_method_t left, httpd_method_t right) {
+    return left == HTTP_ANY || right == HTTP_ANY || left == right;
+  };
+  auto uriMethodConflicts = [&](const char *uri, httpd_method_t method) {
+    for (const auto &standard : standardHandlers) {
+      if (strcmp(uri, standard.uri) == 0 &&
+          methodsConflict(method, standard.method)) {
+        return true;
+      }
+    }
+    for (const auto *registered : customPages) {
+      if (registered == nullptr || registered->uri == nullptr ||
+          strcmp(uri, registered->uri) != 0) {
+        continue;
+      }
+      if ((registered->getHandler != nullptr &&
+           methodsConflict(method, HTTP_GET)) ||
+          (registered->postHandler != nullptr &&
+           methodsConflict(method, HTTP_POST))) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  return (page->getHandler != nullptr &&
+          uriMethodConflicts(page->uri, HTTP_GET)) ||
+         (page->postHandler != nullptr &&
+          uriMethodConflicts(page->uri, HTTP_POST));
+}
+
+size_t Supla::EspIdfWebServer::customPageHandlerCount() const {
+  size_t count = 0;
+  for (const auto *page : customPages) {
+    if (page == nullptr) {
+      continue;
+    }
+    if (page->getHandler != nullptr) {
+      count++;
+    }
+    if (page->postHandler != nullptr) {
+      count++;
+    }
+  }
+  return count;
+}
+
+bool Supla::EspIdfWebServer::registerCustomPageHandlers(httpd_handle_t server) {
+  for (const auto *page : customPages) {
+    if (page == nullptr) {
+      continue;
+    }
+
+    if (page->getHandler != nullptr) {
+      httpd_uri_t uri = {.uri = page->uri,
+                         .method = HTTP_GET,
+                         .handler = &Supla::EspIdfWebServer::customPageHandler,
+                         .user_ctx = const_cast<CustomPage *>(page)};
+      esp_err_t result = httpd_register_uri_handler(server, &uri);
+      if (result != ESP_OK) {
+        SUPLA_LOG_ERROR(
+            "SERVER: failed to register custom GET page %s: %d", page->uri,
+            result);
+        return false;
+      }
+    }
+
+    if (page->postHandler != nullptr) {
+      httpd_uri_t uri = {.uri = page->uri,
+                         .method = HTTP_POST,
+                         .handler = &Supla::EspIdfWebServer::customPageHandler,
+                         .user_ctx = const_cast<CustomPage *>(page)};
+      esp_err_t result = httpd_register_uri_handler(server, &uri);
+      if (result != ESP_OK) {
+        SUPLA_LOG_ERROR(
+            "SERVER: failed to register custom POST page %s: %d", page->uri,
+            result);
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool Supla::EspIdfWebServer::readCustomPostBody(httpd_req_t *req,
+                                                char **postBody,
+                                                size_t *postBodyLen) {
+  if (req == nullptr || postBody == nullptr || postBodyLen == nullptr) {
+    return false;
+  }
+
+  *postBody = nullptr;
+  *postBodyLen = 0;
+  if (req->content_len >= CUSTOM_POST_BODY_MAX_SIZE) {
+    SUPLA_LOG_WARNING("SERVER: custom POST body is too large: %zu",
+                      req->content_len);
+    httpd_resp_send_err(
+        req, HTTPD_413_CONTENT_TOO_LARGE, "POST body too large");
+    return false;
+  }
+
+  const size_t bodyLen = req->content_len;
+  char *body = new (std::nothrow) char[bodyLen + 1];
+  if (body == nullptr) {
+    SUPLA_LOG_ERROR("SERVER: failed to allocate custom POST body");
+    httpd_resp_send_err(
+        req, HTTPD_500_INTERNAL_SERVER_ERROR, "Out of memory");
+    return false;
+  }
+
+  size_t remaining = bodyLen;
+  size_t offset = 0;
+  while (remaining > 0) {
+    int ret = httpd_req_recv(req, body + offset, remaining);
+    if (ret <= 0) {
+      delete[] body;
+      if (ret == HTTPD_SOCK_ERR_TIMEOUT) {
+        httpd_resp_send_err(req, HTTPD_408_REQ_TIMEOUT, "Request timeout");
+      } else {
+        httpd_resp_send_err(
+            req, HTTPD_400_BAD_REQUEST, "Invalid POST request");
+      }
+      return false;
+    }
+    offset += static_cast<size_t>(ret);
+    remaining -= static_cast<size_t>(ret);
+  }
+
+  body[offset] = '\0';
+  char csrfToken[65] = {};
+  if (httpd_query_key_value(body, "csrf", csrfToken, sizeof(csrfToken)) !=
+          ESP_OK ||
+      !isCsrfTokenValid(csrfToken)) {
+    SUPLA_LOG_WARNING("SERVER: invalid CSRF token on custom page POST");
+    delete[] body;
+    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "Invalid CSRF token");
+    return false;
+  }
+
+  *postBody = body;
+  *postBodyLen = offset;
+  return true;
+}
+
+esp_err_t Supla::EspIdfWebServer::handleCustomPage(
+    httpd_req_t *req, const CustomPage *page) {
+  if (req != nullptr && !validateHost(req)) {
+    return ESP_OK;
+  }
+  if (req != nullptr) {
+    setFrameProtectionHeaders(req);
+  }
+  if (req == nullptr || page == nullptr) {
+    if (req != nullptr) {
+      httpd_resp_send_err(
+          req, HTTPD_404_NOT_FOUND, "Custom page not found");
+    }
+    return ESP_OK;
+  }
+
+  CustomPageGetHandler getCallback = nullptr;
+  CustomPagePostHandler postCallback = nullptr;
+  if (req->method == HTTP_GET) {
+    getCallback = page->getHandler;
+  } else if (req->method == HTTP_POST) {
+    postCallback = page->postHandler;
+  }
+  if ((req->method == HTTP_GET && getCallback == nullptr) ||
+      (req->method == HTTP_POST && postCallback == nullptr) ||
+      (req->method != HTTP_GET && req->method != HTTP_POST)) {
+    httpd_resp_send_err(
+        req, HTTPD_405_METHOD_NOT_ALLOWED, "Method not allowed");
+    return ESP_OK;
+  }
+
+  httpd_resp_set_hdr(req, "CN", Supla::RegisterDevice::getName());
+  const bool httpOnly = resolveWebServerMode() == WebServerMode::HttpOnly;
+  reloadSaltPassword();
+
+  const bool passwordConfigured = isPasswordConfigured();
+  if (!httpOnly && !passwordConfigured &&
+      page->factoryDefaultPolicy ==
+          CustomPageFactoryDefaultPolicy::RedirectToSetup) {
+    notifyClientConnected(req->method == HTTP_POST);
+    if (req->method == HTTP_POST) {
+      char *postBody = nullptr;
+      size_t postBodyLen = 0;
+      if (!readCustomPostBody(req, &postBody, &postBodyLen)) {
+        return ESP_OK;
+      }
+      delete[] postBody;
+    }
+    return redirect(req, 303, "/setup");
+  }
+
+  char sessionCookie[256] = {};
+  if (!httpOnly && passwordConfigured) {
+    if (!ensureAuthorized(req, sessionCookie, sizeof(sessionCookie))) {
+      return redirect(req, 303, loginOrSetupUrl(), "main");
+    }
+    if (req->method == HTTP_POST) {
+      notifyClientConnected(true);
+    }
+  } else {
+    notifyClientConnected(req->method == HTTP_POST);
+  }
+
+  if (req->method == HTTP_GET) {
+    return getCallback(req, page->userData);
+  }
+
+  char *postBody = nullptr;
+  size_t postBodyLen = 0;
+  if (!readCustomPostBody(req, &postBody, &postBodyLen)) {
+    return ESP_OK;
+  }
+  CustomPostRequest postRequest(postBody, postBodyLen);
+  esp_err_t result = postCallback(req, postRequest, page->userData);
+  delete[] postBody;
+  return result;
 }
 
 void Supla::EspIdfWebServer::setWebServerMode(WebServerMode mode) {
@@ -832,20 +1351,20 @@ esp_err_t Supla::EspIdfWebServer::redirect(httpd_req_t *req,
   return ESP_OK;
 }
 
-bool Supla::EspIdfWebServer::isAuthorizationBlocked() {
-  if (failedLoginAttempts > MAX_FAILED_LOGIN_ATTEMPTS) {
-    if (millis() - lastLoginAttemptTimestamp > FAILED_LOGIN_ATTEMPT_TIMEOUT) {
-      failedLoginAttempts = 0;
-    } else {
-      SUPLA_LOG_WARNING("SERVER: too many failed login attempts");
-      return true;
-    }
+bool Supla::EspIdfWebServer::isAuthorizationBlocked(httpd_req_t *req) {
+  WebLoginLimiter::Address address;
+  if (!getLoginAddressFromReq(req, &address) ||
+      loginLimiter.isBlocked(address, millis())) {
+    SUPLA_LOG_WARNING("SERVER: login source blocked or no source slot");
+    return true;
   }
-  lastLoginAttemptTimestamp = millis();
   return false;
 }
 
 bool Supla::EspIdfWebServer::isSessionCookieValid(const char *sessionCookie) {
+  if (sessionCookie == nullptr) {
+    return false;
+  }
   // extract timestamp:
   char timestampStr[20] = {};
   const char *separator = strchr(sessionCookie, '|');
@@ -864,15 +1383,25 @@ bool Supla::EspIdfWebServer::isSessionCookieValid(const char *sessionCookie) {
 
   // check hmac:
   char sessionHmacHex[65] = {};
+  const char *receivedHmac = separator + 1;
+  const size_t hmacLength = sizeof(sessionHmacHex) - 1;
+  if (strnlen(receivedHmac, sizeof(sessionHmacHex)) != hmacLength) {
+    SUPLA_LOG_WARNING("SERVER: invalid session cookie: hmac length");
+    return false;
+  }
   char key[65] = {};
   generateHexString(sessionSecret, key, sizeof(sessionSecret));
-  Supla::Crypto::hmacSha256Hex(key,
+  if (!Supla::Crypto::hmacSha256Hex(key,
                                strlen(key),
                                timestampStr,
                                strlen(timestampStr),
                                sessionHmacHex,
-                               sizeof(sessionHmacHex));
-  if (strcmp(sessionHmacHex, separator + 1) == 0) {
+                               sizeof(sessionHmacHex))) {
+    SUPLA_LOG_WARNING("SERVER: session hmac calculation failed");
+    return false;
+  }
+  if (Supla::Crypto::constantTimeEqual(
+          sessionHmacHex, receivedHmac, hmacLength)) {
     return true;
   }
 
@@ -894,11 +1423,6 @@ bool Supla::EspIdfWebServer::ensureAuthorized(httpd_req_t *req,
     return true;
   }
 
-  if (isAuthorizationBlocked()) {
-    httpd_resp_set_hdr(req, "Auth-Status", "too-many");
-    return false;
-  }
-
   size_t len = sessionCookieLen;
   if (httpd_req_get_cookie_val(req, "session", sessionCookie, &len) == ESP_OK) {
     if (isSessionCookieValid(sessionCookie)) {
@@ -908,22 +1432,15 @@ bool Supla::EspIdfWebServer::ensureAuthorized(httpd_req_t *req,
       setSessionCookie(req, sessionCookie, sessionCookieLen);
       SUPLA_LOG_DEBUG("SERVER: session cookie renewed");
 
-      failedLoginAttempts = 0;
       return true;
-    } else {
-      if (!loginFailed) {
-        failedLoginAttempt(req);
-        httpd_resp_set_hdr(req, "Auth-Status", "failed");
-      }
-      return false;
     }
-  } else {
-    if (!loginFailed) {
-      httpd_resp_set_hdr(req, "Auth-Status", "login-required");
-    }
-    return false;
   }
 
+  // Missing, expired and invalid cookies all require a new login. Only
+  // password verification failures contribute to the login throttle.
+  if (!loginFailed) {
+    httpd_resp_set_hdr(req, "Auth-Status", "login-required");
+  }
   return false;
 }
 
@@ -1290,16 +1807,25 @@ void Supla::EspIdfWebServer::start() {
   WebServerMode activeMode = resolveWebServerMode();
 
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  config.max_resp_headers = WEB_RESPONSE_HEADER_COUNT;
   config.lru_purge_enable = true;
   config.max_open_sockets = 2;
   config.stack_size = 6144;
 
   if (activeMode == WebServerMode::HttpOnly) {
     SUPLA_LOG_INFO("SERVER: starting local web server in HTTP mode");
+    config.max_uri_handlers = static_cast<uint16_t>(
+        HTTP_STANDARD_URI_HANDLER_COUNT + customPageHandlerCount());
     if (httpd_start(&serverHttp, &config) == ESP_OK) {
       httpd_register_uri_handler(serverHttp, &uriRoot);
       httpd_register_uri_handler(serverHttp, &uriBeta);
       httpd_register_uri_handler(serverHttp, &uriFavicon);
+      if (!registerCustomPageHandlers(serverHttp)) {
+        SUPLA_LOG_ERROR("SERVER: stopping HTTP server after custom page "
+                        "registration failure");
+        httpd_stop(serverHttp);
+        serverHttp = nullptr;
+      }
       // for http we do not have login/logout and setup currently
       //      httpd_register_uri_handler(serverHttp, &uriLogin);
       //      httpd_register_uri_handler(serverHttp, &uriLogout);
@@ -1325,9 +1851,11 @@ void Supla::EspIdfWebServer::start() {
         SUPLA_LOG_ERROR("Failed to select HTTPS certificates for startup");
       } else {
         httpd_ssl_config_t configHttps = HTTPD_SSL_CONFIG_DEFAULT();
+        configHttps.httpd.max_resp_headers = WEB_RESPONSE_HEADER_COUNT;
         configHttps.httpd.lru_purge_enable = true;
         configHttps.httpd.max_open_sockets = 5;
-        configHttps.httpd.max_uri_handlers = 7;
+        configHttps.httpd.max_uri_handlers = static_cast<uint16_t>(
+            HTTPS_STANDARD_URI_HANDLER_COUNT + customPageHandlerCount());
 
         configHttps.servercert = httpsServerCert;
         configHttps.servercert_len = httpsServerCertLen;
@@ -1344,16 +1872,23 @@ void Supla::EspIdfWebServer::start() {
           httpd_register_uri_handler(serverHttps, &uriSetup);
           httpd_register_uri_handler(serverHttps, &uriLogs);
 
-          config.uri_match_fn = uriMatchAll;
-          config.max_uri_handlers = 1;
-          config.max_open_sockets = 1;
-          if (httpd_start(&serverHttp, &config) == ESP_OK) {
-            httpd_uri_t redirectAll = {
-                .uri = "/",  // we use uriMatchAll which will catch all URLs
-                .method = static_cast<httpd_method_t>(HTTP_ANY),
-                .handler = redirectHandler,
-                .user_ctx = NULL};
-            httpd_register_uri_handler(serverHttp, &redirectAll);
+          if (!registerCustomPageHandlers(serverHttps)) {
+            SUPLA_LOG_ERROR("SERVER: stopping HTTPS server after custom page "
+                            "registration failure");
+            httpd_stop(serverHttps);
+            serverHttps = nullptr;
+          } else {
+            config.uri_match_fn = uriMatchAll;
+            config.max_uri_handlers = 1;
+            config.max_open_sockets = 1;
+            if (httpd_start(&serverHttp, &config) == ESP_OK) {
+              httpd_uri_t redirectAll = {
+                  .uri = "/",  // we use uriMatchAll which will catch all URLs
+                  .method = static_cast<httpd_method_t>(HTTP_ANY),
+                  .handler = redirectHandler,
+                  .user_ctx = NULL};
+              httpd_register_uri_handler(serverHttp, &redirectAll);
+            }
           }
         } else {
           SUPLA_LOG_ERROR("Failed to start local https web server");
@@ -1529,6 +2064,10 @@ bool Supla::EspIdfWebServer::login(httpd_req_t *req,
   reloadSaltPassword();
   bool passwordIsCorrect = false;
   if (isPasswordConfigured()) {
+    if (isAuthorizationBlocked(req)) {
+      httpd_resp_set_hdr(req, "Auth-Status", "too-many");
+      return false;
+    }
     if (password == nullptr) {
       // check if password is send in form
       char buf[256] = {};
@@ -1571,6 +2110,7 @@ bool Supla::EspIdfWebServer::login(httpd_req_t *req,
     }
 
     if (passwordIsCorrect) {
+      resetLoginAttempts(req);
       // save session cookie
       SUPLA_LOG_DEBUG("SERVER: setting session cookie");
       httpd_resp_set_hdr(req, "Auth-Status", "ok");
@@ -1581,7 +2121,7 @@ bool Supla::EspIdfWebServer::login(httpd_req_t *req,
     httpd_resp_set_hdr(req, "Auth-Status", "failed");
     failedLoginAttempt(req);
   }
-  SUPLA_LOG_INFO("Login failed (%d)", failedLoginAttempts);
+  SUPLA_LOG_INFO("Login failed");
   return false;
 }
 
@@ -1611,6 +2151,7 @@ void Supla::EspIdfWebServer::setSessionCookie(httpd_req_t *req,
 }
 
 void Supla::EspIdfWebServer::handleLogout(httpd_req_t *req) {
+  rotateSessionSecret();
   // delete session cookie
   httpd_resp_set_hdr(
       req,
@@ -1667,11 +2208,17 @@ Supla::SetupRequestResult Supla::EspIdfWebServer::handleSetup(
   urlDecodeInplace(oldPassword, sizeof(oldPassword));
 
   if (isPasswordConfigured()) {
+    if (isAuthorizationBlocked(req)) {
+      httpd_resp_set_hdr(req, "Auth-Status", "too-many");
+      return SetupRequestResult::INVALID_REQUEST;
+    }
     if (!isPasswordCorrect(oldPassword)) {
+      failedLoginAttempt(req);
       SUPLA_LOG_INFO("Invalid old password");
       addSecurityLog(req, "Password change failed: invalid old password");
       return SetupRequestResult::INVALID_OLD_PASSWORD;
     }
+    resetLoginAttempts(req);
   }
 
   if (strcmp(password, confirmPassword) != 0) {
@@ -1693,6 +2240,9 @@ Supla::SetupRequestResult Supla::EspIdfWebServer::handleSetup(
     cfg->setCfgModeSaltPassword(saltPassword);
     cfg->saveWithDelay(2000);
   }
+  // Local setup already replaced saltPassword, so reload cannot detect this
+  // change. Invalidate existing sessions before issuing the new login cookie.
+  rotateSessionSecret();
   addSecurityLog(req, "Password successfully changed");
   return login(req, password, sessionCookie, sessionCookieLen)
              ? SetupRequestResult::OK
@@ -1700,41 +2250,67 @@ Supla::SetupRequestResult Supla::EspIdfWebServer::handleSetup(
 }
 
 void Supla::EspIdfWebServer::reloadSaltPassword() {
+  const Supla::SaltPassword previous = saltPassword;
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     cfg->getCfgModeSaltPassword(&saltPassword);
   }
-  if (sessionSecret[0] == '\0') {
-    Supla::fillRandom(sessionSecret, sizeof(sessionSecret));
+  if (!(previous == saltPassword) || !sessionSecretInitialized) {
+    // A remote password change becomes visible before authorizing a request.
+    rotateSessionSecret();
   }
 }
 
-uint32_t Supla::EspIdfWebServer::getIpFromReq(httpd_req_t *req) {
-  uint32_t ip = 0;
-  int sockfd = httpd_req_to_sockfd(req);
+void Supla::EspIdfWebServer::rotateSessionSecret() {
+  Supla::fillRandom(sessionSecret, sizeof(sessionSecret));
+  sessionSecretInitialized = true;
+}
+
+bool Supla::EspIdfWebServer::getLoginAddressFromReq(
+    httpd_req_t *req, WebLoginLimiter::Address *address) {
+  *address = {};
+  const int sockfd = httpd_req_to_sockfd(req);
 #if defined(CONFIG_LWIP_IPV6) && CONFIG_LWIP_IPV6
-  struct sockaddr_storage addr = {};
-  socklen_t addr_len = sizeof(addr);
-  if (getpeername(
-          sockfd, reinterpret_cast<struct sockaddr *>(&addr), &addr_len) == 0) {
-    if (addr.ss_family == AF_INET6) {
-      auto *addr6 = reinterpret_cast<struct sockaddr_in6 *>(&addr);
-      ip = ntohl(addr6->sin6_addr.un.u32_addr[3]);
-    } else if (addr.ss_family == AF_INET) {
-      auto *addr4 = reinterpret_cast<struct sockaddr_in *>(&addr);
-      ip = ntohl(addr4->sin_addr.s_addr);
-    }
-  }
+  struct sockaddr_storage peer = {};
 #else
-  struct sockaddr_in addr = {};
-  socklen_t addr_len = sizeof(addr);
-  if (getpeername(
-          sockfd, reinterpret_cast<struct sockaddr *>(&addr), &addr_len) == 0) {
-    ip = ntohl(addr.sin_addr.s_addr);
+  struct sockaddr_in peer = {};
+#endif
+  socklen_t length = sizeof(peer);
+  if (getpeername(sockfd, reinterpret_cast<struct sockaddr *>(&peer),
+                  &length) != 0) {
+    return false;
+  }
+  const auto *socketAddress = reinterpret_cast<const struct sockaddr *>(&peer);
+  if (socketAddress->sa_family == AF_INET &&
+      length >= sizeof(struct sockaddr_in)) {
+    const auto *ipv4 = reinterpret_cast<const struct sockaddr_in *>(&peer);
+    address->bytes[10] = 0xff;
+    address->bytes[11] = 0xff;
+    memcpy(address->bytes + 12, &ipv4->sin_addr.s_addr, 4);
+    return true;
+  }
+#if defined(CONFIG_LWIP_IPV6) && CONFIG_LWIP_IPV6
+  if (socketAddress->sa_family == AF_INET6 &&
+      length >= sizeof(struct sockaddr_in6)) {
+    const auto *ipv6 = reinterpret_cast<const struct sockaddr_in6 *>(&peer);
+    memcpy(address->bytes, &ipv6->sin6_addr, sizeof(address->bytes));
+    address->scope = ipv6->sin6_scope_id;
+    return true;
   }
 #endif
+  return false;
+}
 
-  return ip;
+uint32_t Supla::EspIdfWebServer::getIpFromReq(httpd_req_t *req) {
+  WebLoginLimiter::Address address;
+  if (!getLoginAddressFromReq(req, &address)) {
+    return 0;
+  }
+  // The existing security log stores only 32 bits. The limiter above always
+  // uses the full address, independently of this legacy log representation.
+  uint32_t ip = 0;
+  memcpy(&ip, address.bytes + 12, sizeof(ip));
+  return ntohl(ip);
 }
 
 void Supla::EspIdfWebServer::addSecurityLog(httpd_req_t *req,
@@ -1743,9 +2319,21 @@ void Supla::EspIdfWebServer::addSecurityLog(httpd_req_t *req,
 }
 
 void Supla::EspIdfWebServer::failedLoginAttempt(httpd_req_t *req) {
-  failedLoginAttempts++;
-  if (isAuthorizationBlocked()) {
+  WebLoginLimiter::Address address;
+  if (!getLoginAddressFromReq(req, &address)) {
+    return;
+  }
+  const uint8_t attempts = loginLimiter.failedAttempt(address, millis());
+  SUPLA_LOG_INFO("Failed login attempts from source: %u", attempts);
+  if (attempts >= WebLoginLimiter::MAX_ATTEMPTS) {
     addSecurityLog(req, "Too many failed login attempts");
+  }
+}
+
+void Supla::EspIdfWebServer::resetLoginAttempts(httpd_req_t *req) {
+  WebLoginLimiter::Address address;
+  if (getLoginAddressFromReq(req, &address)) {
+    loginLimiter.reset(address);
   }
 }
 

@@ -1718,7 +1718,7 @@
  
  const char headerEnd[] SUPLA_WEB_PROGMEM = "</head>";
  
-@@ -618,5 +480,5 @@
+@@ -633,5 +495,5 @@
  }
  
  void Supla::HtmlGenerator::sendJavascript(Supla::WebSender *sender) {

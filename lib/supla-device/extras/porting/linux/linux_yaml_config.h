@@ -4,17 +4,17 @@
 /*
  * Linux YAML based config file.
  *
- * It contain two parts:
- * 1. etc/supla-device.yaml file with user defined read-only configuration
- * 2. var/supla-device.yaml file used for supla-device read/write storage for
- *    GUID and AUTHKEY
+ * It contains a read-only YAML configuration file (by default
+ * etc/supla-device.yaml) and read/write files below state_files_path:
+ * guid_auth.yaml for GUID and AUTHKEY, config_storage.bin for writable
+ * configuration, and state.bin for runtime state.
  *
  * All "set" methods are executed against read/write storage or disabled.
  * It overrides some "get" methods to use read only storage with different
  * keys than those used by default in supla-device.
  *
  * Example config yaml file. Names and values are case-sensitive.
- * Please pay attantion to spaces, as those are important in yaml files.
+ * Please pay attention to spaces, as those are important in YAML files.
 
 name: Device name
 # log_level - optional, values: info (default), debug, verbose, warning, error
@@ -35,12 +35,12 @@ channels:
   - type: VirtualRelay
 
   - type: ImpulseCounterParsed
+    counter: total_m3
     source:
       type: File
       file: /home/something
     parser:
       type: Json
-      counter: total_m3
 
  */
 
@@ -66,6 +66,11 @@ channels:
 
 namespace Supla {
 
+namespace Control {
+class ActionTrigger;
+class Relay;
+}
+
 class LinuxYamlConfig : public KeyValue {
  public:
   explicit LinuxYamlConfig(const std::string& file);
@@ -90,6 +95,7 @@ class LinuxYamlConfig : public KeyValue {
   bool getUInt8(const char* key, uint8_t* result) override;
 
   void commit() override;
+  bool commitWithResult() override;
 
   // Device generic config
   bool setGUID(const char* guid) override;
@@ -115,7 +121,7 @@ class LinuxYamlConfig : public KeyValue {
   std::string getStateFilesPath();
 
   bool isMqttSource();
-  bool isValidMqttConfig();
+  bool isValidMqttConfig() const;
 
   bool getMqttClientHost(char* result) const;
   int32_t getMqttClientPort() const;
@@ -176,6 +182,12 @@ class LinuxYamlConfig : public KeyValue {
                      Payload::Payload* payload);
   bool addCommonParameters(const YAML::Node& ch,
                            Supla::Element* element);
+  bool addWeeklyScheduleParameter(const YAML::Node& ch,
+                                  Supla::Element* element);
+  bool addDefaultFunctionNumber(const YAML::Node& ch,
+                                Supla::Element* element);
+  bool addRelayDefaultFunction(const YAML::Node& ch,
+                               Supla::Control::Relay* relay);
   bool addThermometerParsed(const YAML::Node& ch,
                             int channelNumber,
                             Supla::Parser::Parser* parser);
@@ -232,6 +244,8 @@ class LinuxYamlConfig : public KeyValue {
                                Supla::Sensor::SensorParsedBase* sensor,
                                bool mandatory);
   bool addActionTriggerParsed(const YAML::Node& ch, int channnelNumber);
+  bool resolveActionTriggerRelatedChannels();
+  void registerChannelName(const YAML::Node& ch, Supla::Element* element);
   bool addGeneralPurposeMeasurementParsed(const YAML::Node& ch,
                                           int channelNumber,
                                           Supla::Parser::Parser* parser);

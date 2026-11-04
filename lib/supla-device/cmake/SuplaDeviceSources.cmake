@@ -13,6 +13,7 @@ set(SUPLA_DEVICE_SRCS
   ${SUPLA_DEVICE_SRC_DIR}/supla/channels/channel_extended.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/io.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/io/io_pin.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/io/io_group.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/tools.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/element.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/local_action.cpp
@@ -57,6 +58,7 @@ set(SUPLA_DEVICE_SRCS
   ${SUPLA_DEVICE_SRC_DIR}/supla/device/register_device.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/device/factory_test.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/device/security_logger.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/device/supla_ca_cert.cpp
 
   ${SUPLA_DEVICE_SRC_DIR}/supla/debug/command_processor.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/debug/debug_log.cpp
@@ -87,7 +89,7 @@ set(SUPLA_DEVICE_SRCS
   ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/registry.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/runtime.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/server_config.cpp
-  ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/storage.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/suplet_storage.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/thermometer_group.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/suplet/virtual_channel.cpp
 
@@ -108,7 +110,7 @@ set(SUPLA_DEVICE_SRCS
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/ethernet_parameters.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/network_address_parameters.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/sw_update_beta.cpp
-  ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/sw_update.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/html_sw_update.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/custom_sw_update.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/text_cmd_input_parameter.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/select_cmd_input_parameter.cpp
@@ -150,6 +152,7 @@ set(SUPLA_DEVICE_SRCS
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/html/pwm_frequency_parameters.cpp
 
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/client.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/network/esp32_tcp_abort.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/network/ip_address.cpp
 
   ${SUPLA_DEVICE_SRC_DIR}/supla/protocol/protocol_layer.cpp
@@ -171,8 +174,16 @@ set(SUPLA_DEVICE_SRCS
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/light_relay.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/pin_status_led.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/relay.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/relay_weekly_schedule.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/relay_roller_shutter_pair.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/relay_hvac_aggregator.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/weekly_schedule_cache_runtime.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/weekly_schedule_component.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/weekly_schedule_storage.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/hvac_weekly_schedule.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/hvac_weekly_schedule_policy.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/weekly_schedule_buffer.cpp
+  ${SUPLA_DEVICE_SRC_DIR}/supla/control/weekly_schedule_common.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/rgb_base.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/rgb_leds.cpp
   ${SUPLA_DEVICE_SRC_DIR}/supla/control/rgbw_base.cpp

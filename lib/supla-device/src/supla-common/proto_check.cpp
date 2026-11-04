@@ -208,7 +208,16 @@ static_assert(sizeof(TChannelConfig_StaircaseTimer) <=
 static_assert(sizeof(TChannelConfig_RollerShutter) == 44);
 static_assert(sizeof(TChannelConfig_RollerShutter) <=
               (unsigned int)SUPLA_CHANNEL_CONFIG_MAXSIZE);
-static_assert(sizeof(TChannelConfig_ActionTrigger) == 4);
+static_assert(sizeof(TChannelConfig_ActionTrigger) == 16);
+static_assert(offsetof(TChannelConfig_ActionTrigger,
+                      TemporaryUnlockDurationSec) == 4);
+static_assert(offsetof(TChannelConfig_ActionTrigger,
+                      TemporaryUnlockSensorEdge) == 8);
+static_assert(offsetof(TChannelConfig_ActionTrigger,
+                      TemporaryUnlockSensorChannelId) == 9);
+static_assert(offsetof(TChannelConfig_ActionTrigger, Reserved) == 13);
+static_assert(sizeof(TWeeklyScheduleProgram) == 5);
+
 static_assert(sizeof(TChannelConfig_ActionTrigger) <=
               (unsigned int)SUPLA_CHANNEL_CONFIG_MAXSIZE);
 static_assert((unsigned int)539 == sizeof(TSDS_SetDeviceConfig));
@@ -244,6 +253,7 @@ static_assert(sizeof(TCSD_RollerShutterValue) <= SUPLA_CHANNELVALUE_SIZE);
 static_assert(sizeof(TDSC_FacadeBlindValue) <= SUPLA_CHANNELVALUE_SIZE);
 static_assert(sizeof(TCSD_FacadeBlindValue) <= SUPLA_CHANNELVALUE_SIZE);
 static_assert((unsigned int)15 == sizeof(TDS_ActionTrigger));
+static_assert((unsigned int)8 >= sizeof(TActionTriggerProperties));
 static_assert((unsigned int)420 == sizeof(TSC_SuplaScene));
 static_assert((unsigned int)8408 == sizeof(TSC_SuplaScenePack));
 static_assert((unsigned int)220 == sizeof(TSC_SuplaSceneState));
@@ -254,6 +264,9 @@ static_assert((unsigned int)901 == sizeof(TCS_ActionWithAuth));
 static_assert((unsigned int)13 == sizeof(TSC_ActionExecutionResult));
 static_assert((unsigned int)16 == sizeof(TAction_ShadingSystem_Parameters));
 static_assert((unsigned int)16 == sizeof(TAction_RGBW_Parameters));
+static_assert((unsigned int)16 == sizeof(TAction_AT_Parameters));
+static_assert(offsetof(TAction_AT_Parameters, DurationSec) == 1);
+static_assert(offsetof(TAction_AT_Parameters, Reserved) == 5);
 static_assert(sizeof(TAction_ShadingSystem_Parameters) <=
               (unsigned int)SUPLA_ACTION_PARAM_MAXSIZE);
 static_assert(sizeof(TAction_RGBW_Parameters) <=
