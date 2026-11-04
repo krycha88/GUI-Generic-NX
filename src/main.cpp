@@ -73,8 +73,10 @@
 #include "src/html/i2c_diagnostics.h"
 #include "src/html/settings_pages.h"
 #include "src/html/mqtt_settings_page.h"
-#include "src/network/mqtt_transport.h"
-#include "src/network/arduino_mqtt.h"
+#ifdef SUPLA_MQTT
+#include <supla/protocol/esp_mqtt.h>
+#include <supla/protocol/arduino_mqtt.h>
+#endif
 #include "src/html/settings_views.h"
 #include "src/html/local_web_server_parameter.h"
 #ifdef SUPLA_I2C_SENSOR_UI
