@@ -1,5 +1,30 @@
 # Lista zmian
 
+## NX26.11.05.1
+
+<!-- codex-changelog: a147c94b09fe8f0b7d17aaa6f2c5c173bc0ba34b..4ea7e06d9351aa52261880aeaed4ed6ce0d3b206 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.05.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania, pliki skilli, dokumentację jako osobne punkty, odłożony patch ConfiguredRollerShutter oraz wewnętrzne zmiany biblioteki supla-device. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- W konfiguracji ekspanderów zachowano pozycję przewijania podczas sortowania pinów według grupy. Zapis bez zmian pomija ponowną walidację i zapisywanie konfiguracji.
+- Poprawiono rezerwowanie już przypisanych kanałów ekspanderów oraz ponowny przydział kanału po zmianie grupy przekaźnika lub wejścia binarnego.
+- Domyślne nazwy kanałów ekspanderów zawierają numer ekspandera i pinu. Przyciski mają prefiks `IN`, przekaźniki `OUT`, a nazwy rolet wskazują piny obu kierunków; przyciski rolet otrzymują oznaczenie kierunku (`SUPLA_IO_EXPANDER`).
+- Zmniejszono wysokość wierszy tabeli odczytów na stronie głównej i dopasowano szerokość kolumn. Numer kanału oraz jego nazwa są wyświetlane w osobnych wierszach.
+- Usunięto zagnieżdżenie gotowych sekcji ustawień w dodatkowej sekcji parametrów I/O.
+- Na OLED poprawiono rozmieszczenie informacji o sieci, wskaźników statusu i siatki kanałów. Ekran sieci oraz siatki wejść i wyjść są tworzone niezależnie od ustawienia widoku przeglądowego (`SUPLA_OLED`).
+- Zapis zmian typu OLED, jasności, ukrytych ekranów lub widoku kanałów sygnalizuje konieczność restartu przez wspólny komunikat, po udanym zapisie (`SUPLA_OLED`).
+
+### Konfiguracja
+
+- JSON ekspanderów eksportuje czytelne ustawienia zamiast liczbowego `flags`, w tym `startup`: `restore`, `off` lub `on` dla przekaźników i PWM. Import nie przyjmuje już pola `flags`; wymaga `active_level`, a dla przekaźników i PWM także `startup`.
+- Eksport ekspanderów pomija numery kanałów SUPLA i liczniki ich przydziału. Import przydziela brakujące kanały według importowanej konfiguracji, bez zachowywania historii przydziału i dotychczasowej kolejności pinów.
+- Usunięto osobne ustawienie trybu fizycznych przycisków rolet z parametrów I/O. Sterowanie korzysta z powiązań `attach()` biblioteki SUPLA (`SUPLA_ROLLERSHUTTER`).
+
+### Zmiany techniczne
+
+- Projekt korzysta z transportów MQTT udostępnianych przez supla-device zamiast ich lokalnych kopii (`SUPLA_MQTT`).
+
 ## NX26.11.04.1
 
 <!-- codex-changelog: 9385c730de27efd20d3b51fa91a569f24f30c672..a147c94b09fe8f0b7d17aaa6f2c5c173bc0ba34b -->
