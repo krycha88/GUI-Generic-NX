@@ -5,6 +5,7 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/channel_manager.h"
+#include "../html/web_message.h"
 #include <SuplaDevice.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/config.h>
@@ -614,9 +615,22 @@ void OledParameter::saveOLEDConfig() {
     strlcpy(blob.text[i], oledConfig.text[i], sizeof(blob.text[i]));
   }
 
-  cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob));
+#ifdef SUPLA_OLED
+  OledConfigBlob previous{};
+  const bool hadConfig = cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&previous), sizeof(previous));
+  const bool oledSelected = blob.type >= OLED_SSD1306_0_96 && blob.type <= OLED_SSD1306_0_66;
+  const bool oledWasSelected = hadConfig && previous.type >= OLED_SSD1306_0_96 && previous.type <= OLED_SSD1306_0_66;
+  const bool restartRequired = (oledSelected || oledWasSelected) &&
+      (!hadConfig || previous.type != blob.type || previous.brightness != blob.brightness ||
+       previous.hiddenScreens != blob.hiddenScreens || previous.channelView != blob.channelView);
+#endif
+  if (!cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob)))
+    return;
 
   cfg->saveWithDelay(500);
+#ifdef SUPLA_OLED
+  if (restartRequired) WebMessage::requireRestart();
+#endif
 }
 
 void OledParameter::loadOLEDConfig() {

@@ -37,10 +37,12 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   WebMessage::sendRestartNotice(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#cr{margin:12px 0 20px;border-radius:10px;overflow:hidden}"
-      "#cr table{width:100%;border-collapse:collapse;text-align:left;background:#f4f6f8;color:#17212b}"
-      "#cr th,#cr td{padding:12px;vertical-align:top;"
-      "text-align:left;border-bottom:1px solid #d6dde3;line-height:1.6;overflow-wrap:anywhere}"
-      "#cr th{width:28%;font-weight:600}"
+      "#cr table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;background:#f4f6f8;color:#17212b}"
+      "#cr th,#cr td{padding:6px 8px;vertical-align:middle;"
+      "text-align:left;border-bottom:1px solid #d6dde3;line-height:1.25;overflow-wrap:anywhere}"
+      "#cr th{width:35%;font-weight:600}"
+      "#cr th>div{display:block;font-size:.9em;font-weight:400}"
+      "#cr th>div:first-child{font-weight:600;white-space:nowrap}"
       "#cr tr:nth-child(even){background:#e8edf1}"
       "#cr tr:last-child>*{border-bottom:0}"
       "</style><div id='cr' aria-live='polite'>"));

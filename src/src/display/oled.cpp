@@ -126,10 +126,12 @@ void SuplaOled::displayUiSignal(OLEDDisplay* display) {
 }
 
 void SuplaOled::msOverlay(OLEDDisplay* display, OLEDDisplayUiState* state) {
-  if (state->currentFrame < frameCount && oled[state->currentFrame].gridType) return;
+  if (state->currentFrame < frameCount && oled[state->currentFrame].gridType) {
+    displayUiSignal(display);
+    return;
+  }
   displayUiSuplaClock(display);
   displayUiSignal(display);
-  displayRelay(display, state);
 }
 
 void SuplaOled::displayUiSuplaStatus(OLEDDisplay* display) {
@@ -624,6 +626,7 @@ int SuplaOled::getScreenChannel(uint8_t screen) {
 
 void SuplaOled::displayNetworkInfo(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   state->isIndicatorDrawn = false;
+  y += 14;
   display->setColor(WHITE);
   display->setTextAlignment(TEXT_ALIGN_CENTER);
   display->setFont(ArialMT_Win1250_Plain_16);
@@ -651,7 +654,7 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
   const uint8_t rows = display->getHeight() >= 64 ? 4 : 3;
   const uint8_t capacity = columns * rows;
   const int cellWidth = display->getWidth() / columns;
-  const int cellHeight = (display->getHeight() - 12) / rows;
+  const int cellHeight = (display->getHeight() - 16) / rows;
   display->setFont(ArialMT_Win1250_Plain_10);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
   display->setColor(WHITE);
@@ -686,7 +689,7 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
       active = buttonState == Supla::Control::PRESSED || buttonState == Supla::Control::TO_PRESSED;
     }
     const int left = x + (cell % columns) * cellWidth;
-    const int top = y + 12 + (cell / columns) * cellHeight;
+    const int top = y + 16 + (cell / columns) * cellHeight;
     display->setColor(WHITE);
     if (active) display->fillRect(left, top, cellWidth - 1, cellHeight - 1);
     else display->drawRect(left, top, cellWidth - 1, cellHeight - 1);
@@ -702,33 +705,31 @@ void SuplaOled::collectFrames() {
   frameCount = 0;
   for (uint8_t i = 0; i < MAX_FRAMES; ++i)
     oled[i] = {};
-  if ((oledConfig.channelView & OLED_OVERVIEW) != 0) {
-    oled[frameCount].gridType = 3;
-    oled[frameCount].channelSensor = 253;
-    ++frameCount;
-    const uint8_t capacity = oledConfig.type == OLED_SSD1306_0_66 ? 12 : 32;
-    for (uint8_t type = 1; type <= 2; ++type) {
-      uint16_t count = 0;
-      for (auto element = Supla::Element::begin(); element; element = element->next()) {
-        auto channel = element->getChannel();
-        if (channel && gridChannel(channel, type == 2)) ++count;
-      }
+  oled[frameCount].gridType = 3;
+  oled[frameCount].channelSensor = 253;
+  ++frameCount;
+  const uint8_t capacity = oledConfig.type == OLED_SSD1306_0_66 ? 12 : 32;
+  for (uint8_t type = 1; type <= 2; ++type) {
+    uint16_t count = 0;
+    for (auto element = Supla::Element::begin(); element; element = element->next()) {
+      auto channel = element->getChannel();
+      if (channel && gridChannel(channel, type == 2)) ++count;
+    }
 #ifdef SUPLA_IO_EXPANDER
-      for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
-        const auto pin = Supla::IoExpander::getPinConfig(i);
-        if (!pin) break;
-        if ((type == 2 ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
-                         pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
-                      : pin->function == Supla::IoExpander::PIN_RELAY) && pin->group > count)
-          count = pin->group;
-      }
+    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+      const auto pin = Supla::IoExpander::getPinConfig(i);
+      if (!pin) break;
+      if ((type == 2 ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
+                       pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
+                    : pin->function == Supla::IoExpander::PIN_RELAY) && pin->group > count)
+        count = pin->group;
+    }
 #endif
-      for (uint16_t offset = 0; offset < count && frameCount < OLED_MAX_FRAMES; offset += capacity) {
-        oled[frameCount].gridType = type;
-        oled[frameCount].gridOffset = offset;
-        oled[frameCount].channelSensor = type == 1 ? 255 : 254;
-        ++frameCount;
-      }
+    for (uint16_t offset = 0; offset < count && frameCount < OLED_MAX_FRAMES; offset += capacity) {
+      oled[frameCount].gridType = type;
+      oled[frameCount].gridOffset = offset;
+      oled[frameCount].channelSensor = type == 1 ? 255 : 254;
+      ++frameCount;
     }
   }
 

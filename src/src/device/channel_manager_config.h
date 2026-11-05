@@ -25,17 +25,6 @@
 #include <supla/control/roller_shutter.h>
 #include <supla/control/button.h>
 #include <supla/actions.h>
-#include <supla/storage/config.h>
-#include <supla/storage/storage.h>
-
-inline bool rollerButtonsHeld(int channel) {
-  char key[16];
-  Supla::Config::generateKey(key, channel, "rs_btn");
-  uint8_t mode = 0;
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) cfg->getUInt8(key, &mode);
-  return mode == 1;
-}
 
 inline void attachRollerButton(Supla::Control::RollerShutter *roller,
                               Supla::Control::Button *button, bool up) {

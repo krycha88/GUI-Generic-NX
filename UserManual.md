@@ -1861,21 +1861,12 @@ removes its descriptor, UI option and runtime driver.
 
 Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).
 
-## Roller shutter physical button mode
+## Roller shutter physical buttons
 
-With `SUPLA_ROLLERSHUTTER`, **I/O Parameters → Roller shutters — physical
-buttons** offers a mode per roller shutter channel. Assign UP and DOWN buttons
-through the existing GPIO or expander configuration and control group.
-**Automatic** is the default and preserves the existing click/hold behavior.
-**Hold to run** maps monostable buttons' debounced `ON_PRESS` to SUPLA movement
-and `ON_RELEASE` directly to STOP. Release also stops a later app command;
-there is no separate tracking of which source owns the movement.
-Other button types and SUPLA tilt control keep their existing behavior.
-Local, expander and mixed connections use the same existing button bindings,
-debounce, motor interlocks, calibration and automatic end-position overrun.
-
-Save the page and apply the change with the shared restart notice.
-The mode uses one optional UInt8 key per held-mode roller in `/supla-dev.cfg`
-(channel-generated `rs_btn` key): 19 serialized bytes per configured roller,
-at most 798 bytes for 42 rollers; Automatic stores no key. Ordinary scalar
-settings avoid a custom blob format. Existing backup/restore includes the file.
+With `SUPLA_ROLLERSHUTTER`, assign UP and DOWN buttons through the existing
+GPIO or expander configuration and control group. Buttons use the SUPLA
+library's `attach()` bindings, without a separate project-specific button mode.
+For monostable buttons, a short click starts movement or stops ongoing movement.
+Holding the button still permits manual movement; releasing it stops that movement.
+Local, expander and mixed connections use the same bindings. No additional
+configuration keys are created for the button mode.
