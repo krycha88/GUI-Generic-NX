@@ -1,5 +1,24 @@
 # Lista zmian
 
+## NX26.11.06.1
+
+<!-- codex-changelog: 4ea7e06d9351aa52261880aeaed4ed6ce0d3b206..524a5665695e662e99b8e5aa680263b9b86c8ac4 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz wszystkie lokalne zmiany wydania: BUILD_VERSION, obsługa par roleta/przekaźniki, rezerwacja kanałów, konfiguracja ekspanderów i dokumentacja. Lokalne zmiany i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Grupy silników rolet na GPIO i ekspanderach korzystają z pary dwóch kolejnych kanałów SUPLA. Domyślnie pierwszy obsługuje roletę, a drugi jest niedostępny; zmiana funkcji pierwszego na przekaźnik udostępnia dwa niezależne przekaźniki. Powiązania przycisków i kanałów Action Trigger są aktualizowane przez bibliotekę przy zmianie trybu (`SUPLA_ROLLERSHUTTER`).
+
+### Poprawki
+
+- Siatka wyjść OLED uwzględnia oba kanały pary roletowej podczas rysowania pól i obliczania liczby stron. Drugi kanał nie znika z widoku (`SUPLA_OLED`).
+- Przydział, walidacja i import konfiguracji rezerwują oba kanały każdej pary roletowej. Konflikt zajętego drugiego kanału blokuje uruchomienie pary zamiast zmieniać numery innych kanałów.
+- Poprawiono domyślne nazwy kanałów ekspanderów: para roletowa wskazuje numery obu wyjść, przyciski otrzymują kolejne numery wejść, a wejścia binarne uwzględniają przypisaną grupę (`SUPLA_IO_EXPANDER`).
+
+### Konfiguracja
+
+- Widok pinów ekspanderów posortowanych według grup pokazuje zwijane sekcje z liczbą pinów. Zachowuje rozwinięte grupy i aktywne pole podczas ponownego sortowania; pole grupy znajduje się przed wyborem funkcji (`SUPLA_IO_EXPANDER`).
+
 ## NX26.11.05.1
 
 <!-- codex-changelog: a147c94b09fe8f0b7d17aaa6f2c5c173bc0ba34b..4ea7e06d9351aa52261880aeaed4ed6ce0d3b206 -->

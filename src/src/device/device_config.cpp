@@ -271,6 +271,10 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 }
 
 uint8_t getReservedChannelSpan(ChannelType type) {
+#ifdef SUPLA_ROLLERSHUTTER
+  if (channelBase(type) == CHANNEL_ROLLER_SHUTTER_MOTOR_UP ||
+      channelBase(type) == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN) return 2;
+#endif
 #ifdef SUPLA_BL0939
   if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
 #endif
@@ -299,6 +303,12 @@ bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *e
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
     if (&channel == excluded) continue;
+#ifdef SUPLA_ROLLERSHUTTER
+    if (excluded && getFunctionByType(channelBase(excluded->type)).base == BASE_ROLLER_SHUTTER &&
+        getFunctionByType(channelBase(channel.type)).base == BASE_ROLLER_SHUTTER &&
+        channel.group == excluded->group && channel.suplaChannelNumber == excluded->suplaChannelNumber)
+      continue;
+#endif
     const uint8_t start = channel.suplaChannelNumber;
     const uint16_t end = static_cast<uint16_t>(start) +
                          getReservedChannelSpan(channel.type);
@@ -409,8 +419,14 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
     return findFreeSensorChannel(base);
 #endif
   const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
-      findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
+      findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), base == BASE_ROLLER_SHUTTER ? 2 : 1);
   if (primary != 0xFF) return primary;
+#ifdef SUPLA_ROLLERSHUTTER
+  if (base == BASE_ROLLER_SHUTTER) {
+    const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, 2);
+    if (common != 0xFF) return common;
+  }
+#endif
 #ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::hasDevices())
     return findFreeExpanderTemplateChannel(base, nullptr);
@@ -438,10 +454,18 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
   const uint16_t first = replaceable ?
       (base == BASE_BUTTON || base == BASE_BINARY_SENSOR ? EXPANDER_OUTPUT_END : 0) :
       Supla::IoExpander::firstUnusedChannel(base);
+  const uint8_t width = base == BASE_ROLLER_SHUTTER ? 2 : 1;
   const auto available = [&](uint16_t channel) -> bool {
-    return (!reserved || !(reserved[channel / 8] & (1u << (channel % 8)))) &&
-        (isSuplaChannelRangeAvailable(channel, 1) ||
-         (replaceable && (replaceable[channel / 8] & (1u << (channel % 8)))));
+    if (channel + width > SUPLA_CHANNELMAXCOUNT ||
+        (channel < EXPANDER_OUTPUT_END && channel + width > EXPANDER_OUTPUT_END) ||
+        (channel < EXPANDER_INPUT_END && channel + width > EXPANDER_INPUT_END)) return false;
+    for (uint8_t offset = 0; offset < width; ++offset) {
+      const uint16_t number = channel + offset;
+      if ((reserved && (reserved[number / 8] & (1u << (number % 8)))) ||
+          (!isSuplaChannelRangeAvailable(number, 1) &&
+           !(replaceable && (replaceable[number / 8] & (1u << (number % 8)))))) return false;
+    }
+    return true;
   };
   for (uint16_t channel = first; channel < end; ++channel)
     if (available(channel)) return channel;
@@ -486,7 +510,6 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   }
 
   uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
-  bool shared = false;
 #ifdef SUPLA_ROLLERSHUTTER
   if (base == BASE_ROLLER_SHUTTER) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -494,14 +517,16 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
       const auto type = channelBase(c.type);
       if (c.group == group && c.suplaChannelNumber != 0xFF &&
           (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)) {
-        candidate = c.suplaChannelNumber;
-        shared = true;
-        break;
+        return c.suplaChannelNumber;
       }
     }
+    candidate = static_cast<uint16_t>(base) + 2u * (group - 1);
+    if (candidate + 2 > rangeEnd(base) || !isSuplaChannelRangeAvailable(candidate, 2))
+      return findLowestFreeSuplaChannel(base);
+    return static_cast<uint8_t>(candidate);
   }
 #endif
-  if (!shared && candidate >= rangeEnd(base))
+  if (candidate >= rangeEnd(base))
     return findLowestFreeSuplaChannel(base);
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(candidate))

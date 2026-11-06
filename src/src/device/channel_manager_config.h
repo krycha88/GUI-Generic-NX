@@ -22,14 +22,10 @@
 #endif
 
 #ifdef SUPLA_ROLLERSHUTTER
-#include <supla/control/roller_shutter.h>
+#include <supla/control/relay_roller_shutter_pair.h>
 #include <supla/control/button.h>
 #include <supla/actions.h>
 
-inline void attachRollerButton(Supla::Control::RollerShutter *roller,
-                              Supla::Control::Button *button, bool up) {
-  roller->attach(button, up, true);
-}
 #endif
 
 #ifdef SUPLA_RGBW
@@ -179,7 +175,7 @@ struct ButtonEntry {
 #ifdef SUPLA_ROLLERSHUTTER
 struct RollerShutterEntry {
   uint8_t index;
-  Supla::Control::RollerShutter *ptr = nullptr;
+  Supla::Control::RelayRollerShutterPair *ptr = nullptr;
 
   uint8_t relayUpPin = 0xFF;
   uint8_t relayDownPin = 0xFF;

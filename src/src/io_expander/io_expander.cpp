@@ -41,7 +41,7 @@
 #include <supla/control/lighting_pwm_leds.h>
 #endif
 #ifdef SUPLA_ROLLERSHUTTER
-#include <supla/control/roller_shutter.h>
+#include <supla/control/relay_roller_shutter_pair.h>
 #include <supla/io/io_pin.h>
 #endif
 #include <supla/sensor/binary.h>
@@ -121,7 +121,7 @@ struct ExpanderRelay {
 ExpanderRelay expanderRelays[MAX_PINS] = {};
 uint8_t expanderRelayCount = 0;
 #ifdef SUPLA_ROLLERSHUTTER
-Supla::Control::RollerShutter *rollerByGroup[MAX_CONTROL_GROUPS + 1] = {};
+Supla::Control::RelayRollerShutterPair *rollerByGroup[MAX_CONTROL_GROUPS + 1] = {};
 #endif
 struct ExpanderButton {
   uint8_t group;
@@ -266,6 +266,12 @@ bool isRollerFunction(PinFunction function) {
          function == PIN_ROLLER_SHUTTER_DOWN;
 }
 
+void reservePinChannels(uint8_t *reserved, const PinConfig &pin) {
+  const uint16_t end = static_cast<uint16_t>(pin.suplaChannel) + (isRollerFunction(pin.function) ? 2 : 1);
+  for (uint16_t number = pin.suplaChannel; number < end && number < SUPLA_CHANNELMAXCOUNT; ++number)
+    reserved[number / 8] |= 1u << (number % 8);
+}
+
 bool isRgbFunction(PinFunction function) {
   return function >= PIN_RGB_R && function <= PIN_RGB_B;
 }
@@ -386,12 +392,16 @@ bool validate() {
     if (!device || pins[i].group > MAX_CONTROL_GROUPS ||
         !isFunctionAllowed(device->type, pins[i].function) ||
         pins[i].pin >= (device->type == DEVICE_PCF8574 ? 8 : 16)) return false;
+    const uint16_t pinEnd = static_cast<uint16_t>(pins[i].suplaChannel) +
+                            (isRollerFunction(pins[i].function) ? 2 : 1);
     for (uint8_t j = i + 1; j < pinCount; ++j) {
       if (pins[i].deviceSlot == pins[j].deviceSlot &&
           pins[i].pin == pins[j].pin) return false;
-      if (pins[i].suplaChannel != pins[j].suplaChannel) continue;
+      if (pinEnd <= pins[j].suplaChannel ||
+          static_cast<uint16_t>(pins[j].suplaChannel) + (isRollerFunction(pins[j].function) ? 2 : 1) <= pins[i].suplaChannel) continue;
       const bool rollerPair = pins[i].group &&
           pins[i].group == pins[j].group &&
+          pins[i].suplaChannel == pins[j].suplaChannel &&
           isRollerFunction(pins[i].function) &&
           isRollerFunction(pins[j].function) &&
           pins[i].function != pins[j].function;
@@ -401,14 +411,13 @@ bool validate() {
           isPwmFunction(pins[j].function);
       if (!rollerPair && !pwmGroup) return false;
     }
-    if (pins[i].suplaChannel >= SUPLA_CHANNELMAXCOUNT) return false;
+    if (pinEnd > SUPLA_CHANNELMAXCOUNT) return false;
     for (uint8_t j = 0; j < config.channelCount; ++j) {
       if (config.channels[j].type == CHANNEL_NONE) continue;
       const auto &channel = config.channels[j];
       const uint16_t end = static_cast<uint16_t>(channel.suplaChannelNumber) +
                            getReservedChannelSpan(channel.type);
-      if (pins[i].suplaChannel >= channel.suplaChannelNumber &&
-          pins[i].suplaChannel < end)
+      if (pins[i].suplaChannel < end && channel.suplaChannelNumber < pinEnd)
         return false;
     }
   }
@@ -485,7 +494,7 @@ bool prepareChannels(const uint8_t *replaceable) {
   nextInputChannel = EXPANDER_OUTPUT_END;
   for (uint8_t i = 0; i < pinCount; ++i) {
     if (pins[i].function != PIN_NONE && pins[i].suplaChannel != 0xFF)
-      reserved[pins[i].suplaChannel / 8] |= 1u << (pins[i].suplaChannel % 8);
+      reservePinChannels(reserved, pins[i]);
   }
   for (uint8_t index = 0; index < pinCount; ++index) {
     auto &pin = pins[index];
@@ -511,8 +520,8 @@ bool prepareChannels(const uint8_t *replaceable) {
     if (channel == 0xFF)
       channel = findFreeExpanderTemplateChannel(base, reserved, replaceable);
     if (channel == 0xFF) return false;
-    reserved[channel / 8] |= 1u << (channel % 8);
     pin.suplaChannel = channel;
+    reservePinChannels(reserved, pin);
     if (grouped && pin.group)
       for (uint8_t i = 0; i < pinCount; ++i)
         if (pins[i].group == pin.group && baseForFunction(pins[i].function) == base)
@@ -520,7 +529,7 @@ bool prepareChannels(const uint8_t *replaceable) {
   }
   for (uint8_t i = 0; i < pinCount; ++i)
     if (pins[i].function != PIN_NONE)
-      rememberChannel(pins[i].suplaChannel, nextOutputChannel, nextInputChannel);
+      rememberChannel(pins[i].suplaChannel + (isRollerFunction(pins[i].function) ? 1 : 0), nextOutputChannel, nextInputChannel);
   return true;
 }
 
@@ -583,7 +592,7 @@ void load() {
   for (uint8_t i = 0; i < loadedPins; ++i) {
     PinConfig pin;
     memcpy(&pin, data.get() + 3 + loadedDevices * deviceSize + i * sizeof(PinConfig), sizeof(pin));
-    rememberChannel(pin.suplaChannel, nextOutputChannel, nextInputChannel);
+    rememberChannel(pin.suplaChannel + (isRollerFunction(pin.function) ? 1 : 0), nextOutputChannel, nextInputChannel);
   }
   if (!reservePins(loadedPins)) {
     SUPLA_LOG_ERROR("Could not allocate expander configuration");
@@ -611,7 +620,8 @@ void load() {
 
 bool isChannelUsed(uint8_t channel) {
   for (uint8_t i = 0; i < pinCount; ++i)
-    if (pins[i].function != PIN_NONE && pins[i].suplaChannel == channel)
+    if (pins[i].function != PIN_NONE && channel >= pins[i].suplaChannel &&
+        channel < static_cast<uint16_t>(pins[i].suplaChannel) + (isRollerFunction(pins[i].function) ? 2 : 1))
       return true;
   return false;
 }
@@ -728,15 +738,26 @@ void setup() {
       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", up->suplaChannel);
       continue;
     }
-    auto *roller = new Supla::Control::RollerShutter(upPin, downPin);
-    roller->addTiltFunctions();
+    if (Supla::Channel::GetByChannelNumber(channel) ||
+        Supla::Channel::GetByChannelNumber(channel + 1)) {
+      SUPLA_LOG_ERROR("Roller shutter channel %u: channel pair unavailable; disabled", up->suplaChannel);
+      continue;
+    }
+    auto *roller = new Supla::Control::RelayRollerShutterPair(upPin, downPin);
     roller->getChannel()->setChannelNumber(up->suplaChannel);
-    char caption[48];
-    snprintf(caption, sizeof(caption), "OUT_%02u (EX%u.P%u ↑ / EX%u.P%u ↓)",
+    roller->getSecondaryChannel()->setChannelNumber(up->suplaChannel + 1);
+    roller->setDefaultFunctions(SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER, SUPLA_CHANNELFNC_POWERSWITCH);
+    char caption[64];
+    snprintf(caption, sizeof(caption), "OUT_%02u ↑ (EX%u.P%u) / OUT_%02u ↓ (EX%u.P%u)",
              static_cast<unsigned>(up->suplaChannel) + 1u,
              static_cast<unsigned>(up->deviceSlot) + 1u, up->pin,
+             static_cast<unsigned>(roller->getSecondaryChannel()->getChannelNumber()) + 1u,
              static_cast<unsigned>(down->deviceSlot) + 1u, down->pin);
     roller->setInitialCaption(caption);
+    snprintf(caption, sizeof(caption), "OUT_%02u (EX%u.P%u)",
+             static_cast<unsigned>(roller->getSecondaryChannel()->getChannelNumber()) + 1u,
+             static_cast<unsigned>(down->deviceSlot) + 1u, down->pin);
+    roller->getSecondaryChannel()->setInitialCaption(caption);
     rollerByGroup[group] = roller;
   }
 #endif
@@ -857,10 +878,12 @@ void setup() {
         if (buttonFunction == BUTTON_FUNCTION_ROLLER_UP) direction = " ↑";
         else if (buttonFunction == BUTTON_FUNCTION_ROLLER_DOWN) direction = " ↓";
 #endif
+        unsigned inputNumber = 0;
+        for (uint8_t j = 0; j <= i; ++j)
+          if (pins[j].function == PIN_BUTTON || pins[j].function == PIN_BINARY_SENSOR) ++inputNumber;
         char caption[24];
         snprintf(caption, sizeof(caption), "IN_%02u%s (EX%u.P%u)",
-                 static_cast<unsigned>(pin.suplaChannel >= EXPANDER_OUTPUT_END ?
-                     pin.suplaChannel - EXPANDER_OUTPUT_END : pin.suplaChannel) + 1u,
+                 inputNumber,
                  direction, static_cast<unsigned>(pin.deviceSlot) + 1u, pin.pin);
         trigger->setInitialCaption(caption);
         attachButtonToTargets(pin.group, buttonFunction,
@@ -873,7 +896,7 @@ void setup() {
         sensor->getChannel()->setChannelNumber(pin.suplaChannel);
         char caption[24];
         snprintf(caption, sizeof(caption), "IN_%02u (EX%u.P%u)",
-                 static_cast<unsigned>(pin.suplaChannel) + 1u,
+                 pin.group ? static_cast<unsigned>(pin.group) : static_cast<unsigned>(pin.suplaChannel) + 1u,
                  static_cast<unsigned>(pin.deviceSlot) + 1u, pin.pin);
         sensor->setInitialCaption(caption);
       }
@@ -903,8 +926,7 @@ bool attachButtonToTargets(uint8_t group,
 #ifdef SUPLA_ROLLERSHUTTER
   if (rollerByGroup[group] &&
       (function == BUTTON_FUNCTION_ROLLER_UP || function == BUTTON_FUNCTION_ROLLER_DOWN)) {
-    attachRollerButton(rollerByGroup[group], button, function == BUTTON_FUNCTION_ROLLER_UP);
-    actionTrigger->setRelatedChannel(rollerByGroup[group]);
+    rollerByGroup[group]->attach(button, actionTrigger, function == BUTTON_FUNCTION_ROLLER_UP, true);
     attached = true;
   }
 #endif
@@ -1143,7 +1165,11 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
 
   sender->tag("style").body(
       "#expander-config.hide-unused .unused-pin{display:none}"
-      "#expander-config.hide-used .expander-pin:not(.unused-pin){display:none}");
+      "#expander-config.hide-used .expander-pin:not(.unused-pin){display:none}"
+      ".expander-group>summary{cursor:pointer;font-weight:bold;padding:12px;color:#17212b;background:#e8edf1;border-radius:8px}"
+      ".expander-group[open]>summary{margin-bottom:8px}"
+      "#expander-config.hide-unused .expander-group:not(:has(.expander-pin:not(.unused-pin))){display:none}"
+      "#expander-config.hide-used .expander-group:not(:has(.unused-pin)){display:none}");
   Supla::sendFlash(sender, PSTR("<script>"
       "function rememberExpanderPins(f){Array.from(f.querySelectorAll('.expander-pin')).forEach(function(p,i){"
       "if(!p.expanderOrigin){p.expanderOrigin=p.parentNode;p.expanderRank=i;}});}"
@@ -1156,12 +1182,26 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       "var scrollX=window.scrollX,scrollY=window.scrollY;"
       "var f=document.getElementById('expander-config'),sorted=document.getElementById('expander-sorted-pins');"
       "var pins=Array.from(f.querySelectorAll('.expander-pin'));rememberExpanderPins(f);"
+      "var opened={},active=document.activeElement;"
+      "sorted.querySelectorAll('details').forEach(function(d){opened[d.dataset.group]=d.open;});"
+      "sorted.replaceChildren();var previousGroup=null,section;"
       "pins.sort(expanderGroupCompare(enabled)).forEach(function(p){"
-      "(enabled?sorted:p.expanderOrigin).appendChild(p);});"
+      "var group=expanderPinGroup(p);"
+      "if(enabled&&group!==previousGroup){"
+      "section=document.createElement('details');section.className='box expander-group';"
+      "section.dataset.group=group;section.open=!!opened[group];"
+      "var h=document.createElement('summary');"
+      "h.textContent='" S_DEVICE_GROUP ": '+(isFinite(group)?group:'" S_FN_NONE "');"
+      "section.appendChild(h);sorted.appendChild(section);previousGroup=group;}"
+      "(enabled?section:p.expanderOrigin).appendChild(p);"
+      "if(enabled&&p.contains(active))section.open=true;});"
+      "sorted.querySelectorAll('details').forEach(function(d){d.firstElementChild.textContent+=' ('+(d.children.length-1)+')';});"
       "f.querySelectorAll('details.expander-pins').forEach(function(d){d.hidden=enabled;});"
       "sorted.hidden=!enabled;"
       "if(!enabled)f.querySelectorAll('.expander-local-sort:checked').forEach(sortExpanderDevice);"
-      "window.scrollTo(scrollX,scrollY);"
+      "if(active&&active.isConnected&&active.closest('.expander-pin')){"
+      "active.focus({preventScroll:true});active.scrollIntoView({block:'center'});}"
+      "else window.scrollTo(scrollX,scrollY);"
       "}"
       "function sortExpanderDevice(checkbox){"
       "var scrollX=window.scrollX,scrollY=window.scrollY;"
@@ -1215,7 +1255,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
         .attr("onchange", "sortExpanderPins(this.checked)");
     Supla::sendFlash(sender, PSTR(" " S_SORT_BY_DEVICE_GROUP));
   });
-  sender->tag("div").attr("id", "expander-sorted-pins").attr("class", "box")
+  sender->tag("div").attr("id", "expander-sorted-pins")
       .attr("hidden", "hidden").body("");
   for (uint8_t slot = 0; slot < MAX_DEVICES; ++slot) {
     const auto *device = findDevice(slot);
@@ -1255,6 +1295,18 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
 #endif
         sender->send(label);
       });
+      snprintf(key, sizeof(key), "ep%u_%u_g", slot, pin);
+      labeledFieldP(sender, key, PSTR(S_DEVICE_GROUP), [&]() {
+        if (pinCfg) {
+          sender->numberInput(
+              key, {Supla::fixed(0, 0), Supla::fixed(MAX_CONTROL_GROUPS, 0),
+                    Supla::fixed(pinCfg->group, 0), Supla::fixed(1, 0)});
+        } else {
+          sender->voidTag("input").attr("type", "number").attr("name", key)
+              .attr("id", key).attr("min", 0).attr("max", MAX_CONTROL_GROUPS)
+              .attr("step", 1).attr("value", "").attr("disabled", "disabled");
+        }
+      });
       snprintf(key, sizeof(key), "ep%u_%u_f", slot, pin);
       labeledFieldP(sender, key, PSTR(S_FUNCTION), [&]() {
         sender->selectInput(key, key, [&]() {
@@ -1291,18 +1343,6 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
 #endif
           }
         });
-      });
-      snprintf(key, sizeof(key), "ep%u_%u_g", slot, pin);
-      labeledFieldP(sender, key, PSTR(S_DEVICE_GROUP), [&]() {
-        if (pinCfg) {
-          sender->numberInput(
-              key, {Supla::fixed(0, 0), Supla::fixed(MAX_CONTROL_GROUPS, 0),
-                    Supla::fixed(pinCfg->group, 0), Supla::fixed(1, 0)});
-        } else {
-          sender->voidTag("input").attr("type", "number").attr("name", key)
-              .attr("id", key).attr("min", 0).attr("max", MAX_CONTROL_GROUPS)
-              .attr("step", 1).attr("value", "").attr("disabled", "disabled");
-        }
       });
       snprintf(key, sizeof(key), "ep%u_%u_i", slot, pin);
       if (!pinCfg || pinCfg->function == PIN_RELAY ||
@@ -1428,7 +1468,7 @@ bool Parameter::handleResponse(const char *key, const char *value) {
     buttonFunction = strcmp(value, "roller-up") == 0 ? BUTTON_FUNCTION_ROLLER_UP : BUTTON_FUNCTION_ROLLER_DOWN;
   }
 #endif
-  if (!cfg && field == 'f' && function != PIN_NONE) {
+  if (!cfg && (field == 'g' || (field == 'f' && function != PIN_NONE))) {
     if (pinCount >= MAX_PINS || !reservePins(pinCount + 1)) {
       changed = true;
       invalid = true;
@@ -1534,7 +1574,7 @@ void Parameter::onProcessingEnd() {
           previous.get() + 2 + sizeof(devices));
       for (uint8_t i = 0; i < oldPinCount; ++i)
         if (oldPins[i].function != PIN_NONE && oldPins[i].suplaChannel < SUPLA_CHANNELMAXCOUNT)
-          replaceable[oldPins[i].suplaChannel / 8] |= 1u << (oldPins[i].suplaChannel % 8);
+          reservePinChannels(replaceable, oldPins[i]);
     }
     for (uint8_t i = 0; i < deviceCount && !error; ++i) {
       const auto bus = devices[i].bus;
@@ -1855,7 +1895,7 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
   uint8_t replaceable[(SUPLA_CHANNELMAXCOUNT + 7) / 8] = {};
   for (uint8_t i = 0; i < pinCount; ++i)
     if (pins[i].function != PIN_NONE && pins[i].suplaChannel < SUPLA_CHANNELMAXCOUNT)
-      replaceable[pins[i].suplaChannel / 8] |= 1u << (pins[i].suplaChannel % 8);
+      reservePinChannels(replaceable, pins[i]);
   for (uint8_t i = 0; i < ::config.channelCount; ++i) {
     const auto &channel = ::config.channels[i];
     if (channel.type == CHANNEL_NONE) continue;
@@ -1911,10 +1951,14 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
     if (pin.suplaChannel != 255 &&
         pin.suplaChannel >= EXPANDER_INPUT_END && pin.suplaChannel < EXPANDER_SENSOR_FIRST)
       return reader.fail(PSTR(S_EJ_CH_CONFLICT));
-    if (pin.suplaChannel != 255 &&
-        !isSuplaChannelRangeAvailable(pin.suplaChannel, 1) &&
-        !(replaceable[pin.suplaChannel / 8] & (1u << (pin.suplaChannel % 8))))
-      return reader.fail(PSTR(S_EJ_CH_CONFLICT));
+    if (pin.suplaChannel != 255) {
+      const uint16_t end = static_cast<uint16_t>(pin.suplaChannel) + (isRollerFunction(pin.function) ? 2 : 1);
+      if (end > SUPLA_CHANNELMAXCOUNT) return reader.fail(PSTR(S_EJ_CH_CONFLICT));
+      for (uint16_t number = pin.suplaChannel; number < end; ++number)
+        if (!isSuplaChannelRangeAvailable(number, 1) &&
+            !(replaceable[number / 8] & (1u << (number % 8))))
+          return reader.fail(PSTR(S_EJ_CH_CONFLICT));
+    }
   }
   for (uint8_t i = 0; i < config.pinCount; ++i) {
     auto &pin = config.pins[i];
@@ -1933,7 +1977,7 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
     for (uint8_t j = 0; j < i; ++j)
       if (pin.suplaChannel == config.pins[j].suplaChannel && !sameGroup(pin, config.pins[j]))
         return reader.fail(PSTR(S_EJ_DUP_CHANNEL));
-    reserved[pin.suplaChannel / 8] |= 1u << (pin.suplaChannel % 8);
+    reservePinChannels(reserved, pin);
   }
   for (uint8_t i = 0; i < config.pinCount; ++i) {
     auto &pin = config.pins[i];
@@ -1941,13 +1985,13 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
     pin.suplaChannel = findFreeExpanderTemplateChannel(
         baseForFunction(pin.function), reserved, replaceable);
     if (pin.suplaChannel == 255) return reader.fail(PSTR(S_EJ_NO_CHANNEL));
-    reserved[pin.suplaChannel / 8] |= 1u << (pin.suplaChannel % 8);
+    reservePinChannels(reserved, pin);
     for (uint8_t j = i + 1; j < config.pinCount; ++j)
       if (sameGroup(pin, config.pins[j])) config.pins[j].suplaChannel = pin.suplaChannel;
   }
   for (uint8_t i = 0; i < config.pinCount; ++i) {
     const auto &pin = config.pins[i];
-    rememberChannel(pin.suplaChannel, config.nextOutput, config.nextInput);
+    rememberChannel(pin.suplaChannel + (isRollerFunction(pin.function) ? 1 : 0), config.nextOutput, config.nextInput);
   }
   return true;
 }
