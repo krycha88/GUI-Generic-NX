@@ -664,8 +664,7 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
   const char* title = frame.screenIndex < OLED_MAX_FRAMES ? oledConfig.text[frame.screenIndex] : "";
   display->drawString(x, y, title[0] ? title : text);
   uint16_t index = 0;
-  for (auto element = Supla::Element::begin(); element; element = element->next()) {
-    auto channel = element->getChannel();
+  for (auto channel = Supla::Channel::Begin(); channel; channel = channel->next()) {
     if (!channel || !gridChannel(channel, inputs)) continue;
     uint16_t label = ++index;
 #ifdef SUPLA_IO_EXPANDER
@@ -711,8 +710,7 @@ void SuplaOled::collectFrames() {
   const uint8_t capacity = oledConfig.type == OLED_SSD1306_0_66 ? 12 : 32;
   for (uint8_t type = 1; type <= 2; ++type) {
     uint16_t count = 0;
-    for (auto element = Supla::Element::begin(); element; element = element->next()) {
-      auto channel = element->getChannel();
+    for (auto channel = Supla::Channel::Begin(); channel; channel = channel->next()) {
       if (channel && gridChannel(channel, type == 2)) ++count;
     }
 #ifdef SUPLA_IO_EXPANDER
