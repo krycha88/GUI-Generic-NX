@@ -1,5 +1,21 @@
 # Lista zmian
 
+## NX26.11.07.1
+
+<!-- codex-changelog: 524a5665695e662e99b8e5aa680263b9b86c8ac4..49f1dd95078c8408ccbb6ceb8ae96663a63102dd -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.07.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz opisane już w nim grupowanie pinów ekspanderów i zmianę kolejności pól konfiguracji. Opis uwzględnia końcowy stan kodu, bez cofniętego trybu pary roleta/przekaźniki. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na OLED oba wyjścia rolety mają osobne pola. Ich podświetlenie pokazuje stan pinów wyjściowych zamiast pozycji rolety, więc zamknięta roleta nie jest stale oznaczona jako włączony przekaźnik. Liczba stron uwzględnia oba kierunki na GPIO i ekspanderach (`SUPLA_OLED`, `SUPLA_ROLLERSHUTTER`).
+- Ujednolicono numery wyjść ekspanderów w etykietach OUT i na OLED: odpowiadają kolejności przypisanych kanałów SUPLA, a dla rolety kierunek góra poprzedza dół. Oba wyjścia mają osobne oznaczenia niezależnie od numerów fizycznych pinów (`SUPLA_IO_EXPANDER`).
+- Numery wejść ekspanderów na OLED odpowiadają kolejnym etykietom IN zamiast grupom sterowania. Przyciski góra/dół należące do tej samej grupy mają osobne pola; wejścia binarne korzystają z tej samej numeracji (`SUPLA_OLED`, `SUPLA_IO_EXPANDER`).
+- Poprawiono kontrolę zajętości kanału przed uruchomieniem rolety. Przy zapisie i imporcie konfiguracji ekspanderów sprawdzana jest również dostępność kolejnego numeru zarezerwowanego dla pary wyjść.
+
+### Zmiany techniczne
+
+- Rolety na GPIO i ekspanderach korzystają z jednego kanału SUPLA. Usunięto tryb przełączania pary na dwa niezależne przekaźniki (`SUPLA_ROLLERSHUTTER`).
+
 ## NX26.11.06.1
 
 <!-- codex-changelog: 4ea7e06d9351aa52261880aeaed4ed6ce0d3b206..524a5665695e662e99b8e5aa680263b9b86c8ac4 -->
