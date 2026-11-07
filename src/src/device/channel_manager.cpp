@@ -1024,7 +1024,8 @@ void ChannelManager::attachButtonToTargets(
     if (rollerConfig.index != group || !rollerConfig.ptr) continue;
     if (function != BUTTON_FUNCTION_ROLLER_UP && function != BUTTON_FUNCTION_ROLLER_DOWN)
       continue;
-    rollerConfig.ptr->attach(button, actionTrigger, function == BUTTON_FUNCTION_ROLLER_UP, true);
+    attachRollerButton(rollerConfig.ptr, button, function == BUTTON_FUNCTION_ROLLER_UP);
+    actionTrigger->setRelatedChannel(rollerConfig.ptr);
   }
 #endif
 #ifdef SUPLA_RGBW
@@ -1082,7 +1083,8 @@ void ChannelManager::initButtons() {
         continue;
       if (buttonConfig.function != BUTTON_FUNCTION_ROLLER_UP && buttonConfig.function != BUTTON_FUNCTION_ROLLER_DOWN)
         continue;
-      rollerConfig.ptr->attach(button, actionTrigger, buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP, true);
+      attachRollerButton(rollerConfig.ptr, button, buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP);
+      actionTrigger->setRelatedChannel(rollerConfig.ptr);
     }
 #endif
 
@@ -1136,14 +1138,13 @@ void ChannelManager::initRollers() {
     for (uint8_t i = 0; i < config.channelCount; ++i)
       if (channelBase(config.channels[i].type) == CHANNEL_ROLLER_SHUTTER_MOTOR_UP &&
           config.channels[i].group == rs.index) owner = &config.channels[i];
-    if (!owner || !isSuplaChannelRangeAvailable(rs.suplaChannel, 2, owner)) {
-      SUPLA_LOG_ERROR("Roller shutter channel %u: channel pair unavailable; disabled", rs.suplaChannel);
+    if (!owner || !isSuplaChannelRangeAvailable(rs.suplaChannel, 1, owner)) {
+      SUPLA_LOG_ERROR("Roller shutter channel %u: channel unavailable; disabled", rs.suplaChannel);
       continue;
     }
-    auto *ptr = new Supla::Control::RelayRollerShutterPair(up, down);
+    auto *ptr = new Supla::Control::RollerShutter(up, down);
+    ptr->addTiltFunctions();
     ptr->getChannel()->setChannelNumber(rs.suplaChannel);
-    ptr->getSecondaryChannel()->setChannelNumber(rs.suplaChannel + 1);
-    ptr->setDefaultFunctions(SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER, SUPLA_CHANNELFNC_POWERSWITCH);
     rs.ptr = ptr;
   }
 }

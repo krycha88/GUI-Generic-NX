@@ -89,6 +89,7 @@ const char *configuredDeviceName(uint8_t address, uint8_t bus = 0);
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);
+unsigned outputNumber(const PinConfig &pin);
 bool hasDevices();
 uint8_t firstUnusedChannel(SuplaBase base);
 uint8_t *getOutputFlags(uint8_t channel);

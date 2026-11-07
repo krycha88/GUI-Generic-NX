@@ -271,10 +271,6 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 }
 
 uint8_t getReservedChannelSpan(ChannelType type) {
-#ifdef SUPLA_ROLLERSHUTTER
-  if (channelBase(type) == CHANNEL_ROLLER_SHUTTER_MOTOR_UP ||
-      channelBase(type) == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN) return 2;
-#endif
 #ifdef SUPLA_BL0939
   if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
 #endif
@@ -293,7 +289,9 @@ uint8_t getReservedChannelSpan(ChannelType type) {
 #endif
 }
 
-bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+static bool isLocalSuplaChannelConfiguredImpl(uint8_t channelNumber,
+                                              const ChannelConfig *excluded,
+                                              bool includeExpanders) {
 #ifdef SUPLA_CALCULATED_SENSORS
   if (CalculatedSensors::isChannelUsed(channelNumber)) return true;
 #endif
@@ -325,10 +323,25 @@ bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *e
       return true;
   }
 #ifdef SUPLA_IO_EXPANDER
-  if (Supla::IoExpander::isChannelUsed(channelNumber)) return true;
+  if (includeExpanders && Supla::IoExpander::isChannelUsed(channelNumber)) return true;
+#else
+  (void)includeExpanders;
 #endif
   return false;
 }
+
+bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+  return isLocalSuplaChannelConfiguredImpl(channelNumber, excluded, true);
+}
+
+#ifdef SUPLA_IO_EXPANDER
+bool isSuplaChannelConfiguredOutsideExpanders(uint8_t channelNumber) {
+#ifdef SUPLA_ZIGBEE
+  if (ZigbeeBridge::isChannelAssigned(channelNumber)) return true;
+#endif
+  return isLocalSuplaChannelConfiguredImpl(channelNumber, nullptr, false);
+}
+#endif
 
 bool isSuplaChannelRangeAvailable(uint8_t first, uint8_t width,
                                   const ChannelConfig *excluded) {
@@ -419,11 +432,11 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
     return findFreeSensorChannel(base);
 #endif
   const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
-      findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), base == BASE_ROLLER_SHUTTER ? 2 : 1);
+      findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
   if (primary != 0xFF) return primary;
 #ifdef SUPLA_ROLLERSHUTTER
   if (base == BASE_ROLLER_SHUTTER) {
-    const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, 2);
+    const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, 1);
     if (common != 0xFF) return common;
   }
 #endif

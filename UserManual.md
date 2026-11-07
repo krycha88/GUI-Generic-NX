@@ -1863,15 +1863,12 @@ Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com
 
 ## Roller shutter physical buttons
 
-With `SUPLA_ROLLERSHUTTER`, each configured UP/DOWN motor group uses
-`RelayRollerShutterPair` for GPIO and expanders. It reserves two consecutive
-SUPLA channels: the primary channel defaults to a roller shutter, and the
-secondary channel is unavailable in roller mode. Changing the primary function
-to a relay enables two independent relays. The library updates the assigned
-buttons and their Action Trigger related channels when switching modes.
-Independent relay assignments are not paired automatically. Existing channel
-assignments must leave the secondary channel free; conflicting configurations
-are rejected rather than renumbered at startup.
+An expander roller shutter uses one SUPLA channel. Initial OUT labels number
+configured outputs in SUPLA channel order, with roller shutter UP before DOWN.
+Each roller shutter direction has its own OUT number; relays
+use the same numbering. Adding or removing outputs can change these numbers.
+Saving expander changes still requires a free pair of channel numbers.
+Initial labels do not overwrite names already set in SUPLA Cloud.
 
 With `SUPLA_ROLLERSHUTTER`, assign UP and DOWN buttons through the existing
 GPIO or expander configuration and control group. Buttons use the SUPLA
