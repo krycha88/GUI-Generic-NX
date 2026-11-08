@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.11.08.2
+
+<!-- codex-changelog: 71952b47eea44aff22dee8697ec1908cd551a107..b7ab18f662ba45b8fa218016c32f3bab741d6151 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.08.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na zmianach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Linki bezpośrednie obsługują liczniki impulsów: przeliczoną wartość udostępniają jako kanał pomiaru ogólnego przeznaczenia SUPLA (`SUPLA_DIRECT_LINKS`).
+
+### Poprawki
+
+- Licznik jednofazowy w Linkach bezpośrednich odczytuje pierwszą fazę także wtedy, gdy odpowiedź zawiera kilka faz (`SUPLA_DIRECT_LINKS`).
+
 ## NX26.11.08.1
 
 <!-- codex-changelog: 49f1dd95078c8408ccbb6ceb8ae96663a63102dd..71952b47eea44aff22dee8697ec1908cd551a107 -->
