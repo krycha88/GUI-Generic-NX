@@ -48,9 +48,6 @@ static const char *gpioParameterPath(::ChannelType type) {
     case CHANNEL_BUTTON:
     case CHANNEL_BUTTON_RESISTOR_LADDER:
 #endif
-#ifdef SUPLA_ADC
-    case CHANNEL_ADC:
-#endif
 #ifdef SUPLA_GPIO_PARAMETERS
     case CHANNEL_LED:
     case CHANNEL_STATUS_LED:
@@ -68,6 +65,9 @@ static const char *gpioParameterPath(::ChannelType type) {
     case CHANNEL_CCT_COLD:
 #endif
       return "/io-parameters";
+#endif
+#ifdef SUPLA_ADC
+    case CHANNEL_ADC: return "/adc";
 #endif
 #ifdef SUPLA_HVAC
     case CHANNEL_HVAC: return "/hvac";
@@ -303,7 +303,13 @@ void DeviceParameter::send(Supla::WebSender* sender) {
           }
 #endif
         }
-      } else if (selectedBase == CHANNEL_HVAC) {
+      }
+#ifdef SUPLA_ADC
+      else if (selectedBase == CHANNEL_ADC) {
+        snprintf(parameterHref, sizeof(parameterHref), "%s#gpio-%d", parameterPath, g.gpio);
+      }
+#endif
+      else if (selectedBase == CHANNEL_HVAC) {
         if (suplaCh >= 0 && suplaCh != 0xFF)
           snprintf(parameterHref, sizeof(parameterHref), "%s?channel=%d", parameterPath, suplaCh);
       } else

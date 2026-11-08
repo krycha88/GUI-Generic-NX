@@ -255,9 +255,19 @@ void SuplaOled::displayUiGeneral(
   const char* name = (screen < OLED_MAX_FRAMES && oled[frame].hasName) ? oledConfig.text[screen] : "";
   const int16_t width = display->getWidth();
   const int16_t height = display->getHeight();
-  const uint8_t* font = ArialMT_Win1250_Plain_24;
+  const bool compact = width <= 64;
+  const char* text = compact ? value : full;
+  display->setFont(ArialMT_Win1250_Plain_10);
+  const int16_t unitHeight = pgm_read_byte(ArialMT_Win1250_Plain_10 + 1);
+  const int16_t unitSpace = compact && unit && unit[0] ? display->getStringWidth(unit) + 2 : 0;
+  const uint8_t* font = compact ? ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_24;
   display->setFont(font);
-  int16_t textWidth = display->getStringWidth(full, strlen(full));
+  int16_t textWidth = display->getStringWidth(text, strlen(text)) + unitSpace;
+  if (compact && textWidth > width - 2) {
+    font = ArialMT_Win1250_Plain_10;
+    display->setFont(font);
+    textWidth = display->getStringWidth(text, strlen(text)) + unitSpace;
+  }
   if (xbm != nullptr && width > 64 && textWidth + 36 > width) {
     font = ArialMT_Win1250_Plain_16;
     display->setFont(font);
@@ -268,16 +278,47 @@ void SuplaOled::displayUiGeneral(
   const int16_t fontHeight = pgm_read_byte(font + 1);
   const int16_t blockHeight = showIcon && fontHeight < 32 ? 32 : fontHeight;
   const int16_t blockX = x + (width - iconSpace - textWidth) / 2;
-  const int16_t blockY = y + (height - blockHeight) / 2 + (name[0] ? 5 : 0);
+  const int16_t blockY = compact ? y + 12 + (height - 24 - blockHeight) / 2
+                               : y + (height - blockHeight) / 2 + (name[0] ? 5 : 0);
 
   if (showIcon)
     display->drawXbm(blockX, blockY + (blockHeight - 32) / 2, 32, 32, xbm);
 
-  display->setTextAlignment(TEXT_ALIGN_CENTER);
-  display->drawString(blockX + iconSpace + textWidth / 2, blockY + (blockHeight - fontHeight) / 2, full);
+  if (compact) {
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(blockX, blockY, value);
+    if (unitSpace) {
+      display->setFont(ArialMT_Win1250_Plain_10);
+      display->drawString(blockX + textWidth - unitSpace + 2, blockY + fontHeight - unitHeight, unit);
+    }
+  }
+  else {
+    display->setTextAlignment(TEXT_ALIGN_CENTER);
+    display->drawString(blockX + iconSpace + textWidth / 2, blockY + (blockHeight - fontHeight) / 2, full);
+  }
   if (name[0] != '\0') {
     display->setFont(ArialMT_Win1250_Plain_10);
-    display->drawString(x + width / 2, y + (height >= 64 ? 12 : 4), name);
+    if (compact) {
+      char label[64];
+      strlcpy(label, name, sizeof(label));
+      const int16_t availableWidth = width - 19;
+      if (display->getStringWidth(name) > availableWidth) {
+        for (size_t length = strlen(label); length > 0;) {
+          --length;
+          if ((static_cast<uint8_t>(label[length]) & 0xC0) == 0x80)
+            continue;
+          label[length] = '\0';
+          if (display->getStringWidth(label) + display->getStringWidth("...") <= availableWidth)
+            break;
+        }
+        strlcat(label, "...", sizeof(label));
+      }
+      display->setTextAlignment(TEXT_ALIGN_LEFT);
+      display->drawString(x, y, label);
+    }
+    else {
+      display->drawString(x + width / 2, y + (height >= 64 ? 12 : 4), name);
+    }
   }
 }
 

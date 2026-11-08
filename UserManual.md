@@ -222,6 +222,11 @@ blocked until restart, as before.
 Virtual relay saves also use the shared notice instead of an automatic restart.
 Direct Links saves, distance sensor settings, I2C sensor enable/disable changes
 and BME280 altitude correction changes request the same restart button.
+With `SUPLA_DIRECT_LINKS`, Direct Links also supports General purpose measurement.
+Select this measurement type to read the numeric `value` field (including negative
+values) from a JSON response with `connected: true`. The result is exposed as a
+SUPLA general purpose measurement channel. Missing, null or non-finite values
+are rejected. This uses the existing Direct Links settings blob and channel range.
 Distance sensor pages conservatively request a restart on each successful form
 save, including saves that only change a correction applied at runtime.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that
@@ -1489,7 +1494,8 @@ selects 1F by default. Select 3F manually in GPIO Functions if needed.
 ### Universal ADC input (KPOP)
 
 Enable `SUPLA_ADC` in `platformio.ini`, select **ADC Pin** under GPIO Functions,
-then follow the GPIO link to **I/O Parameters**. Each input uses a general purpose
+then open **ADC Pin** on the home page or follow the GPIO link to `/adc`.
+Each input uses a general purpose
 measurement channel from the shared KPOP pool (including its existing common
 sensor fallback). Unit and display precision remain configurable in SUPLA Cloud.
 
@@ -1499,8 +1505,8 @@ published unchanged. Sampling intervals accept 100–3600000 ms and 1–64 sampl
 Set ADC1/Value1 and ADC2/Value2 for linear scaling; ADC1 must differ from ADC2.
 Negative and fractional values, reversed scaling and optional clamping are supported.
 **Get ADC** fetches the latest averaged reading into the selected calibration
-point (rounded to an integer), without saving. Readings refresh through the
-existing channel readings request. Save validates all ADC fields; restart the
+point (rounded to an integer), without saving. Readings refresh from `/adc`.
+Save validates all ADC fields; restart the
 device to apply measurement settings.
 
 ESP8266 supports A0 only. Check the board's physical voltage limit and divider;

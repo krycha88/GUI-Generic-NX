@@ -244,8 +244,7 @@ void clear() {
 }
 void begin(const ChannelConfig &ch) {
   sync();
-  if (!validPin(ch.gpio) || ch.suplaChannelNumber < BASE_KPOP ||
-      ch.suplaChannelNumber >= BASE_RGBW ||
+  if (!validPin(ch.gpio) ||
       !isSuplaChannelRangeAvailable(ch.suplaChannelNumber, 1, &ch)) {
     WebMessage::error(PSTR(S_ADC_ERR_GPIO));
     return;
@@ -322,13 +321,25 @@ void send(Supla::WebSender *sender) {
     sender->send("</div>");
   }
   if (!records.empty()) Supla::sendFlash(sender, PSTR(
-      "<script>async function adcRefresh(){let r=await fetch('/io-parameters',{cache:'no-store'});if(!r.ok)throw Error();"
+      "<script>async function adcRefresh(){let r=await fetch('/adc',{cache:'no-store'});if(!r.ok)throw Error();"
       "let d=new DOMParser().parseFromString(await r.text(),'text/html');"
       "document.querySelectorAll('[id^=adcRaw],[id^=adcValue]').forEach(e=>{let n=d.getElementById(e.id);if(n)e.textContent=n.textContent});}"
       "async function adcCapture(id,p){try{await adcRefresh();let v=Number(document.getElementById('adcRaw'+id).textContent);"
       "if(Number.isFinite(v))document.getElementById('adc'+id+'_'+p).value=Math.round(v);}catch(e){}}"
       "setInterval(()=>adcRefresh().catch(()=>{}),2000);</script>"));
 }
+
+Parameter::Parameter() : Supla::CustomHtmlElement("/adc", Supla::HTML_SECTION_BUTTON_AFTER) {}
+
+void Parameter::sendCustom(Supla::WebSender *sender) {
+  auto form = sender->tag("form");
+  form.attr("method", "POST").attr("action", "/adc").close();
+  sender->sendCsrfField();
+  Adc::send(sender);
+  WebMessage::send(sender);
+  sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
+}
+
 bool handle(const char *key, const char *value) {
   if (strncmp(key, "adc", 3)) return false;
   if (invalid) return true;

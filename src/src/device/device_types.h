@@ -30,7 +30,7 @@
 #define SUPLA_GPIO_PARAMETERS
 #endif
 
-#if defined(SUPLA_GPIO_PARAMETERS) || defined(SUPLA_BUTTON) || defined(SUPLA_OUTPUT_PROTECTION) || defined(SUPLA_RGBW) || defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685) || defined(SUPLA_ADC)
+#if defined(SUPLA_GPIO_PARAMETERS) || defined(SUPLA_BUTTON) || defined(SUPLA_OUTPUT_PROTECTION) || defined(SUPLA_RGBW) || defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCA9685)
 #define SUPLA_IO_PARAMETERS
 #endif
 
@@ -55,7 +55,7 @@
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC)
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC)
 #define SUPLA_GPIO_CONFIG_LINKS
 #endif
 

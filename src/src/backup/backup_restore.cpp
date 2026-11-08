@@ -4,7 +4,8 @@
 #include "backup_restore.h"
 #include "../language/language.h"
 #include "../sensor/distance_sensor_parameter.h"
-#ifdef SUPLA_DISTANCE_SENSOR
+#if defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_DIRECT_LINKS)
+#define SUPLA_BACKUP_GPM_CONFIG
 #include <supla/sensor/general_purpose_measurement.h>
 #endif
 
@@ -123,7 +124,7 @@ bool sendExistingArchiveFile(Server *server, const char *path) {
   return !LittleFS.exists(path) || sendArchiveFile(server, path);
 }
 
-#ifdef SUPLA_DISTANCE_SENSOR
+#ifdef SUPLA_BACKUP_GPM_CONFIG
 template <typename Server>
 bool sendGpmConfig(Server *server, uint8_t channel) {
   if (channel == 0xFF) return true;
@@ -302,6 +303,9 @@ void BackupRestore::download() {
         char path[16] = {};
         snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);
         result = sendExistingArchiveFile(nativeServer, path);
+#ifdef SUPLA_DIRECT_LINKS
+        if (result) result = sendGpmConfig(nativeServer, 122 + slot);
+#endif
       }
 #ifdef SUPLA_ULTRASONIC
       if (result && Ultrasonic::isConfigured()) {

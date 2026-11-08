@@ -9,6 +9,7 @@
 #endif
 
 static constexpr uint16_t DISPLAY_TIME = 2500;
+static constexpr uint16_t ERROR_DISPLAY_TIME = 5000;
 
 uint8_t WebMessage::count = 0;
 bool WebMessage::waitForRestart = false;
@@ -106,9 +107,12 @@ void WebMessage::send(Supla::WebSender *sender) {
       "el.style.background=type===1?'#2ecc71':type===2?'#e74c3c':'#3498db';"
       "el.style.display='block';"
       "clearTimeout(timer);"
-      "timer=setTimeout(function(){el.style.display='none';},"));
+      "timer=setTimeout(function(){el.style.display='none';},type===2?"));
 
   char buf[8];
+  utoa(ERROR_DISPLAY_TIME, buf, 10);
+  sender->send(buf);
+  sender->send(":");
   utoa(DISPLAY_TIME, buf, 10);
   sender->send(buf);
   Supla::sendFlash(sender, PSTR(");},error:function(msg){this.show(msg,2);}};})();</script>"));
@@ -119,6 +123,7 @@ void WebMessage::send(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<script>"
       "document.addEventListener('DOMContentLoaded',function(){"));
 
+  uint16_t displayOffset = 0;
   for (uint8_t i = 0; i < count; i++) {
     Supla::sendFlash(sender, PSTR("setTimeout(function(){"));
 
@@ -129,8 +134,9 @@ void WebMessage::send(Supla::WebSender *sender) {
     sender->send(buf);
     Supla::sendFlash(sender, PSTR(");},"));
 
-    utoa(i * DISPLAY_TIME, buf, 10);
+    utoa(displayOffset, buf, 10);
     sender->send(buf);
+    displayOffset += types[i] == TYPE_ERROR ? ERROR_DISPLAY_TIME : DISPLAY_TIME;
 
     Supla::sendFlash(sender, PSTR(");"));
   }

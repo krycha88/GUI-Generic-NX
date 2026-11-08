@@ -79,6 +79,9 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_IO_PARAMETERS
   sendMenuLink(sender, "/io-parameters", PSTR(S_IO_PARAMETERS));
 #endif
+#ifdef SUPLA_ADC
+  sendMenuLink(sender, "/adc", PSTR("ADC Pin"));
+#endif
   sendMenuLink(sender, "/additional", PSTR(S_ADDITIONAL));
 #ifdef SUPLA_I2C_SENSOR_UI
   sendMenuLink(sender, "/i2c-sensors", PSTR(S_I2C_SENSORS));
@@ -394,7 +397,7 @@ void CustomHtmlGenerator::sendPageEnd(Supla::WebSender *sender) {
   auto request = static_cast<Supla::EspWebServer*>(Supla::WebServer::Instance())->getServerPtr();
   const auto &uri = request->uri();
   if (uri == "/io-parameters" || uri == "/hvac" ||
-      uri == "/i2c-sensors" || uri == "/ultrasonic")
+      uri == "/i2c-sensors" || uri == "/ultrasonic" || uri == "/adc")
     sender->tag("a").attr("href", "/gpio").attr("class", "wide-link")
         .body(flashText(sender, PSTR(S_GPIO_FUNCTIONS)));
 #endif

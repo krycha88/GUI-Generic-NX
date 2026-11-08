@@ -67,6 +67,9 @@
 #include "src/html/tools_parameter.h"
 #include "src/html/device_parameter.h"
 #include "src/html/gpio_parameter.h"
+#ifdef SUPLA_ADC
+#include "src/sensor/AdcPin.h"
+#endif
 #include "src/html/free_memory_display.h"
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
@@ -160,6 +163,9 @@ void setup() {
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
 #ifdef SUPLA_IO_PARAMETERS
   new Supla::Html::IoParameter;
+#endif
+#ifdef SUPLA_ADC
+  new Adc::Parameter;
 #endif
 #ifdef SUPLA_HVAC
   new Supla::Html::SettingsPage("/hvac", SettingsPageKind::Hvac);

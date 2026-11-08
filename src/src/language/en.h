@@ -1223,6 +1223,9 @@
 #ifndef S_DEPTH
 #define S_DEPTH "Depth"
 #endif
+#ifndef S_GENERAL_MEASUREMENT
+#define S_GENERAL_MEASUREMENT "General purpose measurement"
+#endif
 #ifndef S_READ_INTERVAL
 #define S_READ_INTERVAL "Read interval (seconds)"
 #endif

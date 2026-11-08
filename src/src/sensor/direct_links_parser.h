@@ -11,7 +11,7 @@
 
 namespace DirectLinks {
 
-enum Type : uint8_t { Disabled, Temperature, TempHumidity, Pressure, Meter1, Meter3, Distance, Depth };
+enum Type : uint8_t { Disabled, Temperature, TempHumidity, Pressure, Meter1, Meter3, Distance, Depth, GeneralMeasurement };
 
 struct Phase {
   double voltage = 0, current = 0, active = 0, reactive = 0, apparent = 0, factor = 0;
@@ -22,7 +22,7 @@ struct Phase {
 class Parser {
  public:
   bool connected = false;
-  double temperature = 0, humidity = 0, pressure = 0, distance = 0, depthValue = 0;
+  double temperature = 0, humidity = 0, value = 0, distance = 0, depthValue = 0;
   Phase phases[3];
   uint8_t phaseCount = 0;
 
@@ -125,7 +125,8 @@ class Parser {
     switch (type) {
       case Temperature: return has(Temp);
       case TempHumidity: return has(Temp) && has(Hum);
-      case Pressure: return has(Value);
+      case Pressure: return has(Value) && value >= 0;
+      case GeneralMeasurement: return has(Value);
       case Distance: return has(Dist);
       case Depth: return has(Deep);
       case Meter1:
@@ -247,7 +248,7 @@ class Parser {
           switch (f.key) {
             case Temp: if (v < -273.15 || v > 10000) return fail(); temperature = v; break;
             case Hum: if (v < 0 || v > 100) return fail(); humidity = v; break;
-            case Value: if (v < 0) return fail(); pressure = v; break;
+            case Value: value = v; break;
             case Dist: if (v < 0) return fail(); distance = v; break;
             case Deep: if (v < 0) return fail(); depthValue = v; break;
           }

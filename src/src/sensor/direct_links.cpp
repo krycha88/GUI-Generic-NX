@@ -21,6 +21,7 @@
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <supla/sensor/electricity_meter.h>
+#include <supla/sensor/general_purpose_measurement.h>
 #include <time.h>
 #ifdef ARDUINO_ARCH_ESP8266
 #include <ESP8266WiFi.h>
@@ -105,9 +106,15 @@ static void load(uint8_t slot, Settings &s) {
   char key[12];
   storageKey(slot, key, sizeof(key));
   if (!cfg || !cfg->getBlob(key, reinterpret_cast<char *>(&s), sizeof(s))) s = Settings{};
-  if (s.url[UrlSize - 1] || s.type < Temperature || s.type > Depth || s.interval < 15 ||
+  if (s.url[UrlSize - 1] || s.type < Temperature || s.type > GeneralMeasurement || s.interval < 15 ||
       s.interval > 3600 || s.enabled > 1) s = Settings{};
 }
+
+class RemoteMeasurement : public Supla::Sensor::GeneralPurposeMeasurement {
+ public:
+  RemoteMeasurement() : GeneralPurposeMeasurement(nullptr, false) {}
+  void iterateAlways() override {}
+};
 
 class RemoteMeter : public Supla::Sensor::ElectricityMeter {
  public:
@@ -276,7 +283,8 @@ void Manager::publish() {
     switch (r.type) {
       case Temperature: r.channel->setNewValue(parser.temperature); break;
       case TempHumidity: r.channel->setNewValue(parser.temperature, parser.humidity); break;
-      case Pressure: r.channel->setNewValue(parser.pressure); break;
+      case Pressure:
+      case GeneralMeasurement: r.channel->setNewValue(parser.value); break;
       case Distance: r.channel->setNewValue(parser.distance); break;
       case Depth: r.channel->setNewValue(parser.depthValue); break;
       default: break;
@@ -502,6 +510,7 @@ void Page::sendCustom(Supla::WebSender *sender) {
         selectOptionP(sender, Meter3, PSTR(S_METER_3F), s.type == Meter3);
         selectOptionP(sender, Distance, PSTR(S_DISTANCE), s.type == Distance);
         selectOptionP(sender, Depth, PSTR(S_DEPTH), s.type == Depth);
+        selectOptionP(sender, GeneralMeasurement, PSTR(S_GENERAL_MEASUREMENT), s.type == GeneralMeasurement);
       });
     });
     snprintf(key, sizeof(key), "dl%u_interval", i);
@@ -549,7 +558,7 @@ bool Page::handleResponse(const char *key, const char *value) {
     long n = strtol(value, &end, 10);
     if (!*value || *end || n < 0 || n > 3600) { invalid = true; return true; }
     if (!strcmp(field, "type")) {
-      if (n < Temperature || n > Depth) invalid = true;
+      if (n < Temperature || n > GeneralMeasurement) invalid = true;
       else pending.type = n;
     } else if (!strcmp(field, "interval")) {
       if (n < 15) invalid = true;
@@ -609,6 +618,10 @@ void setupDirectLinks() {
       r.meter = new RemoteMeter(r.type == Meter1);
       created = r.meter;
       if (r.meter) r.channel = r.meter->getChannel();
+    } else if (r.type == GeneralMeasurement) {
+      auto element = new RemoteMeasurement;
+      created = element;
+      if (element) r.channel = element->getChannel();
     } else {
       auto element = new Supla::ChannelElement(FirstChannel + i);
       created = element;

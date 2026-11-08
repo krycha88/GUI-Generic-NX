@@ -9,10 +9,6 @@
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
-#ifdef SUPLA_ADC
-#include "../sensor/AdcPin.h"
-#include "web_message.h"
-#endif
 #include "../device/output_startup.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "../device/virtual_relays.h"
@@ -164,10 +160,6 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   OutputProtection::send(sender);
 #endif
 
-#ifdef SUPLA_ADC
-  Adc::send(sender);
-  WebMessage::send(sender);
-#endif
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
   sendFlash(sender, PSTR("<script>(function(){"
@@ -200,9 +192,6 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
-#ifdef SUPLA_ADC
-  if (Adc::handle(key, value)) return true;
-#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::handle(key, value)) return true;
 #endif
@@ -243,9 +232,6 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
-#ifdef SUPLA_ADC
-  Adc::finish();
-#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::save();
 #endif

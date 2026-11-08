@@ -61,7 +61,7 @@
 #define S_ULTRASONIC                    "Czujnik ultradźwiękowy"
 #define S_IO_EXPANDERS                  "Ekspandery I/O"
 #define S_CALIBRATE_ENERGY              "Kalibracja energii"
-#define S_DIRECT_LINKS                  "Linki bezpośrednie"
+#define S_DIRECT_LINKS                  "Linki"
 #define S_TOOLS                         "Narzędzia"
 #define S_CHANGE_PASSWORD               "Zmiana hasła"
 
@@ -432,6 +432,7 @@
 #define S_DISTANCE                      "Odległość"
 #define S_DEPTH                         "Głębokość"
 #define S_READ_INTERVAL                 "Interwał odczytu (sekundy)"
+#define S_GENERAL_MEASUREMENT           "Pomiar ogólnego przeznaczenia"
 #define S_STATE                         "Stan"
 #define S_STATUS                        "Status"
 #define S_RESTART_REQUIRED_SHORT        "Wymagany restart"
