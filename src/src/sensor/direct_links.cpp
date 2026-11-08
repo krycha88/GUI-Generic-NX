@@ -106,7 +106,7 @@ static void load(uint8_t slot, Settings &s) {
   char key[12];
   storageKey(slot, key, sizeof(key));
   if (!cfg || !cfg->getBlob(key, reinterpret_cast<char *>(&s), sizeof(s))) s = Settings{};
-  if (s.url[UrlSize - 1] || s.type < Temperature || s.type > GeneralMeasurement || s.interval < 15 ||
+  if (s.url[UrlSize - 1] || s.type < Temperature || s.type > ImpulseCounter || s.interval < 15 ||
       s.interval > 3600 || s.enabled > 1) s = Settings{};
 }
 
@@ -252,7 +252,7 @@ void Manager::begin(uint8_t slot) {
   if (n <= 0 || n >= static_cast<int>(sizeof(buffer))) { finish(S_DL_REQ_TOO_LONG); return; }
   length = n;
   sent = 0;
-  parser = Parser{};
+  parser = Parser{r.type};
   headerBytes = 0;
   bodyBytes = 0;
   contentLength = -1;
@@ -268,7 +268,8 @@ void Manager::publish() {
   Runtime &r = slots[active];
   if (r.meter) {
     r.meter->beginMeasurement();
-    for (uint8_t i = 0; i < parser.phaseCount; i++) {
+    const uint8_t phaseCount = r.type == Meter1 ? 1 : parser.phaseCount;
+    for (uint8_t i = 0; i < phaseCount; i++) {
       const Phase &p = parser.phases[i];
       if (p.fields & 1) r.meter->setVoltage(i, lround(p.voltage * 100));
       if (p.fields & 2) r.meter->setCurrent(i, static_cast<uint32_t>(round(p.current * 1000)));
@@ -285,6 +286,7 @@ void Manager::publish() {
       case TempHumidity: r.channel->setNewValue(parser.temperature, parser.humidity); break;
       case Pressure:
       case GeneralMeasurement: r.channel->setNewValue(parser.value); break;
+      case ImpulseCounter: r.channel->setNewValue(parser.calculatedValue); break;
       case Distance: r.channel->setNewValue(parser.distance); break;
       case Depth: r.channel->setNewValue(parser.depthValue); break;
       default: break;
@@ -511,6 +513,7 @@ void Page::sendCustom(Supla::WebSender *sender) {
         selectOptionP(sender, Distance, PSTR(S_DISTANCE), s.type == Distance);
         selectOptionP(sender, Depth, PSTR(S_DEPTH), s.type == Depth);
         selectOptionP(sender, GeneralMeasurement, PSTR(S_GENERAL_MEASUREMENT), s.type == GeneralMeasurement);
+        selectOptionP(sender, ImpulseCounter, PSTR(S_DL_IMPULSE_COUNTER), s.type == ImpulseCounter);
       });
     });
     snprintf(key, sizeof(key), "dl%u_interval", i);
@@ -558,7 +561,7 @@ bool Page::handleResponse(const char *key, const char *value) {
     long n = strtol(value, &end, 10);
     if (!*value || *end || n < 0 || n > 3600) { invalid = true; return true; }
     if (!strcmp(field, "type")) {
-      if (n < Temperature || n > GeneralMeasurement) invalid = true;
+      if (n < Temperature || n > ImpulseCounter) invalid = true;
       else pending.type = n;
     } else if (!strcmp(field, "interval")) {
       if (n < 15) invalid = true;
@@ -618,7 +621,7 @@ void setupDirectLinks() {
       r.meter = new RemoteMeter(r.type == Meter1);
       created = r.meter;
       if (r.meter) r.channel = r.meter->getChannel();
-    } else if (r.type == GeneralMeasurement) {
+    } else if (r.type == GeneralMeasurement || r.type == ImpulseCounter) {
       auto element = new RemoteMeasurement;
       created = element;
       if (element) r.channel = element->getChannel();

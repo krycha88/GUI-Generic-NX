@@ -11,7 +11,7 @@
 
 namespace DirectLinks {
 
-enum Type : uint8_t { Disabled, Temperature, TempHumidity, Pressure, Meter1, Meter3, Distance, Depth, GeneralMeasurement };
+enum Type : uint8_t { Disabled, Temperature, TempHumidity, Pressure, Meter1, Meter3, Distance, Depth, GeneralMeasurement, ImpulseCounter };
 
 struct Phase {
   double voltage = 0, current = 0, active = 0, reactive = 0, apparent = 0, factor = 0;
@@ -21,8 +21,9 @@ struct Phase {
 
 class Parser {
  public:
+  explicit Parser(Type expected = Disabled) : expectedType(expected) {}
   bool connected = false;
-  double temperature = 0, humidity = 0, value = 0, distance = 0, depthValue = 0;
+  double temperature = 0, humidity = 0, value = 0, distance = 0, depthValue = 0, calculatedValue = 0;
   Phase phases[3];
   uint8_t phaseCount = 0;
 
@@ -50,6 +51,7 @@ class Parser {
         if (isKey) {
           Frame &f = frames[level - 1];
           f.key = overflow ? Unknown : keyFor(token);
+          if (f.role == Root && f.key == Calculated && expectedType != ImpulseCounter) f.key = Unknown;
           f.state = 1;
           return true;
         }
@@ -127,11 +129,13 @@ class Parser {
       case TempHumidity: return has(Temp) && has(Hum);
       case Pressure: return has(Value) && value >= 0;
       case GeneralMeasurement: return has(Value);
+      case ImpulseCounter: return has(Calculated);
       case Distance: return has(Dist);
       case Depth: return has(Deep);
       case Meter1:
+        return has(Phases) && phaseCount && phases[0].fields;
       case Meter3:
-        if (!has(Phases) || !phaseCount || (type == Meter1 && phaseCount != 1)) return false;
+        if (!has(Phases) || !phaseCount) return false;
         for (uint8_t i = 0; i < phaseCount; i++)
           if (!phases[i].fields || phases[i].fields != phases[0].fields) return false;
         return true;
@@ -140,13 +144,14 @@ class Parser {
   }
 
  private:
-  enum Key : uint8_t { Unknown, Connected, Temp, Hum, Value, Dist, Deep, Phases,
+  enum Key : uint8_t { Unknown, Connected, Temp, Hum, Value, Dist, Deep, Calculated, Phases,
                        Voltage, Current, Active, Reactive, Apparent, Factor, Energy };
   enum Role : uint8_t { Other, Root, PhaseArray, PhaseObject };
   struct Frame { char kind; uint8_t state, role, key, index; };
   Frame frames[8] = {};
   char token[64] = {};
   uint16_t rootFields = 0, unavailable = 0, unicodeValue = 0;
+  Type expectedType;
   uint8_t level = 0, mode = 0, length = 0, unicode = 0;
   bool failed = false, done = false, isKey = false, escaped = false, overflow = false;
 
@@ -169,6 +174,7 @@ class Parser {
     if (!strcmp(s, "value")) return Value;
     if (!strcmp(s, "distance")) return Dist;
     if (!strcmp(s, "depth")) return Deep;
+    if (!strcmp(s, "calculatedValue")) return Calculated;
     if (!strcmp(s, "phases")) return Phases;
     if (!strcmp(s, "voltage")) return Voltage;
     if (!strcmp(s, "current")) return Current;
@@ -251,6 +257,7 @@ class Parser {
             case Value: value = v; break;
             case Dist: if (v < 0) return fail(); distance = v; break;
             case Deep: if (v < 0) return fail(); depthValue = v; break;
+            case Calculated: calculatedValue = v; break;
           }
         }
       } else {

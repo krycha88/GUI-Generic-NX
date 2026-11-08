@@ -433,6 +433,7 @@
 #define S_DEPTH                         "Głębokość"
 #define S_READ_INTERVAL                 "Interwał odczytu (sekundy)"
 #define S_GENERAL_MEASUREMENT           "Pomiar ogólnego przeznaczenia"
+#define S_DL_IMPULSE_COUNTER            "Licznik impulsów"
 #define S_STATE                         "Stan"
 #define S_STATUS                        "Status"
 #define S_RESTART_REQUIRED_SHORT        "Wymagany restart"

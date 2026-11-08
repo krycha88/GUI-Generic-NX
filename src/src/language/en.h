@@ -1226,6 +1226,9 @@
 #ifndef S_GENERAL_MEASUREMENT
 #define S_GENERAL_MEASUREMENT "General purpose measurement"
 #endif
+#ifndef S_DL_IMPULSE_COUNTER
+#define S_DL_IMPULSE_COUNTER "Impulse counter"
+#endif
 #ifndef S_READ_INTERVAL
 #define S_READ_INTERVAL "Read interval (seconds)"
 #endif

@@ -227,6 +227,10 @@ Select this measurement type to read the numeric `value` field (including negati
 values) from a JSON response with `connected: true`. The result is exposed as a
 SUPLA general purpose measurement channel. Missing, null or non-finite values
 are rejected. This uses the existing Direct Links settings blob and channel range.
+Select **Impulse counter** to read the source's numeric `calculatedValue` as a
+SUPLA general purpose measurement. Configure the matching unit for that channel
+in SUPLA; the source unit is not copied automatically. The raw impulse count is
+not exported. This uses `SUPLA_DIRECT_LINKS` and the existing settings format.
 Distance sensor pages conservatively request a restart on each successful form
 save, including saves that only change a correction applied at runtime.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that
