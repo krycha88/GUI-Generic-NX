@@ -1,5 +1,26 @@
 # Lista zmian
 
+## NX26.11.08.1
+
+<!-- codex-changelog: 49f1dd95078c8408ccbb6ceb8ae96663a63102dd..71952b47eea44aff22dee8697ec1908cd551a107 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.08.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania i techniczne włączenie SUPLA_DIRECT_LINKS w domyślnych flagach. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Linki bezpośrednie obsługują pomiar ogólnego przeznaczenia: odczytują liczbowe pole `value`, także wartości ujemne, i udostępniają wynik jako kanał SUPLA (`SUPLA_DIRECT_LINKS`).
+
+### Poprawki
+
+- Na OLED-ach o szerokości do 64 pikseli wartość i jednostka mają osobne rozmiary czcionki. Zbyt szeroki odczyt korzysta z mniejszej czcionki, a długie nazwy są skracane wielokropkiem z zachowaniem miejsca na wskaźnik Wi-Fi (`SUPLA_OLED`).
+- ADC akceptuje numery kanałów przydzielane przez wspólny mechanizm również poza zakresem 81–111, w tym kanał 79 używany przy ekspanderach. Zachowano sprawdzanie poprawności GPIO i konfliktów kanałów (`SUPLA_ADC`).
+- Błędy na stronie WWW są wyświetlane przez 5 sekund zamiast 2,5 sekundy. Kolejne komunikaty w kolejce uwzględniają wydłużony czas błędu.
+- Kopia zapasowa uwzględnia parametry kanałów pomiaru ogólnego przeznaczenia tworzonych przez Linki bezpośrednie, w tym jednostkę, precyzję i skalowanie (`SUPLA_DIRECT_LINKS`).
+
+### Konfiguracja
+
+- Ustawienia ADC Pin przeniesiono z parametrów I/O na osobną stronę `/adc`, dostępną przyciskiem na stronie głównej. Odnośniki przy GPIO prowadzą do właściwego wejścia, a odczyty i pobieranie punktów kalibracji korzystają z nowej strony (`SUPLA_ADC`).
+- Skrócono polską nazwę kafla „Linki bezpośrednie” do „Linki”.
+
 ## NX26.11.07.1
 
 <!-- codex-changelog: 524a5665695e662e99b8e5aa680263b9b86c8ac4..49f1dd95078c8408ccbb6ceb8ae96663a63102dd -->
