@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.11.12.1
+
+<!-- codex-changelog: b7ab18f662ba45b8fa218016c32f3bab741d6151..47dbc045cee3ad8d9497b49373112fab8c828948 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.12.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Podstawowe zabezpieczenie wyjść obsługuje próg napięcia pierwszej fazy. Opcja „Wszystkie przekaźniki” wyłącza zarejestrowane wyjścia przekaźnikowe po przekroczeniu progu lub przy niepoprawnym pomiarze, a po spadku poniżej progu włącza je, również jeśli wcześniej były wyłączone (`SUPLA_OUTPUT_PROTECTION`).
+
+### Poprawki
+
+- Przy zmianie limitów temperatury HVAC nastawy programów harmonogramu są automatycznie dopasowywane do najbliższej granicy nowego zakresu. Uwzględniany jest także obsługiwany harmonogram alternatywny; tryby programów i przypisania czasowe pozostają bez zmian. Zachowano walidację konfiguracji i odstępu między temperaturami grzania i chłodzenia (`SUPLA_HVAC`).
+- Skala termostatu na TFT korzysta z ustawionych limitów zamiast stałego zakresu 5–40°C. Etykiety i pozycje znaczników uwzględniają czujnik używany do sterowania, a zmiana granic odświeża widok (`SUPLA_TFT_ILI9341`, `SUPLA_HVAC`).
+- Odrzucone nastawy HVAC pokazują w GUI przyczynę błędu limitów, konfiguracji lub harmonogramu. Wspólna obsługa zapisu rozróżnia odrzucenie nastaw od niepoprawnego formularza i wraca do strony ustawień bez zgłaszania sukcesu ani wykonywania zapisu.
+
 ## NX26.11.08.2
 
 <!-- codex-changelog: 71952b47eea44aff22dee8697ec1908cd551a107..b7ab18f662ba45b8fa218016c32f3bab741d6151 -->
