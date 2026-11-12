@@ -36,7 +36,8 @@ namespace Basic {
 namespace {
 constexpr char kKey[] = "outProtect";
 constexpr uint8_t kVersion = 4;
-enum Measure : uint8_t { Temperature, Current, Power };
+constexpr uint8_t kAllRelays = 255;
+enum Measure : uint8_t { Temperature, Current, Power, Voltage };
 
 struct __attribute__((packed)) Record {
   uint8_t target;
@@ -50,14 +51,12 @@ struct Binding : public Supla::ActionHandler {
   Supla::Channel *source = nullptr;
   Supla::Condition *trip = nullptr;
   Supla::Condition *invalid = nullptr;
+  Supla::Condition *restore = nullptr;
   Supla::Channel *target = nullptr;
   Supla::ActionHandler *output = nullptr;
+  bool allRelays = false;
 
-  void handleAction(int event, int action) override {
-    if (target && action == Supla::TURN_OFF)
-      target->setRelayOvercurrentCutOff(true);
-    if (output) output->handleAction(event, action);
-  }
+  void handleAction(int event, int action) override;
 };
 
 Record *records = nullptr;
@@ -70,7 +69,22 @@ uint8_t *keep = nullptr;
 bool editing = false;
 bool add = false;
 bool editError = false;
+bool targetSelected = false;
 Record draft = {255, 255, Temperature, 7000};
+
+void Binding::handleAction(int event, int action) {
+  if (allRelays) {
+    for (uint8_t i = 0; i < targetCount; ++i) {
+      auto *channel = Supla::Channel::GetByChannelNumber(targets[i].channel);
+      if (channel && channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY && targets[i].output)
+        targets[i].output->handleAction(event, action);
+    }
+    return;
+  }
+  if (target && action == Supla::TURN_OFF)
+    target->setRelayOvercurrentCutOff(true);
+  if (output) output->handleAction(event, action);
+}
 
 Target *findTargetImpl(uint8_t channel) {
   for (uint8_t i = 0; i < targetCount; ++i)
@@ -84,14 +98,15 @@ bool supportedSource(uint8_t source, uint8_t measure) {
   if (measure == Temperature)
     return channel->getChannelType() == SUPLA_CHANNELTYPE_THERMOMETER ||
            channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR;
-  return measure <= Power && channel->getChannelType() == SUPLA_CHANNELTYPE_ELECTRICITY_METER;
+  return measure <= Voltage && channel->getChannelType() == SUPLA_CHANNELTYPE_ELECTRICITY_METER;
 }
 
-Supla::Condition *makeCondition(const Record &record, bool invalid) {
+Supla::Condition *makeCondition(const Record &record, bool invalid, bool below = false) {
   if (record.measure == Temperature)
-    return invalid ? OnInvalid() : OnGreater(record.limit100 / 100.0);
-  Supla::ConditionGetter *getter = record.measure == Current ? EmCurrent(0) : EmPowerActiveW(0);
-  return invalid ? OnInvalid(getter) : OnGreater(record.limit100 / 100.0, getter);
+    return invalid ? OnInvalid() : below ? OnLess(record.limit100 / 100.0) : OnGreater(record.limit100 / 100.0);
+  Supla::ConditionGetter *getter = record.measure == Current ? EmCurrent(0) :
+      record.measure == Power ? EmPowerActiveW(0) : EmVoltage(0);
+  return invalid ? OnInvalid(getter) : below ? OnLess(record.limit100 / 100.0, getter) : OnGreater(record.limit100 / 100.0, getter);
 }
 
 void unbind() {
@@ -103,12 +118,19 @@ void unbind() {
     if (bindings[i].source && bindings[i].invalid)
       Supla::LocalAction::DeleteAction(bindings[i].source, bindings[i].invalid,
                                        Supla::ON_CHANGE, Supla::TURN_OFF);
+    if (bindings[i].source && bindings[i].restore)
+      Supla::LocalAction::DeleteAction(bindings[i].source, bindings[i].restore,
+                                       Supla::ON_CHANGE, Supla::TURN_ON);
   }
   delete[] bindings;
   bindings = nullptr;
 }
 
 void outputLabel(uint8_t number, char *label, size_t capacity) {
+  if (number == kAllRelays) {
+    Supla::copyFlash(label, PSTR(S_ALL_RELAYS), capacity);
+    return;
+  }
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(number)) {
     SUPLA_WEB_SNPRINTF(label, capacity, S_VIRTUAL_RELAY_FMT, number);
@@ -172,7 +194,7 @@ void load() {
   for (uint8_t i = 0; i < blob[1]; ++i) {
     Record record;
     memcpy(&record, blob + 2 + i * sizeof(Record), sizeof(record));
-    if (record.measure > Power || record.source == record.target ||
+    if (record.measure > Voltage || record.source == record.target ||
         record.limit100 < -1000000 || record.limit100 > 10000000) continue;
     next[nextCount++] = record;
   }
@@ -221,22 +243,28 @@ void bind() {
     const Record &record = records[i];
     Target *target = findTarget(record.target);
     auto *element = Supla::Element::getElementByChannelNumber(record.source);
-    if (!target || !element || !supportedSource(record.source, record.measure)) continue;
+    if ((!target && record.target != kAllRelays) || !element || !supportedSource(record.source, record.measure)) continue;
     auto *source = static_cast<Supla::ElementWithChannelActions *>(element);
     Binding &binding = bindings[i];
     binding.source = source->getChannel();
-    binding.output = target->output;
+    binding.allRelays = record.target == kAllRelays;
+    binding.output = target ? target->output : nullptr;
     auto *outputChannel = Supla::Channel::GetByChannelNumber(record.target);
     if (record.measure == Current && outputChannel &&
         outputChannel->getChannelType() == SUPLA_CHANNELTYPE_RELAY)
       binding.target = outputChannel;
     binding.trip = makeCondition(record, false);
     binding.invalid = makeCondition(record, true);
+    if (binding.allRelays) binding.restore = makeCondition(record, false, true);
     source->addAction(Supla::TURN_OFF, &binding, Supla::ON_CHANGE,
                       binding.trip, true);
-    source->addAction(Supla::TURN_OFF, target->output, Supla::ON_CHANGE,
+    source->addAction(Supla::TURN_OFF, binding.allRelays ? &binding : target->output, Supla::ON_CHANGE,
                       binding.invalid, true);
+    if (binding.restore)
+      source->addAction(Supla::TURN_ON, &binding, Supla::ON_CHANGE,
+                        binding.restore, true);
     binding.trip->handleAction(Supla::ON_CHANGE, Supla::TURN_OFF);
+    if (binding.restore) binding.restore->handleAction(Supla::ON_CHANGE, Supla::TURN_ON);
     binding.invalid->handleAction(Supla::ON_CHANGE, Supla::TURN_OFF);
   }
 }
@@ -249,7 +277,8 @@ void send(Supla::WebSender *sender) {
       ".output-protection .basic-saved-rule+.form-field{border-top:0;"
       "border-bottom:1px solid #00d150}");
   sender->tag("h3").body(flashText(sender, PSTR(S_BASIC_OUTPUT_PROTECTION)));
-  const char *names[] = {PSTR(S_MEAS_TEMPERATURE_C), PSTR(S_MEAS_CURRENT_L1), PSTR(S_MEAS_POWER_L1)};
+  const char *names[] = {PSTR(S_MEAS_TEMPERATURE_C), PSTR(S_MEAS_CURRENT_L1),
+                         PSTR(S_MEAS_POWER_L1), PSTR(S_MEAS_VOLTAGE_L1)};
   for (uint8_t i = 0; i < count; ++i) {
     char label[96], measurement[96], summary[192], name[24];
     outputLabel(records[i].target, label, sizeof(label));
@@ -275,6 +304,7 @@ void send(Supla::WebSender *sender) {
   labeledFieldP(sender, "protBasicTarget", PSTR(S_OUTPUT), [&]() {
     sender->selectInput("protBasicTarget", "protBasicTarget", [&]() {
       selectOptionP(sender, -1, PSTR(S_SELECT_OUTPUT), true);
+      selectOptionP(sender, 256, PSTR(S_ALL_RELAYS), false);
       for (uint8_t i = 0; i < targetCount; ++i) {
         char label[96];
         outputLabel(targets[i].channel, label, sizeof(label));
@@ -288,7 +318,7 @@ void send(Supla::WebSender *sender) {
       for (auto *source = Supla::Channel::Begin(); source; source = source->next()) {
         const int number = source->getChannelNumber();
         if (number < 0 || number > 255) continue;
-        for (uint8_t measure = Temperature; measure <= Power; ++measure) {
+        for (uint8_t measure = Temperature; measure <= Voltage; ++measure) {
           if (!supportedSource(number, measure)) continue;
           char label[96];
           measurementLabel(number, names[measure], label, sizeof(label));
@@ -321,7 +351,8 @@ bool handle(const char *key, const char *value) {
   editing = true;
   if (strcmp(key, "protBasicTarget") == 0) {
     const int selected = atoi(value);
-    if (selected >= 0 && selected <= 255) draft.target = selected;
+    if (selected >= 0 && selected < 255) { draft.target = selected; targetSelected = true; }
+    else if (selected == 256) { draft.target = kAllRelays; targetSelected = true; }
   } else if (strcmp(key, "protBasicSource") == 0) {
     const int selected = atoi(value);
     if (selected >= 0 && selected <= 1023) {
@@ -333,7 +364,7 @@ bool handle(const char *key, const char *value) {
     if (isnan(parsed) || parsed < -1000000 || parsed > 10000000) editError = true;
     else draft.limit100 = static_cast<int32_t>(round(parsed));
   } else return false;
-  if (draft.target != 255 && draft.source != 255) add = true;
+  if (targetSelected && draft.source != 255) add = true;
   return true;
 }
 
@@ -346,7 +377,7 @@ bool save() {
     ++blob[1];
   }
   if (add) {
-    if (!findTarget(draft.target) || !supportedSource(draft.source, draft.measure) ||
+    if ((draft.target != kAllRelays && !findTarget(draft.target)) || !supportedSource(draft.source, draft.measure) ||
         draft.target == draft.source || blob[1] >= MAX_CHANNELS) editError = true;
     for (uint8_t i = 0; i < blob[1]; ++i) {
       Record existing;
@@ -381,6 +412,7 @@ bool save() {
   editing = false;
   add = false;
   editError = false;
+  targetSelected = false;
   draft = {255, 255, Temperature, 7000};
   if (!result) WebMessage::error(PSTR(S_PROTECTION_NOT_SAVED));
   return result;

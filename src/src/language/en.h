@@ -551,6 +551,9 @@
 #ifndef S_BASIC_OUTPUT_PROTECTION
 #define S_BASIC_OUTPUT_PROTECTION "Basic output protection"
 #endif
+#ifndef S_ALL_RELAYS
+#define S_ALL_RELAYS "All relays"
+#endif
 #ifndef S_ADVANCED_OUTPUT_RULES
 #define S_ADVANCED_OUTPUT_RULES "Advanced output rules"
 #endif

@@ -1310,10 +1310,13 @@ countdown. Roller shutter motors and thermostat outputs are excluded.
 
 `SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section
 on the I/O Parameters page. A rule turns an output off when local temperature,
-phase 1 current, or active power exceeds its threshold. Invalid measurements
+phase 1 current, active power, or voltage exceeds its threshold. Invalid measurements
 also turn the output off. Rules trigger on entering the matching range and do
 not prevent someone from manually turning the output on again. Only configured
 rules are stored: one key, a two-byte header, and seven bytes per rule.
+Selecting **All relays** turns every registered relay off above the threshold
+and on below it, including relays that were previously off. It also turns them
+off for an invalid measurement. Shutters and lighting outputs are excluded.
 When a current threshold turns a relay off, its Supla channel reports the
 overcurrent cutoff flag. Power protection has no equivalent Supla flag.
 Form labels name the GPIO function and pin; the Supla channel number appears

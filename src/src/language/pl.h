@@ -195,6 +195,7 @@
 
 // Output protection
 #define S_BASIC_OUTPUT_PROTECTION       "Podstawowe zabezpieczenie wyjść"
+#define S_ALL_RELAYS                    "Wszystkie przekaźniki"
 #define S_ADVANCED_OUTPUT_RULES         "Zaawansowane reguły wyjść"
 #define S_MEAS_TEMPERATURE_C            "Temperatura (C)"
 #define S_MEAS_CURRENT_L1               "Prąd L1 (A)"
