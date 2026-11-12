@@ -24,6 +24,8 @@ class Parser {
   explicit Parser(Type expected = Disabled) : expectedType(expected) {}
   bool connected = false;
   double temperature = 0, humidity = 0, value = 0, distance = 0, depthValue = 0, calculatedValue = 0;
+  char unit[15] = {};
+  bool hasUnit() const { return unitSeen; }
   Phase phases[3];
   uint8_t phaseCount = 0;
 
@@ -34,7 +36,14 @@ class Parser {
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
           return fail();
         unicodeValue = unicodeValue * 16 + (c <= '9' ? c - '0' : (c | 32) - 'a' + 10);
-        if (--unicode == 0) append(unicodeValue >= 32 && unicodeValue < 128 ? static_cast<char>(unicodeValue) : '?');
+        if (--unicode == 0) {
+          if (!isKey && frames[level - 1].role == Root && frames[level - 1].key == Unit && unicodeValue >= 128) {
+            if (unicodeValue >= 0xD800 && unicodeValue <= 0xDFFF) return fail();
+            if (unicodeValue >= 0x800) append(static_cast<char>(0xE0 | (unicodeValue >> 12)));
+            append(static_cast<char>((unicodeValue < 0x800 ? 0xC0 : 0x80) | ((unicodeValue >> 6) & 0x3F)));
+            append(static_cast<char>(0x80 | (unicodeValue & 0x3F)));
+          } else append(unicodeValue >= 32 && unicodeValue < 128 ? static_cast<char>(unicodeValue) : '?');
+        }
         return true;
       }
       if (escaped) {
@@ -52,6 +61,7 @@ class Parser {
           Frame &f = frames[level - 1];
           f.key = overflow ? Unknown : keyFor(token);
           if (f.role == Root && f.key == Calculated && expectedType != ImpulseCounter) f.key = Unknown;
+          if (f.role == Root && f.key == Unit && expectedType != GeneralMeasurement && expectedType != ImpulseCounter) f.key = Unknown;
           f.state = 1;
           return true;
         }
@@ -145,7 +155,7 @@ class Parser {
 
  private:
   enum Key : uint8_t { Unknown, Connected, Temp, Hum, Value, Dist, Deep, Calculated, Phases,
-                       Voltage, Current, Active, Reactive, Apparent, Factor, Energy };
+                       Voltage, Current, Active, Reactive, Apparent, Factor, Energy, Unit };
   enum Role : uint8_t { Other, Root, PhaseArray, PhaseObject };
   struct Frame { char kind; uint8_t state, role, key, index; };
   Frame frames[8] = {};
@@ -154,6 +164,7 @@ class Parser {
   Type expectedType;
   uint8_t level = 0, mode = 0, length = 0, unicode = 0;
   bool failed = false, done = false, isKey = false, escaped = false, overflow = false;
+  bool unitSeen = false;
 
   bool fail() { failed = true; return false; }
   static bool space(char c) { return c == ' ' || c == '\r' || c == '\n' || c == '\t'; }
@@ -164,7 +175,7 @@ class Parser {
   }
   void completeValue() { frames[level - 1].state = 3; }
   static bool relevant(const Frame &f) {
-    return (f.role == Root && f.key >= Connected && f.key <= Phases) ||
+    return (f.role == Root && ((f.key >= Connected && f.key <= Phases) || f.key == Unit)) ||
            (f.role == PhaseObject && f.key >= Voltage && f.key <= Energy) || f.role == PhaseArray;
   }
   static Key keyFor(const char *s) {
@@ -175,6 +186,7 @@ class Parser {
     if (!strcmp(s, "distance")) return Dist;
     if (!strcmp(s, "depth")) return Deep;
     if (!strcmp(s, "calculatedValue")) return Calculated;
+    if (!strcmp(s, "unit")) return Unit;
     if (!strcmp(s, "phases")) return Phases;
     if (!strcmp(s, "voltage")) return Voltage;
     if (!strcmp(s, "current")) return Current;
@@ -232,6 +244,13 @@ class Parser {
   }
   bool scalar(bool string) {
     Frame &f = frames[level - 1];
+    if (f.role == Root && f.key == Unit) {
+      if (unitSeen || overflow || (string ? length >= sizeof(unit) : strcmp(token, "null") != 0)) return fail();
+      if (string) memcpy(unit, token, length + 1);
+      unitSeen = true;
+      completeValue();
+      return true;
+    }
     bool numeric = !string && number(token);
     if (!string && !numeric && strcmp(token, "true") && strcmp(token, "false") && strcmp(token, "null")) return fail();
     if (relevant(f)) {

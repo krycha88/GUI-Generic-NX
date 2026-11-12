@@ -11,6 +11,7 @@
 #include <supla/storage/config.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include <supla/sensor/distance.h>
+#include <supla/sensor/general_purpose_measurement.h>
 #include <supla/control/button.h>
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
@@ -93,10 +94,15 @@ void DisplayCommon::readScreen(const oledStruct& screen, DisplayReading& reading
       reading.numbers[0] = channel->getValueDouble();
       reading.available = reading.numbers[0] != DISTANCE_NOT_AVAILABLE;
       return;
-    case DisplayKind::General:
+    case DisplayKind::General: {
       reading.numbers[0] = screen.forSecondaryValue ? channel->getValueDoubleSecond() : channel->getValueDouble();
+      if (channel->getChannelType() == SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT) {
+        auto element = Supla::Element::getElementByChannelNumber(channel->getChannelNumber());
+        if (element) static_cast<Supla::Sensor::GeneralPurposeMeasurement*>(element)->getUnitAfterValue(reading.unit);
+      }
       reading.available = true;
       return;
+    }
     case DisplayKind::Voltage:
     case DisplayKind::Current:
     case DisplayKind::Power:

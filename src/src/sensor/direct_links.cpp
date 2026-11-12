@@ -266,6 +266,10 @@ void Manager::begin(uint8_t slot) {
 
 void Manager::publish() {
   Runtime &r = slots[active];
+  if (parser.hasUnit() && (r.type == GeneralMeasurement || r.type == ImpulseCounter)) {
+    auto element = static_cast<RemoteMeasurement*>(Supla::Element::getElementByChannelNumber(r.channel->getChannelNumber()));
+    if (element) element->setUnitAfterValue(parser.unit, false);
+  }
   if (r.meter) {
     r.meter->beginMeasurement();
     const uint8_t phaseCount = r.type == Meter1 ? 1 : parser.phaseCount;

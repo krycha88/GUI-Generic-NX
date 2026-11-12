@@ -1227,7 +1227,7 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
         }
       } else DisplayCommon::readScreen(*screen, reading);
       double number = reading.count > 1 ? reading.aggregate : reading.numbers[0];
-      const char* unit = "";
+      const char* unit = reading.unit;
       uint8_t precision = 1;
       switch (screen->kind) {
         case DisplayKind::Temperature: unit = "°C"; break;
@@ -2141,7 +2141,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     reading.error = "--";
   const bool stateScreen = screen.kind == DisplayKind::Relay || screen.kind == DisplayKind::Binary;
   drawIcon(screen, !stateScreen || reading.numbers[0] != 0, reading.count == 1);
-  const char* unit = "";
+  const char* unit = reading.unit;
   uint8_t precision = 1;
   switch (screen.kind) {
     case DisplayKind::Temperature: unit = "°C"; break;

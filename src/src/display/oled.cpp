@@ -468,7 +468,7 @@ void SuplaOled::displayGeneral(OLEDDisplay* display, OLEDDisplayUiState* state, 
   if (reading.error)
     displayUiGeneral(display, state, x, y, reading.error, "");
   else
-    displayUiGeneral(display, state, x, y, reading.numbers[0]);
+    displayUiGeneral(display, state, x, y, reading.numbers[0], reading.unit);
 }
 
 bool SuplaOled::readElectricityMeterValues(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, DisplayReading& reading) {
