@@ -161,6 +161,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t clockMode = 0;
   uint8_t clockBarHeight = 0;
   uint16_t clockMinute = 0xFFFE;
+  uint16_t screenCounter = 0;
   uint8_t connectionState = 255;
   uint8_t orderRevision = 0;
   uint8_t currentFrame = 0;
@@ -193,6 +194,8 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t tilesPerPage = 4;
   uint8_t pixelScale = 2;
   bool enabled = true;
+  bool idle = false;
+  uint8_t backlightLevel = 0;
   uint32_t lastDraw = 0;
   uint32_t lastInput = 0;
   uint32_t lastFrame = 0;

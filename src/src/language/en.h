@@ -2056,6 +2056,18 @@
 #ifndef S_BACKLIGHT_TIME
 #define S_BACKLIGHT_TIME "Backlight time (s)"
 #endif
+#ifndef S_TFT_IDLE_BRIGHTNESS
+#define S_TFT_IDLE_BRIGHTNESS "Idle brightness [%]"
+#endif
+#ifndef S_TFT_BRIGHTNESS
+#define S_TFT_BRIGHTNESS "Brightness [%]"
+#endif
+#ifndef S_TFT_IDLE_HINT
+#define S_TFT_IDLE_HINT "0% turns the backlight off; a higher value dims the screen."
+#endif
+#ifndef S_TFT_SCREEN_NUMBER
+#define S_TFT_SCREEN_NUMBER "Show screen number"
+#endif
 #ifndef S_SCREEN_TIME
 #define S_SCREEN_TIME "Screen time (s)"
 #endif

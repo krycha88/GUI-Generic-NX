@@ -341,7 +341,26 @@ and preserves the existing description layout.
 Connection indicator in TFT General is enabled by default. The top bar shows
 Wi-Fi signal bars (green when connected, crossed out when disconnected) and an
 S indicator (green when SUPLA is registered and ready, red otherwise). It can be
-disabled independently of the clock; with both disabled no bar space is reserved.
+disabled independently of the clock and screen number; with all three disabled
+no bar space is reserved.
+
+**Show screen number** in TFT General is disabled by default. When enabled, the
+top bar shows the current page and total (for example, 2/5), following the same
+order and Show/Hide settings as manual and automatic page switching. A Custom
+Screen counts as one page. A single page shows 1/1; no available pages hide the
+counter. The counter does not change screen identifiers or ordering.
+
+With a valid GPIO Parameters assignment for **TFT BL**, TFT General also exposes
+**Idle brightness [%]**. It uses the existing **Backlight time (s)** timeout and
+normal **Brightness [%]** (0–100%). Both TFT brightness fields use percentages;
+the existing stored brightness remains 0–255 and is converted for the GUI.
+Idle brightness defaults to 0% (backlight off), is
+limited to normal brightness, and dims through PWM on TFT BL. A timeout of zero
+disables the idle transition. User input restores normal brightness; the first
+press or touch while idle only wakes the display. Data refresh and automatic
+page switching do not wake it. Without TFT BL the idle brightness setting is
+hidden and the previous display-off behavior remains available. The ILI9341
+driver does not provide adjustable backlight brightness without that GPIO.
 
 Screen order in TFT Screens accepts screen numbers separated by commas, such as
 3,1,2. Listed screens appear first; unlisted screens keep their default order.
@@ -350,7 +369,14 @@ Use 11 for the optional clock tile. Empty input restores default ordering.
 Changes apply after saving without restart. Numbers identify the existing screen
 slots, not SUPLA channel numbers; changing the channel configuration can change
 the meaning of those slots. Settings and custom order share the existing variable-length
-tftConfig blob: 2 bytes with default order, 3-13 bytes with custom order. Backup includes it.
+tftConfig blob: the existing 2-byte header and variable-length page/order and
+name data are preserved. Idle brightness and screen numbering share one optional
+byte at the end, marked by bit 6 of the stored rotation byte. Default settings
+add no bytes; older blobs load with both options disabled. No new configuration
+keys are created. The maximum supported blob grows by one byte to 3334 bytes
+regardless of the number of configured pages; backup and restore use the existing
+`/supla/tftConfig` path. These options are guarded by `SUPLA_TFT_ILI9341` and do
+not change OLED operation.
 
 TFT General provides Clock: Off (default), Tile, or Fixed top bar. It uses the
 existing SuplaDevice clock and displays HH:MM, or --:-- until time is available.

@@ -415,7 +415,14 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   labeledFieldP(sender, "oled_screen_time", PSTR(S_SCREEN_TIME), [&]() {
     sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
   });
-  labeledFieldP(sender, "oled_brightness", PSTR(S_BRIGHTNESS), [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
+#ifdef SUPLA_TFT_ILI9341
+  if (oledConfig.type == TFT_ILI9341_2_8) {
+    labeledFieldP(sender, "tft_brightness", PSTR(S_TFT_BRIGHTNESS), [&]() {
+      sender->numberInput("tft_brightness", {0, 100, (oledConfig.brightness * 100U + 127) / 255, 1});
+    });
+  } else
+#endif
+    labeledFieldP(sender, "oled_brightness", PSTR(S_BRIGHTNESS), [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
 #ifdef SUPLA_TFT_ILI9341
   TftIli9341::sendConfig(sender);
 #endif
@@ -521,6 +528,7 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
       strcmp(key, "tft_touch_cs") == 0 || strcmp(key, "tft_touch_irq") == 0 ||
       strcmp(key, "tft_touch") == 0 || strcmp(key, "tft_touch_swipe") == 0 ||
       strcmp(key, "tft_touch_inverted") == 0 ||
+      strcmp(key, "tft_idle_brightness") == 0 || strcmp(key, "tft_number") == 0 ||
 #ifdef SUPLA_HVAC
       strcmp(key, "tft_thermostat_menu") == 0 ||
 #endif
@@ -571,8 +579,20 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     return true;
   }
 
-  if (strcmp(key, "oled_brightness") == 0) {
-    const auto brightness = static_cast<uint8_t>(atoi(value));
+  if (strcmp(key, "oled_brightness") == 0
+#ifdef SUPLA_TFT_ILI9341
+      || strcmp(key, "tft_brightness") == 0
+#endif
+  ) {
+    auto brightness = static_cast<uint8_t>(atoi(value));
+#ifdef SUPLA_TFT_ILI9341
+    if (strcmp(key, "tft_brightness") == 0) {
+      char* end = nullptr;
+      const long percent = strtol(value, &end, 10);
+      if (oledConfig.type != TFT_ILI9341_2_8 || end == value || *end || percent < 0 || percent > 100) return false;
+      brightness = (percent * 255 + 50) / 100;
+    }
+#endif
     if (oledConfig.brightness != brightness) {
       oledConfig.brightness = brightness;
       saveOLEDConfig();
