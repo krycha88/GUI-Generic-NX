@@ -175,6 +175,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint32_t valueHashes[8] = {};
 #ifdef SUPLA_HVAC
   uint32_t thermostatFooterHash[2] = {};
+  uint32_t thermostatLimits[8] = {};
 #endif
   uint8_t nativeValues = 0;
   uint8_t namedTiles = 0;

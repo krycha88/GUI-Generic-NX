@@ -9,6 +9,8 @@
 namespace Supla {
 namespace Html {
 
+enum class SettingsSaveResult { Saved, InvalidForm, Rejected };
+
 enum class SettingsPageKind {
   General, Wifi, Supla,
 #ifdef SUPLA_MQTT
@@ -27,11 +29,11 @@ class SettingsPage : public CustomHtmlElement {
   void send(Supla::WebSender* sender) override;
   void sendCustom(Supla::WebSender* sender) override;
   bool isSettingsPage() const override { return true; }
-  bool save(::ESPWebServer* request);
+  SettingsSaveResult save(::ESPWebServer* request);
   void redirectUrl(::ESPWebServer* request, char* url, size_t size) const;
 
   static void sendGeneral(Supla::WebSender* sender);
-  static bool saveGeneral(::ESPWebServer* request);
+  static SettingsSaveResult saveGeneral(::ESPWebServer* request);
 
  private:
   SettingsPageKind kind;

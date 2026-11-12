@@ -1553,6 +1553,25 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
   if (rowModes[row] != kOfflineMode && screen.kind == DisplayKind::Thermostat && screen.hvac) {
     DisplayThermostat reading;
     DisplayCommon::readThermostat(screen.hvac, reading);
+    int16_t minimum = screen.hvac->getTemperatureMainMin();
+    int16_t maximum = screen.hvac->getTemperatureMainMax();
+    if (minimum == INT16_MIN || maximum == INT16_MIN || minimum >= maximum) {
+      minimum = 500;
+      maximum = 4000;
+    }
+    const uint32_t limitsKey = (uint32_t(uint16_t(minimum)) << 16) | uint16_t(maximum);
+    if (thermostatLimits[row] != limitsKey) {
+      thermostatLimits[row] = limitsKey;
+      iconValid[row] = valid[row] = false;
+    }
+    const auto dialStep = [&](float temperature) -> int16_t {
+      const float low = minimum * 0.01f, high = maximum * 0.01f;
+      return temperature <= low ? 0 : temperature >= high ? 260 :
+          lroundf((temperature - low) * (260.0f / (high - low)));
+    };
+    const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
+    const int16_t currentStep = hasCurrent ? dialStep(reading.current) : -1;
+    const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : dialStep(reading.setpoint * 0.01f);
     if ((tilesPerPage == 1 || tilesPerPage == 2) && gridLayout) {
       constexpr uint16_t tileBackground = 0x1082;
       constexpr uint16_t dialBackground = tileBackground;
@@ -1580,11 +1599,6 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const uint8_t activity = heating ? 2 : cooling ? 3 : reading.mode == SUPLA_HVAC_MODE_OFF ? 0 : 1;
       const uint16_t accent = activity == 0 ? trackColor : cooling || reading.mode == SUPLA_HVAC_MODE_COOL ?
                                 0x3DDF : reading.weekly ? 0x4EE8 : 0xFC20;
-      const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
-      const int16_t currentStep = !hasCurrent ? -1 : reading.current <= 5 ? 0 :
-                                  reading.current >= 40 ? 260 : lroundf((reading.current - 5) * (260.0f / 35));
-      const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : reading.setpoint <= 500 ? 0 :
-                                 reading.setpoint >= 4000 ? 260 : lroundf((reading.setpoint - 500) * (260.0f / 3500));
       const uint32_t arcKey = (uint32_t(activity) << 18) | (uint32_t(reading.mode == SUPLA_HVAC_MODE_COOL) << 20) |
                               (uint32_t(reading.weekly) << 21) |
                               (uint32_t(currentStep + 1) << 9) | uint32_t(targetStep + 1);
@@ -1690,8 +1704,11 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         if (!compact) {
           const bool landscapeTouch = landscape && touchReady && touchEnabled();
           const int16_t limitsY = cy + radius * (landscapeTouch ? 64 : 72) / 100 + (landscapeTouch ? 0 : 4);
-          tft->setCursor(cx - radius * 77 / 100 - (landscapeTouch ? 18 : 9), limitsY); tft->print("5.0");
-          tft->setCursor(cx + radius * 77 / 100 - (landscapeTouch ? 0 : 12), limitsY); tft->print("40.0");
+          char minimumText[12], maximumText[12];
+          snprintf(minimumText, sizeof(minimumText), "%.1f", minimum * 0.01);
+          snprintf(maximumText, sizeof(maximumText), "%.1f", maximum * 0.01);
+          tft->setCursor(cx - radius * 77 / 100 - strlen(minimumText) * 3, limitsY); tft->print(minimumText);
+          tft->setCursor(cx + radius * 77 / 100 - strlen(maximumText) * 3, limitsY); tft->print(maximumText);
           if (touchReady && touchEnabled()) {
             for (uint8_t button = 0; button < 2; ++button) {
               const auto bounds = thermostatButtonBounds(geometry, button, tft->width(), tft->height());
@@ -1958,11 +1975,6 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const int16_t cy = top + (portrait ? 56 : 12) + bodyHeight / 2;
       const int16_t iconY = portrait ? top + 32 : cy;
       const int16_t valueLeft = portrait ? left + 12 : cx + radius + 6;
-      const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
-      const int16_t currentStep = !hasCurrent ? -1 : reading.current <= 5 ? 0 :
-                                  reading.current >= 40 ? 260 : lroundf((reading.current - 5) * (260.0f / 35));
-      const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : reading.setpoint <= 500 ? 0 :
-                                 reading.setpoint >= 4000 ? 260 : lroundf((reading.setpoint - 500) * (260.0f / 3500));
       const uint32_t iconKey = 0xA0000000UL | uint32_t(currentStep + 1) |
                                (uint32_t(targetStep + 1) << 9) | (uint32_t(activity) << 18) |
                                (uint32_t(reading.mode == SUPLA_HVAC_MODE_COOL) << 20);

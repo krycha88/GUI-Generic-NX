@@ -688,8 +688,11 @@ With `SUPLA_HVAC`, `/hvac` includes an
 "Absolute temperature limits" section for ROOM min/max and AUX min/max.
 These bounds are separate from auxiliary temperature setpoints. Each minimum
 must be lower than its maximum; invalid values or conflicting configured
-temperatures and schedules reject the save. Existing rules adjust the current
-operating setpoints to the accepted range.
+temperatures reject the save. When the bounds change, program temperatures in
+both applicable weekly schedules are clamped to the nearest accepted bound.
+Program modes and time assignments stay unchanged. Programs that still fail validation (for example,
+an invalid heating/cooling separation) reject the save before schedules change.
+Existing rules adjust the current operating setpoints to the accepted range.
 The bounds use the existing HVAC configuration blob, survive a restart, and
 remain protected against changes from the server. No extra flag or storage
 keys or supla-device library changes are required. The project-owned HTML

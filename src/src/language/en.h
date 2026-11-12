@@ -949,6 +949,15 @@
 #ifndef S_HVAC_ABS_LIMITS
 #define S_HVAC_ABS_LIMITS "Absolute temperature limits"
 #endif
+#ifndef S_HVAC_INVALID_LIMITS
+#define S_HVAC_INVALID_LIMITS "Invalid limits: minimum must be less than maximum."
+#endif
+#ifndef S_HVAC_INVALID_CONFIG
+#define S_HVAC_INVALID_CONFIG "Invalid HVAC settings or temperatures outside the range."
+#endif
+#ifndef S_HVAC_INVALID_SCHEDULE
+#define S_HVAC_INVALID_SCHEDULE "The schedule conflicts with the new limits."
+#endif
 #ifndef S_HVAC_ROOM_MIN
 #define S_HVAC_ROOM_MIN "Room min. temperature [°C]"
 #endif
