@@ -1,5 +1,21 @@
 # Lista zmian
 
+## NX26.11.12.2
+
+<!-- codex-changelog: 47dbc045cee3ad8d9497b49373112fab8c828948..a04404af1229da42fbef714a5a78d105c896c93d -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.12.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- TFT ILI9341 na ESP32 obsługuje przygaszanie po ustawionym czasie bezczynności. Jasność normalna i po bezczynności mają skalę 0–100%; jasność po bezczynności nie przekracza normalnej. Domyślne 0% wyłącza podświetlenie, a zerowy czas wyłącza limit bezczynności. Ustawienie przygaszania jest dostępne przy poprawnie przypisanym GPIO TFT BL (`SUPLA_TFT_ILI9341`).
+- Opcjonalny numer strony w górnym pasku TFT, np. 2/5, uwzględnia kolejność przełączania, Show/Hide oraz Custom Screen. Numeracja jest domyślnie wyłączona i zapisywana razem z ustawieniami TFT; starsza konfiguracja zachowuje dotychczasowe zachowanie (`SUPLA_TFT_ILI9341`).
+
+### Poprawki
+
+- Pierwsze dotknięcie lub naciśnięcie przycisku po bezczynności TFT tylko przywraca normalną jasność. Odświeżanie danych i automatyczne przełączanie stron nie wybudzają podświetlenia.
+- Usunięto nakładanie się tekstu w menu TFT w orientacji pionowej przez dopasowanie rozmiaru czcionki dłuższych pozycji.
+- Linki bezpośrednie odczytują pole JSON `unit` dla pomiaru ogólnego i licznika impulsów. Jednostka jest wyświetlana obok wartości na OLED i TFT, także w widoku listy i na Custom Screen. Brak pola zachowuje dotychczasową jednostkę, a pusta wartość lub `null` ją usuwa (`SUPLA_DIRECT_LINKS`).
+
 ## NX26.11.12.1
 
 <!-- codex-changelog: b7ab18f662ba45b8fa218016c32f3bab741d6151..47dbc045cee3ad8d9497b49373112fab8c828948 -->
