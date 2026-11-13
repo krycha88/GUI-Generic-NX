@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.13.1
+
+<!-- codex-changelog: a04404af1229da42fbef714a5a78d105c896c93d..334fe56ad9e99182f14eef02610df6289cd1b3e9 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.13.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Kanał temperatury z Linku bezpośredniego wyświetla na stronie głównej wartość w °C zamiast komunikatu „Nieobsługiwany typ kanału”, również w firmware bez obsługi lokalnych termometrów (`SUPLA_DIRECT_LINKS`).
+
 ## NX26.11.12.2
 
 <!-- codex-changelog: 47dbc045cee3ad8d9497b49373112fab8c828948..a04404af1229da42fbef714a5a78d105c896c93d -->
