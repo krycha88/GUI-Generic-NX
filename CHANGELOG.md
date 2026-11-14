@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.11.14.1
+
+<!-- codex-changelog: 334fe56ad9e99182f14eef02610df6289cd1b3e9..21e1dfa767473402ac8fe6459e5bd06951aec59e -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.14.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Uwzględniono zleconą aktualizację sterownika rolet w bibliotece SUPLA. Opis oparto na różnicach kodu; bez kompilacji, uruchamiania testów regresyjnych i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono czas pracy rolet i żaluzji po komendach ruchu w górę lub w dół. Po osiągnięciu krańcowej pozycji i pochylenia odliczany jest tylko skonfigurowany margines czasu, również przy ponownym uruchomieniu ruchu na krańcu. Zachowano obsługę niepoprawnej konfiguracji pochylenia (`SUPLA_ROLLERSHUTTER`).
+
+### Zmiany techniczne
+
+- Zsynchronizowano plik źródłowy i nagłówek sterownika rolet z SUPLA main, dodając wspólną metodę sprawdzania gotowości wyjść `isOutputReady()`. Dodano sześć testów regresyjnych obejmujących marginesy ruchu, przyciski i pochylenie żaluzji.
+
 ## NX26.11.13.1
 
 <!-- codex-changelog: a04404af1229da42fbef714a5a78d105c896c93d..334fe56ad9e99182f14eef02610df6289cd1b3e9 -->
