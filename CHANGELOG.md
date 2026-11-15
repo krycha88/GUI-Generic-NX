@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.11.15.1
+
+<!-- codex-changelog: 21e1dfa767473402ac8fe6459e5bd06951aec59e..2c7a1158acc783256dc8de4005aa1fdf95fc1825 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.15.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz pliki buildera i przykłady biblioteki bez wpływu na firmware. Opis oparto na różnicach kodu projektu i metadanych dołączonej biblioteki; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wybór wyświetlacza TFT ST7796/ST7796S przez SPI na ESP32 z obszarem obrazu 320×480 lub 480×320. Wykorzystuje istniejące widoki termostatu, konfigurację GPIO, jasność, przygaszanie i numerację stron. Powiększono bufory rysowania dla nowej rozdzielczości. Obsługa korzysta z dotychczasowej flagi `SUPLA_TFT_ILI9341` i dołączonej lokalnie biblioteki Adafruit ST7735 and ST7789 Library 1.12.0; dotyk pozostaje obsługiwany przez XPT2046 po SPI.
+
+### Poprawki
+
+- Menu ustawień OLED/TFT ma wspólną nazwę „Wyświetlacz”, a sekcje „Wyświetlacz / Ogólne” i „Wyświetlacz / Ekrany” korzystają z istniejących tłumaczeń PL/EN.
+- Zmiana typu wyświetlacza oraz pierwszy zapis konfiguracji wyświetlają wspólną informację o wymaganym restarcie po udanym zapisie.
+- Usunięto diagnostyczny wydruk na port szeregowy przy zmianie orientacji w dołączonym sterowniku ST7796S.
+
 ## NX26.11.14.1
 
 <!-- codex-changelog: 334fe56ad9e99182f14eef02610df6289cd1b3e9..21e1dfa767473402ac8fe6459e5bd06951aec59e -->
