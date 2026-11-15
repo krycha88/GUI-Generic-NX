@@ -339,7 +339,22 @@ One screen and the maximum
 screen count still use one existing blob. Appending one byte avoids another key
 and preserves the existing description layout.
 
-## TFT ILI9341 SPI (ESP32)
+## TFT ILI9341 / ST7796 SPI (ESP32)
+
+Select **TFT ST7796 — SPI** for a 4-inch 320×480 ST7796/ST7796S SPI
+module, save and restart. The existing `SUPLA_TFT_ILI9341` flag enables both
+controllers. GPIO Parameters, screen layouts, thermostat, brightness and touch
+settings are shared; ST7796 uses the full 320×480 area (480×320 in landscape).
+Touch support remains XPT2046 over SPI; capacitive I2C touch controllers and
+parallel display modules are not supported by this option. The SPI driver uses
+BGR color order and 20 MHz; module-specific colors, orientation and touch
+calibration must be checked on the hardware.
+The drawing scratch buffer grows from 1200 to 4800 bytes on ESP32, while
+ILI9341 keeps its existing drawing limit. The scanline buffer grows from 640
+to 960 stack bytes. The thermostat arc scanline buffer also grows from 416
+to 640 stack bytes.
+No configuration keys or blob bytes are added: the existing
+display type field stores ST7796 as 5, preserving earlier values and backup.
 
 Connection indicator in TFT General is enabled by default. The top bar shows
 Wi-Fi signal bars (green when connected, crossed out when disconnected) and an
@@ -414,6 +429,9 @@ Either flag enables the shared configuration, channel data and panel buttons;
 TFT does not require `SUPLA_OLED` or the OLED driver libraries. The
 `GUI-Generic-NX-ESP32` and `GUI-Generic-NX-ESP32C6-ZIGBEE-8MB-OTA`
 environments declare Adafruit ILI9341 1.6.2 (with Adafruit GFX and BusIO).
+The complete Adafruit ST7735 and ST7789 Library 1.12.0, including ST7796S,
+is bundled in `lib/Adafruit ST7735 and ST7789 Library@1.12.0`.
+Its diagnostic serial print in ST7796S rotation handling is removed locally.
 XPT2046 touch is included under `SUPLA_TFT_ILI9341`, disabled at runtime by
 default, and needs no extra touch library or compile-time flag. When disabling TFT in
 these environments, remove its flag and its ILI9341 dependency together.

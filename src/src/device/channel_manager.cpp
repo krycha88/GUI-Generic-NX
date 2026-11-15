@@ -760,7 +760,7 @@ void ChannelManager::initializeAll() {
   Ultrasonic::begin();
 #endif
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8)
+  if (TftIli9341::isSupported(oledConfig.type))
     new TftIli9341;
 #endif
 }
@@ -1282,7 +1282,7 @@ void ChannelManager::initI2C() {
          Supla::Channel::GetByChannelNumber(cfg.pressureChannelNumber))) continue;
 
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
-    if (desc->type == I2C_OLED && oledConfig.type == TFT_ILI9341_2_8) continue;
+    if (desc->type == I2C_OLED && TftIli9341::isSupported(oledConfig.type)) continue;
 #endif
     I2CSensorLocation location = detectI2CSensor(*desc);
     if (!location.bus) {

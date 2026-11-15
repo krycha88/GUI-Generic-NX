@@ -47,18 +47,6 @@ uint8_t panelButtonChannel(uint8_t function) {
 }
 
 
-namespace {
-#ifdef SUPLA_OLED
-constexpr char kDisplayLabel[] = "OLED";
-constexpr char kDisplayGeneral[] = "OLED " S_GENERAL;
-constexpr char kDisplayScreens[] = "OLED " S_SCREENS;
-#else
-constexpr char kDisplayLabel[] = "TFT";
-constexpr char kDisplayGeneral[] = "TFT " S_GENERAL;
-#endif
-
-}
-
 bool DisplayCommon::isScreenHidden(int screen) {
   return screen >= 0 && screen < OLED_MAX_FRAMES && (oledConfig.hiddenScreens & (1U << screen));
 }
@@ -350,7 +338,7 @@ OledParameter::OledParameter() : Supla::CustomHtmlElement("/oled", HTML_SECTION_
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
-  sender->tag("button").attr("type", "button").attr("onclick", "location.href='/oled'").body(kDisplayLabel);
+  sender->tag("button").attr("type", "button").attr("onclick", "location.href='/oled'").body(S_DISPLAY);
 }
 
 void OledParameter::sendCustom(Supla::WebSender* sender) {
@@ -359,7 +347,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
   auto general = sender->tag("div");
   general.attr("class", "box").close();
-  sender->tag("h3").body(kDisplayGeneral);
+  sender->tag("h3").body(S_DISPLAY " / " S_GENERAL);
 
   labeledFieldP(sender, "oled_type", PSTR(S_DISPLAY_TYPE), [&]() {
     sender->selectInput("oled_type", "oled_type", [&]() {
@@ -422,7 +410,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
   });
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8) {
+  if (TftIli9341::isSupported(oledConfig.type)) {
     labeledFieldP(sender, "tft_brightness", PSTR(S_TFT_BRIGHTNESS), [&]() {
       sender->numberInput("tft_brightness", {0, 100, (oledConfig.brightness * 100U + 127) / 255, 1});
     });
@@ -438,7 +426,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   screens.attr("class", "box").close();
 #ifdef SUPLA_OLED
   if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
-    sender->tag("h3").body(kDisplayScreens);
+    sender->tag("h3").body(S_DISPLAY " / " S_SCREENS);
     labeledFieldP(sender, "oled_channel_view", PSTR(S_CHANNEL_VIEW), [&]() {
       sender->selectInput("oled_channel_view", "oled_channel_view", [&]() {
         selectOptionP(sender, 0, PSTR(S_DETAILED), (oledConfig.channelView & OLED_OVERVIEW) == 0);
@@ -460,7 +448,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     screenCount = count < OLED_MAX_FRAMES ? count : OLED_MAX_FRAMES;
   }
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8) screenCount = 0;
+  if (TftIli9341::isSupported(oledConfig.type)) screenCount = 0;
 #endif
   if (screenCount != 0) {
     for (uint8_t i = 0; i < screenCount; i++) {
@@ -499,7 +487,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     }
   }
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8) TftIli9341::sendScreenOrder(sender);
+  if (TftIli9341::isSupported(oledConfig.type)) TftIli9341::sendScreenOrder(sender);
 #endif
   screens.end();
   sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
@@ -595,7 +583,7 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     if (strcmp(key, "tft_brightness") == 0) {
       char* end = nullptr;
       const long percent = strtol(value, &end, 10);
-      if (oledConfig.type != TFT_ILI9341_2_8 || end == value || *end || percent < 0 || percent > 100) return false;
+      if (!TftIli9341::isSupported(oledConfig.type) || end == value || *end || percent < 0 || percent > 100) return false;
       brightness = (percent * 255 + 50) / 100;
     }
 #endif
@@ -641,12 +629,13 @@ void OledParameter::saveOLEDConfig() {
     strlcpy(blob.text[i], oledConfig.text[i], sizeof(blob.text[i]));
   }
 
-#ifdef SUPLA_OLED
   OledConfigBlob previous{};
   const bool hadConfig = cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&previous), sizeof(previous));
+  bool restartRequired = !hadConfig || previous.type != blob.type;
+#ifdef SUPLA_OLED
   const bool oledSelected = blob.type >= OLED_SSD1306_0_96 && blob.type <= OLED_SSD1306_0_66;
   const bool oledWasSelected = hadConfig && previous.type >= OLED_SSD1306_0_96 && previous.type <= OLED_SSD1306_0_66;
-  const bool restartRequired = (oledSelected || oledWasSelected) &&
+  restartRequired |= (oledSelected || oledWasSelected) &&
       (!hadConfig || previous.type != blob.type || previous.brightness != blob.brightness ||
        previous.hiddenScreens != blob.hiddenScreens || previous.channelView != blob.channelView);
 #endif
@@ -654,9 +643,7 @@ void OledParameter::saveOLEDConfig() {
     return;
 
   cfg->saveWithDelay(500);
-#ifdef SUPLA_OLED
   if (restartRequired) WebMessage::requireRestart();
-#endif
 }
 
 void OledParameter::loadOLEDConfig() {

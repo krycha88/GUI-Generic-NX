@@ -12,12 +12,14 @@
 #ifdef SUPLA_HVAC
 #include <supla/control/button.h>
 #endif
-class Adafruit_ILI9341;
+class Adafruit_SPITFT;
 
 constexpr uint8_t TFT_ILI9341_2_8 = 4;
+constexpr uint8_t TFT_ST7796_4_0 = 5;
 
 class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
  public:
+  static bool isSupported(uint8_t type) { return type == TFT_ILI9341_2_8 || type == TFT_ST7796_4_0; }
   void onInit() override;
   void iterateAlways() override;
   void handleAction(int event, int action) override;
@@ -126,7 +128,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t touchTile = 255;
   uint8_t touchScreen = 255;
   bool touchReady = false;
-  Adafruit_ILI9341* tft = nullptr;
+  Adafruit_SPITFT* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
   oledStruct screens[TFT_MAX_FRAMES + 2] = {};
   oledStruct customScreens[8] = {};
@@ -171,7 +173,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t pendingRow = 0;
   uint16_t width = 120;
   uint16_t height = 80;
-  uint8_t scratch[1200] = {};
+  uint8_t scratch[4800] = {};
   uint32_t hashes[8] = {};
   uint32_t valueHashes[8] = {};
 #ifdef SUPLA_HVAC

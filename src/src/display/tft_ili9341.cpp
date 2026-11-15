@@ -17,6 +17,7 @@
 #include "../device/gpio_board_profiles.h"
 #include "../network/lan_config.h"
 #include <Adafruit_ILI9341.h>
+#include <Adafruit_ST7796S.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
 #include <Fonts/FreeSans12pt7b.h>
@@ -55,7 +56,7 @@ constexpr uint16_t kMuted = 0xAD96;
 constexpr uint16_t kAccent = 0x35B8;
 constexpr uint16_t kSelection = 0x1B4B;
 
-void drawMeasurementIcon(Adafruit_ILI9341* tft, bool humidity, int16_t x, int16_t y,
+void drawMeasurementIcon(Adafruit_SPITFT* tft, bool humidity, int16_t x, int16_t y,
                          float scale, uint16_t color, uint16_t background) {
   if (!humidity) {
     const auto coverage = [](float distance) -> float {
@@ -581,10 +582,18 @@ void TftIli9341::onInit() {
       SUPLA_LOG_WARNING("TFT touch: configure valid Touch CS and SPI MISO GPIO");
     }
   }
-  tft = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
   SPI.begin(pins[1], touchMiso, pins[0], pins[2]);
   if (touchReady) touchReader.begin(SPI, touchCs);
-  tft->begin(20000000);
+  if (oledConfig.type == TFT_ST7796_4_0) {
+    auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
+    display->init(320, 480, 0, 0, ST7796S_BGR);
+    display->setSPISpeed(20000000);
+    tft = display;
+  } else {
+    auto display = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
+    display->begin(20000000);
+    tft = display;
+  }
   tft->setRotation(tftConfig.rotation & 3);
   tft->fillScreen(kBackground);
   width = tft->width() / 2;
@@ -1675,7 +1684,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         const int16_t extent = radius + 3;
         const int16_t bottom = ceilf(startY * midRadius + markerRadius + 0.5f);
         const float inner = midRadius - markerRadius - 1.0f;
-        uint16_t pixels[208];
+        uint16_t pixels[320];
         tft->startWrite();
         for (int16_t dy = -extent; dy <= bottom; ++dy) {
           int16_t runStart = -1;
@@ -2357,7 +2366,8 @@ void TftIli9341::changePage(int direction) {
 }
 
 void TftIli9341::drawRow() {
-  memset(scratch, 0, sizeof(scratch));
+  const size_t scratchSize = oledConfig.type == TFT_ST7796_4_0 ? sizeof(scratch) : 1200;
+  memset(scratch, 0, scratchSize);
   const bool rotationChanged = tft->getRotation() != (tftConfig.rotation & 3);
   if (rotationChanged)
     tft->setRotation(tftConfig.rotation & 3);
@@ -2374,7 +2384,7 @@ void TftIli9341::drawRow() {
   const bool list = tiles == 8 && !configMode && !panel && count;
   const uint16_t regionHeight = list ? (viewHeight() / 8) & ~7 :
       (viewHeight() / ((gridLayout && tilesPerPage == 1 ? 1 : 2) * pixelScale)) & ~7;
-  const uint16_t maxHeight = (sizeof(scratch) * 8 / width) & ~7;
+  const uint16_t maxHeight = (scratchSize * 8 / width) & ~7;
   const uint16_t expectedHeight = (style || gridLayout) && regionHeight > maxHeight ? maxHeight : regionHeight;
   const bool layoutChanged = rotationChanged || customStyle != style || tilesPerPage != tiles || height != expectedHeight ||
       ((style || gridLayout) && pixelScale != (list ? 1 : 2));
@@ -2398,8 +2408,8 @@ void TftIli9341::drawRow() {
     const uint8_t rows = list ? 8 : gridLayout && tilesPerPage == 1 ? 1 : 2;
     width = tft->width() / (columns * pixelScale);
     height = (viewHeight() / (rows * pixelScale)) & ~7;
-    if (gridLayout && height > ((sizeof(scratch) * 8 / width) & ~7))
-      height = (sizeof(scratch) * 8 / width) & ~7;
+    if (gridLayout && height > ((scratchSize * 8 / width) & ~7))
+      height = (scratchSize * 8 / width) & ~7;
     for (uint8_t i = 0; i < 8; ++i) {
       valid[i] = iconValid[i] = false;
       rowModes[i] = 255;
@@ -2542,7 +2552,7 @@ void TftIli9341::queueRow() {
 bool TftIli9341::flush() {
   if (!pending)
     return false;
-  uint16_t pixels[320];
+  uint16_t pixels[480];
   tft->startWrite();
   if (gridLayout && tilesPerPage == 8) {
     const uint16_t background = rowModes[pendingRow] == kOfflineMode ? kOfflineTile :
@@ -3097,6 +3107,7 @@ void TftIli9341::handleAction(int event, int action) {
 
 void TftIli9341::sendOption(Supla::WebSender* sender) {
   sender->selectOption(TFT_ILI9341_2_8, "TFT ILI9341 — SPI", oledConfig.type == TFT_ILI9341_2_8);
+  sender->selectOption(TFT_ST7796_4_0, "TFT ST7796 — SPI", oledConfig.type == TFT_ST7796_4_0);
 }
 
 void TftIli9341::sendTouchDiagnostics(Supla::WebSender* sender) {
@@ -3308,8 +3319,8 @@ number.addEventListener('change',update);normal.addEventListener('input',update)
   sender->tag("p").body(flashText(sender, PSTR(S_TFT_GPIO_HINT)));
   spi.end();
   sender->tag("script").body([&]() {
-    sender->send("(()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');"
-                 "const u=()=>{s.hidden=t.value!='4';s.disabled=s.hidden};t.addEventListener('change',u);u()})()");
+    sender->send(R"JS((()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');
+const u=()=>{s.hidden=t.value!='4'&&t.value!='5';s.disabled=s.hidden};t.addEventListener('change',u);u()})())JS");
   });
 }
 
@@ -3474,7 +3485,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
   const bool touchSwipe = strcmp(key, "tft_touch_swipe") == 0;
   const bool touchInverted = strcmp(key, "tft_touch_inverted") == 0;
   if (touchCs || touchIrqPin || touchEnable || touchSwipe || touchInverted) {
-    if (oledConfig.type != TFT_ILI9341_2_8) return false;
+    if (!isSupported(oledConfig.type)) return false;
     char* end = nullptr;
     const long number = strtol(value, &end, 10);
     if (end == value || *end) return false;
@@ -3506,7 +3517,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     return true;
   }
   if (strcmp(key, "tft_pages") == 0) {
-    if (oledConfig.type != TFT_ILI9341_2_8) return false;
+    if (!isSupported(oledConfig.type)) return false;
     const size_t length = strlen(value);
     if ((length & 1) || length > 2 * (kMaxPageBytes + kMaxNamesSize + 3)) return false;
     const uint16_t size = length / 2;
@@ -3564,7 +3575,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
   constexpr bool thermostatMenu = false;
 #endif
   if (layout || clock || connection || thermostatMenu || idleBrightnessField || screenNumberField || strcmp(key, "tft_rotation") == 0) {
-    if (oledConfig.type != TFT_ILI9341_2_8)
+    if (!isSupported(oledConfig.type))
       return false;
     char* end = nullptr;
     const long number = strtol(value, &end, 10);
