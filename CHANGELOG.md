@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.11.16.1
+
+<!-- codex-changelog: 2c7a1158acc783256dc8de4005aa1fdf95fc1825..d2d30e80041451e3c7ed519ad8185ae6af3bd7f6 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.16.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano baner dobrowolnego wsparcia rozwoju na stronie głównej i podstronach konfiguracji, z przyciskami BuyCoffee i PayPal oraz tekstami PL/EN. Przeglądarka aktualizuje adresy ze strony projektu, akceptując tylko linki HTTPS do tych serwisów. Przy braku dostępu do strony pozostają dostępne adresy zapasowe zapisane w firmware.
+
+### Poprawki
+
+- Strona główna wyświetla temperaturę i wilgotność z Linków bezpośrednich również w firmware bez obsługi lokalnych czujników temperatury i wilgotności (`SUPLA_DIRECT_LINKS`).
+
 ## NX26.11.15.1
 
 <!-- codex-changelog: 21e1dfa767473402ac8fe6459e5bd06951aec59e..2c7a1158acc783256dc8de4005aa1fdf95fc1825 -->
