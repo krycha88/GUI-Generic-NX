@@ -31,6 +31,35 @@ void sendMenuLink(Supla::WebSender *sender, const char *url, const char *label) 
     }
   }
 }
+
+void sendSupportBanner(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<style>"
+      "#project-support{padding:20px;border-radius:16px;box-shadow:none;overflow-wrap:anywhere}"
+      "#project-support h3{margin:0 0 8px;font-size:21px;font-weight:600;line-height:1.3;color:#1f2937}"
+      "#project-support p{margin:0 0 16px;font-size:16px;color:#4b5563}"
+      ".support-actions{display:flex;flex-wrap:wrap;gap:12px}"
+      "a.support-link{width:auto;margin:0;background:#c2410c;border:1px solid #c2410c;"
+      "min-height:44px;font-size:1em;font-weight:600;text-transform:none;box-shadow:none}"
+      "a.support-link:last-child{background:white;color:#c2410c}"
+      "#project-support a:focus-visible{outline:2px solid #1f2937;outline-offset:3px}"
+      "</style><section id='project-support' class='box' aria-labelledby='support-title'>"
+      "<h3 id='support-title'>" S_SUPPORT_TITLE "</h3>"
+      "<p>" S_SUPPORT_FUNDING "</p>"));
+  Supla::sendFlash(sender, PSTR("<div class='support-actions'>"
+      "<a class='wide-link support-link' href='https://buycoffee.to/gui-generic-and-builder' target='_blank' rel='noopener noreferrer'>"
+      S_SUPPORT_BUTTON "</a>"
+      "<a class='wide-link support-link' href='https://www.paypal.com/paypalme/GUIGenericIBuilder?country.x=PL&amp;locale.x=pl_PL' target='_blank' rel='noopener noreferrer'>"
+      S_SUPPORT_PAYPAL "</a></div></section><script>"
+      "(async()=>{try{"
+      "const buttons=document.querySelectorAll('#project-support a');"
+      "const r=await fetch('https://gui-generic-builder.supla.io/f.php?l',"
+      "{credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)return;"
+      "const doc=new DOMParser().parseFromString(await r.text(),'text/html');"
+      "[/^https:\\/\\/buycoffee\\.to\\//,/^https:\\/\\/(paypal\\.me|(?:www\\.)?paypal\\.com)\\//].forEach((url,i)=>{"
+      "const a=[...doc.links].find(a=>url.test(a.href));if(!a)return;"
+      "buttons[i].href=a.href;});"
+      "}catch(e){}})();</script>"));
+}
 }
 
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
@@ -365,6 +394,7 @@ void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, boo
   Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
+  sendSupportBanner(sender);
   sendForm(sender);
   if (includeSessionLinks) sendSessionLinks(sender);
   Supla::sendFlash(sender, PSTR("</div></div></div>"));
@@ -387,6 +417,7 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
+  sendSupportBanner(sender);
 
   WebMessage::sendRestartNotice(sender);
   WebMessage::send(sender);

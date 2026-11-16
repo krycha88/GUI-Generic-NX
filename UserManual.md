@@ -8,6 +8,25 @@ See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
 release requirements and outstanding provenance questions.
 
+## Project support
+
+A compact white support banner with its own typography, an orange BuyCoffee
+button and a white PayPal button with an orange border
+is shown below device information on the home page and
+configuration subpages, without any build flags. It scrolls with
+the page. The browser loads only the button addresses from
+`https://gui-generic-builder.supla.io/f.php?l`, accepting only HTTPS links to
+BuyCoffee or PayPal. Buttons work immediately using built-in donation addresses:
+`https://buycoffee.to/gui-generic-and-builder` and
+`https://www.paypal.com/paypalme/GUIGenericIBuilder?country.x=PL&locale.x=pl_PL`.
+These remain available if fetching fails or no valid link is found.
+Short button labels use the built-in
+PL/EN translations. Remote HTML and labels are not inserted into the panel.
+The device makes no outgoing HTTPS request.
+The banner invites users to support development and opens either donation page
+in a new tab. Contributions are voluntary; the software remains free.
+This feature adds no persistent configuration keys or external scripts or images.
+
 ## WS2812 status LED (ESP32)
 
 Support is enabled by default on ESP32. Assign **Status LED WS2812** to the LED's

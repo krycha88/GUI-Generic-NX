@@ -17,6 +17,10 @@
 #define S_DISABLED_CAPS                 "WYŁĄCZONY"
 
 // Page header and notices
+#define S_SUPPORT_TITLE                 "Podoba Ci się GUI-Generic NX?"
+#define S_SUPPORT_FUNDING               "Twoje wsparcie pomaga mi rozwijać projekt. Dzięki!"
+#define S_SUPPORT_BUTTON                "Postaw kawę"
+#define S_SUPPORT_PAYPAL                "PayPal"
 #define S_DATA_SAVED                    "Dane zapisane"
 #define S_LAST_STATE                    "OSTATNI STAN"
 #define S_FIRMWARE                      "Firmware"

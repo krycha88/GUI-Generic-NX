@@ -14,6 +14,19 @@
 
 #pragma once
 
+#ifndef S_SUPPORT_TITLE
+#define S_SUPPORT_TITLE "Enjoying GUI-Generic NX?"
+#endif
+#ifndef S_SUPPORT_FUNDING
+#define S_SUPPORT_FUNDING "Your support helps me develop the project. Thanks!"
+#endif
+#ifndef S_SUPPORT_BUTTON
+#define S_SUPPORT_BUTTON "Buy me a coffee"
+#endif
+#ifndef S_SUPPORT_PAYPAL
+#define S_SUPPORT_PAYPAL "PayPal"
+#endif
+
 #ifndef S_GPIO_PARAMETERS
 #define S_GPIO_PARAMETERS "Parameters"
 #endif
