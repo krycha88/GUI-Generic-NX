@@ -372,7 +372,7 @@ bool readTftPins(int8_t (&pins)[6]) {
       pins[i] = config.channels[j].gpio;
     }
     const int pin = pins[i];
-    if (i == 5 && pin == -1)
+    if ((i == 4 || i == 5) && pin == -1)
       continue;
     if (!TftIli9341::validGpio(pinTypes[i], pin))
       return false;
