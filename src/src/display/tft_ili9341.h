@@ -16,10 +16,11 @@ class Adafruit_SPITFT;
 
 constexpr uint8_t TFT_ILI9341_2_8 = 4;
 constexpr uint8_t TFT_ST7796_4_0 = 5;
+constexpr uint8_t TFT_ST7789_2_8 = 6;
 
 class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
  public:
-  static bool isSupported(uint8_t type) { return type == TFT_ILI9341_2_8 || type == TFT_ST7796_4_0; }
+  static bool isSupported(uint8_t type) { return type == TFT_ILI9341_2_8 || type == TFT_ST7796_4_0 || type == TFT_ST7789_2_8; }
   void onInit() override;
   void iterateAlways() override;
   void handleAction(int event, int action) override;

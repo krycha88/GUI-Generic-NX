@@ -358,10 +358,21 @@ One screen and the maximum
 screen count still use one existing blob. Appending one byte avoids another key
 and preserves the existing description layout.
 
-## TFT ILI9341 / ST7796 SPI (ESP32)
+## TFT ILI9341 / ST7796 / ST7789 SPI (ESP32)
+
+For the ESP32-2432S028R CYD v3 (dual USB), select **TFT ST7789 — SPI (CYD v3)**,
+save and restart. This uses the existing `SUPLA_TFT_ILI9341` flag and bundled
+Adafruit library: 240×320, SPI mode 3, 20 MHz, BGR colors, inversion off.
+In GPIO Parameters assign SPI MOSI=13, SPI SCK=14, TFT CS=15, TFT DC=2 and
+TFT BL=21; leave TFT RESET unassigned (connected to the board reset).
+The onboard XPT2046 uses separate SPI pins and is not supported by the existing
+shared-bus touch path; leave touch disabled on this board.
+No keys, blob bytes or buffers are added: ST7789 uses value 6 in the existing
+display type field. Existing values and backup/restore remain unchanged;
+ESP8266 storage and RAM are unaffected. Check colors and orientation on hardware.
 
 Select **TFT ST7796 — SPI** for a 4-inch 320×480 ST7796/ST7796S SPI
-module, save and restart. The existing `SUPLA_TFT_ILI9341` flag enables both
+module, save and restart. The existing `SUPLA_TFT_ILI9341` flag enables all three
 controllers. GPIO Parameters, screen layouts, thermostat, brightness and touch
 settings are shared; ST7796 uses the full 320×480 area (480×320 in landscape).
 Touch support remains XPT2046 over SPI; capacitive I2C touch controllers and

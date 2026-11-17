@@ -18,6 +18,7 @@
 #include "../network/lan_config.h"
 #include <Adafruit_ILI9341.h>
 #include <Adafruit_ST7796S.h>
+#include <Adafruit_ST7789.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
 #include <Fonts/FreeSans12pt7b.h>
@@ -37,6 +38,20 @@
 extern ChannelManager cm;
 
 namespace {
+class CydST7789 : public Adafruit_ST7789 {
+ public:
+  using Adafruit_ST7789::Adafruit_ST7789;
+  void setRotation(uint8_t rotation) override {
+    Adafruit_ST7789::setRotation(rotation);
+    // CYD v3 needs BGR color order, including after runtime rotation changes.
+    const uint8_t orientations[] = {ST77XX_MADCTL_MX | ST77XX_MADCTL_MY,
+                                   ST77XX_MADCTL_MY | ST77XX_MADCTL_MV, 0,
+                                   ST77XX_MADCTL_MX | ST77XX_MADCTL_MV};
+    const uint8_t madctl = orientations[rotation & 3] | 0x08;
+    sendCommand(ST77XX_MADCTL, &madctl, 1);
+  }
+};
+
 TftIli9341* activeTft = nullptr;
 constexpr uint16_t kCustomBackground = 0x0000;
 constexpr uint16_t kCustomTile = 0x1082;
@@ -588,6 +603,12 @@ void TftIli9341::onInit() {
     auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
     display->init(320, 480, 0, 0, ST7796S_BGR);
     display->setSPISpeed(20000000);
+    tft = display;
+  } else if (oledConfig.type == TFT_ST7789_2_8) {
+    auto display = new CydST7789(&SPI, pins[2], pins[3], pins[4]);
+    display->init(240, 320, SPI_MODE3);
+    display->setSPISpeed(20000000);
+    display->invertDisplay(false);
     tft = display;
   } else {
     auto display = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
@@ -3108,6 +3129,7 @@ void TftIli9341::handleAction(int event, int action) {
 void TftIli9341::sendOption(Supla::WebSender* sender) {
   sender->selectOption(TFT_ILI9341_2_8, "TFT ILI9341 — SPI", oledConfig.type == TFT_ILI9341_2_8);
   sender->selectOption(TFT_ST7796_4_0, "TFT ST7796 — SPI", oledConfig.type == TFT_ST7796_4_0);
+  sender->selectOption(TFT_ST7789_2_8, "TFT ST7789 — SPI (CYD v3)", oledConfig.type == TFT_ST7789_2_8);
 }
 
 void TftIli9341::sendTouchDiagnostics(Supla::WebSender* sender) {
