@@ -123,7 +123,7 @@ static bool hasChannelCapacity(::ChannelType type) {
   if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_RESISTOR_LADDER)
     return count < MAX_BUTTON_CHANNELS;
   if (type == CHANNEL_HVAC)
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
+#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
     return count + Supla::IoExpander::hvacCount() < MAX_HVAC_CHANNELS;
 #else
     return count < MAX_HVAC_CHANNELS;

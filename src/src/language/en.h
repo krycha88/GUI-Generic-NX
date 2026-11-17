@@ -1921,6 +1921,9 @@
 #ifndef S_EJ_MCP23017
 #define S_EJ_MCP23017 "MCP23017 requires SUPLA_MCP23017 in firmware"
 #endif
+#ifndef S_EJ_PCA9535
+#define S_EJ_PCA9535 "PCA9535 / XL9535 requires SUPLA_PCA9535 in firmware"
+#endif
 #ifndef S_EJ_PCA9685
 #define S_EJ_PCA9685 "PCA9685 requires SUPLA_PCA9685 in firmware"
 #endif

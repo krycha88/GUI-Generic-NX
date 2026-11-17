@@ -1152,7 +1152,7 @@ void ChannelManager::initRollers() {
 
 #ifdef SUPLA_HVAC
 void ChannelManager::initHvacs() {
-#if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017)
+#ifdef SUPLA_DIGITAL_IO_EXPANDER
   for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
     const auto *pin = Supla::IoExpander::getPinConfig(i);
     if (!pin) break;

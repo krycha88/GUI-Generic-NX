@@ -674,6 +674,7 @@
 #define S_EJ_PCF8575                    "PCF8575 wymaga SUPLA_PCF8575 w firmware"
 #define S_EJ_PCF8574                    "PCF8574 wymaga SUPLA_PCF8574 w firmware"
 #define S_EJ_MCP23017                   "MCP23017 wymaga SUPLA_MCP23017 w firmware"
+#define S_EJ_PCA9535                    "PCA9535 / XL9535 wymaga SUPLA_PCA9535 w firmware"
 #define S_EJ_PCA9685                    "PCA9685 wymaga SUPLA_PCA9685 w firmware"
 #define S_EJ_ADDR_UNAVAILABLE           "Adres I2C ekspandera jest niedostępny"
 #define S_EJ_DUP_SLOT                   "Zdublowany numer ekspandera lub adres I2C"

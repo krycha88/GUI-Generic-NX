@@ -1196,7 +1196,7 @@ to change the expander configuration. No separate profile or JSON feature flag
 is used. Configure I2C SDA/SCL on the GPIO page first.
 
 The format is `{"EXPANDERS":[...]}`. Each expander requires `slot` (0-4),
-`type` (`PCF8574`, `PCF8575`, `MCP23017` or `PCA9685`, enabled in this firmware),
+`type` (`PCF8574`, `PCF8575`, `MCP23017`, `PCA9535` or `PCA9685`, enabled in this firmware),
 `address` (for example `"0x20"`) and `pins`. The import replaces the entire
 expander list; `{"EXPANDERS":[]}` clears it. The same object may include
 `NAME` and `GPIO`. All included sections are parsed and validated before saving.
@@ -1280,6 +1280,35 @@ Invalid or unsupported input is rejected before any write. Full boneIO support
 and a transaction for the complete TAR restore remain separate stages.
 
 ## Output state after restart
+
+### XL9535 / PCA9535 relay modules
+
+Enable `SUPLA_PCA9535` to use a PCA9535-compatible XL9535 module. In **I/O
+Expanders**, select **XL9535 / PCA9535**, its I2C bus and the 7-bit address
+selected by A0/A1/A2 (`0x20`–`0x27`). Assign SDA/SCL through **GPIO Parameters**.
+No additional library is required. Existing relay, roller shutter, HVAC,
+button and binary-input functions use the same channel allocation and
+validation as other digital expanders, subject to their firmware flags.
+
+Pins P0–P7 map to IO0_0–IO0_7; P8–P15 map to IO1_0–IO1_7. Configure only pins
+wired to relays on your 1/2/4/8/16-relay board. The photograph alone does not
+establish the relay-to-pin order, address jumper positions or active level;
+verify these on your module. Choose **LOW** for active-low relays and **HIGH**
+for active-high relays. The driver preloads inactive output levels before
+enabling output direction; unused pins remain inputs. PCA9535 has no internal
+input pull-ups: buttons and binary inputs need external bias resistors even
+when their logical mode requests a pull-up. INT is not used; inputs are polled.
+Register layout follows the [NXP PCA9535 datasheet](https://www.nxp.com/docs/en/data-sheet/PCA9535_PCA9535C.pdf).
+
+JSON import accepts `"type":"PCA9535"` or `"type":"XL9535"`; export always
+uses `"PCA9535"`. Address and bus are configured, not auto-detected. Existing
+backup/restore includes the unchanged `/supla/ioExpanders` path. No new keys
+or blob version are added: the existing variable-length blob costs
+`3 + 4 * devices + 6 * pins` bytes plus up to two allocation-history bytes
+(13–15 B for one device/one pin, at most 433 B
+for 5 devices/68 pins), using one existing KeyValue entry. The adapter adds
+one small runtime object per configured PCA9535, with two 16-bit state masks
+and two status flags; no fixed per-pin storage or new library is added.
 
 ### PCF8575 and a second I2C bus
 

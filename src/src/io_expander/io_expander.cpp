@@ -19,6 +19,7 @@
 #include "../sensor/AdcPin.h"
 #endif
 #include "pcf8575.h"
+#include "pca9535.h"
 #include "../device/device_config.h"
 #include "../device/channel_manager.h"
 #include "../device/storage.h"
@@ -233,6 +234,7 @@ bool save() {
 }
 
 const char *deviceName(DeviceType type) {
+  if (type == DEVICE_PCA9535) return "PCA9535";
   if (type == DEVICE_PCF8575) return "PCF8575";
   if (type == DEVICE_PCF8574) return "PCF8574";
   if (type == DEVICE_MCP23017) return "MCP23017";
@@ -338,6 +340,9 @@ bool isFunctionAllowed(DeviceType device, PinFunction function) {
 }
 
 bool isDeviceTypeEnabled(DeviceType type) {
+#ifdef SUPLA_PCA9535
+  if (type == DEVICE_PCA9535) return true;
+#endif
 #ifdef SUPLA_PCF8575
   if (type == DEVICE_PCF8575) return true;
 #endif
@@ -354,6 +359,7 @@ bool isDeviceTypeEnabled(DeviceType type) {
 }
 
 bool isAddressAllowed(DeviceType type, uint8_t address) {
+  if (type == DEVICE_PCA9535) return address >= 0x20 && address <= 0x27;
   if (type == DEVICE_PCF8575) return address >= 0x20 && address <= 0x27;
   if (type == DEVICE_MCP23017) return address >= 0x20 && address <= 0x27;
   if (type == DEVICE_PCF8574)
@@ -365,7 +371,7 @@ bool isAddressAllowed(DeviceType type, uint8_t address) {
 }
 
 bool validate() {
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
+#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
   uint8_t totalHvacs = hvacCount();
   for (uint8_t i = 0; i < config.channelCount; ++i)
     if (channelBase(config.channels[i].type) == CHANNEL_HVAC) ++totalHvacs;
@@ -571,7 +577,7 @@ const char *configuredDeviceName(uint8_t address, uint8_t bus) {
   return nullptr;
 }
 
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
+#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
 uint8_t hvacCount() {
   uint8_t count = 0;
   for (uint8_t i = 0; i < pinCount; ++i)
@@ -749,6 +755,18 @@ void setup() {
 #ifdef SUPLA_MCP23017
     if (device.type == DEVICE_MCP23017)
       ioDevices[device.slot] = new MCP23017OutputInit(device.address, nullptr, wire, true);
+#endif
+#ifdef SUPLA_PCA9535
+    if (device.type == DEVICE_PCA9535) {
+      uint16_t initial = 0xFFFF;
+      for (uint8_t p = 0; p < pinCount; ++p) {
+        const auto &pin = pins[p];
+        if (pin.deviceSlot == device.slot &&
+            (pin.function == PIN_RELAY || pin.function == PIN_HVAC || isRollerFunction(pin.function)) &&
+            !(pin.flags & FLAG_INVERTED)) initial &= ~(uint16_t(1) << pin.pin);
+      }
+      ioDevices[device.slot] = new Supla::Io::PCA9535(device.address, wire, initial);
+    }
 #endif
 #ifdef SUPLA_PCA9685
     if (device.type == DEVICE_PCA9685) {
@@ -1169,6 +1187,9 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
 #endif
 #ifdef SUPLA_MCP23017
         sender->selectOption(DEVICE_MCP23017, "MCP23017", device && device->type == DEVICE_MCP23017);
+#endif
+#ifdef SUPLA_PCA9535
+        sender->selectOption(DEVICE_PCA9535, "XL9535 / PCA9535", device && device->type == DEVICE_PCA9535);
 #endif
 #ifdef SUPLA_PCA9685
         sender->selectOption(DEVICE_PCA9685, "PCA9685", device && device->type == DEVICE_PCA9685);
@@ -1899,6 +1920,7 @@ bool parseDevice(JsonReader &reader, ImportConfig &config) {
       else if (!strcmp(text, "MCP23017")) device.type = DEVICE_MCP23017;
       else if (!strcmp(text, "PCA9685")) device.type = DEVICE_PCA9685;
       else if (!strcmp(text, "PCF8575")) device.type = DEVICE_PCF8575;
+      else if (!strcmp(text, "PCA9535") || !strcmp(text, "XL9535")) device.type = DEVICE_PCA9535;
       else return reader.fail(PSTR(S_EJ_DRIVER));
       return true;
     }
@@ -1949,6 +1971,7 @@ bool planChannels(JsonReader &reader, ImportConfig &config) {
   for (uint8_t i = 0; i < config.deviceCount; ++i) {
     const auto &device = config.devices[i];
     if (!isDeviceTypeEnabled(device.type)) {
+      if (device.type == DEVICE_PCA9535) return reader.fail(PSTR(S_EJ_PCA9535));
       if (device.type == DEVICE_PCF8575) return reader.fail(PSTR(S_EJ_PCF8575));
       if (device.type == DEVICE_PCF8574) return reader.fail(PSTR(S_EJ_PCF8574));
       if (device.type == DEVICE_MCP23017) return reader.fail(PSTR(S_EJ_MCP23017));
@@ -2254,7 +2277,7 @@ Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int deviceSlot) {
     using namespace Supla::IoExpander;
     const auto *device = deviceSlot >= 0 && deviceSlot < MAX_DEVICES ? findDevice(deviceSlot) : nullptr;
     valid = valid && device && isDeviceTypeEnabled(device->type) &&
-            (device->type == DEVICE_PCF8574 || device->type == DEVICE_PCF8575 || device->type == DEVICE_MCP23017) &&
+            (device->type == DEVICE_PCF8574 || device->type == DEVICE_PCF8575 || device->type == DEVICE_MCP23017 || device->type == DEVICE_PCA9535) &&
             pin < (device->type == DEVICE_PCF8574 ? 8 : 16);
     if (valid) {
       io = ioDevices[deviceSlot];
