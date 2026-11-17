@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.17.1
+
+<!-- codex-changelog: d2d30e80041451e3c7ed519ad8185ae6af3bd7f6..896440d01184ea8011e6ced5d75115affac23fb6 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.17.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz opisy buildera. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wybór wyświetlacza TFT ST7789 dla ESP32-2432S028R CYD v3 w istniejących ustawieniach wyświetlacza (`SUPLA_TFT_ILI9341`). Sterownik obsługuje rozdzielczość 240×320, SPI w trybie 3 z częstotliwością 20 MHz, kolory BGR i wyłączoną inwersję. Kolejność kolorów jest zachowana również po zmianie orientacji podczas pracy. Wybór korzysta z istniejącego pola konfiguracji, bez nowych kluczy ani powiększania zapisu. Wbudowany dotyk CYD v3 na osobnej magistrali SPI pozostaje nieobsługiwany.
+
 ## NX26.11.16.1
 
 <!-- codex-changelog: 2c7a1158acc783256dc8de4005aa1fdf95fc1825..d2d30e80041451e3c7ed519ad8185ae6af3bd7f6 -->
