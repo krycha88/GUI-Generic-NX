@@ -123,7 +123,7 @@ CONTROL:
     name: Przekaźniki
     desc: Ustawienia urządzenia->Przekaźniki. Umożliwia obsługę przekaźników.
     defOn: false
-    depOn: [SUPLA_ROLLERSHUTTER]
+    depOn: [SUPLA_ROLLERSHUTTER, SUPLA_VIRTUAL_RELAY]
     replaces: [SUPLA_LED]
     en:
       name: Relays
