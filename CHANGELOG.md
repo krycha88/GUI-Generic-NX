@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.17.3
+
+<!-- codex-changelog: fe40b91007f9bd2692ae2750fe661bbcc55ea520..d2954101315e2d832bab8f5738f7a3dca9bb1025 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.17.3. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicy kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono inicjalizację wyświetlaczy TFT bez przypisanego GPIO RESET (`SUPLA_TFT_ILI9341`), w tym CYD v3. Nieprzypisany RESET nie blokuje już uruchomienia ekranu i sterowania podświetleniem. Przypisane piny nadal podlegają walidacji.
+
 ## NX26.11.17.2
 
 <!-- codex-changelog: 896440d01184ea8011e6ced5d75115affac23fb6..fe40b91007f9bd2692ae2750fe661bbcc55ea520 -->
