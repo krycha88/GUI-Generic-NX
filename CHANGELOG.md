@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.17.2
+
+<!-- codex-changelog: 896440d01184ea8011e6ced5d75115affac23fb6..fe40b91007f9bd2692ae2750fe661bbcc55ea520 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.17.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz opisy buildera. Opis oparto na różnicach kodu projektu; w tym zadaniu bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę 16-pinowego ekspandera PCA9535 i zgodnych modułów przekaźnikowych XL9535 (`SUPLA_PCA9535`). W ustawieniach I/O Expanders dostępne są wybór magistrali I2C, adresy `0x20`–`0x27` oraz istniejące funkcje przekaźników, rolet, wyjść HVAC, przycisków i wejść binarnych, zależnie od włączonych funkcji firmware. Sterownik zapisuje nieaktywne stany przed włączeniem wyjść; nieużywane piny pozostają wejściami. Wejścia wymagają zewnętrznych rezystorów podciągających.
+- Import konfiguracji ekspanderów przyjmuje nazwy `PCA9535` i `XL9535`, a eksport używa nazwy `PCA9535`. Obsługa korzysta z istniejącego zapisu konfiguracji i kopii zapasowych, bez nowych kluczy ani zmiany formatu danych.
+
 ## NX26.11.17.1
 
 <!-- codex-changelog: d2d30e80041451e3c7ed519ad8185ae6af3bd7f6..896440d01184ea8011e6ced5d75115affac23fb6 -->
