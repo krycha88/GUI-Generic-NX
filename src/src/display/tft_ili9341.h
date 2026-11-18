@@ -132,6 +132,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t touchTile = 255;
   uint8_t touchScreen = 255;
   bool touchReady = false;
+  bool touchSharesSpi = false;
   Adafruit_SPITFT* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
   oledStruct screens[TFT_MAX_FRAMES + 2] = {};

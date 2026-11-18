@@ -594,6 +594,7 @@ void TftIli9341::onInit() {
   int8_t touchCs = -1, touchMiso = -1, touchMosi = -1, touchSck = -1;
   bool validTouchPins = false;
   touchReady = false;
+  touchSharesSpi = false;
   if (touchEnabled()) {
     validTouchPins = readTouchPins(touchCs, touchIrq, touchMiso, touchMosi, touchSck);
     if (validTouchPins) {
@@ -625,12 +626,13 @@ void TftIli9341::onInit() {
     {
       touchReader.begin(SPI, touchCs);
       touchReady = true;
+      touchSharesSpi = true;
     }
   }
   if (oledConfig.type == TFT_ST7796_4_0) {
     auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
     display->init(320, 480, 0, 0, ST7796S_BGR);
-    display->setSPISpeed(touchReady && !separateTouch ? 10000000 : 20000000);
+    display->setSPISpeed(touchSharesSpi ? 10000000 : 20000000);
     display->invertDisplay(true);
     tft = display;
   } else if (oledConfig.type == TFT_ST7789_2_8) {
@@ -2897,6 +2899,9 @@ void TftIli9341::pollTouch() {
   TftTouch::RawPoint raw = {};
   bool down = false;
   if (touchIrq < 0 || digitalRead(touchIrq) == LOW) {
+    // End RAMWR before the shared bus carries XPT2046 bytes.
+    if (touchSharesSpi && oledConfig.type == TFT_ST7796_4_0)
+      tft->sendCommand(ST77XX_NOP);
     digitalWrite(pins[2], HIGH);
     down = touchReader.read(raw);
   }

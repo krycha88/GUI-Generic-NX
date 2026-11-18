@@ -18,6 +18,17 @@ def main():
     visibility = [script for script in re.findall(r'sender->send\(R"JS\((.*?)\)JS"\);', source, re.S)
                   if "s.hidden=t.value!=" in script]
     assert len(visibility) == 1
+    assert re.search(
+        r'touchReader\.begin\(SPI, touchCs\);\s+touchReady = true;\s+touchSharesSpi = true;',
+        source,
+    )
+    poll = source.split('void TftIli9341::pollTouch()', 1)[1]
+    assert re.search(
+        r'if \(touchSharesSpi && oledConfig\.type == TFT_ST7796_4_0\)\s+'
+        r'tft->sendCommand\(ST77XX_NOP\);\s+digitalWrite\(pins\[2\], HIGH\);\s+'
+        r'down = touchReader\.read\(raw\);',
+        poll,
+    )
     touch_pins = source.split('bool readTouchPins(', 1)[1].split('\n}\n}', 1)[0]
     predicate = re.search(r'return (cs >= 0[^;]+);', touch_pins)[1].replace('&&', 'and')
     for pins, expected in [
