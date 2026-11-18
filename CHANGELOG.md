@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.18.4
+
+<!-- codex-changelog: b6460aa8ff1be2320b56247dfe870191c8dfc128..808933ec0228784d4555fa8863ae1e317a0c673f -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na 4-calowym ST7796 (`SUPLA_TFT_ILI9341`) obniżono prędkość SPI ekranu z 20 do 10 MHz, gdy ekran i aktywny dotyk XPT2046 korzystają ze wspólnej magistrali. Zmiana ma ograniczyć paski pod tekstem przy włączonym dotyku.
+
 ## NX26.11.18.3
 
 <!-- codex-changelog: d91e0fcb034164ef3fcc96e3f4e003f053dd8653..b6460aa8ff1be2320b56247dfe870191c8dfc128 -->
