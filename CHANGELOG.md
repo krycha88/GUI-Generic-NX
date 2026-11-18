@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.11.18.1
+
+<!-- codex-changelog: d2954101315e2d832bab8f5738f7a3dca9bb1025..40b03293cf85e957e70468a71b5991b4eb36a8ef -->
+<!-- Opis oparto na różnicach w kodzie. Zakres obejmuje również lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania i opisy buildera. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę wbudowanego dotyku XPT2046 w CYD v3 z wyświetlaczem ST7789 (`SUPLA_TFT_ILI9341`). Osobna magistrala dotyku korzysta z pary GPIO Touch MOSI i Touch SCK na klasycznym ESP32. Import i eksport szablonów zachowują oba przypisania. Ta magistrala jest niedostępna w kompilacjach z `SUPLA_LAN_W5500`.
+
+### Poprawki
+
+- Po wybraniu kontrolera ST7789 w ustawieniach wyświetlacza pojawia się sekcja konfiguracji TFT.
+- W tekstach wyświetlacza znaki ² i ³ są zastępowane cyframi `2` i `3`.
+
 ## NX26.11.17.3
 
 <!-- codex-changelog: fe40b91007f9bd2692ae2750fe661bbcc55ea520..d2954101315e2d832bab8f5738f7a3dca9bb1025 -->
