@@ -18,6 +18,22 @@ def main():
     visibility = [script for script in re.findall(r'sender->send\(R"JS\((.*?)\)JS"\);', source, re.S)
                   if "s.hidden=t.value!=" in script]
     assert len(visibility) == 1
+    touch_pins = source.split('bool readTouchPins(', 1)[1].split('\n}\n}', 1)[0]
+    predicate = re.search(r'return (cs >= 0[^;]+);', touch_pins)[1].replace('&&', 'and')
+    for pins, expected in [
+        ((33, 39, -1, -1), True),  # Shared bus, no separate pins.
+        ((33, 39, 32, 25), True),  # CYD separate bus.
+        ((33, 39, 32, -1), False),
+        ((33, 39, -1, 25), False),
+        ((-1, 39, 32, 25), False),
+        ((33, -1, 32, 25), False),
+    ]:
+        assert eval(predicate, {"__builtins__": {}}, dict(zip(('cs', 'miso', 'mosi', 'sck'), pins))) == expected
+    mapping = (ROOT / "src/src/template/template_board.cpp").read_text(encoding="utf-8")
+    for role, template in [('CHANNEL_TOUCH_MOSI', 'SuplaTouchMosi'), ('CHANNEL_TOUCH_SCK', 'SuplaTouchSck')]:
+        assert f'case {template}: return getFunctionByType({role});' in mapping
+        assert f'case {role}: return {template};' in mapping
+    print('Touch shared/separate bus validation and template round-trip mappings: PASS')
     header = (ROOT / "src/src/display/tft_ili9341.h").read_text(encoding="utf-8")
     scratch = int(re.search(r'uint8_t scratch\[(\d+)\]', header)[1])
     flush = source.split('bool TftIli9341::flush()', 1)[1].split('void TftIli9341::identifyTouch', 1)[0]
@@ -60,7 +76,7 @@ console.log('TFT GUI brightness limits and numbering checkbox: PASS');
 elements.oled_type={value:'5',events:{},addEventListener(name,callback){this.events[name]=callback}};
 elements.tft_spi={};
 vm.runInNewContext(VISIBILITY,{document});
-for(const [type,hidden] of [['5',false],['4',false],['0',true],['3',true],['5',false]]) {
+for(const [type,hidden] of [['6',false],['5',false],['4',false],['0',true],['3',true],['6',false]]) {
   elements.oled_type.value=type;
   elements.oled_type.events.change();
   assert.equal(elements.tft_spi.hidden,hidden);

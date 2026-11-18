@@ -388,11 +388,12 @@ bool readTftPins(int8_t (&pins)[6]) {
   }
   return true;
 }
-bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso) {
-  cs = irq = miso = -1;
-  const ChannelType types[] = {CHANNEL_TOUCH_CS, CHANNEL_TOUCH_IRQ, CHANNEL_SPI_MISO};
-  int8_t* values[] = {&cs, &irq, &miso};
-  for (uint8_t role = 0; role < 3; ++role) {
+bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso, int8_t& mosi, int8_t& sck) {
+  cs = irq = miso = mosi = sck = -1;
+  const ChannelType types[] = {CHANNEL_TOUCH_CS, CHANNEL_TOUCH_IRQ, CHANNEL_SPI_MISO,
+                               CHANNEL_TOUCH_MOSI, CHANNEL_TOUCH_SCK};
+  int8_t* values[] = {&cs, &irq, &miso, &mosi, &sck};
+  for (uint8_t role = 0; role < 5; ++role) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       const auto& channel = config.channels[i];
       if (channelBase(channel.type) != types[role]) continue;
@@ -404,14 +405,15 @@ bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso) {
       *values[role] = channel.gpio;
     }
   }
-  return cs >= 0 && miso >= 0;
+  return cs >= 0 && miso >= 0 && ((mosi >= 0) == (sck >= 0));
 }
 }
 
 bool TftIli9341::gpioRoleAvailable(ChannelType type, int pin) {
   type = channelBase(type);
   const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
-  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ;
+  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ ||
+                         type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK;
   if (!tftRole && !touchRole)
     return true;
   for (uint8_t i = 0; i < config.channelCount; i++) {
@@ -424,8 +426,12 @@ bool TftIli9341::gpioRoleAvailable(ChannelType type, int pin) {
 bool TftIli9341::validGpio(ChannelType type, int pin) {
   type = channelBase(type);
   const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
-  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ;
+  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ ||
+                         type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK;
   const bool input = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_IRQ;
+#ifndef CONFIG_IDF_TARGET_ESP32
+  if (type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK) return false;
+#endif
   if (!tftRole && !touchRole)
     return true;
   if (pin < 0 || pin >= GPIO_NUM_MAX ||
@@ -585,20 +591,42 @@ void TftIli9341::onInit() {
   }
   collectScreens();
   clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
-  int8_t touchCs = -1, touchMiso = -1;
+  int8_t touchCs = -1, touchMiso = -1, touchMosi = -1, touchSck = -1;
+  bool validTouchPins = false;
+  touchReady = false;
   if (touchEnabled()) {
-    touchReady = readTouchPins(touchCs, touchIrq, touchMiso);
-    if (touchReady) {
+    validTouchPins = readTouchPins(touchCs, touchIrq, touchMiso, touchMosi, touchSck);
+    if (validTouchPins) {
       pinMode(touchCs, OUTPUT);
       digitalWrite(touchCs, HIGH);
       if (touchIrq >= 0) pinMode(touchIrq, INPUT);
     } else {
       touchMiso = -1;
-      SUPLA_LOG_WARNING("TFT touch: configure valid Touch CS and SPI MISO GPIO");
+      SUPLA_LOG_WARNING("TFT touch: invalid GPIO; separate SPI requires both Touch MOSI/SCK on ESP32");
     }
   }
-  SPI.begin(pins[1], touchMiso, pins[0], pins[2]);
-  if (touchReady) touchReader.begin(SPI, touchCs);
+  const bool separateTouch = validTouchPins && touchMosi >= 0;
+  SPI.begin(pins[1], separateTouch ? -1 : touchMiso, pins[0], pins[2]);
+  if (validTouchPins) {
+#ifdef CONFIG_IDF_TARGET_ESP32
+    if (separateTouch) {
+#ifdef SUPLA_LAN_W5500
+      SUPLA_LOG_ERROR("TFT touch: separate SPI unavailable, W5500 uses SPI2");
+#else
+      if (touchSpi.begin(touchSck, touchMiso, touchMosi, touchCs)) {
+        touchReader.begin(touchSpi, touchCs);
+        touchReady = true;
+      } else {
+        SUPLA_LOG_ERROR("TFT touch: SPI initialization failed");
+      }
+#endif
+    } else
+#endif
+    {
+      touchReader.begin(SPI, touchCs);
+      touchReady = true;
+    }
+  }
   if (oledConfig.type == TFT_ST7796_4_0) {
     auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
     display->init(320, 480, 0, 0, ST7796S_BGR);
@@ -3342,7 +3370,7 @@ number.addEventListener('change',update);normal.addEventListener('input',update)
   spi.end();
   sender->tag("script").body([&]() {
     sender->send(R"JS((()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');
-const u=()=>{s.hidden=t.value!='4'&&t.value!='5';s.disabled=s.hidden};t.addEventListener('change',u);u()})())JS");
+const u=()=>{s.hidden=t.value!='4'&&t.value!='5'&&t.value!='6';s.disabled=s.hidden};t.addEventListener('change',u);u()})())JS");
   });
 }
 
@@ -3517,8 +3545,8 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     }
     if (number != 0 && number != 1) return false;
     if (touchEnable && number) {
-      int8_t cs, irq, miso;
-      if (!readTouchPins(cs, irq, miso)) {
+      int8_t cs, irq, miso, mosi, sck;
+      if (!readTouchPins(cs, irq, miso, mosi, sck)) {
         WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));
         return false;
       }

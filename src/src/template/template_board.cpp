@@ -313,6 +313,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case SuplaTftBl: return getFunctionByType(CHANNEL_TFT_BL);
     case SuplaTouchCs: return getFunctionByType(CHANNEL_TOUCH_CS);
     case SuplaTouchIrq: return getFunctionByType(CHANNEL_TOUCH_IRQ);
+    case SuplaTouchMosi: return getFunctionByType(CHANNEL_TOUCH_MOSI);
+    case SuplaTouchSck: return getFunctionByType(CHANNEL_TOUCH_SCK);
 #endif
     case NewRelay1:
     case NewRelay2:
@@ -501,6 +503,8 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_TFT_BL: return SuplaTftBl;
     case CHANNEL_TOUCH_CS: return SuplaTouchCs;
     case CHANNEL_TOUCH_IRQ: return SuplaTouchIrq;
+    case CHANNEL_TOUCH_MOSI: return SuplaTouchMosi;
+    case CHANNEL_TOUCH_SCK: return SuplaTouchSck;
 #endif
     case CHANNEL_RELAY:
       return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;

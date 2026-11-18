@@ -100,6 +100,9 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   bool touchHoldRepeated = false;
 #endif
   TftTouch::Reader touchReader;
+#ifdef CONFIG_IDF_TARGET_ESP32
+  SPIClass touchSpi{HSPI};
+#endif
   TftTouch::Calibration touchCalibration;
   TftTouch::Tracker touchTracker;
   TouchEvent touchEvent;

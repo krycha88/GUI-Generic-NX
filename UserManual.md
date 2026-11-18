@@ -365,8 +365,13 @@ save and restart. This uses the existing `SUPLA_TFT_ILI9341` flag and bundled
 Adafruit library: 240×320, SPI mode 3, 20 MHz, BGR colors, inversion off.
 In GPIO Parameters assign SPI MOSI=13, SPI SCK=14, TFT CS=15, TFT DC=2 and
 TFT BL=21; leave TFT RESET unassigned (connected to the board reset).
-The onboard XPT2046 uses separate SPI pins and is not supported by the existing
-shared-bus touch path; leave touch disabled on this board.
+For the onboard XPT2046 assign Touch MOSI=32, Touch SCK=25, SPI MISO=39,
+Touch CS=33 and optionally Touch IRQ=36. Enable touch, save and restart.
+Both Touch MOSI and Touch SCK select a separate HSPI bus on the original ESP32;
+leaving both unassigned preserves the shared display/touch SPI bus.
+One missing pin, duplicate roles, invalid pins and GPIO conflicts are rejected.
+The separate bus is not enabled on other ESP32 variants. Existing touch
+calibration and rotation settings apply; check alignment on the actual panel.
 No keys, blob bytes or buffers are added: ST7789 uses value 6 in the existing
 display type field. Existing values and backup/restore remain unchanged;
 ESP8266 storage and RAM are unaffected. Check colors and orientation on hardware.
@@ -590,7 +595,8 @@ display — SPI**, including optional XPT2046 touch. No separate touch flag is
 required; **Enable touch** is disabled by default in the device settings. With
 TFT excluded, the Touch settings, GPIO roles and runtime processing are excluded.
 The SUPLA template extensions
-60006 (SPI MISO), 60007 (Touch CS) and 60008 (Touch IRQ) preserve these roles
+60006 (SPI MISO), 60007 (Touch CS), 60008 (Touch IRQ), 60010 (Touch MOSI) and
+60011 (Touch SCK) preserve these roles
 on export and import.
 
 In **GPIO Parameters**, keep the existing **SPI MOSI** and **SPI SCK** assignments,
@@ -603,17 +609,26 @@ is enabled. After changing pins or enabling touch, save and restart using the
 shared restart notice. Changing Swipe navigation applies without a restart. The
 Swipe navigation setting is hidden and disabled while Enable touch is off.
 
-Connect the XPT2046 to the same SPI bus as the display, with its own chip select:
+Connect the XPT2046 to the same SPI bus as the display, with its own chip select,
+or assign both Touch MOSI and Touch SCK for a separate bus on the original ESP32:
 
 | XPT2046 signal | Connection |
 | --- | --- |
-| T_CLK | Existing TFT SPI SCK |
-| T_DIN | Existing TFT SPI MOSI |
+| T_CLK | Existing TFT SPI SCK, or separate Touch SCK |
+| T_DIN | Existing TFT SPI MOSI, or separate Touch MOSI |
 | T_DO | GPIO assigned to SPI MISO |
 | T_CS | Separate GPIO assigned to Touch CS |
 | T_IRQ | Optional GPIO assigned to Touch IRQ, or unconnected |
 | GND | Common ESP32/TFT ground |
 | VCC | Supply according to the module specification; ESP32 logic is 3.3 V |
+
+Separate-bus GPIO assignments use two existing `ChannelConfig` slots. They add
+no persistent keys or blob bytes, since the existing `cfg` blob already stores
+the GPIO slots; its maximum size and ESP8266 RAM usage remain unchanged.
+No separate configuration blob or per-feature pin copy is used. On the original
+ESP32 the TFT object additionally owns one `SPIClass` for HSPI; the XPT2046 reader
+and drawing buffers are reused. With `SUPLA_TFT_ILI9341` disabled these roles and
+the extra SPI object are excluded.
 
 The TFT CS and Touch CS pins must be distinct. If the display's SDO/MISO is
 connected too, it shares SPI MISO only when the module releases the line with

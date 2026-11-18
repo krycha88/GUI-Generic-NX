@@ -2300,7 +2300,7 @@ const uint8_t ArialMT_Win1250_Plain_24[] PROGMEM = {
 char utf8win1250(const uint8_t ch);
 
 const char utf8_win1250_table[] PROGMEM = {
-    0x7A,  // length of table
+    0x7D,  // length of table
 
     // format: 0xaa, 0xbb, 0xcc
     // 0xaabb (unicode)
@@ -2318,6 +2318,8 @@ const char utf8_win1250_table[] PROGMEM = {
     0x00, 0xAE, 0xAE,  // 0xAE = REGISTERED SIGN
     0x00, 0xB0, 0xB0,  // 0xB0 = DEGREE SIGN
     0x00, 0xB1, 0xB1,  // 0xB1 = PLUS-MINUS SIGN
+    0x00, 0xB2, 0x32,  // SUPERSCRIPT TWO: ASCII fallback
+    0x00, 0xB3, 0x33,  // SUPERSCRIPT THREE: ASCII fallback
     0x00, 0xB4, 0xB4,  // 0xB4 = ACUTE ACCENT
     0x00, 0xB5, 0xB5,  // 0xB5 = MICRO SIGN
     0x00, 0xB6, 0xB6,  // 0xB6 = PILCROW SIGN

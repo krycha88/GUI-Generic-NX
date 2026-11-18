@@ -201,6 +201,8 @@ enum FunctionNew
   SuplaTouchCs,
   SuplaTouchIrq,
   SuplaCse7761RxDualR3 = 60009,
+  SuplaTouchMosi = 60010,
+  SuplaTouchSck,
   SuplaMax6675Cs = 60100,
   SuplaMax31855Cs = 60164,
   SuplaMax31856Cs = 60228,

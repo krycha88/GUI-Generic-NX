@@ -187,6 +187,10 @@ enum ChannelType : uint8_t
 #ifdef SUPLA_WS2812_STATUS_LED
   CHANNEL_STATUS_LED_WS2812 = 61,
 #endif
+#ifdef SUPLA_TFT_ILI9341
+  CHANNEL_TOUCH_MOSI = 62,
+  CHANNEL_TOUCH_SCK,
+#endif
 };
 
 #ifdef SUPLA_THERMOCOUPLE
@@ -199,7 +203,7 @@ static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
 
 static_assert(CHANNEL_BL0942_RX <= 0x3F, "Channel type bits overlap channel flags");
 #ifdef SUPLA_TFT_ILI9341
-static_assert(CHANNEL_TOUCH_IRQ <= 0x3F, "Touch GPIO type overlaps channel flags");
+static_assert(CHANNEL_TOUCH_SCK <= 0x3F, "Touch GPIO type overlaps channel flags");
 #endif
 static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
 static_assert(CHANNEL_ADE7953_RST <= 0x3F, "ADE7953 GPIO type overlaps channel flags");

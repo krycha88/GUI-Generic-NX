@@ -2167,7 +2167,7 @@
 #endif
 #ifndef S_TOUCH_SWIPE
 #define S_TOUCH_SWIPE "Swipe navigation"
-#define S_TFT_WIRING                  "ILI9341 + XPT2046 (ESP32): the display and touch controller share SCK and MOSI. TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET and optional LED/BL. Touch: shared SCK/MOSI, SPI MISO, separate Touch CS and optional Touch IRQ. Assign signals in GPIO Parameters; Touch CS and TFT CS are different pins."
+#define S_TFT_WIRING                  "TFT + XPT2046: assign signals in GPIO Parameters. Touch uses SPI MISO, a separate Touch CS and optional Touch IRQ. For a shared bus leave Touch MOSI/SCK unassigned. CYD v3: Touch MOSI=32, Touch SCK=25, SPI MISO=39, Touch CS=33, Touch IRQ=36; TFT BL=21, TFT RST unassigned."
 #endif
 #ifndef S_TOUCH_DIAGNOSTICS
 #define S_TOUCH_DIAGNOSTICS "Touch diagnostics"
