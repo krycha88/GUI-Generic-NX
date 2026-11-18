@@ -38,6 +38,10 @@ def main():
     scratch = int(re.search(r'uint8_t scratch\[(\d+)\]', header)[1])
     flush = source.split('bool TftIli9341::flush()', 1)[1].split('void TftIli9341::identifyTouch', 1)[0]
     pixels = int(re.search(r'uint16_t pixels\[(\d+)\]', flush)[1])
+    assert 'list ? (tileBounds(7, 8).height + 7) & ~7' in source
+    assert 'height = list ? regionHeight' in source
+    assert 'bounds.height < height ? bounds.height : height' in flush
+    assert 'bounds.y + scanLine' in flush
     arc = source.split('const int16_t extent = radius + 3;', 1)[1]
     arc_pixels = int(re.search(r'uint16_t pixels\[(\d+)\]', arc)[1])
     for width, height in [(320, 480), (480, 320)]:
@@ -45,6 +49,12 @@ def main():
         max_radius = (width * 3 // 5 - 24) // 2 if width > height else (width - 40) // 2
         assert arc_pixels >= 2 * (max_radius + 3) + 1
         for bar in [0, 24]:
+            view_height = height - bar
+            row_edges = [row * view_height // 8 for row in range(9)]
+            list_height = (row_edges[-1] - row_edges[-2] + 7) & ~7
+            assert width * list_height // 8 <= scratch
+            for top, bottom in zip(row_edges, row_edges[1:]):
+                assert min(bottom - top, list_height) == bottom - top
             for tiles in [1, 2, 4, 8]:
                 scale = 1 if tiles == 8 else 2
                 columns = 2 if tiles == 4 else 1

@@ -631,6 +631,7 @@ void TftIli9341::onInit() {
     auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
     display->init(320, 480, 0, 0, ST7796S_BGR);
     display->setSPISpeed(20000000);
+    display->invertDisplay(true);
     tft = display;
   } else if (oledConfig.type == TFT_ST7789_2_8) {
     auto display = new CydST7789(&SPI, pins[2], pins[3], pins[4]);
@@ -1343,9 +1344,10 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
   if (textWidth(value, valueFont) > maxValueWidth) strlcpy(value, "--", sizeof(value));
   const int16_t valueWidth = textWidth(value, valueFont);
   listValueLeft = width - 4 - valueWidth;
-  drawText((rowHeight - pgm_read_byte(valueFont + 1)) / 2, value, valueFont, listValueLeft, valueWidth);
+  const int16_t textHeight = rowHeight < height ? rowHeight : height;
+  drawText((textHeight - pgm_read_byte(valueFont + 1)) / 2, value, valueFont, listValueLeft, valueWidth);
   const int16_t nameWidth = listValueLeft - 8 - 32;
-  drawText((rowHeight - pgm_read_byte(nameFont + 1)) / 2, name, nameFont, 32,
+  drawText((textHeight - pgm_read_byte(nameFont + 1)) / 2, name, nameFont, 32,
             measuredName < nameWidth ? measuredName : nameWidth);
 
   const uint32_t iconKey = (uint32_t(screen->kind) << 16) | iconColor |
@@ -2431,7 +2433,7 @@ void TftIli9341::drawRow() {
   const bool panel = panelState != PanelState::Browse && panelState != PanelState::Screens;
   const bool style = custom && !configMode && !panel;
   const bool list = tiles == 8 && !configMode && !panel && count;
-  const uint16_t regionHeight = list ? (viewHeight() / 8) & ~7 :
+  const uint16_t regionHeight = list ? (tileBounds(7, 8).height + 7) & ~7 :
       (viewHeight() / ((gridLayout && tilesPerPage == 1 ? 1 : 2) * pixelScale)) & ~7;
   const uint16_t maxHeight = (scratchSize * 8 / width) & ~7;
   const uint16_t expectedHeight = (style || gridLayout) && regionHeight > maxHeight ? maxHeight : regionHeight;
@@ -2456,7 +2458,7 @@ void TftIli9341::drawRow() {
     const uint8_t columns = gridLayout && tilesPerPage == 4 ? 2 : 1;
     const uint8_t rows = list ? 8 : gridLayout && tilesPerPage == 1 ? 1 : 2;
     width = tft->width() / (columns * pixelScale);
-    height = (viewHeight() / (rows * pixelScale)) & ~7;
+    height = list ? regionHeight : (viewHeight() / (rows * pixelScale)) & ~7;
     if (gridLayout && height > ((scratchSize * 8 / width) & ~7))
       height = (scratchSize * 8 / width) & ~7;
     for (uint8_t i = 0; i < 8; ++i) {
@@ -2607,17 +2609,19 @@ bool TftIli9341::flush() {
     const uint16_t background = rowModes[pendingRow] == kOfflineMode ? kOfflineTile :
                                 pendingRow & 1 ? kBackground : kCustomTile;
     const uint16_t nameColor = rowModes[pendingRow] == kOfflineMode ? kBorder : kCustomLabel;
-    const uint16_t end = scanLine + 4 < height ? scanLine + 4 : height;
+    const auto bounds = tileBounds(pendingRow, 8);
+    const uint16_t listHeight = bounds.height < height ? bounds.height : height;
+    const uint16_t end = scanLine + 4 < listHeight ? scanLine + 4 : listHeight;
     for (; scanLine < end; ++scanLine) {
       for (uint16_t x = 28; x < width - 4; ++x) {
         const bool on = scratch[x + (scanLine / 8) * width] & (1U << (scanLine & 7));
         pixels[x - 28] = on ? (x >= listValueLeft ? listValueColor : nameColor) : background;
       }
-      tft->setAddrWindow(28, clockBarHeight + pendingRow * viewHeight() / 8 + scanLine, width - 32, 1);
+      tft->setAddrWindow(28, bounds.y + scanLine, width - 32, 1);
       tft->writePixels(pixels, width - 32);
     }
     tft->endWrite();
-    pending = scanLine < height;
+    pending = scanLine < listHeight;
     return true;
   }
   const bool touchConfirm = panelState == PanelState::ConfirmOff && touchReady && touchEnabled();
