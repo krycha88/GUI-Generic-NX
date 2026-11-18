@@ -382,7 +382,8 @@ controllers. GPIO Parameters, screen layouts, thermostat, brightness and touch
 settings are shared; ST7796 uses the full 320×480 area (480×320 in landscape).
 Touch support remains XPT2046 over SPI; capacitive I2C touch controllers and
 parallel display modules are not supported by this option. The SPI driver uses
-BGR color order and 20 MHz; module-specific colors, orientation and touch
+BGR color order. The display runs at 10 MHz when touch uses the same SPI bus
+and at 20 MHz otherwise. Module-specific colors, orientation and touch
 calibration must be checked on the hardware.
 The drawing scratch buffer grows from 1200 to 4800 bytes on ESP32, while
 ILI9341 keeps its existing drawing limit. The scanline buffer grows from 640
