@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.18.3
+
+<!-- codex-changelog: d91e0fcb034164ef3fcc96e3f4e003f053dd8653..b6460aa8ff1be2320b56247dfe870191c8dfc128 -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na 4-calowym wyświetlaczu ST7796 (`SUPLA_TFT_ILI9341`) odczyt dotyku odbywa się po przesłaniu całego wiersza. Zmiana ma ograniczyć artefakty obrazu przy włączonym dotyku.
+
 ## NX26.11.18.2
 
 <!-- codex-changelog: 40b03293cf85e957e70468a71b5991b4eb36a8ef..d91e0fcb034164ef3fcc96e3f4e003f053dd8653 -->
