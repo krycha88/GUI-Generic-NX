@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.18.5
+
+<!-- codex-changelog: 808933ec0228784d4555fa8863ae1e317a0c673f..a00cf69ae3f720a8d83f39b2a6d223be599ee5ba -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na 4-calowym ST7796 (`SUPLA_TFT_ILI9341`) firmware kończy zapis pikseli przed odczytem XPT2046 na wspólnej magistrali SPI. Zmiana ma ograniczyć kreski we wszystkich widokach, w tym na liście ośmiu pozycji i na ekranie termostatu.
+
 ## NX26.11.18.4
 
 <!-- codex-changelog: b6460aa8ff1be2320b56247dfe870191c8dfc128..808933ec0228784d4555fa8863ae1e317a0c673f -->
