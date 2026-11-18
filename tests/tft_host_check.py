@@ -42,6 +42,13 @@ def main():
     assert 'height = list ? regionHeight' in source
     assert 'bounds.height < height ? bounds.height : height' in flush
     assert 'bounds.y + scanLine' in flush
+    assert 'pending = scanLine < listHeight;' in flush
+    iterate = source.split('void TftIli9341::iterateAlways()', 1)[1]
+    assert re.search(
+        r'if \(!pending \|\| oledConfig\.type != TFT_ST7796_4_0\)\s+'
+        r'pollTouch\(\);\s+const bool flushing = flush\(\);',
+        iterate,
+    )
     arc = source.split('const int16_t extent = radius + 3;', 1)[1]
     arc_pixels = int(re.search(r'uint16_t pixels\[(\d+)\]', arc)[1])
     for width, height in [(320, 480), (480, 320)]:

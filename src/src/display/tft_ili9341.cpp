@@ -3059,7 +3059,8 @@ void TftIli9341::pollTouch() {
 void TftIli9341::iterateAlways() {
   if (!tft)
     return;
-  pollTouch();
+  if (!pending || oledConfig.type != TFT_ST7796_4_0)
+    pollTouch();
   const bool flushing = flush();
   if (flushing) return;
   const uint8_t barHeight = configuredClock() == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
