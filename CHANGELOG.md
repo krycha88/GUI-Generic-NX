@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.18.2
+
+<!-- codex-changelog: 40b03293cf85e957e70468a71b5991b4eb36a8ef..d91e0fcb034164ef3fcc96e3f4e003f053dd8653 -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono czytelność nazw i wartości w układzie ośmiu pozycji na TFT (`SUPLA_TFT_ILI9341`). Na 4-calowym ST7796 obszar rysowania obejmuje pełny wiersz, dzięki czemu dolne fragmenty liter, np. `p` i `y`, mieszczą się na ekranie.
+- Zmieniono ustawienie inwersji kolorów dla 4-calowego ST7796, aby przywrócić ciemne tło na panelach wyświetlających odwrócone kolory.
+
 ## NX26.11.18.1
 
 <!-- codex-changelog: d2954101315e2d832bab8f5738f7a3dca9bb1025..40b03293cf85e957e70468a71b5991b4eb36a8ef -->
