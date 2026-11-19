@@ -134,6 +134,23 @@ in configuration backup and restore. Empty values remove the key. Maximum
 additional serialized storage is 22 bytes per sensor (44 bytes and two keys with both configured); no sensor arrays grow.
 A blob offers no saving for this single scalar value.
 
+## DS1307 real-time clock
+
+Enable `SUPLA_DS1307` in the builder's **RTC clocks** section. Assign **I2C SDA**
+and **I2C SCL** for I2C 1 in **GPIO Parameters** and restart. DS1307 uses address
+`0x68` and requires a 100 kHz bus. Power the DS1307 from 5 V and make sure the
+ESP-side SDA and SCL are pulled up to 3.3 V. Use a level shifter if the module
+pulls either line up to 5 V.
+
+The battery-backed clock supplies the device time at startup. SUPLA time
+synchronization updates the RTC and starts a stopped oscillator. With the RTC
+absent or its time invalid, the device waits for time synchronization as usual.
+Open **Hardware → I2C Diagnostics** to see whether the RTC supplied the startup
+time, is waiting for time, or received an update from SUPLA.
+Reserve `0x68` for the DS1307 on I2C 1. The chip has no model ID register.
+The RTC uses the device clock, with zero new channels, configuration keys or
+serialized bytes.
+
 ## Home page channel readings
 
 The home page always displays the table of configured SuplaDevice channels.

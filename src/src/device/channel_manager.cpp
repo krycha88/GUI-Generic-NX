@@ -20,6 +20,9 @@
 #include "../sensor/calculated_sensors.h"
 #endif
 #include "channel_manager_config.h"
+#ifdef SUPLA_DS1307
+#include "ds1307_clock.h"
+#endif
 #ifdef SUPLA_WS2812_STATUS_LED
 #include "ws2812_status_led.h"
 #endif
@@ -1247,6 +1250,10 @@ void ChannelManager::initHlw8012() {
 void ChannelManager::initI2C() {
 #ifndef SUPLA_IO_EXPANDER
   if (sdaPin >= 0 && sclPin >= 0) Wire.begin(sdaPin, sclPin);
+#endif
+#ifdef SUPLA_DS1307
+  if (sdaPin >= 0 && sclPin >= 0 && !SuplaDevice.getClock())
+    new Ds1307Clock;
 #endif
 
 #ifdef SUPLA_I2C_SENSOR_UI

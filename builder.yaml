@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.30"
+version: "26.11.19"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -330,6 +330,14 @@ I2C:
     en:
       name: OLED SSD1306, SH1106 display
       desc: Device settings->I2C. It enables the operation of an OLED SSD1306, SH1106 display.
+RTC:
+  SUPLA_DS1307:
+    name: DS1307 — zegar RTC
+    desc: 'Zegar czasu rzeczywistego pod adresem 0x68 na magistrali I2C 1 (100 kHz). Przypisz I2C SDA i I2C SCL w GPIO Parameters. Czas z baterii jest odczytywany przy starcie, a synchronizacja SUPLA aktualizuje zegar. Stan sprawdzisz w I2C Diagnostics.'
+    defOn: false
+    en:
+      name: DS1307 — RTC clock
+      desc: 'Real-time clock at address 0x68 on I2C bus 1 (100 kHz). Assign I2C SDA and I2C SCL in GPIO Parameters. The battery-backed time is read at startup and updated by SUPLA time sync. Check its status in I2C Diagnostics.'
 ENERGY_METER:
   SUPLA_HLW8012:
     name: Licznik energii HLW8012 / BL0937
@@ -511,6 +519,9 @@ SECTIONS:
   I2C:
     pl: I2C
     en: I2C
+  RTC:
+    pl: Zegary RTC
+    en: RTC clocks
   ANALOG:
     pl: Pomiar analogowy
     en: Analog measurement

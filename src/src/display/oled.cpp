@@ -914,9 +914,6 @@ void SuplaOled::onInit() {
 
   SUPLA_LOG_INFO("OLED: %s", (oledType == OLED_SH1106_1_3) ? "SH1106 1.3\"" : "SSD1306");
 
-  // Dodanie zegara
-  SuplaDevice.addClock(new Supla::Clock);
-
   // Overlays
   overlays[0] = {msOverlay};
 

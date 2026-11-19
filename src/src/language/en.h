@@ -1475,6 +1475,14 @@
 #ifndef S_SCAN_I2C
 #define S_SCAN_I2C "Scan I2C"
 #endif
+#ifndef S_DS1307_NOT_STARTED
+#define S_DS1307_NOT_STARTED "DS1307 (I2C 1, 0x68): not started. Check the SDA and SCL assignments."
+#define S_DS1307_READ_FAILED "DS1307 (I2C 1, 0x68): no valid response at startup."
+#define S_DS1307_WAITING "DS1307 (I2C 1, 0x68): detected, waiting for SUPLA to set the time."
+#define S_DS1307_TIME_LOADED "DS1307 (I2C 1, 0x68): device time loaded from the RTC at startup."
+#define S_DS1307_SYNCED "DS1307 (I2C 1, 0x68): SUPLA time written to the RTC."
+#define S_DS1307_WRITE_FAILED "DS1307 (I2C 1, 0x68): could not write the time to the RTC."
+#endif
 #ifndef S_I2C_SCAN_FAILED
 #define S_I2C_SCAN_FAILED "I2C scan failed."
 #endif
