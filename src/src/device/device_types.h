@@ -192,76 +192,16 @@ enum ChannelType : uint8_t
   CHANNEL_TOUCH_SCK,
 #endif
 #ifdef SUPLA_WTS01
-  CHANNEL_WTS01_RX = 0xFE,
-  CHANNEL_WTS01_POWER,
+  CHANNEL_WTS01_RX = 254,
+  CHANNEL_WTS01_POWER = 255,
 #endif
 };
 
-#ifdef SUPLA_THERMOCOUPLE
-static_assert(CHANNEL_MAX31856_CS <= 0x3F, "Thermocouple GPIO type overlaps channel flags");
-#endif
-
-#ifdef SUPLA_ADC
-static_assert(CHANNEL_ADC <= 0x3F, "Channel type bits overlap channel flags");
-#endif
-
-static_assert(CHANNEL_BL0942_RX <= 0x3F, "Channel type bits overlap channel flags");
-#ifdef SUPLA_TFT_ILI9341
-static_assert(CHANNEL_TOUCH_SCK <= 0x3F, "Touch GPIO type overlaps channel flags");
-#endif
-static_assert(CHANNEL_BL0939_RX <= 0x3F, "Channel type bits overlap channel flags");
-static_assert(CHANNEL_ADE7953_RST <= 0x3F, "ADE7953 GPIO type overlaps channel flags");
-#ifdef SUPLA_TFT_ILI9341
-static_assert(CHANNEL_TFT_BL <= 0x3F, "TFT GPIO type overlaps channel flags");
-#endif
-#ifdef SUPLA_ULTRASONIC
-static_assert(CHANNEL_ULTRASONIC_ECHO <= 0x3F, "Channel type bits overlap channel flags");
-#endif
-
-constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
-constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;
-constexpr uint8_t CHANNEL_FLAG_NO_PULLUP = 0x80;
-constexpr uint8_t CHANNEL_STARTUP_MASK = 0xC0;  // In buttonType, not in type.
-// 0xE0..0xFF are standalone GPIO roles. Legacy roles with both flags end at 0xDC.
-constexpr uint8_t CHANNEL_EXTENDED_TYPE_MIN = 0xE0;
-
-constexpr ChannelType makeChannelType(ChannelType type, uint8_t flags = 0) {
-  return static_cast<ChannelType>(static_cast<uint8_t>(type) | flags);
-}
-
-constexpr ChannelType channelInverted(ChannelType type) {
-  return makeChannelType(type, CHANNEL_FLAG_INVERTED);
-}
-
-constexpr ChannelType channelWithoutPullup(ChannelType type) {
-  return makeChannelType(type, CHANNEL_FLAG_NO_PULLUP);
-}
-
-constexpr ChannelType channelBase(ChannelType type) {
-  return type >= CHANNEL_EXTENDED_TYPE_MIN
-      ? type : static_cast<ChannelType>(type & CHANNEL_TYPE_MASK);
-}
-
-constexpr bool channelIsInverted(ChannelType type) {
-  return type < CHANNEL_EXTENDED_TYPE_MIN && (type & CHANNEL_FLAG_INVERTED) != 0;
-}
-
-constexpr bool channelUsesPullup(ChannelType type) {
-  return type >= CHANNEL_EXTENDED_TYPE_MIN || (type & CHANNEL_FLAG_NO_PULLUP) == 0;
-}
-
-constexpr ChannelType CHANNEL_RELAY_INVERTED = channelInverted(CHANNEL_RELAY);
-constexpr ChannelType CHANNEL_BUTTON_INVERTED = channelInverted(CHANNEL_BUTTON);
-constexpr ChannelType CHANNEL_BUTTON_NOPULLUP = channelWithoutPullup(CHANNEL_BUTTON);
-constexpr ChannelType CHANNEL_BUTTON_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BUTTON));
-constexpr ChannelType CHANNEL_LED_INVERTED = channelInverted(CHANNEL_LED);
-constexpr ChannelType CHANNEL_STATUS_LED_INVERTED = channelInverted(CHANNEL_STATUS_LED);
-constexpr ChannelType CHANNEL_HVAC_INVERTED = channelInverted(CHANNEL_HVAC);
-constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED = channelInverted(CHANNEL_BINARY_SENSOR);
-constexpr ChannelType CHANNEL_BINARY_SENSOR_NOPULLUP = channelWithoutPullup(CHANNEL_BINARY_SENSOR);
-constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BINARY_SENSOR));
-static_assert(CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP < CHANNEL_EXTENDED_TYPE_MIN &&
-              channelBase(static_cast<ChannelType>(0xFF)) == 0xFF, "GPIO role ranges overlap");
+enum ChannelFlag : uint8_t {
+  CHANNEL_FLAG_INVERTED = 1,
+  CHANNEL_FLAG_NO_PULLUP = 2,
+};
+constexpr uint8_t CHANNEL_STARTUP_MASK = 0xC0;  // In buttonType.
 
 enum SuplaBase : uint8_t
 {
@@ -305,6 +245,10 @@ struct __attribute__((packed)) ChannelConfig {
   uint8_t group;
   uint8_t buttonType;  // Button settings, or startup mode for output channels.
   uint8_t suplaChannelNumber;
+  uint8_t flags;
+
+  bool isInverted() const { return flags & CHANNEL_FLAG_INVERTED; }
+  bool usesPullup() const { return !(flags & CHANNEL_FLAG_NO_PULLUP); }
 };
 
 struct __attribute__((packed)) I2CSensorConfig {

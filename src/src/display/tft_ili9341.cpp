@@ -365,9 +365,9 @@ bool readTftPins(int8_t (&pins)[6]) {
   for (uint8_t i = 0; i < 6; i++) {
     pins[i] = -1;
     for (uint8_t j = 0; j < config.channelCount; j++) {
-      if (channelBase(config.channels[j].type) != pinTypes[i])
+      if (config.channels[j].type != pinTypes[i])
         continue;
-      if (pins[i] != -1 || config.channels[j].type != pinTypes[i] || config.channels[j].gpio < 0)
+      if (pins[i] != -1 || config.channels[j].flags != 0 || config.channels[j].gpio < 0)
         return false;
       pins[i] = config.channels[j].gpio;
     }
@@ -396,8 +396,8 @@ bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso, int8_t& mosi, int8_t& 
   for (uint8_t role = 0; role < 5; ++role) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       const auto& channel = config.channels[i];
-      if (channelBase(channel.type) != types[role]) continue;
-      if (*values[role] >= 0 || channel.type != types[role] || channel.gpio < 0 ||
+      if (channel.type != types[role]) continue;
+      if (*values[role] >= 0 || channel.flags != 0 || channel.gpio < 0 ||
           !TftIli9341::validGpio(types[role], channel.gpio)) return false;
       for (uint8_t j = 0; j < config.channelCount; ++j)
         if (j != i && config.channels[j].type != CHANNEL_NONE && config.channels[j].gpio == channel.gpio)
@@ -410,21 +410,19 @@ bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso, int8_t& mosi, int8_t& 
 }
 
 bool TftIli9341::gpioRoleAvailable(ChannelType type, int pin) {
-  type = channelBase(type);
   const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
   const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ ||
                          type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK;
   if (!tftRole && !touchRole)
     return true;
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    if (config.channels[i].gpio != pin && channelBase(config.channels[i].type) == type)
+    if (config.channels[i].gpio != pin && config.channels[i].type == type)
       return false;
   }
   return true;
 }
 
 bool TftIli9341::validGpio(ChannelType type, int pin) {
-  type = channelBase(type);
   const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
   const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ ||
                          type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK;
@@ -3816,8 +3814,7 @@ void TftIli9341::bindButtons() {
   bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto& channel = config.channels[i];
-    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED && channel.type != CHANNEL_BUTTON_NOPULLUP &&
-        channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
+    if (channel.type != CHANNEL_BUTTON)
       continue;
 
     auto function = getButtonFunction(channel.gpio);

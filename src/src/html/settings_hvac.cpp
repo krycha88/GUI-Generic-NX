@@ -164,15 +164,13 @@ bool SettingsHvacParameters::handleResponse(const char* key, const char* value) 
 #ifdef SUPLA_GPIO_PARAMETERS
   for (uint8_t i = 0; i < ::config.channelCount; ++i) {
     auto &channel = ::config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != CHANNEL_HVAC ||
+    if (channel.gpio < 0 || channel.type != CHANNEL_HVAC ||
         channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
     char name[20];
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
     if (strcmp(key, name) != 0) continue;
-    uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
-    if (atoi(value) != 0) flags |= CHANNEL_FLAG_INVERTED;
-    else flags &= ~CHANNEL_FLAG_INVERTED;
-    channel.type = makeChannelType(CHANNEL_HVAC, flags);
+    if (atoi(value) != 0) channel.flags |= CHANNEL_FLAG_INVERTED;
+    else channel.flags &= ~CHANNEL_FLAG_INVERTED;
     saveChannels();
     return true;
   }
@@ -310,7 +308,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
 #ifdef SUPLA_GPIO_PARAMETERS
   for (uint8_t i = 0; i < ::config.channelCount; ++i) {
     const auto &channel = ::config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != CHANNEL_HVAC ||
+    if (channel.gpio < 0 || channel.type != CHANNEL_HVAC ||
         channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
     auto box = sender->tag("div");
     box.attr("class", "box").close();
@@ -323,8 +321,8 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
     labeledFieldP(sender, name, PSTR(S_ACTIVE_STATE), [&]() {
       sender->selectInput(name, name, [&]() {
-        selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(channel.type));
-        selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(channel.type));
+        selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channel.isInverted());
+        selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channel.isInverted());
       });
     }, "form-field");
     box.end();

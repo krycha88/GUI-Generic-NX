@@ -374,7 +374,7 @@ bool validate() {
 #if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
   uint8_t totalHvacs = hvacCount();
   for (uint8_t i = 0; i < config.channelCount; ++i)
-    if (channelBase(config.channels[i].type) == CHANNEL_HVAC) ++totalHvacs;
+    if (config.channels[i].type == CHANNEL_HVAC) ++totalHvacs;
   if (totalHvacs > MAX_HVAC_CHANNELS) return false;
 #endif
   for (uint8_t i = 0; i < deviceCount; ++i) {

@@ -26,7 +26,6 @@ namespace Html {
 
 #ifdef SUPLA_GPIO_PARAMETERS
 static bool isElectricalGpio(::ChannelType type) {
-  type = channelBase(type);
 #ifdef SUPLA_ROLLERSHUTTER
   if (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
     return true;
@@ -39,7 +38,7 @@ static bool isElectricalGpio(::ChannelType type) {
 #endif
 
 static const char *electricalTypeName(::ChannelType type) {
-  switch (channelBase(type)) {
+  switch (type) {
     case CHANNEL_RELAY: return PSTR(S_FN_RELAY);
     case CHANNEL_LED: return PSTR("LED");
     case CHANNEL_STATUS_LED: return PSTR(S_FN_STATUS_LED);
@@ -64,7 +63,7 @@ void IoParameter::send(Supla::WebSender *sender) {
 static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
-    if (config.channels[i].gpio >= 0 && channelBase(config.channels[i].type) == expectedType) {
+    if (config.channels[i].gpio >= 0 && config.channels[i].type == expectedType) {
       hasType = true;
       break;
     }
@@ -82,7 +81,7 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 
   for (uint8_t group = 0; group <= MAX_CONTROL_GROUPS; ++group) for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != expectedType || channel.group != group)
+    if (channel.gpio < 0 || channel.type != expectedType || channel.group != group)
       continue;
 
     auto settings = sender->tag("div");
@@ -102,8 +101,8 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
         name, PSTR(S_ACTIVE_STATE),
         [&]() {
           sender->selectInput(name, name, [&]() {
-            selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(channel.type));
-            selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(channel.type));
+            selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channel.isInverted());
+            selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channel.isInverted());
           });
         },
         "form-field");
@@ -117,8 +116,8 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
           name, PSTR(S_INTERNAL_PULLUP),
           [&]() {
             sender->selectInput(name, name, [&]() {
-              selectOptionP(sender, 1, PSTR(S_ENABLED), channelUsesPullup(channel.type));
-              selectOptionP(sender, 0, PSTR(S_DISABLED), !channelUsesPullup(channel.type));
+              selectOptionP(sender, 1, PSTR(S_ENABLED), channel.usesPullup());
+              selectOptionP(sender, 0, PSTR(S_DISABLED), !channel.usesPullup());
             });
           },
           "form-field");
@@ -212,16 +211,14 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
   const int gpio = atoi(key + (isLevel ? 9 : 10));
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &channel = config.channels[i];
-    const ::ChannelType type = channelBase(channel.type);
+    const ::ChannelType type = channel.type;
     if (channel.gpio != gpio || !isElectricalGpio(channel.type) || (isPullup && type != CHANNEL_BINARY_SENSOR))
       continue;
 
-    uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
     if ((isLevel && atoi(value) != 0) || (isPullup && atoi(value) == 0))
-      flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
+      channel.flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
     else
-      flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
-    channel.type = makeChannelType(type, flags);
+      channel.flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
     saveChannels();
     return true;
   }

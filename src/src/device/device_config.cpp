@@ -163,21 +163,15 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_RELAY
     {gpioFunctionsText1, CHANNEL_RELAY, BASE_RELAY, true, false},
-    {gpioFunctionsText1, CHANNEL_RELAY_INVERTED, BASE_RELAY, true, false},
 #endif
 
 #ifdef SUPLA_BUTTON
     {gpioFunctionsText3, CHANNEL_BUTTON, BASE_BUTTON, true, false},
-    {gpioFunctionsText3, CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
-    {gpioFunctionsText3, CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
-    {gpioFunctionsText3, CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
     {gpioFunctionsText36, CHANNEL_BUTTON_RESISTOR_LADDER, BASE_BUTTON, true, false},
 #endif
 
     {gpioFunctionsText7, CHANNEL_LED, BASE_NONE, true, false},
-    {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_NONE, true, false},
     {gpioFunctionsText39, CHANNEL_STATUS_LED, BASE_NONE, false, false},
-    {gpioFunctionsText39, CHANNEL_STATUS_LED_INVERTED, BASE_NONE, false, false},
 #ifdef SUPLA_WS2812_STATUS_LED
     {gpioStatusLedWs2812, CHANNEL_STATUS_LED_WS2812, BASE_NONE, false, false},
 #endif
@@ -192,7 +186,6 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_HVAC
   {gpioFunctionsText11, CHANNEL_HVAC, BASE_THERMOSTAT, true, false},
-  {gpioFunctionsText11, CHANNEL_HVAC_INVERTED, BASE_THERMOSTAT, true, false},
 #endif
 
 #ifdef SUPLA_PZEM
@@ -267,9 +260,6 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_LIMIT_SWITCH
     {gpioFunctionsText32, CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
 #endif
 };
 
@@ -285,17 +275,17 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 
 uint8_t getReservedChannelSpan(ChannelType type) {
 #ifdef SUPLA_BL0939
-  if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
+  if (type == CHANNEL_BL0939_RX) return 2;
 #endif
 #ifdef SUPLA_ADE7953
-  if (channelBase(type) == CHANNEL_ADE7953_IRQ) return 2;
+  if (type == CHANNEL_ADE7953_IRQ) return 2;
 #endif
 #ifdef SUPLA_CSE7761
-  if (channelBase(type) == CHANNEL_CSE7761_RX ||
-      channelBase(type) == CHANNEL_CSE7761_RX_DUAL_R3) return 2;
+  if (type == CHANNEL_CSE7761_RX ||
+      type == CHANNEL_CSE7761_RX_DUAL_R3) return 2;
 #endif
 #ifdef SUPLA_DS18B20
-  return channelBase(type) == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
+  return type == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
 #else
   (void)type;
   return 1;
@@ -315,8 +305,8 @@ static bool isLocalSuplaChannelConfiguredImpl(uint8_t channelNumber,
     const auto &channel = config.channels[i];
     if (&channel == excluded) continue;
 #ifdef SUPLA_ROLLERSHUTTER
-    if (excluded && getFunctionByType(channelBase(excluded->type)).base == BASE_ROLLER_SHUTTER &&
-        getFunctionByType(channelBase(channel.type)).base == BASE_ROLLER_SHUTTER &&
+    if (excluded && getFunctionByType(excluded->type).base == BASE_ROLLER_SHUTTER &&
+        getFunctionByType(channel.type).base == BASE_ROLLER_SHUTTER &&
         channel.group == excluded->group && channel.suplaChannelNumber == excluded->suplaChannelNumber)
       continue;
 #endif
@@ -540,7 +530,7 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   if (base == BASE_ROLLER_SHUTTER) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       const auto &c = config.channels[i];
-      const auto type = channelBase(c.type);
+      const auto type = c.type;
       if (c.group == group && c.suplaChannelNumber != 0xFF &&
           (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)) {
         return c.suplaChannelNumber;
@@ -567,7 +557,7 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     auto &c = config.channels[i];
 
-    auto f = getFunctionByType(base == BASE_ROLLER_SHUTTER ? channelBase(c.type) : c.type);
+    auto f = getFunctionByType(c.type);
     if (!f.name)
       continue;
 

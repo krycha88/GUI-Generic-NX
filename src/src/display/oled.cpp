@@ -1212,8 +1212,7 @@ void SuplaOled::bindButtons() {
   bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto& channel = config.channels[i];
-    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED && channel.type != CHANNEL_BUTTON_NOPULLUP &&
-        channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
+    if (channel.type != CHANNEL_BUTTON)
       continue;
 
     auto function = getButtonFunction(channel.gpio);

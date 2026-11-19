@@ -42,10 +42,10 @@ const ChannelConfig *getGpioConfig(int8_t &echoPin) {
   echoPin = -1;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channelBase(channel.type) == CHANNEL_ULTRASONIC_TRIG) {
+    if (channel.type == CHANNEL_ULTRASONIC_TRIG) {
       trigger = &channel;
       ++triggers;
-    } else if (channelBase(channel.type) == CHANNEL_ULTRASONIC_ECHO) {
+    } else if (channel.type == CHANNEL_ULTRASONIC_ECHO) {
       echoPin = channel.gpio;
       ++echoes;
     }
@@ -75,8 +75,8 @@ bool pinsAvailable(int8_t trigPin, int8_t echoPin) {
   if (trigPin == echoPin || !validPin(trigPin, true) || !validPin(echoPin, false)) return false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if ((channelBase(channel.type) == CHANNEL_ULTRASONIC_TRIG && channel.gpio == trigPin) ||
-        (channelBase(channel.type) == CHANNEL_ULTRASONIC_ECHO && channel.gpio == echoPin)) continue;
+    if ((channel.type == CHANNEL_ULTRASONIC_TRIG && channel.gpio == trigPin) ||
+        (channel.type == CHANNEL_ULTRASONIC_ECHO && channel.gpio == echoPin)) continue;
     if (channel.type != CHANNEL_NONE &&
         (channel.gpio == trigPin || channel.gpio == echoPin)) return false;
   }

@@ -2112,7 +2112,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           if (relay)
             for (uint8_t i = 0; i < config.channelCount; ++i)
               if (config.channels[i].suplaChannelNumber == target &&
-                  channelBase(config.channels[i].type) == CHANNEL_RELAY) {
+                  config.channels[i].type == CHANNEL_RELAY) {
                 gpio = config.channels[i].gpio;
                 break;
               }
