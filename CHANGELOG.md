@@ -42,6 +42,292 @@
 
 - SupLAN: lokalny przekaźnik powiązany ze zdalnym co 3 s porównuje z nim stan i ponawia komendę przy różnicy. Komenda wysłana, gdy drugie urządzenie się restartowało, nie gubi się już do następnej zmiany. Zdalny przekaźnik przełączony inną drogą wraca do stanu lokalnego.
 - TFT ILI9341: większe nazwy i lepsze dopasowanie kafelków w układzie 2x2. Przyciski termostatu zmieniają nastawę co 0,1 °C, a tryb jest opisany jako „Auto” albo „Ręczny”.
+## NX26.11.19.3
+
+<!-- codex-changelog: 26b65c4134623b0468724cd3060e83f5d9c8c37c..ccccda61b55e1e76f7c9dd5beed3999a5327f214 -->
+<!-- Zakres obejmuje aktualizację wersji definicji Buildera. Lokalnie uwzględniono BUILD_VERSION NX26.11.19.3 i deklaracje opcjonalnych flag w platformio.ini. Zmiany flag pominięto jako techniczne. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono odświeżanie listy opcji firmware w Builderze.
+
+## NX26.11.19.2
+
+<!-- codex-changelog: 6eb4c7963d4a2d46a57eb6e8839c17e02a7bad22..26b65c4134623b0468724cd3060e83f5d9c8c37c -->
+<!-- Lokalnie zaktualizowano BUILD_VERSION i ten wpis. -->
+
+### Nowe funkcje
+
+- Sonoff THR316D pokazuje na wbudowanym ekranie temperaturę z sondy WTS01.
+- Sonoff POWR316D pokazuje na wbudowanym ekranie zużycie energii (kWh) i bieżącą moc (W).
+
+### Poprawki
+
+- Poprawiono odtwarzanie stanu licznika energii CSE7766 po ponownym uruchomieniu urządzenia.
+
+## NX26.11.19.1
+
+<!-- codex-changelog: a00cf69ae3f720a8d83f39b2a6d223be599ee5ba..6eb4c7963d4a2d46a57eb6e8839c17e02a7bad22 -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano zegar RTC DS1307 (`SUPLA_DS1307`) pod adresem `0x68` na magistrali I2C 1. Czas zapisany w zegarze jest odczytywany przy starcie i dostępny m.in. na OLED i TFT przed połączeniem z serwerem. Synchronizacja z SUPLA aktualizuje RTC.
+- W **I2C Diagnostics** można sprawdzić, czy odczytano czas z DS1307 przy starcie, czy zegar czeka na synchronizację oraz czy zapis czasu się powiódł. Diagnostyka pokazuje również błędy odczytu i zapisu.
+
+## NX26.11.18.5
+
+<!-- codex-changelog: 808933ec0228784d4555fa8863ae1e317a0c673f..a00cf69ae3f720a8d83f39b2a6d223be599ee5ba -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na 4-calowym ST7796 (`SUPLA_TFT_ILI9341`) firmware kończy zapis pikseli przed odczytem XPT2046 na wspólnej magistrali SPI. Zmiana ma ograniczyć kreski we wszystkich widokach, w tym na liście ośmiu pozycji i na ekranie termostatu.
+
+## NX26.11.18.4
+
+<!-- codex-changelog: b6460aa8ff1be2320b56247dfe870191c8dfc128..808933ec0228784d4555fa8863ae1e317a0c673f -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na 4-calowym ST7796 (`SUPLA_TFT_ILI9341`) obniżono prędkość SPI ekranu z 20 do 10 MHz, gdy ekran i aktywny dotyk XPT2046 korzystają ze wspólnej magistrali. Zmiana ma ograniczyć paski pod tekstem przy włączonym dotyku.
+
+## NX26.11.18.3
+
+<!-- codex-changelog: d91e0fcb034164ef3fcc96e3f4e003f053dd8653..b6460aa8ff1be2320b56247dfe870191c8dfc128 -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na 4-calowym wyświetlaczu ST7796 (`SUPLA_TFT_ILI9341`) odczyt dotyku odbywa się po przesłaniu całego wiersza. Zmiana ma ograniczyć artefakty obrazu przy włączonym dotyku.
+
+## NX26.11.18.2
+
+<!-- codex-changelog: 40b03293cf85e957e70468a71b5991b4eb36a8ef..d91e0fcb034164ef3fcc96e3f4e003f053dd8653 -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono czytelność nazw i wartości w układzie ośmiu pozycji na TFT (`SUPLA_TFT_ILI9341`). Na 4-calowym ST7796 obszar rysowania obejmuje pełny wiersz, dzięki czemu dolne fragmenty liter, np. `p` i `y`, mieszczą się na ekranie.
+- Zmieniono ustawienie inwersji kolorów dla 4-calowego ST7796, aby przywrócić ciemne tło na panelach wyświetlających odwrócone kolory.
+
+## NX26.11.18.1
+
+<!-- codex-changelog: d2954101315e2d832bab8f5738f7a3dca9bb1025..40b03293cf85e957e70468a71b5991b4eb36a8ef -->
+<!-- Opis oparto na różnicach w kodzie. Zakres obejmuje również lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania i opisy buildera. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę wbudowanego dotyku XPT2046 w CYD v3 z wyświetlaczem ST7789 (`SUPLA_TFT_ILI9341`). Osobna magistrala dotyku korzysta z pary GPIO Touch MOSI i Touch SCK na klasycznym ESP32. Import i eksport szablonów zachowują oba przypisania. Ta magistrala jest niedostępna w kompilacjach z `SUPLA_LAN_W5500`.
+
+### Poprawki
+
+- Po wybraniu kontrolera ST7789 w ustawieniach wyświetlacza pojawia się sekcja konfiguracji TFT.
+- W tekstach wyświetlacza znaki ² i ³ są zastępowane cyframi `2` i `3`.
+
+## NX26.11.17.3
+
+<!-- codex-changelog: fe40b91007f9bd2692ae2750fe661bbcc55ea520..d2954101315e2d832bab8f5738f7a3dca9bb1025 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.17.3. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicy kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono inicjalizację wyświetlaczy TFT bez przypisanego GPIO RESET (`SUPLA_TFT_ILI9341`), w tym CYD v3. Nieprzypisany RESET nie blokuje już uruchomienia ekranu i sterowania podświetleniem. Przypisane piny nadal podlegają walidacji.
+
+## NX26.11.17.2
+
+<!-- codex-changelog: 896440d01184ea8011e6ced5d75115affac23fb6..fe40b91007f9bd2692ae2750fe661bbcc55ea520 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.17.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz opisy buildera. Opis oparto na różnicach kodu projektu; w tym zadaniu bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę 16-pinowego ekspandera PCA9535 i zgodnych modułów przekaźnikowych XL9535 (`SUPLA_PCA9535`). W ustawieniach I/O Expanders dostępne są wybór magistrali I2C, adresy `0x20`–`0x27` oraz istniejące funkcje przekaźników, rolet, wyjść HVAC, przycisków i wejść binarnych, zależnie od włączonych funkcji firmware. Sterownik zapisuje nieaktywne stany przed włączeniem wyjść; nieużywane piny pozostają wejściami. Wejścia wymagają zewnętrznych rezystorów podciągających.
+- Import konfiguracji ekspanderów przyjmuje nazwy `PCA9535` i `XL9535`, a eksport używa nazwy `PCA9535`. Obsługa korzysta z istniejącego zapisu konfiguracji i kopii zapasowych, bez nowych kluczy ani zmiany formatu danych.
+
+## NX26.11.17.1
+
+<!-- codex-changelog: d2d30e80041451e3c7ed519ad8185ae6af3bd7f6..896440d01184ea8011e6ced5d75115affac23fb6 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.17.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz opisy buildera. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wybór wyświetlacza TFT ST7789 dla ESP32-2432S028R CYD v3 w istniejących ustawieniach wyświetlacza (`SUPLA_TFT_ILI9341`). Sterownik obsługuje rozdzielczość 240×320, SPI w trybie 3 z częstotliwością 20 MHz, kolory BGR i wyłączoną inwersję. Kolejność kolorów jest zachowana również po zmianie orientacji podczas pracy. Wybór korzysta z istniejącego pola konfiguracji, bez nowych kluczy ani powiększania zapisu. Wbudowany dotyk CYD v3 na osobnej magistrali SPI pozostaje nieobsługiwany.
+
+## NX26.11.16.1
+
+<!-- codex-changelog: 2c7a1158acc783256dc8de4005aa1fdf95fc1825..d2d30e80041451e3c7ed519ad8185ae6af3bd7f6 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.16.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano baner dobrowolnego wsparcia rozwoju na stronie głównej i podstronach konfiguracji, z przyciskami BuyCoffee i PayPal oraz tekstami PL/EN. Przeglądarka aktualizuje adresy ze strony projektu, akceptując tylko linki HTTPS do tych serwisów. Przy braku dostępu do strony pozostają dostępne adresy zapasowe zapisane w firmware.
+
+### Poprawki
+
+- Strona główna wyświetla temperaturę i wilgotność z Linków bezpośrednich również w firmware bez obsługi lokalnych czujników temperatury i wilgotności (`SUPLA_DIRECT_LINKS`).
+
+## NX26.11.15.1
+
+<!-- codex-changelog: 21e1dfa767473402ac8fe6459e5bd06951aec59e..2c7a1158acc783256dc8de4005aa1fdf95fc1825 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.15.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz pliki buildera i przykłady biblioteki bez wpływu na firmware. Opis oparto na różnicach kodu projektu i metadanych dołączonej biblioteki; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano wybór wyświetlacza TFT ST7796/ST7796S przez SPI na ESP32 z obszarem obrazu 320×480 lub 480×320. Wykorzystuje istniejące widoki termostatu, konfigurację GPIO, jasność, przygaszanie i numerację stron. Powiększono bufory rysowania dla nowej rozdzielczości. Obsługa korzysta z dotychczasowej flagi `SUPLA_TFT_ILI9341` i dołączonej lokalnie biblioteki Adafruit ST7735 and ST7789 Library 1.12.0; dotyk pozostaje obsługiwany przez XPT2046 po SPI.
+
+### Poprawki
+
+- Menu ustawień OLED/TFT ma wspólną nazwę „Wyświetlacz”, a sekcje „Wyświetlacz / Ogólne” i „Wyświetlacz / Ekrany” korzystają z istniejących tłumaczeń PL/EN.
+- Zmiana typu wyświetlacza oraz pierwszy zapis konfiguracji wyświetlają wspólną informację o wymaganym restarcie po udanym zapisie.
+- Usunięto diagnostyczny wydruk na port szeregowy przy zmianie orientacji w dołączonym sterowniku ST7796S.
+
+## NX26.11.14.1
+
+<!-- codex-changelog: 334fe56ad9e99182f14eef02610df6289cd1b3e9..21e1dfa767473402ac8fe6459e5bd06951aec59e -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.14.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Uwzględniono zleconą aktualizację sterownika rolet w bibliotece SUPLA. Opis oparto na różnicach kodu; bez kompilacji, uruchamiania testów regresyjnych i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono czas pracy rolet i żaluzji po komendach ruchu w górę lub w dół. Po osiągnięciu krańcowej pozycji i pochylenia odliczany jest tylko skonfigurowany margines czasu, również przy ponownym uruchomieniu ruchu na krańcu. Zachowano obsługę niepoprawnej konfiguracji pochylenia (`SUPLA_ROLLERSHUTTER`).
+
+### Zmiany techniczne
+
+- Zsynchronizowano plik źródłowy i nagłówek sterownika rolet z SUPLA main, dodając wspólną metodę sprawdzania gotowości wyjść `isOutputReady()`. Dodano sześć testów regresyjnych obejmujących marginesy ruchu, przyciski i pochylenie żaluzji.
+
+## NX26.11.13.1
+
+<!-- codex-changelog: a04404af1229da42fbef714a5a78d105c896c93d..334fe56ad9e99182f14eef02610df6289cd1b3e9 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.13.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Kanał temperatury z Linku bezpośredniego wyświetla na stronie głównej wartość w °C zamiast komunikatu „Nieobsługiwany typ kanału”, również w firmware bez obsługi lokalnych termometrów (`SUPLA_DIRECT_LINKS`).
+
+## NX26.11.12.2
+
+<!-- codex-changelog: 47dbc045cee3ad8d9497b49373112fab8c828948..a04404af1229da42fbef714a5a78d105c896c93d -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.12.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- TFT ILI9341 na ESP32 obsługuje przygaszanie po ustawionym czasie bezczynności. Jasność normalna i po bezczynności mają skalę 0–100%; jasność po bezczynności nie przekracza normalnej. Domyślne 0% wyłącza podświetlenie, a zerowy czas wyłącza limit bezczynności. Ustawienie przygaszania jest dostępne przy poprawnie przypisanym GPIO TFT BL (`SUPLA_TFT_ILI9341`).
+- Opcjonalny numer strony w górnym pasku TFT, np. 2/5, uwzględnia kolejność przełączania, Show/Hide oraz Custom Screen. Numeracja jest domyślnie wyłączona i zapisywana razem z ustawieniami TFT; starsza konfiguracja zachowuje dotychczasowe zachowanie (`SUPLA_TFT_ILI9341`).
+
+### Poprawki
+
+- Pierwsze dotknięcie lub naciśnięcie przycisku po bezczynności TFT tylko przywraca normalną jasność. Odświeżanie danych i automatyczne przełączanie stron nie wybudzają podświetlenia.
+- Usunięto nakładanie się tekstu w menu TFT w orientacji pionowej przez dopasowanie rozmiaru czcionki dłuższych pozycji.
+- Linki bezpośrednie odczytują pole JSON `unit` dla pomiaru ogólnego i licznika impulsów. Jednostka jest wyświetlana obok wartości na OLED i TFT, także w widoku listy i na Custom Screen. Brak pola zachowuje dotychczasową jednostkę, a pusta wartość lub `null` ją usuwa (`SUPLA_DIRECT_LINKS`).
+
+## NX26.11.12.1
+
+<!-- codex-changelog: b7ab18f662ba45b8fa218016c32f3bab741d6151..47dbc045cee3ad8d9497b49373112fab8c828948 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.12.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Podstawowe zabezpieczenie wyjść obsługuje próg napięcia pierwszej fazy. Opcja „Wszystkie przekaźniki” wyłącza zarejestrowane wyjścia przekaźnikowe po przekroczeniu progu lub przy niepoprawnym pomiarze, a po spadku poniżej progu włącza je, również jeśli wcześniej były wyłączone (`SUPLA_OUTPUT_PROTECTION`).
+
+### Poprawki
+
+- Przy zmianie limitów temperatury HVAC nastawy programów harmonogramu są automatycznie dopasowywane do najbliższej granicy nowego zakresu. Uwzględniany jest także obsługiwany harmonogram alternatywny; tryby programów i przypisania czasowe pozostają bez zmian. Zachowano walidację konfiguracji i odstępu między temperaturami grzania i chłodzenia (`SUPLA_HVAC`).
+- Skala termostatu na TFT korzysta z ustawionych limitów zamiast stałego zakresu 5–40°C. Etykiety i pozycje znaczników uwzględniają czujnik używany do sterowania, a zmiana granic odświeża widok (`SUPLA_TFT_ILI9341`, `SUPLA_HVAC`).
+- Odrzucone nastawy HVAC pokazują w GUI przyczynę błędu limitów, konfiguracji lub harmonogramu. Wspólna obsługa zapisu rozróżnia odrzucenie nastaw od niepoprawnego formularza i wraca do strony ustawień bez zgłaszania sukcesu ani wykonywania zapisu.
+
+## NX26.11.08.2
+
+<!-- codex-changelog: 71952b47eea44aff22dee8697ec1908cd551a107..b7ab18f662ba45b8fa218016c32f3bab741d6151 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalna zmiana BUILD_VERSION do NX26.11.08.2. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na zmianach kodu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Linki bezpośrednie obsługują liczniki impulsów: przeliczoną wartość udostępniają jako kanał pomiaru ogólnego przeznaczenia SUPLA (`SUPLA_DIRECT_LINKS`).
+
+### Poprawki
+
+- Licznik jednofazowy w Linkach bezpośrednich odczytuje pierwszą fazę także wtedy, gdy odpowiedź zawiera kilka faz (`SUPLA_DIRECT_LINKS`).
+
+## NX26.11.08.1
+
+<!-- codex-changelog: 49f1dd95078c8408ccbb6ceb8ae96663a63102dd..71952b47eea44aff22dee8697ec1908cd551a107 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.08.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania i techniczne włączenie SUPLA_DIRECT_LINKS w domyślnych flagach. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Linki bezpośrednie obsługują pomiar ogólnego przeznaczenia: odczytują liczbowe pole `value`, także wartości ujemne, i udostępniają wynik jako kanał SUPLA (`SUPLA_DIRECT_LINKS`).
+
+### Poprawki
+
+- Na OLED-ach o szerokości do 64 pikseli wartość i jednostka mają osobne rozmiary czcionki. Zbyt szeroki odczyt korzysta z mniejszej czcionki, a długie nazwy są skracane wielokropkiem z zachowaniem miejsca na wskaźnik Wi-Fi (`SUPLA_OLED`).
+- ADC akceptuje numery kanałów przydzielane przez wspólny mechanizm również poza zakresem 81–111, w tym kanał 79 używany przy ekspanderach. Zachowano sprawdzanie poprawności GPIO i konfliktów kanałów (`SUPLA_ADC`).
+- Błędy na stronie WWW są wyświetlane przez 5 sekund zamiast 2,5 sekundy. Kolejne komunikaty w kolejce uwzględniają wydłużony czas błędu.
+- Kopia zapasowa uwzględnia parametry kanałów pomiaru ogólnego przeznaczenia tworzonych przez Linki bezpośrednie, w tym jednostkę, precyzję i skalowanie (`SUPLA_DIRECT_LINKS`).
+
+### Konfiguracja
+
+- Ustawienia ADC Pin przeniesiono z parametrów I/O na osobną stronę `/adc`, dostępną przyciskiem na stronie głównej. Odnośniki przy GPIO prowadzą do właściwego wejścia, a odczyty i pobieranie punktów kalibracji korzystają z nowej strony (`SUPLA_ADC`).
+- Skrócono polską nazwę kafla „Linki bezpośrednie” do „Linki”.
+
+## NX26.11.07.1
+
+<!-- codex-changelog: 524a5665695e662e99b8e5aa680263b9b86c8ac4..49f1dd95078c8408ccbb6ceb8ae96663a63102dd -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.07.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania oraz opisane już w nim grupowanie pinów ekspanderów i zmianę kolejności pól konfiguracji. Opis uwzględnia końcowy stan kodu, bez cofniętego trybu pary roleta/przekaźniki. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na OLED oba wyjścia rolety mają osobne pola. Ich podświetlenie pokazuje stan pinów wyjściowych zamiast pozycji rolety, więc zamknięta roleta nie jest stale oznaczona jako włączony przekaźnik. Liczba stron uwzględnia oba kierunki na GPIO i ekspanderach (`SUPLA_OLED`, `SUPLA_ROLLERSHUTTER`).
+- Ujednolicono numery wyjść ekspanderów w etykietach OUT i na OLED: odpowiadają kolejności przypisanych kanałów SUPLA, a dla rolety kierunek góra poprzedza dół. Oba wyjścia mają osobne oznaczenia niezależnie od numerów fizycznych pinów (`SUPLA_IO_EXPANDER`).
+- Numery wejść ekspanderów na OLED odpowiadają kolejnym etykietom IN zamiast grupom sterowania. Przyciski góra/dół należące do tej samej grupy mają osobne pola; wejścia binarne korzystają z tej samej numeracji (`SUPLA_OLED`, `SUPLA_IO_EXPANDER`).
+- Poprawiono kontrolę zajętości kanału przed uruchomieniem rolety. Przy zapisie i imporcie konfiguracji ekspanderów sprawdzana jest również dostępność kolejnego numeru zarezerwowanego dla pary wyjść.
+
+### Zmiany techniczne
+
+- Rolety na GPIO i ekspanderach korzystają z jednego kanału SUPLA. Usunięto tryb przełączania pary na dwa niezależne przekaźniki (`SUPLA_ROLLERSHUTTER`).
+
+## NX26.11.06.1
+
+<!-- codex-changelog: 4ea7e06d9351aa52261880aeaed4ed6ce0d3b206..524a5665695e662e99b8e5aa680263b9b86c8ac4 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz wszystkie lokalne zmiany wydania: BUILD_VERSION, obsługa par roleta/przekaźniki, rezerwacja kanałów, konfiguracja ekspanderów i dokumentacja. Lokalne zmiany i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Grupy silników rolet na GPIO i ekspanderach korzystają z pary dwóch kolejnych kanałów SUPLA. Domyślnie pierwszy obsługuje roletę, a drugi jest niedostępny; zmiana funkcji pierwszego na przekaźnik udostępnia dwa niezależne przekaźniki. Powiązania przycisków i kanałów Action Trigger są aktualizowane przez bibliotekę przy zmianie trybu (`SUPLA_ROLLERSHUTTER`).
+
+### Poprawki
+
+- Siatka wyjść OLED uwzględnia oba kanały pary roletowej podczas rysowania pól i obliczania liczby stron. Drugi kanał nie znika z widoku (`SUPLA_OLED`).
+- Przydział, walidacja i import konfiguracji rezerwują oba kanały każdej pary roletowej. Konflikt zajętego drugiego kanału blokuje uruchomienie pary zamiast zmieniać numery innych kanałów.
+- Poprawiono domyślne nazwy kanałów ekspanderów: para roletowa wskazuje numery obu wyjść, przyciski otrzymują kolejne numery wejść, a wejścia binarne uwzględniają przypisaną grupę (`SUPLA_IO_EXPANDER`).
+
+### Konfiguracja
+
+- Widok pinów ekspanderów posortowanych według grup pokazuje zwijane sekcje z liczbą pinów. Zachowuje rozwinięte grupy i aktywne pole podczas ponownego sortowania; pole grupy znajduje się przed wyborem funkcji (`SUPLA_IO_EXPANDER`).
+
+## NX26.11.05.1
+
+<!-- codex-changelog: a147c94b09fe8f0b7d17aaa6f2c5c173bc0ba34b..4ea7e06d9351aa52261880aeaed4ed6ce0d3b206 -->
+<!-- Zakres od końcowego hasha ostatniego opisanego wydania do HEAD oraz lokalne podbicie BUILD_VERSION do NX26.11.05.1. Lokalna zmiana wersji i ten wpis nie są zawarte w hashu końcowym. Pominięto przygotowanie poprzedniego wydania, pliki skilli, dokumentację jako osobne punkty, odłożony patch ConfiguredRollerShutter oraz wewnętrzne zmiany biblioteki supla-device. Opis oparto na różnicach kodu projektu; bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- W konfiguracji ekspanderów zachowano pozycję przewijania podczas sortowania pinów według grupy. Zapis bez zmian pomija ponowną walidację i zapisywanie konfiguracji.
+- Poprawiono rezerwowanie już przypisanych kanałów ekspanderów oraz ponowny przydział kanału po zmianie grupy przekaźnika lub wejścia binarnego.
+- Domyślne nazwy kanałów ekspanderów zawierają numer ekspandera i pinu. Przyciski mają prefiks `IN`, przekaźniki `OUT`, a nazwy rolet wskazują piny obu kierunków; przyciski rolet otrzymują oznaczenie kierunku (`SUPLA_IO_EXPANDER`).
+- Zmniejszono wysokość wierszy tabeli odczytów na stronie głównej i dopasowano szerokość kolumn. Numer kanału oraz jego nazwa są wyświetlane w osobnych wierszach.
+- Usunięto zagnieżdżenie gotowych sekcji ustawień w dodatkowej sekcji parametrów I/O.
+- Na OLED poprawiono rozmieszczenie informacji o sieci, wskaźników statusu i siatki kanałów. Ekran sieci oraz siatki wejść i wyjść są tworzone niezależnie od ustawienia widoku przeglądowego (`SUPLA_OLED`).
+- Zapis zmian typu OLED, jasności, ukrytych ekranów lub widoku kanałów sygnalizuje konieczność restartu przez wspólny komunikat, po udanym zapisie (`SUPLA_OLED`).
+
+### Konfiguracja
+
+- JSON ekspanderów eksportuje czytelne ustawienia zamiast liczbowego `flags`, w tym `startup`: `restore`, `off` lub `on` dla przekaźników i PWM. Import nie przyjmuje już pola `flags`; wymaga `active_level`, a dla przekaźników i PWM także `startup`.
+- Eksport ekspanderów pomija numery kanałów SUPLA i liczniki ich przydziału. Import przydziela brakujące kanały według importowanej konfiguracji, bez zachowywania historii przydziału i dotychczasowej kolejności pinów.
+- Usunięto osobne ustawienie trybu fizycznych przycisków rolet z parametrów I/O. Sterowanie korzysta z powiązań `attach()` biblioteki SUPLA (`SUPLA_ROLLERSHUTTER`).
+
+### Zmiany techniczne
+
+- Projekt korzysta z transportów MQTT udostępnianych przez supla-device zamiast ich lokalnych kopii (`SUPLA_MQTT`).
 
 ## NX26.11.04.1
 

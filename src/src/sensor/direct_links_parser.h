@@ -11,7 +11,7 @@
 
 namespace DirectLinks {
 
-enum Type : uint8_t { Disabled, Temperature, TempHumidity, Pressure, Meter1, Meter3, Distance, Depth };
+enum Type : uint8_t { Disabled, Temperature, TempHumidity, Pressure, Meter1, Meter3, Distance, Depth, GeneralMeasurement, ImpulseCounter };
 
 struct Phase {
   double voltage = 0, current = 0, active = 0, reactive = 0, apparent = 0, factor = 0;
@@ -21,8 +21,11 @@ struct Phase {
 
 class Parser {
  public:
+  explicit Parser(Type expected = Disabled) : expectedType(expected) {}
   bool connected = false;
-  double temperature = 0, humidity = 0, pressure = 0, distance = 0, depthValue = 0;
+  double temperature = 0, humidity = 0, value = 0, distance = 0, depthValue = 0, calculatedValue = 0;
+  char unit[15] = {};
+  bool hasUnit() const { return unitSeen; }
   Phase phases[3];
   uint8_t phaseCount = 0;
 
@@ -33,7 +36,14 @@ class Parser {
         if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')))
           return fail();
         unicodeValue = unicodeValue * 16 + (c <= '9' ? c - '0' : (c | 32) - 'a' + 10);
-        if (--unicode == 0) append(unicodeValue >= 32 && unicodeValue < 128 ? static_cast<char>(unicodeValue) : '?');
+        if (--unicode == 0) {
+          if (!isKey && frames[level - 1].role == Root && frames[level - 1].key == Unit && unicodeValue >= 128) {
+            if (unicodeValue >= 0xD800 && unicodeValue <= 0xDFFF) return fail();
+            if (unicodeValue >= 0x800) append(static_cast<char>(0xE0 | (unicodeValue >> 12)));
+            append(static_cast<char>((unicodeValue < 0x800 ? 0xC0 : 0x80) | ((unicodeValue >> 6) & 0x3F)));
+            append(static_cast<char>(0x80 | (unicodeValue & 0x3F)));
+          } else append(unicodeValue >= 32 && unicodeValue < 128 ? static_cast<char>(unicodeValue) : '?');
+        }
         return true;
       }
       if (escaped) {
@@ -50,6 +60,8 @@ class Parser {
         if (isKey) {
           Frame &f = frames[level - 1];
           f.key = overflow ? Unknown : keyFor(token);
+          if (f.role == Root && f.key == Calculated && expectedType != ImpulseCounter) f.key = Unknown;
+          if (f.role == Root && f.key == Unit && expectedType != GeneralMeasurement && expectedType != ImpulseCounter) f.key = Unknown;
           f.state = 1;
           return true;
         }
@@ -125,12 +137,15 @@ class Parser {
     switch (type) {
       case Temperature: return has(Temp);
       case TempHumidity: return has(Temp) && has(Hum);
-      case Pressure: return has(Value);
+      case Pressure: return has(Value) && value >= 0;
+      case GeneralMeasurement: return has(Value);
+      case ImpulseCounter: return has(Calculated);
       case Distance: return has(Dist);
       case Depth: return has(Deep);
       case Meter1:
+        return has(Phases) && phaseCount && phases[0].fields;
       case Meter3:
-        if (!has(Phases) || !phaseCount || (type == Meter1 && phaseCount != 1)) return false;
+        if (!has(Phases) || !phaseCount) return false;
         for (uint8_t i = 0; i < phaseCount; i++)
           if (!phases[i].fields || phases[i].fields != phases[0].fields) return false;
         return true;
@@ -139,15 +154,17 @@ class Parser {
   }
 
  private:
-  enum Key : uint8_t { Unknown, Connected, Temp, Hum, Value, Dist, Deep, Phases,
-                       Voltage, Current, Active, Reactive, Apparent, Factor, Energy };
+  enum Key : uint8_t { Unknown, Connected, Temp, Hum, Value, Dist, Deep, Calculated, Phases,
+                       Voltage, Current, Active, Reactive, Apparent, Factor, Energy, Unit };
   enum Role : uint8_t { Other, Root, PhaseArray, PhaseObject };
   struct Frame { char kind; uint8_t state, role, key, index; };
   Frame frames[8] = {};
   char token[64] = {};
   uint16_t rootFields = 0, unavailable = 0, unicodeValue = 0;
+  Type expectedType;
   uint8_t level = 0, mode = 0, length = 0, unicode = 0;
   bool failed = false, done = false, isKey = false, escaped = false, overflow = false;
+  bool unitSeen = false;
 
   bool fail() { failed = true; return false; }
   static bool space(char c) { return c == ' ' || c == '\r' || c == '\n' || c == '\t'; }
@@ -158,7 +175,7 @@ class Parser {
   }
   void completeValue() { frames[level - 1].state = 3; }
   static bool relevant(const Frame &f) {
-    return (f.role == Root && f.key >= Connected && f.key <= Phases) ||
+    return (f.role == Root && ((f.key >= Connected && f.key <= Phases) || f.key == Unit)) ||
            (f.role == PhaseObject && f.key >= Voltage && f.key <= Energy) || f.role == PhaseArray;
   }
   static Key keyFor(const char *s) {
@@ -168,6 +185,8 @@ class Parser {
     if (!strcmp(s, "value")) return Value;
     if (!strcmp(s, "distance")) return Dist;
     if (!strcmp(s, "depth")) return Deep;
+    if (!strcmp(s, "calculatedValue")) return Calculated;
+    if (!strcmp(s, "unit")) return Unit;
     if (!strcmp(s, "phases")) return Phases;
     if (!strcmp(s, "voltage")) return Voltage;
     if (!strcmp(s, "current")) return Current;
@@ -225,6 +244,13 @@ class Parser {
   }
   bool scalar(bool string) {
     Frame &f = frames[level - 1];
+    if (f.role == Root && f.key == Unit) {
+      if (unitSeen || overflow || (string ? length >= sizeof(unit) : strcmp(token, "null") != 0)) return fail();
+      if (string) memcpy(unit, token, length + 1);
+      unitSeen = true;
+      completeValue();
+      return true;
+    }
     bool numeric = !string && number(token);
     if (!string && !numeric && strcmp(token, "true") && strcmp(token, "false") && strcmp(token, "null")) return fail();
     if (relevant(f)) {
@@ -247,9 +273,10 @@ class Parser {
           switch (f.key) {
             case Temp: if (v < -273.15 || v > 10000) return fail(); temperature = v; break;
             case Hum: if (v < 0 || v > 100) return fail(); humidity = v; break;
-            case Value: if (v < 0) return fail(); pressure = v; break;
+            case Value: value = v; break;
             case Dist: if (v < 0) return fail(); distance = v; break;
             case Deep: if (v < 0) return fail(); depthValue = v; break;
+            case Calculated: calculatedValue = v; break;
           }
         }
       } else {

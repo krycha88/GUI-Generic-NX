@@ -7,6 +7,9 @@
 
 #ifdef SUPLA_I2C
 #include "../device/channel_manager.h"
+#ifdef SUPLA_DS1307
+#include "../device/ds1307_clock.h"
+#endif
 #include "../io_expander/io_expander.h"
 #include <SuplaDevice.h>
 #include <Wire.h>
@@ -44,6 +47,19 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
     snprintf(pins, sizeof(pins), "I2C 2 — SDA: GPIO %u, SCL: GPIO %u", secondSda, secondScl);
     sender->tag("p").body(pins);
   }
+#endif
+#ifdef SUPLA_DS1307
+  using RtcStatus = Ds1307Clock::Status;
+  const char *rtcMessage = PSTR(S_DS1307_NOT_STARTED);
+  switch (Ds1307Clock::getStatus()) {
+    case RtcStatus::NotStarted: break;
+    case RtcStatus::ReadFailed: rtcMessage = PSTR(S_DS1307_READ_FAILED); break;
+    case RtcStatus::WaitingForTime: rtcMessage = PSTR(S_DS1307_WAITING); break;
+    case RtcStatus::TimeLoaded: rtcMessage = PSTR(S_DS1307_TIME_LOADED); break;
+    case RtcStatus::Synced: rtcMessage = PSTR(S_DS1307_SYNCED); break;
+    case RtcStatus::WriteFailed: rtcMessage = PSTR(S_DS1307_WRITE_FAILED); break;
+  }
+  sender->tag("p").body(flashText(sender, rtcMessage));
 #endif
   auto form = sender->tag("form");
   form.attr("id", "i2c-scan").attr("method", "post").attr("action", getUrl());

@@ -10,6 +10,8 @@
 #endif
 
 #include "../device/device_config.h"
+#include "../display/tm1621.h"
+#include "../sensor/wts01.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
 #include "../sensor/i2c_sensor_parameter.h"
@@ -279,7 +281,8 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
   return gpio;
 }
 
-GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
+GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
+  flags = 0;
 #ifdef SUPLA_THERMOCOUPLE
   if (id >= NewMax31855Cs && id < NewMax31855Cs + 32)
     return getFunctionByType(CHANNEL_MAX31855_CS);
@@ -301,6 +304,16 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     return getFunctionByType(CHANNEL_ADE7953_IRQ);
 #endif
   switch (id) {
+#ifdef SUPLA_TM1621
+    case NewTm1621Cs: return getFunctionByType(CHANNEL_TM1621_CS);
+    case NewTm1621Wr: return getFunctionByType(CHANNEL_TM1621_WR);
+    case NewTm1621Rd: return getFunctionByType(CHANNEL_TM1621_RD);
+    case NewTm1621Dat: return getFunctionByType(CHANNEL_TM1621_DAT);
+#endif
+#ifdef SUPLA_WTS01
+    case SuplaWts01Rx: return getFunctionByType(CHANNEL_WTS01_RX);
+    case SuplaWts01Power: return getFunctionByType(CHANNEL_WTS01_POWER);
+#endif
 #ifdef SUPLA_SPI_GPIO
     case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
     case SuplaSpiSck: return getFunctionByType(CHANNEL_SPI_SCK);
@@ -313,6 +326,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case SuplaTftBl: return getFunctionByType(CHANNEL_TFT_BL);
     case SuplaTouchCs: return getFunctionByType(CHANNEL_TOUCH_CS);
     case SuplaTouchIrq: return getFunctionByType(CHANNEL_TOUCH_IRQ);
+    case SuplaTouchMosi: return getFunctionByType(CHANNEL_TOUCH_MOSI);
+    case SuplaTouchSck: return getFunctionByType(CHANNEL_TOUCH_SCK);
 #endif
     case NewRelay1:
     case NewRelay2:
@@ -322,7 +337,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewRelay6:
     case NewRelay7:
     case NewRelay8:
-      return getFunctionByType(CHANNEL_RELAY_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_RELAY);
 
     case NewRelay1i:
     case NewRelay2i:
@@ -363,19 +379,22 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewSwitch5n:
     case NewSwitch6n:
     case NewSwitch7n:
-      return getFunctionByType(CHANNEL_BUTTON_NOPULLUP);
+      flags = CHANNEL_FLAG_NO_PULLUP;
+      return getFunctionByType(CHANNEL_BUTTON);
 
     case NewButton1i:
     case NewButton2i:
     case NewButton3i:
     case NewButton4i:
-      return getFunctionByType(CHANNEL_BUTTON_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_BUTTON);
 
     case NewButton1in:
     case NewButton2in:
     case NewButton3in:
     case NewButton4in:
-      return getFunctionByType(CHANNEL_BUTTON_INVERTED_NOPULLUP);
+      flags = CHANNEL_FLAG_INVERTED | CHANNEL_FLAG_NO_PULLUP;
+      return getFunctionByType(CHANNEL_BUTTON);
 
     case NewLed1:
     case NewLed2:
@@ -390,10 +409,12 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewLed2i:
     case NewLed3i:
     case NewLed4i:
-      return getFunctionByType(CHANNEL_LED_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_LED);
 
     case NewLedLinki:
-      return getFunctionByType(CHANNEL_STATUS_LED_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_STATUS_LED);
 
     case NewDS18x20:
       return getFunctionByType(CHANNEL_DS18X20);
@@ -470,18 +491,28 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
 int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const uint8_t group = channel.group ? channel.group : 1;
-  const ::ChannelType type = channelBase(channel.type);
-  const bool inverted = channelIsInverted(channel.type);
+  const ::ChannelType type = channel.type;
+  const bool inverted = channel.isInverted();
 #ifdef SUPLA_THERMOCOUPLE
   if (type == CHANNEL_SPI_SCK || type == CHANNEL_SPI_MISO) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
-      const auto owner = channelBase(config.channels[i].type);
+      const auto owner = config.channels[i].type;
       if (owner == CHANNEL_MAX6675_CS || owner == CHANNEL_MAX31855_CS)
         return type == CHANNEL_SPI_SCK ? NewMax31855Clk : NewMax31855Do;
     }
   }
 #endif
   switch (type) {
+#ifdef SUPLA_TM1621
+    case CHANNEL_TM1621_CS: return NewTm1621Cs;
+    case CHANNEL_TM1621_WR: return NewTm1621Wr;
+    case CHANNEL_TM1621_RD: return NewTm1621Rd;
+    case CHANNEL_TM1621_DAT: return NewTm1621Dat;
+#endif
+#ifdef SUPLA_WTS01
+    case CHANNEL_WTS01_RX: return SuplaWts01Rx;
+    case CHANNEL_WTS01_POWER: return SuplaWts01Power;
+#endif
 #ifdef SUPLA_THERMOCOUPLE
     case CHANNEL_MAX6675_CS: return group <= 64 ? SuplaMax6675Cs + group - 1 : NewNone;
     case CHANNEL_MAX31855_CS:
@@ -501,17 +532,19 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_TFT_BL: return SuplaTftBl;
     case CHANNEL_TOUCH_CS: return SuplaTouchCs;
     case CHANNEL_TOUCH_IRQ: return SuplaTouchIrq;
+    case CHANNEL_TOUCH_MOSI: return SuplaTouchMosi;
+    case CHANNEL_TOUCH_SCK: return SuplaTouchSck;
 #endif
     case CHANNEL_RELAY:
       return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;
     case CHANNEL_BUTTON:
-      if (!inverted && channelUsesPullup(channel.type))
+      if (!inverted && channel.usesPullup())
         return group <= 8 ? NewButton1 + group - 1 : NewNone;
       if (group > 4)
         return NewNone;
       if (!inverted)
         return NewButton1n + group - 1;
-      return (channelUsesPullup(channel.type) ? NewButton1i : NewButton1in) + group - 1;
+      return (channel.usesPullup() ? NewButton1i : NewButton1in) + group - 1;
     case CHANNEL_LED:
       return group <= 4 ? (inverted ? NewLed1i : NewLed1) + group - 1 : NewNone;
     case CHANNEL_STATUS_LED:
@@ -583,7 +616,7 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       bool hasRgb = false;
       for (uint8_t i = 0; i < config.channelCount; ++i) {
         const auto &candidate = config.channels[i];
-        const ::ChannelType candidateType = channelBase(candidate.type);
+        const ::ChannelType candidateType = candidate.type;
         if (candidate.group == channel.group &&
             (candidateType == CHANNEL_RGB_R ||
              candidateType == CHANNEL_RGB_G ||
@@ -671,7 +704,7 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   bool firstButton = true;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channelBase(channel.type) != CHANNEL_BUTTON) continue;
+    if (channel.type != CHANNEL_BUTTON) continue;
     const uint8_t function = getButtonFunction(channel.gpio);
     if (function == BUTTON_FUNCTION_LEGACY) continue;
     sender->send(firstButton ? ",\"BUTTONS\":[" : ",");
@@ -798,7 +831,7 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     SUPLA_WEB_SNPRINTF(message, sizeof(message), S_TPL_SLOTS_FMT, count, kGpioSlots);
     return fail(message);
   }
-  for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
+  for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0, 0};
   config.channelCount = 0;
 #ifdef SUPLA_BL0942
   bool bl0942Template = false;
@@ -816,7 +849,15 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     bool available = false;
     for (size_t i = 0; i < gpioListSize; ++i)
       if (getGpioInfo(i).gpio == gpio) available = true;
-    auto function = mapTemplateToFunction(id);
+    uint8_t flags;
+    auto function = mapTemplateToFunction(id, flags);
+#ifdef SUPLA_TM1621
+    if (!Tm1621::validAssignment(function.type, gpio)) return fail(PSTR("Invalid TM1621 GPIO"));
+#endif
+#ifdef SUPLA_WTS01
+    if (!Supla::Sensor::Wts01::validAssignment(function.type, gpio))
+      return fail(PSTR("Invalid WTS01 GPIO"));
+#endif
 #ifdef SUPLA_BL0942
     if (bl0942Template && id == NewBL0939Tx) function = getFunctionByType(CHANNEL_BL0942_TX);
 #endif
@@ -836,11 +877,11 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     }
     auto &channel = config.channels[config.channelCount];
     channel = {static_cast<int8_t>(gpio), function.type,
-               static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0};
+               static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0, flags};
     const ChannelConfig *old = nullptr;
     for (uint8_t i = 0; i < previous.channelCount; ++i)
       if (previous.channels[i].gpio == gpio && previous.channels[i].type == channel.type &&
-          previous.channels[i].group == channel.group) old = &previous.channels[i];
+          previous.channels[i].flags == channel.flags && previous.channels[i].group == channel.group) old = &previous.channels[i];
     if (old) channel = *old;
     else if (function.grouped)
       channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base);
@@ -1158,6 +1199,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         gpioAvailable = false;
 
       GpioFunction func{};
+      uint8_t flags = 0;
       if (gpioAvailable && gpioJSON >= NewPWM1 && gpioJSON <= NewPWM5) {
 #ifdef SUPLA_RGBW
         if (pwmCount == 1 && gpioJSON == NewPWM1)
@@ -1201,7 +1243,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
       }
       else if (gpioAvailable) {
-        func = mapTemplateToFunction(gpioJSON);
+        func = mapTemplateToFunction(gpioJSON, flags);
+#ifdef SUPLA_TM1621
+        if (!Tm1621::validAssignment(func.type, gpio)) func = {};
+#endif
+#ifdef SUPLA_WTS01
+        if (!Supla::Sensor::Wts01::validAssignment(func.type, gpio)) func = {};
+#endif
 #ifdef SUPLA_BL0942
         if (bl0942Template && gpioJSON == NewBL0939Tx) func = getFunctionByType(CHANNEL_BL0942_TX);
 #endif
@@ -1237,9 +1285,10 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         ChannelConfig &ch = config.channels[config.channelCount];
         ch.gpio = gpio;
         ch.type = func.type;
+        ch.flags = flags;
         ch.group = group;
 #ifdef SUPLA_ADC
-        if (channelBase(ch.type) == CHANNEL_ADC) ch.group = 0;
+        if (ch.type == CHANNEL_ADC) ch.group = 0;
 #endif
         ch.buttonType = 0;
 
@@ -1284,7 +1333,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     for (uint8_t channel = 0; channel < config.channelCount; ++channel) {
       auto &ch = config.channels[channel];
       if (ch.gpio != importedButtons[i].gpio ||
-          channelBase(ch.type) != CHANNEL_BUTTON) continue;
+          ch.type != CHANNEL_BUTTON) continue;
       ch.buttonType = (ch.buttonType & ~BUTTON_FUNCTION_MASK) |
                       (importedButtons[i].function << BUTTON_FUNCTION_SHIFT);
       configured = true;
@@ -1303,6 +1352,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       ChannelConfig &ch = config.channels[config.channelCount];
       ch.gpio = ladderGpio;
       ch.type = CHANNEL_BUTTON_RESISTOR_LADDER;
+      ch.flags = 0;
       ch.group = 1;
       ch.buttonType = 0;
       ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, BASE_BUTTON);

@@ -18,7 +18,7 @@ class TemplateParameter {
   static int getOrCreateTemplateGroup(int base, int gpioJSON);
   static int getFunctionIndexFromEnum(int id);
   static uint8_t getGPIO(uint8_t gpio);
-  static GpioFunction mapTemplateToFunction(int id);
+  static GpioFunction mapTemplateToFunction(int id, uint8_t &flags);
   static int mapFunctionToTemplate(const ChannelConfig &channel);
   static void configureDefaultLadder(int gpio);
   static bool sendTemplateJson(Supla::WebSender *sender);

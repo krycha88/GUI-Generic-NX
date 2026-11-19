@@ -21,6 +21,7 @@ actual terms and author credits; this table is not a substitute for them.
 | [Adafruit BME280](https://github.com/adafruit/Adafruit_BME280_Library) | 2.3.0 | BSD-3-Clause | [LICENSE](lib/Adafruit_BME280/LICENSE) |
 | [Adafruit BMP280](https://github.com/adafruit/Adafruit_BMP280_Library) | 3.0.0 | MIT | [LICENSE.txt](lib/Adafruit_BMP280/LICENSE.txt) |
 | [Adafruit BusIO](https://github.com/adafruit/Adafruit_BusIO) | 1.17.4 | MIT | [LICENSE](lib/Adafruit_BusIO/LICENSE) |
+| [Adafruit ST7735 and ST7789 Library](https://github.com/adafruit/Adafruit-ST7735-Library/tree/1.12.0) | 1.12.0; local removal of ST7796S rotation diagnostic serial print | MIT notice in ST7796S source/header; existing notices in other driver sources retained | [ST7796S source](lib/Adafruit%20ST7735%20and%20ST7789%20Library@1.12.0/Adafruit_ST7796S.cpp), [header](lib/Adafruit%20ST7735%20and%20ST7789%20Library@1.12.0/Adafruit_ST7796S.h) |
 | [Adafruit INA219](https://github.com/adafruit/Adafruit_INA219) | 1.2.3 | BSD-3-Clause | [license.txt](lib/Adafruit_INA219/license.txt) |
 | [Adafruit Unified Sensor](https://github.com/adafruit/Adafruit_Sensor) | 1.1.15 | Apache-2.0 | [LICENSE.txt](lib/Adafruit_Sensor/LICENSE.txt) |
 | [DallasTemperature](https://github.com/milesburton/Arduino-Temperature-Control-Library) | 4.0.6 | MIT | [LICENSE](lib/Arduino-Temperature-Control-Library/LICENSE) |

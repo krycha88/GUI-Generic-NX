@@ -126,10 +126,12 @@ void SuplaOled::displayUiSignal(OLEDDisplay* display) {
 }
 
 void SuplaOled::msOverlay(OLEDDisplay* display, OLEDDisplayUiState* state) {
-  if (state->currentFrame < frameCount && oled[state->currentFrame].gridType) return;
+  if (state->currentFrame < frameCount && oled[state->currentFrame].gridType) {
+    displayUiSignal(display);
+    return;
+  }
   displayUiSuplaClock(display);
   displayUiSignal(display);
-  displayRelay(display, state);
 }
 
 void SuplaOled::displayUiSuplaStatus(OLEDDisplay* display) {
@@ -253,9 +255,19 @@ void SuplaOled::displayUiGeneral(
   const char* name = (screen < OLED_MAX_FRAMES && oled[frame].hasName) ? oledConfig.text[screen] : "";
   const int16_t width = display->getWidth();
   const int16_t height = display->getHeight();
-  const uint8_t* font = ArialMT_Win1250_Plain_24;
+  const bool compact = width <= 64;
+  const char* text = compact ? value : full;
+  display->setFont(ArialMT_Win1250_Plain_10);
+  const int16_t unitHeight = pgm_read_byte(ArialMT_Win1250_Plain_10 + 1);
+  const int16_t unitSpace = compact && unit && unit[0] ? display->getStringWidth(unit) + 2 : 0;
+  const uint8_t* font = compact ? ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_24;
   display->setFont(font);
-  int16_t textWidth = display->getStringWidth(full, strlen(full));
+  int16_t textWidth = display->getStringWidth(text, strlen(text)) + unitSpace;
+  if (compact && textWidth > width - 2) {
+    font = ArialMT_Win1250_Plain_10;
+    display->setFont(font);
+    textWidth = display->getStringWidth(text, strlen(text)) + unitSpace;
+  }
   if (xbm != nullptr && width > 64 && textWidth + 36 > width) {
     font = ArialMT_Win1250_Plain_16;
     display->setFont(font);
@@ -266,16 +278,47 @@ void SuplaOled::displayUiGeneral(
   const int16_t fontHeight = pgm_read_byte(font + 1);
   const int16_t blockHeight = showIcon && fontHeight < 32 ? 32 : fontHeight;
   const int16_t blockX = x + (width - iconSpace - textWidth) / 2;
-  const int16_t blockY = y + (height - blockHeight) / 2 + (name[0] ? 5 : 0);
+  const int16_t blockY = compact ? y + 12 + (height - 24 - blockHeight) / 2
+                               : y + (height - blockHeight) / 2 + (name[0] ? 5 : 0);
 
   if (showIcon)
     display->drawXbm(blockX, blockY + (blockHeight - 32) / 2, 32, 32, xbm);
 
-  display->setTextAlignment(TEXT_ALIGN_CENTER);
-  display->drawString(blockX + iconSpace + textWidth / 2, blockY + (blockHeight - fontHeight) / 2, full);
+  if (compact) {
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+    display->drawString(blockX, blockY, value);
+    if (unitSpace) {
+      display->setFont(ArialMT_Win1250_Plain_10);
+      display->drawString(blockX + textWidth - unitSpace + 2, blockY + fontHeight - unitHeight, unit);
+    }
+  }
+  else {
+    display->setTextAlignment(TEXT_ALIGN_CENTER);
+    display->drawString(blockX + iconSpace + textWidth / 2, blockY + (blockHeight - fontHeight) / 2, full);
+  }
   if (name[0] != '\0') {
     display->setFont(ArialMT_Win1250_Plain_10);
-    display->drawString(x + width / 2, y + (height >= 64 ? 12 : 4), name);
+    if (compact) {
+      char label[64];
+      strlcpy(label, name, sizeof(label));
+      const int16_t availableWidth = width - 19;
+      if (display->getStringWidth(name) > availableWidth) {
+        for (size_t length = strlen(label); length > 0;) {
+          --length;
+          if ((static_cast<uint8_t>(label[length]) & 0xC0) == 0x80)
+            continue;
+          label[length] = '\0';
+          if (display->getStringWidth(label) + display->getStringWidth("...") <= availableWidth)
+            break;
+        }
+        strlcat(label, "...", sizeof(label));
+      }
+      display->setTextAlignment(TEXT_ALIGN_LEFT);
+      display->drawString(x, y, label);
+    }
+    else {
+      display->drawString(x + width / 2, y + (height >= 64 ? 12 : 4), name);
+    }
   }
 }
 
@@ -425,7 +468,7 @@ void SuplaOled::displayGeneral(OLEDDisplay* display, OLEDDisplayUiState* state, 
   if (reading.error)
     displayUiGeneral(display, state, x, y, reading.error, "");
   else
-    displayUiGeneral(display, state, x, y, reading.numbers[0]);
+    displayUiGeneral(display, state, x, y, reading.numbers[0], reading.unit);
 }
 
 bool SuplaOled::readElectricityMeterValues(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y, DisplayReading& reading) {
@@ -624,6 +667,7 @@ int SuplaOled::getScreenChannel(uint8_t screen) {
 
 void SuplaOled::displayNetworkInfo(OLEDDisplay* display, OLEDDisplayUiState* state, int16_t x, int16_t y) {
   state->isIndicatorDrawn = false;
+  y += 14;
   display->setColor(WHITE);
   display->setTextAlignment(TEXT_ALIGN_CENTER);
   display->setFont(ArialMT_Win1250_Plain_16);
@@ -651,7 +695,7 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
   const uint8_t rows = display->getHeight() >= 64 ? 4 : 3;
   const uint8_t capacity = columns * rows;
   const int cellWidth = display->getWidth() / columns;
-  const int cellHeight = (display->getHeight() - 12) / rows;
+  const int cellHeight = (display->getHeight() - 16) / rows;
   display->setFont(ArialMT_Win1250_Plain_10);
   display->setTextAlignment(TEXT_ALIGN_LEFT);
   display->setColor(WHITE);
@@ -660,39 +704,87 @@ void SuplaOled::displayChannelGrid(OLEDDisplay* display, OLEDDisplayUiState* sta
            frame.gridOffset / capacity + 1);
   const char* title = frame.screenIndex < OLED_MAX_FRAMES ? oledConfig.text[frame.screenIndex] : "";
   display->drawString(x, y, title[0] ? title : text);
-  uint16_t index = 0;
-  for (auto element = Supla::Element::begin(); element; element = element->next()) {
-    auto channel = element->getChannel();
-    if (!channel || !gridChannel(channel, inputs)) continue;
-    uint16_t label = ++index;
-#ifdef SUPLA_IO_EXPANDER
-    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
-      const auto pin = Supla::IoExpander::getPinConfig(i);
-      if (!pin) break;
-      if ((inputs ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
-                     pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
-                  : pin->function == Supla::IoExpander::PIN_RELAY) &&
-          pin->suplaChannel == channel->getChannelNumber() && pin->group) {
-        label = pin->group;
-        break;
-      }
-    }
-#endif
-    if (label <= frame.gridOffset || label > frame.gridOffset + capacity) continue;
+  auto drawCell = [&](uint16_t label, bool active) {
+    if (label <= frame.gridOffset || label > frame.gridOffset + capacity) return;
     const uint8_t cell = label - frame.gridOffset - 1;
-    bool active = channel->getValueBool();
-    if (inputs && channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER) {
-      const auto buttonState = DisplayCommon::buttonForChannel(channel->getChannelNumber())->getLastState();
-      active = buttonState == Supla::Control::PRESSED || buttonState == Supla::Control::TO_PRESSED;
-    }
     const int left = x + (cell % columns) * cellWidth;
-    const int top = y + 12 + (cell / columns) * cellHeight;
+    const int top = y + 16 + (cell / columns) * cellHeight;
     display->setColor(WHITE);
     if (active) display->fillRect(left, top, cellWidth - 1, cellHeight - 1);
     else display->drawRect(left, top, cellWidth - 1, cellHeight - 1);
     display->setColor(active ? BLACK : WHITE);
     snprintf(text, sizeof(text), "%u", label);
     display->drawString(left + 1, top - 1, text);
+  };
+  uint16_t index = 0;
+#ifdef SUPLA_IO_EXPANDER
+  if (!inputs) {
+    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+      const auto pin = Supla::IoExpander::getPinConfig(i);
+      if (!pin) break;
+      if (pin->function != Supla::IoExpander::PIN_RELAY
+#ifdef SUPLA_ROLLERSHUTTER
+          && pin->function != Supla::IoExpander::PIN_ROLLER_SHUTTER_UP
+          && pin->function != Supla::IoExpander::PIN_ROLLER_SHUTTER_DOWN
+#endif
+          ) continue;
+      if (!Supla::Channel::GetByChannelNumber(pin->suplaChannel)) continue;
+      const uint16_t label = Supla::IoExpander::outputNumber(*pin);
+      if (label > index) index = label;
+      const auto output = DeviceIo::resolveIoPin(pin->pin,
+          !(pin->flags & Supla::IoExpander::FLAG_INVERTED), pin->deviceSlot);
+      drawCell(label, output.isSet() && output.readActive(pin->suplaChannel));
+    }
+  }
+#endif
+  for (auto channel = Supla::Channel::Begin(); channel; channel = channel->next()) {
+    if (!channel || !gridChannel(channel, inputs)) continue;
+    bool expander = false;
+    uint16_t label = index + 1;
+#ifdef SUPLA_IO_EXPANDER
+    uint16_t inputNumber = 0;
+    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+      const auto pin = Supla::IoExpander::getPinConfig(i);
+      if (!pin) break;
+      if (!inputs && pin->function != Supla::IoExpander::PIN_NONE &&
+          pin->suplaChannel == channel->getChannelNumber()) {
+        expander = true;
+        break;
+      }
+      if (pin->function == Supla::IoExpander::PIN_BUTTON ||
+          pin->function == Supla::IoExpander::PIN_BINARY_SENSOR) {
+        ++inputNumber;
+        if (inputs && pin->suplaChannel == channel->getChannelNumber()) {
+          label = inputNumber;
+          break;
+        }
+      }
+    }
+#endif
+    if (expander) continue;
+#ifdef SUPLA_ROLLERSHUTTER
+    bool roller = false;
+    if (!inputs) {
+      for (const auto &entry : cm.rollers) {
+        const auto &rs = entry.second;
+        if (!rs.ptr || rs.ptr->getChannel() != channel) continue;
+        const auto up = DeviceIo::resolveIoPin(rs.relayUpPin, rs.relayUpActiveHigh);
+        const auto down = DeviceIo::resolveIoPin(rs.relayDownPin, rs.relayDownActiveHigh);
+        drawCell(++index, up.isSet() && up.readActive(channel->getChannelNumber()));
+        drawCell(++index, down.isSet() && down.readActive(channel->getChannelNumber()));
+        roller = true;
+        break;
+      }
+    }
+    if (roller) continue;
+#endif
+    ++index;
+    bool active = channel->getValueBool();
+    if (channel->getChannelType() == SUPLA_CHANNELTYPE_ACTIONTRIGGER) {
+      const auto buttonState = DisplayCommon::buttonForChannel(channel->getChannelNumber())->getLastState();
+      active = buttonState == Supla::Control::PRESSED || buttonState == Supla::Control::TO_PRESSED;
+    }
+    drawCell(label, active);
   }
   display->setColor(WHITE);
 }
@@ -702,33 +794,50 @@ void SuplaOled::collectFrames() {
   frameCount = 0;
   for (uint8_t i = 0; i < MAX_FRAMES; ++i)
     oled[i] = {};
-  if ((oledConfig.channelView & OLED_OVERVIEW) != 0) {
-    oled[frameCount].gridType = 3;
-    oled[frameCount].channelSensor = 253;
-    ++frameCount;
-    const uint8_t capacity = oledConfig.type == OLED_SSD1306_0_66 ? 12 : 32;
-    for (uint8_t type = 1; type <= 2; ++type) {
-      uint16_t count = 0;
-      for (auto element = Supla::Element::begin(); element; element = element->next()) {
-        auto channel = element->getChannel();
-        if (channel && gridChannel(channel, type == 2)) ++count;
-      }
-#ifdef SUPLA_IO_EXPANDER
-      for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
-        const auto pin = Supla::IoExpander::getPinConfig(i);
-        if (!pin) break;
-        if ((type == 2 ? (pin->function == Supla::IoExpander::PIN_BUTTON ||
-                         pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)
-                      : pin->function == Supla::IoExpander::PIN_RELAY) && pin->group > count)
-          count = pin->group;
-      }
+  oled[frameCount].gridType = 3;
+  oled[frameCount].channelSensor = 253;
+  ++frameCount;
+  const uint8_t capacity = oledConfig.type == OLED_SSD1306_0_66 ? 12 : 32;
+  for (uint8_t type = 1; type <= 2; ++type) {
+    uint16_t count = 0;
+    for (auto channel = Supla::Channel::Begin(); channel; channel = channel->next())
+      if (gridChannel(channel, type == 2)) ++count;
+#ifdef SUPLA_ROLLERSHUTTER
+    if (type == 1)
+      for (const auto &entry : cm.rollers)
+        if (entry.second.ptr) ++count;
 #endif
-      for (uint16_t offset = 0; offset < count && frameCount < OLED_MAX_FRAMES; offset += capacity) {
-        oled[frameCount].gridType = type;
-        oled[frameCount].gridOffset = offset;
-        oled[frameCount].channelSensor = type == 1 ? 255 : 254;
-        ++frameCount;
+#ifdef SUPLA_IO_EXPANDER
+    uint16_t expanderOutputs = 0;
+    uint16_t inputNumber = 0;
+    for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+      const auto pin = Supla::IoExpander::getPinConfig(i);
+      if (!pin) break;
+      if (type == 1 && (pin->function == Supla::IoExpander::PIN_RELAY
+#ifdef SUPLA_ROLLERSHUTTER
+          || pin->function == Supla::IoExpander::PIN_ROLLER_SHUTTER_UP
+          || pin->function == Supla::IoExpander::PIN_ROLLER_SHUTTER_DOWN
+#endif
+          ) && Supla::Channel::GetByChannelNumber(pin->suplaChannel)) {
+        const uint16_t label = Supla::IoExpander::outputNumber(*pin);
+        if (label > expanderOutputs) expanderOutputs = label;
+        if (pin->function == Supla::IoExpander::PIN_RELAY ||
+            pin->function == Supla::IoExpander::PIN_ROLLER_SHUTTER_UP) --count;
       }
+      if (pin->function == Supla::IoExpander::PIN_BUTTON ||
+          pin->function == Supla::IoExpander::PIN_BINARY_SENSOR) {
+        ++inputNumber;
+        if (type == 2 && inputNumber > count && Supla::Channel::GetByChannelNumber(pin->suplaChannel))
+          count = inputNumber;
+      }
+    }
+    count += expanderOutputs;
+#endif
+    for (uint16_t offset = 0; offset < count && frameCount < OLED_MAX_FRAMES; offset += capacity) {
+      oled[frameCount].gridType = type;
+      oled[frameCount].gridOffset = offset;
+      oled[frameCount].channelSensor = type == 1 ? 255 : 254;
+      ++frameCount;
     }
   }
 
@@ -804,9 +913,6 @@ void SuplaOled::onInit() {
   }
 
   SUPLA_LOG_INFO("OLED: %s", (oledType == OLED_SH1106_1_3) ? "SH1106 1.3\"" : "SSD1306");
-
-  // Dodanie zegara
-  SuplaDevice.addClock(new Supla::Clock);
 
   // Overlays
   overlays[0] = {msOverlay};
@@ -1106,8 +1212,7 @@ void SuplaOled::bindButtons() {
   bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto& channel = config.channels[i];
-    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED && channel.type != CHANNEL_BUTTON_NOPULLUP &&
-        channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
+    if (channel.type != CHANNEL_BUTTON)
       continue;
 
     auto function = getButtonFunction(channel.gpio);

@@ -14,6 +14,19 @@
 
 #pragma once
 
+#ifndef S_SUPPORT_TITLE
+#define S_SUPPORT_TITLE "Enjoying GUI-Generic NX?"
+#endif
+#ifndef S_SUPPORT_FUNDING
+#define S_SUPPORT_FUNDING "Your support helps me develop the project. Thanks!"
+#endif
+#ifndef S_SUPPORT_BUTTON
+#define S_SUPPORT_BUTTON "Buy me a coffee"
+#endif
+#ifndef S_SUPPORT_PAYPAL
+#define S_SUPPORT_PAYPAL "PayPal"
+#endif
+
 #ifndef S_GPIO_PARAMETERS
 #define S_GPIO_PARAMETERS "Parameters"
 #endif
@@ -551,6 +564,9 @@
 #ifndef S_BASIC_OUTPUT_PROTECTION
 #define S_BASIC_OUTPUT_PROTECTION "Basic output protection"
 #endif
+#ifndef S_ALL_RELAYS
+#define S_ALL_RELAYS "All relays"
+#endif
 #ifndef S_ADVANCED_OUTPUT_RULES
 #define S_ADVANCED_OUTPUT_RULES "Advanced output rules"
 #endif
@@ -949,6 +965,15 @@
 #ifndef S_HVAC_ABS_LIMITS
 #define S_HVAC_ABS_LIMITS "Absolute temperature limits"
 #endif
+#ifndef S_HVAC_INVALID_LIMITS
+#define S_HVAC_INVALID_LIMITS "Invalid limits: minimum must be less than maximum."
+#endif
+#ifndef S_HVAC_INVALID_CONFIG
+#define S_HVAC_INVALID_CONFIG "Invalid HVAC settings or temperatures outside the range."
+#endif
+#ifndef S_HVAC_INVALID_SCHEDULE
+#define S_HVAC_INVALID_SCHEDULE "The schedule conflicts with the new limits."
+#endif
 #ifndef S_HVAC_ROOM_MIN
 #define S_HVAC_ROOM_MIN "Room min. temperature [°C]"
 #endif
@@ -1226,6 +1251,12 @@
 #ifndef S_DEPTH
 #define S_DEPTH "Depth"
 #endif
+#ifndef S_GENERAL_MEASUREMENT
+#define S_GENERAL_MEASUREMENT "General purpose measurement"
+#endif
+#ifndef S_DL_IMPULSE_COUNTER
+#define S_DL_IMPULSE_COUNTER "Impulse counter"
+#endif
 #ifndef S_READ_INTERVAL
 #define S_READ_INTERVAL "Read interval (seconds)"
 #endif
@@ -1446,6 +1477,14 @@
 #endif
 #ifndef S_SCAN_I2C
 #define S_SCAN_I2C "Scan I2C"
+#endif
+#ifndef S_DS1307_NOT_STARTED
+#define S_DS1307_NOT_STARTED "DS1307 (I2C 1, 0x68): not started. Check the SDA and SCL assignments."
+#define S_DS1307_READ_FAILED "DS1307 (I2C 1, 0x68): no valid response at startup."
+#define S_DS1307_WAITING "DS1307 (I2C 1, 0x68): detected, waiting for SUPLA to set the time."
+#define S_DS1307_TIME_LOADED "DS1307 (I2C 1, 0x68): device time loaded from the RTC at startup."
+#define S_DS1307_SYNCED "DS1307 (I2C 1, 0x68): SUPLA time written to the RTC."
+#define S_DS1307_WRITE_FAILED "DS1307 (I2C 1, 0x68): could not write the time to the RTC."
 #endif
 #ifndef S_I2C_SCAN_FAILED
 #define S_I2C_SCAN_FAILED "I2C scan failed."
@@ -1893,6 +1932,9 @@
 #ifndef S_EJ_MCP23017
 #define S_EJ_MCP23017 "MCP23017 requires SUPLA_MCP23017 in firmware"
 #endif
+#ifndef S_EJ_PCA9535
+#define S_EJ_PCA9535 "PCA9535 / XL9535 requires SUPLA_PCA9535 in firmware"
+#endif
 #ifndef S_EJ_PCA9685
 #define S_EJ_PCA9685 "PCA9685 requires SUPLA_PCA9685 in firmware"
 #endif
@@ -2041,6 +2083,18 @@
 #ifndef S_BACKLIGHT_TIME
 #define S_BACKLIGHT_TIME "Backlight time (s)"
 #endif
+#ifndef S_TFT_IDLE_BRIGHTNESS
+#define S_TFT_IDLE_BRIGHTNESS "Idle brightness [%]"
+#endif
+#ifndef S_TFT_BRIGHTNESS
+#define S_TFT_BRIGHTNESS "Brightness [%]"
+#endif
+#ifndef S_TFT_IDLE_HINT
+#define S_TFT_IDLE_HINT "0% turns the backlight off; a higher value dims the screen."
+#endif
+#ifndef S_TFT_SCREEN_NUMBER
+#define S_TFT_SCREEN_NUMBER "Show screen number"
+#endif
 #ifndef S_SCREEN_TIME
 #define S_SCREEN_TIME "Screen time (s)"
 #endif
@@ -2124,7 +2178,7 @@
 #endif
 #ifndef S_TOUCH_SWIPE
 #define S_TOUCH_SWIPE "Swipe navigation"
-#define S_TFT_WIRING                  "ILI9341 + XPT2046 (ESP32): the display and touch controller share SCK and MOSI. TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET and optional LED/BL. Touch: shared SCK/MOSI, SPI MISO, separate Touch CS and optional Touch IRQ. Assign signals in GPIO Parameters; Touch CS and TFT CS are different pins."
+#define S_TFT_WIRING                  "TFT + XPT2046: assign signals in GPIO Parameters. Touch uses SPI MISO, a separate Touch CS and optional Touch IRQ. For a shared bus leave Touch MOSI/SCK unassigned. CYD v3: Touch MOSI=32, Touch SCK=25, SPI MISO=39, Touch CS=33, Touch IRQ=36; TFT BL=21, TFT RST unassigned."
 #endif
 #ifndef S_TOUCH_DIAGNOSTICS
 #define S_TOUCH_DIAGNOSTICS "Touch diagnostics"

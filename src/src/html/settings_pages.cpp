@@ -147,24 +147,24 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
   form.end();
 }
 
-bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
-  if (!Supla::Storage::ConfigInstance() || request->args() < 2 || request->argName(0) != "csrf") return false;
+SettingsSaveResult saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
+  if (!Supla::Storage::ConfigInstance() || request->args() < 2 || request->argName(0) != "csrf") return SettingsSaveResult::InvalidForm;
   for (int i = 0; i < request->args(); ++i) {
     for (int j = 0; j < i; ++j) {
-      if (request->argName(i) == request->argName(j)) return false;
+      if (request->argName(i) == request->argName(j)) return SettingsSaveResult::InvalidForm;
     }
   }
   Supla::HtmlElement* selected = nullptr;
 #ifdef SUPLA_HVAC
   if (kind == SettingsPageKind::Hvac) {
     selected = selectedHvac(request, true);
-    if (!selected) return false;
+    if (!selected) return SettingsSaveResult::InvalidForm;
   }
 #endif
   const size_t size = (request->args() + 7) / 8;
   std::unique_ptr<uint8_t[]> covered(new (std::nothrow) uint8_t[size]());
   std::unique_ptr<uint8_t[]> matched(new (std::nothrow) uint8_t[size]());
-  if (!covered || !matched) return false;
+  if (!covered || !matched) return SettingsSaveResult::InvalidForm;
   covered[0] = 1;
   for (int i = 1; i < request->args(); ++i) {
     if (request->argName(i) == "rbt" || (selected && request->argName(i) == "channel"))
@@ -178,18 +178,18 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
     char marker[24] = {};
     markerName(marker, sizeof(marker), index);
     if (!request->hasArg(marker)) continue;
-    if (request->arg(marker) != "1") return false;
+    if (request->arg(marker) != "1") return SettingsSaveResult::InvalidForm;
     SettingsFields fields(nullptr, request, covered.get());
     renderElement(kind, element, &fields, true);
-    if (!fields.valid || !fields.controls) return false;
+    if (!fields.valid || !fields.controls) return SettingsSaveResult::InvalidForm;
     any = true;
     for (int i = 1; i < request->args(); ++i) {
       if (request->argName(i) == marker) covered[i / 8] |= 1u << (i % 8);
     }
   }
-  if (!any) return false;
+  if (!any) return SettingsSaveResult::InvalidForm;
   for (int i = 0; i < request->args(); ++i) {
-    if (!(covered[i / 8] & (1u << (i % 8)))) return false;
+    if (!(covered[i / 8] & (1u << (i % 8)))) return SettingsSaveResult::InvalidForm;
   }
 
   // Validate the entire request before calling any configuration handler.
@@ -208,7 +208,8 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
       }
     }
 #ifdef SUPLA_HVAC
-    if (selected) return static_cast<SettingsHvacParameters*>(selected)->save();
+    if (selected) return static_cast<SettingsHvacParameters*>(selected)->save()
+        ? SettingsSaveResult::Saved : SettingsSaveResult::Rejected;
 #endif
     if (kind == SettingsPageKind::General && element == protocol &&
         !request->hasArg("custom_ca") && request->hasArg("pro")) {
@@ -216,7 +217,7 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
     }
     element->onProcessingEnd();
   }
-  return true;
+  return SettingsSaveResult::Saved;
 }
 }
 
@@ -263,11 +264,11 @@ void SettingsPage::send(Supla::WebSender* sender) {
 }
 
 void SettingsPage::sendCustom(Supla::WebSender* sender) { sendForm(kind, getUrl(), sender); }
-bool SettingsPage::save(::ESPWebServer* request) {
-  if (!saveForm(kind, request)) return false;
-  if (kind != SettingsPageKind::Hvac && kind != SettingsPageKind::Gpio)
+SettingsSaveResult SettingsPage::save(::ESPWebServer* request) {
+  const auto result = saveForm(kind, request);
+  if (result == SettingsSaveResult::Saved && kind != SettingsPageKind::Hvac && kind != SettingsPageKind::Gpio)
     WebMessage::requireRestart();
-  return true;
+  return result;
 }
 void SettingsPage::redirectUrl(::ESPWebServer* request, char* url, size_t size) const {
 #ifdef SUPLA_HVAC
@@ -291,12 +292,12 @@ void SettingsPage::sendGeneral(Supla::WebSender* sender) {
     }
   }
 }
-bool SettingsPage::saveGeneral(::ESPWebServer* request) {
+SettingsSaveResult SettingsPage::saveGeneral(::ESPWebServer* request) {
   if (Supla::Storage::ConfigInstance() && request->args() == 2 &&
-      request->argName(0) == "csrf" && request->argName(1) == "rbt" && request->arg(1) == "1") return true;
-  if (!saveForm(SettingsPageKind::General, request)) return false;
-  WebMessage::requireRestart();
-  return true;
+      request->argName(0) == "csrf" && request->argName(1) == "rbt" && request->arg(1) == "1") return SettingsSaveResult::Saved;
+  const auto result = saveForm(SettingsPageKind::General, request);
+  if (result == SettingsSaveResult::Saved) WebMessage::requireRestart();
+  return result;
 }
 
 }

@@ -142,8 +142,16 @@ bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
     return false;
   }
   notifyClientConnected(true);
-  if (!(page ? page->save(srv) : Supla::Html::SettingsPage::saveGeneral(srv))) {
+  const auto result = page ? page->save(srv) : Supla::Html::SettingsPage::saveGeneral(srv);
+  if (result == Supla::Html::SettingsSaveResult::InvalidForm) {
     srv->send(400, "text/plain", "Invalid settings form");
+    return false;
+  }
+  if (result == Supla::Html::SettingsSaveResult::Rejected) {
+    char redirect[40] = "/";
+    if (page) page->redirectUrl(srv, redirect, sizeof(redirect));
+    srv->sendHeader("Location", redirect);
+    srv->send(303);
     return false;
   }
   Supla::Storage::ConfigInstance()->commit();

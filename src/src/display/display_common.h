@@ -96,6 +96,7 @@ extern OledConfigBlob oledConfig;
 
 struct DisplayReading {
   double numbers[3] = {};
+  char unit[SUPLA_GENERAL_PURPOSE_UNIT_SIZE] = {};
   double aggregate = 0;
   uint8_t count = 1;
   bool available = false;

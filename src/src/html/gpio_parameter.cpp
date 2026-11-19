@@ -9,17 +9,6 @@
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
-#ifdef SUPLA_ROLLERSHUTTER
-#include "../device/channel_manager.h"
-#include "../io_expander/io_expander.h"
-#include <supla/channels/channel.h>
-#include "web_message.h"
-extern ChannelManager cm;
-#endif
-#ifdef SUPLA_ADC
-#include "../sensor/AdcPin.h"
-#include "web_message.h"
-#endif
 #include "../device/output_startup.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "../device/virtual_relays.h"
@@ -35,80 +24,8 @@ extern ChannelManager cm;
 namespace Supla {
 namespace Html {
 
-#ifdef SUPLA_ROLLERSHUTTER
-static int rollerGroup(int channel) {
-  for (const auto &entry : cm.rollers)
-    if (entry.second.ptr && entry.second.ptr->getChannelNumber() == channel)
-      return entry.second.index;
-#ifdef SUPLA_IO_EXPANDER
-  for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
-    const auto *pin = Supla::IoExpander::getPinConfig(i);
-    if (!pin) break;
-    if (pin->function == Supla::IoExpander::PIN_ROLLER_SHUTTER_UP && pin->suplaChannel == channel)
-      return pin->group;
-  }
-#endif
-  return -2;
-}
-
-static void sendRollerButtonParameters(Supla::WebSender *sender) {
-  bool opened = false;
-  for (auto roller = Supla::Channel::Begin(); roller; roller = roller->next()) {
-    if (!roller->isRollerShutterRelayType()) continue;
-    const int group = rollerGroup(roller->getChannelNumber());
-    if (group == -2) continue;
-    if (!opened) {
-      sendFlash(sender, PSTR("<div class=\"box io-group-source\">"));
-      sender->tag("h3").body(flashText(sender, PSTR(S_ROLLER_BUTTONS)));
-      opened = true;
-    }
-    const int channel = roller->getChannelNumber();
-    char title[40];
-    snprintf(title, sizeof(title), "roller-%d", channel);
-    auto settings = sender->tag("div");
-    settings.attr("id", title).attr("data-io-group", group).close();
-    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_CHANNEL_FMT, channel);
-    sender->tag("h4").body(title);
-    Supla::Config::generateKey(title, channel, "rs_btn");
-    const bool held = rollerButtonsHeld(channel);
-    labeledFieldP(sender, title, PSTR(S_ROLLER_BUTTON_MODE), [&]() {
-      sender->selectInput(title, title, [&]() {
-        selectOptionP(sender, 0, PSTR(S_ROLLER_BUTTON_AUTO), !held);
-        selectOptionP(sender, 1, PSTR(S_ROLLER_BUTTON_HELD), held);
-      });
-    });
-    settings.end();
-  }
-  if (opened) sendFlash(sender, PSTR("</div>"));
-}
-
-static bool handleRollerButtonParameter(const char *key, const char *value) {
-  for (auto roller = Supla::Channel::Begin(); roller; roller = roller->next()) {
-    if (!roller->isRollerShutterRelayType()) continue;
-    const int channel = roller->getChannelNumber();
-    if (rollerGroup(channel) == -2) continue;
-    char expected[16];
-    Supla::Config::generateKey(expected, channel, "rs_btn");
-    if (strcmp(key, expected) != 0) continue;
-    if (!value || (value[0] != '0' && value[0] != '1') || value[1] != 0) return true;
-    const bool held = value[0] == '1';
-    if (held == rollerButtonsHeld(channel)) return true;
-    auto cfg = Supla::Storage::ConfigInstance();
-    if (cfg && (held ? cfg->setUInt8(key, 1) : cfg->eraseKey(key))) {
-      cfg->saveWithDelay(1000);
-      WebMessage::requireRestart();
-    } else {
-      WebMessage::error(PSTR(S_SAVE_FAILED));
-    }
-    return true;
-  }
-  return false;
-}
-#endif
-
 #ifdef SUPLA_GPIO_PARAMETERS
 static bool isElectricalGpio(::ChannelType type) {
-  type = channelBase(type);
 #ifdef SUPLA_ROLLERSHUTTER
   if (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
     return true;
@@ -121,7 +38,7 @@ static bool isElectricalGpio(::ChannelType type) {
 #endif
 
 static const char *electricalTypeName(::ChannelType type) {
-  switch (channelBase(type)) {
+  switch (type) {
     case CHANNEL_RELAY: return PSTR(S_FN_RELAY);
     case CHANNEL_LED: return PSTR("LED");
     case CHANNEL_STATUS_LED: return PSTR(S_FN_STATUS_LED);
@@ -146,7 +63,7 @@ void IoParameter::send(Supla::WebSender *sender) {
 static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
-    if (config.channels[i].gpio >= 0 && channelBase(config.channels[i].type) == expectedType) {
+    if (config.channels[i].gpio >= 0 && config.channels[i].type == expectedType) {
       hasType = true;
       break;
     }
@@ -164,7 +81,7 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 
   for (uint8_t group = 0; group <= MAX_CONTROL_GROUPS; ++group) for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != expectedType || channel.group != group)
+    if (channel.gpio < 0 || channel.type != expectedType || channel.group != group)
       continue;
 
     auto settings = sender->tag("div");
@@ -184,8 +101,8 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
         name, PSTR(S_ACTIVE_STATE),
         [&]() {
           sender->selectInput(name, name, [&]() {
-            selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(channel.type));
-            selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(channel.type));
+            selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channel.isInverted());
+            selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channel.isInverted());
           });
         },
         "form-field");
@@ -199,8 +116,8 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
           name, PSTR(S_INTERNAL_PULLUP),
           [&]() {
             sender->selectInput(name, name, [&]() {
-              selectOptionP(sender, 1, PSTR(S_ENABLED), channelUsesPullup(channel.type));
-              selectOptionP(sender, 0, PSTR(S_DISABLED), !channelUsesPullup(channel.type));
+              selectOptionP(sender, 1, PSTR(S_ENABLED), channel.usesPullup());
+              selectOptionP(sender, 0, PSTR(S_DISABLED), !channel.usesPullup());
             });
           },
           "form-field");
@@ -232,7 +149,6 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_ROLLERSHUTTER
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_UP);
   sendElectricalSettings(sender, CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN);
-  sendRollerButtonParameters(sender);
 #endif
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
@@ -243,10 +159,6 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   OutputProtection::send(sender);
 #endif
 
-#ifdef SUPLA_ADC
-  Adc::send(sender);
-  WebMessage::send(sender);
-#endif
   sender->tag("button").attr("type", "submit").body("Save");
   form.end();
   sendFlash(sender, PSTR("<script>(function(){"
@@ -267,7 +179,9 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
       "d.appendChild(n);});"
       "f.querySelectorAll('.io-group-source').forEach(function(n){n.remove();});"
       "for(var n=f.firstElementChild,next;n;n=next){next=n.nextElementSibling;"
-      "if(n!==v&&!n.matches('style,script,button,input'))box(0).appendChild(n);}"
+      "if(n!==v&&!n.matches('style,script,button,input')){"
+      "if(n.classList.contains('box')){n.style.setProperty('--io-group',999);v.appendChild(n);}"
+      "else box(0).appendChild(n);}}"
       "var b=t&&t.closest('[id^=io-group-]');"
       "if(b){var a=r&&r.closest('[id^=io-group-]');"
       "v.querySelectorAll(':scope>.box').forEach(function(n){"
@@ -277,12 +191,6 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
-#ifdef SUPLA_ROLLERSHUTTER
-  if (handleRollerButtonParameter(key, value)) return true;
-#endif
-#ifdef SUPLA_ADC
-  if (Adc::handle(key, value)) return true;
-#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::handle(key, value)) return true;
 #endif
@@ -303,16 +211,14 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
   const int gpio = atoi(key + (isLevel ? 9 : 10));
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &channel = config.channels[i];
-    const ::ChannelType type = channelBase(channel.type);
+    const ::ChannelType type = channel.type;
     if (channel.gpio != gpio || !isElectricalGpio(channel.type) || (isPullup && type != CHANNEL_BINARY_SENSOR))
       continue;
 
-    uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
     if ((isLevel && atoi(value) != 0) || (isPullup && atoi(value) == 0))
-      flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
+      channel.flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
     else
-      flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
-    channel.type = makeChannelType(type, flags);
+      channel.flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
     saveChannels();
     return true;
   }
@@ -323,9 +229,6 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 }
 
 void IoParameter::onProcessingEnd() {
-#ifdef SUPLA_ADC
-  Adc::finish();
-#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::save();
 #endif

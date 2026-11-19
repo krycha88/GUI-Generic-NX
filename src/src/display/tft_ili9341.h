@@ -12,12 +12,15 @@
 #ifdef SUPLA_HVAC
 #include <supla/control/button.h>
 #endif
-class Adafruit_ILI9341;
+class Adafruit_SPITFT;
 
 constexpr uint8_t TFT_ILI9341_2_8 = 4;
+constexpr uint8_t TFT_ST7796_4_0 = 5;
+constexpr uint8_t TFT_ST7789_2_8 = 6;
 
 class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
  public:
+  static bool isSupported(uint8_t type) { return type == TFT_ILI9341_2_8 || type == TFT_ST7796_4_0 || type == TFT_ST7789_2_8; }
   void onInit() override;
   void iterateAlways() override;
   void handleAction(int event, int action) override;
@@ -97,6 +100,9 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   bool touchHoldRepeated = false;
 #endif
   TftTouch::Reader touchReader;
+#ifdef CONFIG_IDF_TARGET_ESP32
+  SPIClass touchSpi{HSPI};
+#endif
   TftTouch::Calibration touchCalibration;
   TftTouch::Tracker touchTracker;
   TouchEvent touchEvent;
@@ -126,7 +132,8 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t touchTile = 255;
   uint8_t touchScreen = 255;
   bool touchReady = false;
-  Adafruit_ILI9341* tft = nullptr;
+  bool touchSharesSpi = false;
+  Adafruit_SPITFT* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
   oledStruct screens[TFT_MAX_FRAMES + 2] = {};
   oledStruct customScreens[8] = {};
@@ -161,6 +168,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t clockMode = 0;
   uint8_t clockBarHeight = 0;
   uint16_t clockMinute = 0xFFFE;
+  uint16_t screenCounter = 0;
   uint8_t connectionState = 255;
   uint8_t orderRevision = 0;
   uint8_t currentFrame = 0;
@@ -170,11 +178,12 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t pendingRow = 0;
   uint16_t width = 120;
   uint16_t height = 80;
-  uint8_t scratch[1200] = {};
+  uint8_t scratch[4800] = {};
   uint32_t hashes[8] = {};
   uint32_t valueHashes[8] = {};
 #ifdef SUPLA_HVAC
   uint32_t thermostatFooterHash[2] = {};
+  uint32_t thermostatLimits[8] = {};
 #endif
   uint8_t nativeValues = 0;
   uint8_t namedTiles = 0;
@@ -192,6 +201,8 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t tilesPerPage = 4;
   uint8_t pixelScale = 2;
   bool enabled = true;
+  bool idle = false;
+  uint8_t backlightLevel = 0;
   uint32_t lastDraw = 0;
   uint32_t lastInput = 0;
   uint32_t lastFrame = 0;

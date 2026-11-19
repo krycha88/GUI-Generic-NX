@@ -4,6 +4,7 @@
 #include "settings_views.h"
 #if defined(SUPLA_HVAC)
 #include "settings_fields.h"
+#include "web_message.h"
 #include "gpio_parameter.h"
 #include "../device/device_config.h"
 #include "../device/storage.h"
@@ -22,6 +23,20 @@
 #include <string.h>
 
 namespace {
+
+bool clampProgramTemperatures(TWeeklyScheduleProgram& program, int16_t minimum, int16_t maximum) {
+  bool changed = false;
+  auto clamp = [&](int16_t temperature) {
+    const int16_t bounded = temperature < minimum ? minimum : temperature > maximum ? maximum : temperature;
+    changed |= bounded != temperature;
+    return bounded;
+  };
+  if (program.Mode == SUPLA_HVAC_MODE_HEAT || program.Mode == SUPLA_HVAC_MODE_HEAT_COOL)
+    program.SetpointTemperatureHeat = clamp(program.SetpointTemperatureHeat);
+  if (program.Mode == SUPLA_HVAC_MODE_COOL || program.Mode == SUPLA_HVAC_MODE_HEAT_COOL)
+    program.SetpointTemperatureCool = clamp(program.SetpointTemperatureCool);
+  return changed;
+}
 
 bool applyTemperatureLimits(Supla::Control::HvacBase* hvac, const THVACTemperatureCfg* temperatures) {
   const int16_t roomMin = hvac->getTemperatureRoomMin(temperatures);
@@ -176,15 +191,13 @@ bool SettingsHvacParameters::handleResponse(const char* key, const char* value) 
 #ifdef SUPLA_GPIO_PARAMETERS
   for (uint8_t i = 0; i < ::config.channelCount; ++i) {
     auto &channel = ::config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != CHANNEL_HVAC ||
+    if (channel.gpio < 0 || channel.type != CHANNEL_HVAC ||
         channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
     char name[20];
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
     if (strcmp(key, name) != 0) continue;
-    uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
-    if (atoi(value) != 0) flags |= CHANNEL_FLAG_INVERTED;
-    else flags &= ~CHANNEL_FLAG_INVERTED;
-    channel.type = makeChannelType(CHANNEL_HVAC, flags);
+    if (atoi(value) != 0) channel.flags |= CHANNEL_FLAG_INVERTED;
+    else channel.flags &= ~CHANNEL_FLAG_INVERTED;
     saveChannels();
     return true;
   }
@@ -221,6 +234,7 @@ void SettingsHvacParameters::onProcessingEnd() {
 
 bool SettingsHvacParameters::save() {
   bool saveValid = true;
+  const char* errorMessage = PSTR(S_HVAC_INVALID_LIMITS);
   if (hvacConfig) {
     char antiFreeze[16] = {};
     char auxiliary[16] = {};
@@ -255,28 +269,34 @@ bool SettingsHvacParameters::save() {
     if (saveValid && sameFunction) {
       limitsApplied = applyTemperatureLimits(hvac, &hvacConfig->Temperatures);
       saveValid = limitsApplied && hvac->isConfigValid(hvacConfig);
+      if (limitsApplied) errorMessage = PSTR(S_HVAC_INVALID_CONFIG);
       limitsChanged = hvac->getTemperatureRoomMin() != previousLimits[0] ||
                       hvac->getTemperatureRoomMax() != previousLimits[1] ||
                       hvac->getTemperatureAuxMin() != previousLimits[2] ||
                       hvac->getTemperatureAuxMax() != previousLimits[3];
       if (saveValid && limitsChanged) {
-        auto cfg = Supla::Storage::ConfigInstance();
-        const char* tags[] = {Supla::ConfigTag::HvacWeeklyCfgTag, Supla::ConfigTag::HvacAltWeeklyCfgTag};
-        TChannelConfig_WeeklySchedule schedule = {};
         for (int i = 0; i < 2 && saveValid; ++i) {
           if (i == 1 && !hvac->isAltWeeklySchedulePossible()) continue;
-          char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-          hvac->generateKey(key, tags[i]);
-          if (cfg->getBlob(key, reinterpret_cast<char*>(&schedule), sizeof(schedule)))
-            saveValid = hvac->isWeeklyScheduleValid(&schedule, i == 1);
+          for (int p = 0; p < SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE && saveValid; ++p) {
+            auto program = hvac->getProgramById(p + 1, i == 1);
+            clampProgramTemperatures(program, hvac->getTemperatureMainMin(), hvac->getTemperatureMainMax());
+            saveValid = hvac->isProgramValid(program, i == 1);
+            if (!saveValid) errorMessage = PSTR(S_HVAC_INVALID_SCHEDULE);
+          }
         }
       }
     }
 #ifdef SUPLA_SUPLAN
-    if (saveValid) saveValid = hvac->handleLocalChannelConfig(config, referenceChanges) == SUPLA_CONFIG_RESULT_TRUE;
+    if (saveValid) {
+      errorMessage = PSTR(S_HVAC_INVALID_CONFIG);
+      saveValid = hvac->handleLocalChannelConfig(config, referenceChanges) == SUPLA_CONFIG_RESULT_TRUE;
+    }
     referenceChanges = 0;
 #else
-    if (saveValid) saveValid = hvac->handleChannelConfig(config, true) == SUPLA_CONFIG_RESULT_TRUE;
+    if (saveValid) {
+      errorMessage = PSTR(S_HVAC_INVALID_CONFIG);
+      saveValid = hvac->handleChannelConfig(config, true) == SUPLA_CONFIG_RESULT_TRUE;
+    }
 #endif
     if (!saveValid && limitsApplied) {
       hvac->setTemperatureRoomMin(previousLimits[0]);
@@ -290,12 +310,22 @@ bool SettingsHvacParameters::save() {
       config->ConfigSize = 0;
       hvac->handleChannelConfig(config, true);
       hvac->saveConfig();
+      for (int i = 0; i < 2; ++i) {
+        if (i == 1 && !hvac->isAltWeeklySchedulePossible()) continue;
+        for (int p = 0; p < SUPLA_WEEKLY_SCHEDULE_PROGRAMS_MAX_SIZE; ++p) {
+          auto program = hvac->getProgramById(p + 1, i == 1);
+          if (!clampProgramTemperatures(program, hvac->getTemperatureMainMin(), hvac->getTemperatureMainMax())) continue;
+          hvac->setProgram(p + 1, program.Mode, program.SetpointTemperatureHeat,
+                           program.SetpointTemperatureCool, i == 1);
+        }
+      }
     }
     delete config;
     config = nullptr;
     hvacConfig = nullptr;
   }
   if (!saveValid) {
+    WebMessage::error(errorMessage);
     delete newValue;
     newValue = nullptr;
     hvacValue = nullptr;
@@ -313,7 +343,7 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
 #ifdef SUPLA_GPIO_PARAMETERS
   for (uint8_t i = 0; i < ::config.channelCount; ++i) {
     const auto &channel = ::config.channels[i];
-    if (channel.gpio < 0 || channelBase(channel.type) != CHANNEL_HVAC ||
+    if (channel.gpio < 0 || channel.type != CHANNEL_HVAC ||
         channel.suplaChannelNumber != hvac->getChannelNumber()) continue;
     auto box = sender->tag("div");
     box.attr("class", "box").close();
@@ -326,8 +356,8 @@ void SettingsHvacParameters::send(Supla::WebSender* sender) {
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
     labeledFieldP(sender, name, PSTR(S_ACTIVE_STATE), [&]() {
       sender->selectInput(name, name, [&]() {
-        selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(channel.type));
-        selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(channel.type));
+        selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channel.isInverted());
+        selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channel.isInverted());
       });
     }, "form-field");
     box.end();

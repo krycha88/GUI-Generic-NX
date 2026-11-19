@@ -22,7 +22,7 @@ uint8_t *settings(uint8_t channel) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &c = config.channels[i];
     if (c.gpio < 0 || c.suplaChannelNumber != channel) continue;
-    const auto type = channelBase(c.type);
+    const auto type = c.type;
     if (type == CHANNEL_RELAY ||
         (type >= CHANNEL_RGB_R && type <= CHANNEL_RGB_B) ||
         type == CHANNEL_CCT_WARM || type == CHANNEL_CCT_COLD)
@@ -70,7 +70,7 @@ void send(Supla::WebSender *sender) {
     bool localRelay = false;
     for (uint8_t i = 0; i < config.channelCount; ++i)
       if (config.channels[i].suplaChannelNumber == channel &&
-          channelBase(config.channels[i].type) == CHANNEL_RELAY) localRelay = true;
+          config.channels[i].type == CHANNEL_RELAY) localRelay = true;
     if (localRelay) continue;
     char title[32];
     SUPLA_WEB_SNPRINTF(title, sizeof(title), S_CHANNEL_NUM_FMT, channel);

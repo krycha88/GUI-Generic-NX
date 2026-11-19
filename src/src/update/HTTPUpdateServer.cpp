@@ -47,7 +47,7 @@ static bool getStage2ActivityLedGpio(uint8_t *gpio) {
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const ChannelConfig &channel = config.channels[i];
-    if (channelBase(channel.type) == CHANNEL_STATUS_LED &&
+    if (channel.type == CHANNEL_STATUS_LED &&
         channel.gpio >= 0 && channel.gpio <= 16) {
       *gpio = static_cast<uint8_t>(channel.gpio);
       return true;
@@ -56,7 +56,7 @@ static bool getStage2ActivityLedGpio(uint8_t *gpio) {
 
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const ChannelConfig &channel = config.channels[i];
-    if (channel.group == 1 && channelBase(channel.type) == CHANNEL_LED &&
+    if (channel.group == 1 && channel.type == CHANNEL_LED &&
         channel.gpio >= 0 && channel.gpio <= 16) {
       *gpio = static_cast<uint8_t>(channel.gpio);
       return true;
