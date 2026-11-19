@@ -13,6 +13,7 @@
 #include "../html/device_parameter.h"
 #include "../html/web_message.h"
 #include <supla/control/button.h>
+#include <supla/control/relay.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include "../device/gpio_board_profiles.h"
 #include "../network/lan_config.h"
@@ -2785,19 +2786,26 @@ bool TftIli9341::handleTouchTap(const TouchEvent& event) {
   if (event.tile >= (custom ? tilesPerPage : pageSize(currentFrame))) return false;
   const auto& screen = custom ? customScreens[event.tile] : screens[currentFrame + event.tile];
   if (screen.screenIndex != event.screen || !screen.channel || !screen.channel->isStateOnline()) return false;
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
   if (screen.kind == DisplayKind::Relay) {
     if (touchRelayMoved) return false;
-    const auto relay = cm.relays.find(screen.channel->getChannelNumber());
-    auto *target = relay != cm.relays.end() ? relay->second.ptr : nullptr;
-#ifdef SUPLA_VIRTUAL_RELAY
-    if (!target && VirtualRelays::isChannelUsed(screen.channel->getChannelNumber()))
-      target = static_cast<Supla::Control::Relay *>(
-          Supla::Element::getElementByChannelNumber(screen.channel->getChannelNumber()));
+    const auto channel = screen.channel->getChannelNumber();
+    bool localRelay = false;
+#ifdef SUPLA_RELAY
+    const auto relay = cm.relays.find(channel);
+    localRelay = relay != cm.relays.end() && relay->second.ptr;
 #endif
-    if (!target) return false;
+#ifdef SUPLA_VIRTUAL_RELAY
+    localRelay = localRelay || VirtualRelays::isChannelUsed(channel);
+#endif
+#ifdef SUPLA_DIGITAL_IO_EXPANDER
+    localRelay = localRelay || Supla::IoExpander::getOutputFlags(channel);
+#endif
+    if (!localRelay) return false;
+    auto *element = Supla::Element::getElementByChannelNumber(channel);
+    if (!element || element->getChannel() != screen.channel) return false;
     touchLastAction = "RELAY: TOGGLE";
-    target->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
+    static_cast<Supla::Control::Relay *>(element)->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
     return true;
   }
 #endif
@@ -2903,7 +2911,7 @@ void TftIli9341::pollTouch() {
     digitalWrite(pins[2], HIGH);
     down = touchReader.read(raw);
   }
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
   const bool startRelayTouch = down && !touchDown && !touchTracker.isPressed();
 #endif
   touchDown = down;
@@ -2913,7 +2921,7 @@ void TftIli9341::pollTouch() {
     touchWidth = tft->width();
     touchHeight = tft->height();
     touchPosition = TftTouch::mapPoint(raw, touchRotation, touchWidth, touchHeight, touchCalibration);
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
     if (startRelayTouch) {
       touchRelayStart = touchPosition;
       touchRelayMoved = false;

@@ -9,6 +9,9 @@
 #endif
 #include "display_common.h"
 #include "tft_touch.h"
+#if defined(SUPLA_RELAY) || defined(SUPLA_DIGITAL_IO_EXPANDER)
+#define SUPLA_TFT_RELAY_TOUCH
+#endif
 #ifdef SUPLA_HVAC
 #include <supla/control/button.h>
 #endif
@@ -107,7 +110,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   TftTouch::Tracker touchTracker;
   TouchEvent touchEvent;
   TftTouch::Point touchStart = {};
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
   TftTouch::Point touchRelayStart = {};
   bool touchRelayMoved = true;
 #endif
