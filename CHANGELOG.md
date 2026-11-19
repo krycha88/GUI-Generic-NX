@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.11.19.2
+
+<!-- codex-changelog: 6eb4c7963d4a2d46a57eb6e8839c17e02a7bad22..26b65c4134623b0468724cd3060e83f5d9c8c37c -->
+<!-- Lokalnie zaktualizowano BUILD_VERSION i ten wpis. -->
+
+### Nowe funkcje
+
+- Sonoff THR316D pokazuje na wbudowanym ekranie temperaturę z sondy WTS01.
+- Sonoff POWR316D pokazuje na wbudowanym ekranie zużycie energii (kWh) i bieżącą moc (W).
+
+### Poprawki
+
+- Poprawiono odtwarzanie stanu licznika energii CSE7766 po ponownym uruchomieniu urządzenia.
+
 ## NX26.11.19.1
 
 <!-- codex-changelog: a00cf69ae3f720a8d83f39b2a6d223be599ee5ba..6eb4c7963d4a2d46a57eb6e8839c17e02a7bad22 -->
