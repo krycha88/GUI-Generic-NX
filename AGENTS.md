@@ -230,6 +230,18 @@ Only add code when at least one of the above is missing.
 
 Do not modify working mappings.
 
+When adding a GPIO function to `enum FunctionNew` in
+`src/src/template/tasmota_functions.h`, update `builder.yaml` in the same change:
+
+* Add the exact enum name to the `gpio` list of the `SUPLA_*` option that the
+  template should enable, for example `SPI.SUPLA_THERMOCOUPLE.gpio`.
+* For a function that requires no builder option, add its name to
+  `GPIO.noOption` so the builder recognizes it in templates.
+* If consecutive GPIO codes represent the same function, list the first enum
+  name in the applicable `gpio` or `GPIO.noOption` list and set its entry under
+  `GPIO.ranges` to the number of codes, including the first.
+* Check the entry against `builder.schema.json`.
+
 ## Existing implementation verification
 
 Before adding new code:
