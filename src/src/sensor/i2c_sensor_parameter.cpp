@@ -244,17 +244,22 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     section.end();
   };
 
+#if defined(SUPLA_OLED) || defined(SUPLA_DS1307)
+  auto devices = sender->tag("div");
+  devices.attr("class", "box").close();
+  sender->tag("h3").body("I2C Devices");
 #ifdef SUPLA_OLED
   for (uint8_t idx = 0; idx < i2cSensorListCount; idx++) {
-    if (i2cSensorList[idx].type != I2C_OLED)
-      continue;
-
-    auto devices = sender->tag("div");
-    devices.attr("class", "box").close();
-    sender->tag("h3").body("I2C Devices");
-    sendSensor(idx);
-    devices.end();
+    if (i2cSensorList[idx].type == I2C_OLED) {
+      sendSensor(idx);
+      break;
+    }
   }
+#endif
+#ifdef SUPLA_DS1307
+  sender->tag("p").body(flashText(sender, PSTR(S_DS1307_AUTO_START)));
+#endif
+  devices.end();
 #endif
 
   bool hasSensors = false;

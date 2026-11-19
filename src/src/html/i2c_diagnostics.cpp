@@ -49,6 +49,9 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
   }
 #endif
 #ifdef SUPLA_DS1307
+#ifndef SUPLA_I2C_SENSOR_UI
+  sender->tag("p").body(flashText(sender, PSTR(S_DS1307_AUTO_START)));
+#endif
   using RtcStatus = Ds1307Clock::Status;
   const char *rtcMessage = PSTR(S_DS1307_NOT_STARTED);
   switch (Ds1307Clock::getStatus()) {
@@ -164,6 +167,14 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
   const char *name = nullptr;
 #ifdef SUPLA_IO_EXPANDER
   name = Supla::IoExpander::configuredDeviceName(address, bus);
+#endif
+#ifdef SUPLA_DS1307
+  using RtcStatus = Ds1307Clock::Status;
+  const auto rtcStatus = Ds1307Clock::getStatus();
+  if (!name && bus == 0 && address == 0x68 &&
+      rtcStatus != RtcStatus::NotStarted && rtcStatus != RtcStatus::ReadFailed) {
+    name = "DS1307";
+  }
 #endif
 #ifdef SUPLA_I2C_SENSOR_UI
   for (uint8_t i = 0; !name && i < MAX_I2C_SENSORS; ++i) {
