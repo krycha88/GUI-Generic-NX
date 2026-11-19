@@ -688,11 +688,21 @@ void ChannelManager::processHlw8012(const ChannelConfig &c) {
 
 #ifdef SUPLA_CSE7766
 void ChannelManager::processCse7766(const ChannelConfig &c) {
+  if (!isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) return;
+#ifdef ARDUINO_ARCH_ESP32
+  constexpr auto format = SERIAL_8E1;
+#else
+  constexpr auto format = SERIAL_8N1;
+#endif
   auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_CSE7766_RX, c.gpio,
-                                                 -1, CSE7766_BAUDRATE, SERIAL_8N1);
+                                                 -1, CSE7766_BAUDRATE, format);
   if (!uart) return;
 
   auto *sensor = new Supla::Sensor::CSE_7766(*uart);
+#ifdef ARDUINO_ARCH_ESP32
+  // The CSE7766 constructor reopens the port with Arduino's default 8N1.
+  uart->begin(CSE7766_BAUDRATE, format, c.gpio, -1);
+#endif
 
   sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
