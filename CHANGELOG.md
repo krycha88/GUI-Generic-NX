@@ -1,5 +1,16 @@
 # Lista zmian
 
+## NX26.11.19.4
+
+<!-- codex-changelog: ccccda61b55e1e76f7c9dd5beed3999a5327f214..6c30c22a9bc5c1f16450efe1793c166f820d9f2e -->
+<!-- Zakres obejmuje zmiany od końca poprzedniego wpisu do HEAD. Lokalnie podbito BUILD_VERSION i dodano ten wpis. Pominięto zmiany narzędziowe i flagi kompilacji. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Skaner I2C pokazuje nazwę wykrytego zegara DS1307, a GUI wyjaśnia jego automatyczny start i synchronizację czasu z SUPLA.
+- Wyświetlacz ST7796 pracuje z zegarem SPI 20 MHz, a dotyk jest sprawdzany również podczas odświeżania ekranu.
+- Ujednolicono nazwy szablonów urządzeń i usunięto część pozycji z katalogu.
+
 ## NX26.11.19.3
 
 <!-- codex-changelog: 26b65c4134623b0468724cd3060e83f5d9c8c37c..ccccda61b55e1e76f7c9dd5beed3999a5327f214 -->
