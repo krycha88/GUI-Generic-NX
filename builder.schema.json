@@ -45,6 +45,20 @@
 				"additionalProperties": false
 			}
 		},
+		"GPIO": {
+			"description": "Funkcje szablonów spoza pól gpio opcji.",
+			"type": "object",
+			"properties": {
+				"noOption": {"description": "Funkcje z enum FunctionNew obsługiwane bez osobnej opcji: builder pokazuje pin, nie włącza opcji.", "$ref": "#/$defs/gpioList"},
+				"ranges": {
+					"description": "Nazwa z enum FunctionNew → liczba kolejnych kodów od niej (z nią włącznie), które oznaczają tę samą funkcję.",
+					"type": "object",
+					"propertyNames": {"$ref": "#/$defs/gpioName"},
+					"additionalProperties": {"type": "integer", "minimum": 2}
+				}
+			},
+			"additionalProperties": false
+		},
 		"SECTIONS": {
 			"description": "Sekcje formularza buildera i tłumaczenia ich nazw.",
 			"type": "object",
@@ -68,6 +82,16 @@
 		"optionName": {
 			"type": "string",
 			"pattern": "^SUPLA_[A-Za-z0-9_]+$"
+		},
+		"gpioName": {
+			"type": "string",
+			"pattern": "^[A-Za-z0-9_]+$"
+		},
+		"gpioList": {
+			"type": "array",
+			"items": {"$ref": "#/$defs/gpioName"},
+			"minItems": 1,
+			"uniqueItems": true
 		},
 		"optionList": {
 			"type": "array",
@@ -126,6 +150,7 @@
 					"minProperties": 1,
 					"additionalProperties": false
 				},
+				"gpio": {"description": "Funkcje szablonów (nazwy z enum FunctionNew w src/src/template/tasmota_functions.h), których obecność w szablonie włącza opcję.", "$ref": "#/$defs/gpioList"},
 				"libs": {"description": "Biblioteki dla opcji. Builder ignoruje to pole.", "type": "string"},
 				"opts": {"description": "Dodatkowe definicje dla opcji. Builder ignoruje to pole.", "type": "string"},
 				"en": {"$ref": "#/$defs/translation"}

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#include "../display/tm1621.h"
+#include "../sensor/wts01.h"
 #ifdef SUPLA_VL53L0X
 #include "../sensor/Vl53l0xSensor.h"
 #endif
@@ -20,6 +22,9 @@
 #include "../sensor/calculated_sensors.h"
 #endif
 #include "channel_manager_config.h"
+#ifdef SUPLA_DS1307
+#include "ds1307_clock.h"
+#endif
 #ifdef SUPLA_WS2812_STATUS_LED
 #include "ws2812_status_led.h"
 #endif
@@ -117,7 +122,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
     if (c.gpio < 0)
       continue;
 
-    switch (channelBase(c.type)) {
+    switch (c.type) {
 #ifdef SUPLA_BUTTON
       case CHANNEL_BUTTON:
       case CHANNEL_BUTTON_RESISTOR_LADDER:
@@ -194,7 +199,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_ACS758_DC:
       case CHANNEL_ACS758_AC:
         if (Supla::Sensor::ACS758::isAdcPin(c.gpio)) {
-          auto *sensor = new Supla::Sensor::ACS758(c.gpio, channelBase(c.type) == CHANNEL_ACS758_AC);
+          auto *sensor = new Supla::Sensor::ACS758(c.gpio, c.type == CHANNEL_ACS758_AC);
           sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
         }
         break;
@@ -220,18 +225,18 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         const int8_t miso = getChannelGpio(CHANNEL_SPI_MISO, 1);
         const int8_t mosi = getChannelGpio(CHANNEL_SPI_MOSI, 1);
         if (clock < 0 || miso < 0 ||
-            (channelBase(c.type) == CHANNEL_MAX31856_CS && mosi < 0) ||
+            (c.type == CHANNEL_MAX31856_CS && mosi < 0) ||
             !Supla::Sensor::Thermocouple::validGpio(c.type, c.gpio) ||
             !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_SCK, clock) ||
             !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_MISO, miso) ||
-            (channelBase(c.type) == CHANNEL_MAX31856_CS &&
+            (c.type == CHANNEL_MAX31856_CS &&
              !Supla::Sensor::Thermocouple::validGpio(CHANNEL_SPI_MOSI, mosi)) ||
             !isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) {
           SUPLA_LOG_WARNING("Thermocouple GPIO %d: incomplete SPI pins or channel conflict", c.gpio);
           break;
         }
         auto *sensor = new Supla::Sensor::Thermocouple(
-            channelBase(c.type), c.gpio, clock, miso, mosi);
+            c.type, c.gpio, clock, miso, mosi);
         sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
         break;
       }
@@ -244,7 +249,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 
 #ifdef SUPLA_HVAC
       case CHANNEL_HVAC:
-        processHvac(DeviceIo::resolveIoPin(c.gpio, channelIsInverted(c.type)),
+        processHvac(DeviceIo::resolveIoPin(c.gpio, c.isInverted()),
                     c.suplaChannelNumber);
         break;
 #endif
@@ -278,7 +283,7 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
   auto &relayEntry = relays[c.suplaChannelNumber];
   relayEntry.index = c.group;
   relayEntry.relayGpio = c.gpio;
-  relayEntry.activeLow = !channelIsInverted(c.type);
+  relayEntry.activeLow = !c.isInverted();
 }
 #endif
 
@@ -288,8 +293,8 @@ void ChannelManager::processRelay(const ChannelConfig &c) {
 
 #ifdef SUPLA_BUTTON
 void ChannelManager::processButton(const ChannelConfig &c) {
-  bool pullup = channelUsesPullup(c.type);
-  bool activeLow = !channelIsInverted(c.type);  // ESP default: przycisk active LOW
+  bool pullup = c.usesPullup();
+  bool activeLow = !c.isInverted();  // ESP default: przycisk active LOW
 
   if (c.type == CHANNEL_BUTTON_RESISTOR_LADDER) {
     const uint8_t count = getLadderButtonCount(c.gpio);
@@ -358,7 +363,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
     return;
   }
 
-  if (channelBase(c.type) != CHANNEL_BUTTON)
+  if (c.type != CHANNEL_BUTTON)
     return;
 
   if (buttons.size() >= MAX_BUTTON_CHANNELS)
@@ -415,8 +420,8 @@ void ChannelManager::processButton(const ChannelConfig &c) {
 
 #ifdef SUPLA_LIMIT_SWITCH
 void ChannelManager::processBinarySensor(const ChannelConfig &c) {
-  const bool pullup = channelUsesPullup(c.type);
-  const bool activeLow = !channelIsInverted(c.type);
+  const bool pullup = c.usesPullup();
+  const bool activeLow = !c.isInverted();
 
   auto *sensor = new Supla::Sensor::Binary(c.gpio, pullup, activeLow);
 
@@ -463,14 +468,14 @@ void ChannelManager::processLed(const ChannelConfig &c) {
 #endif
 
 void ChannelManager::processLedStatus(const ChannelConfig &c) {
-  bool invert = channelIsInverted(c.type);
+  bool invert = c.isInverted();
 
   if (c.group == 1) {
     bool hasDedicatedStatusLed = false;
     for (uint8_t i = 0; i < config.channelCount; ++i) {
-      if (channelBase(config.channels[i].type) == CHANNEL_STATUS_LED
+      if (config.channels[i].type == CHANNEL_STATUS_LED
 #ifdef SUPLA_WS2812_STATUS_LED
-          || channelBase(config.channels[i].type) == CHANNEL_STATUS_LED_WS2812
+          || config.channels[i].type == CHANNEL_STATUS_LED_WS2812
 #endif
       ) {
         hasDedicatedStatusLed = true;
@@ -481,11 +486,11 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
 #ifdef SUPLA_RELAY
       for (uint8_t i = 0; i < config.channelCount; ++i) {
         const auto &channel = config.channels[i];
-        if (channelBase(channel.type) == CHANNEL_RELAY &&
+        if (channel.type == CHANNEL_RELAY &&
             channel.group == c.group && channel.gpio >= 0) {
           new RelayStatusLed(c.gpio, invert,
                              DeviceIo::resolveIoPin(
-                                 channel.gpio, channelIsInverted(channel.type)));
+                                 channel.gpio, channel.isInverted()));
           return;
         }
       }
@@ -497,7 +502,7 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
 #ifdef SUPLA_RELAY
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channelBase(channel.type) == CHANNEL_RELAY && channel.group == c.group) {
+    if (channel.type == CHANNEL_RELAY && channel.group == c.group) {
       if (relays.full() && relays.find(channel.suplaChannelNumber) == relays.end()) {
         SUPLA_LOG_WARNING("Relay map full, skipping LED for channel %u", channel.suplaChannelNumber);
         break;
@@ -513,13 +518,13 @@ void ChannelManager::processLedStatus(const ChannelConfig &c) {
 
 void ChannelManager::processStatusLed(const ChannelConfig &c) {
 #ifdef SUPLA_WS2812_STATUS_LED
-  if (channelBase(c.type) == CHANNEL_STATUS_LED_WS2812) {
+  if (c.type == CHANNEL_STATUS_LED_WS2812) {
     static Ws2812StatusLedIo io;
     new Supla::Device::StatusLed(&io, c.gpio);
     return;
   }
 #endif
-  new Supla::Device::StatusLed(c.gpio, channelIsInverted(c.type));
+  new Supla::Device::StatusLed(c.gpio, c.isInverted());
 }
 
 // ======================================================================
@@ -535,16 +540,16 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
   auto &rs = rollers[c.group];
   rs.index = c.group;
 
-  switch (channelBase(c.type)) {
+  switch (c.type) {
     case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
       rs.relayUpPin = c.gpio;
-      rs.relayUpActiveHigh = channelIsInverted(c.type);
+      rs.relayUpActiveHigh = c.isInverted();
       rs.suplaChannel = c.suplaChannelNumber;
       break;
 
     case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
       rs.relayDownPin = c.gpio;
-      rs.relayDownActiveHigh = channelIsInverted(c.type);
+      rs.relayDownActiveHigh = c.isInverted();
       rs.suplaChannel = c.suplaChannelNumber;
       break;
 
@@ -591,20 +596,10 @@ void ChannelManager::processHvac(Supla::Io::IoPin output, uint8_t channel) {
 
 int16_t ChannelManager::findFirstThermometerChannel() const {
   for (uint8_t i = 0; i < config.channelCount; i++) {
-#ifdef SUPLA_DS18B20
-    if (config.channels[i].type == CHANNEL_DS18X20)
-      return config.channels[i].suplaChannelNumber;
-#endif
-#ifdef SUPLA_THERMOCOUPLE
-    if (channelBase(config.channels[i].type) == CHANNEL_MAX6675_CS ||
-        channelBase(config.channels[i].type) == CHANNEL_MAX31855_CS ||
-        channelBase(config.channels[i].type) == CHANNEL_MAX31856_CS)
-      return config.channels[i].suplaChannelNumber;
-#endif
-#ifdef SUPLA_DHT22
-    if (config.channels[i].type == CHANNEL_DHT22)
-      return config.channels[i].suplaChannelNumber;
-#endif
+    const auto &channel = config.channels[i];
+    const auto base = getFunctionByType(channel.type).base;
+    if (base == BASE_TEMP || base == BASE_TEMP_HUMID)
+      return channel.suplaChannelNumber;
   }
 
 #ifdef SUPLA_I2C
@@ -694,11 +689,21 @@ void ChannelManager::processHlw8012(const ChannelConfig &c) {
 
 #ifdef SUPLA_CSE7766
 void ChannelManager::processCse7766(const ChannelConfig &c) {
+  if (!isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) return;
+#ifdef ARDUINO_ARCH_ESP32
+  constexpr auto format = SERIAL_8E1;
+#else
+  constexpr auto format = SERIAL_8N1;
+#endif
   auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_CSE7766_RX, c.gpio,
-                                                 -1, CSE7766_BAUDRATE, SERIAL_8N1);
+                                                 -1, CSE7766_BAUDRATE, format);
   if (!uart) return;
 
   auto *sensor = new Supla::Sensor::CSE_7766(*uart);
+#ifdef ARDUINO_ARCH_ESP32
+  // The CSE7766 constructor reopens the port with Arduino's default 8N1.
+  uart->begin(CSE7766_BAUDRATE, format, c.gpio, -1);
+#endif
 
   sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
 }
@@ -707,6 +712,38 @@ void ChannelManager::processCse7766(const ChannelConfig &c) {
 // ======================================================================
 //   INITIALIZATION
 // ======================================================================
+
+#ifdef SUPLA_WTS01
+static void initWts01() {
+  const ChannelConfig *rx = nullptr;
+  const ChannelConfig *power = nullptr;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channel.type != CHANNEL_WTS01_RX && channel.type != CHANNEL_WTS01_POWER) continue;
+    auto &role = channel.type == CHANNEL_WTS01_RX ? rx : power;
+    if (role || !Supla::Sensor::Wts01::validGpio(channel.type, channel.gpio)) {
+      SUPLA_LOG_ERROR("WTS01: invalid or repeated GPIO assignment");
+      return;
+    }
+    role = &channel;
+  }
+  if (!rx) return;
+  if ((power && power->gpio == rx->gpio) ||
+      !isSuplaChannelRangeAvailable(rx->suplaChannelNumber, 1, rx)) {
+    SUPLA_LOG_ERROR("WTS01: conflicting GPIO or channel");
+    return;
+  }
+  auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_WTS01_RX, rx->gpio, -1,
+                                                 9600, SERIAL_8N1);
+  if (!uart) return;
+  if (power) {
+    pinMode(power->gpio, OUTPUT);
+    digitalWrite(power->gpio, HIGH);
+  }
+  auto *sensor = new Supla::Sensor::Wts01(*uart);
+  sensor->getChannel()->setChannelNumber(rx->suplaChannelNumber);
+}
+#endif
 
 void ChannelManager::initializeAll() {
 #ifdef SUPLA_RELAY
@@ -725,6 +762,12 @@ void ChannelManager::initializeAll() {
   initButtons();
 #endif
 
+#ifdef SUPLA_WTS01
+  initWts01();
+#endif
+#ifdef SUPLA_TM1621
+  Tm1621::begin();
+#endif
 #ifdef SUPLA_HVAC
   initHvacs();
 #endif
@@ -760,7 +803,7 @@ void ChannelManager::initializeAll() {
   Ultrasonic::begin();
 #endif
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8)
+  if (TftIli9341::isSupported(oledConfig.type))
     new TftIli9341;
 #endif
 }
@@ -773,7 +816,7 @@ void ChannelManager::initCse7761() {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
-    const auto type = channelBase(c.type);
+    const auto type = c.type;
     if (type == CHANNEL_CSE7761_RX || type == CHANNEL_CSE7761_RX_DUAL_R3) {
       if (rx) conflict = true;
       rx = &c;
@@ -805,7 +848,7 @@ void ChannelManager::initCse7761() {
   inputA->getChannel()->setChannelNumber(first);
   inputB->getChannel()->setChannelNumber(first + 1);
   auto *monitor = new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
-  monitor->setConsumptionOnly(channelBase(rx->type) == CHANNEL_CSE7761_RX_DUAL_R3);
+  monitor->setConsumptionOnly(rx->type == CHANNEL_CSE7761_RX_DUAL_R3);
 }
 #endif
 
@@ -817,7 +860,7 @@ void ChannelManager::initBl0939() {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
-    const auto type = channelBase(c.type);
+    const auto type = c.type;
     if (type == CHANNEL_BL0939_RX) {
       if (rx) conflict = true;
       rx = &c;
@@ -859,7 +902,7 @@ void ChannelManager::initBl0942() {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
-    const auto type = channelBase(c.type);
+    const auto type = c.type;
     if (type == CHANNEL_BL0942_RX) {
       if (rx) conflict = true;
       rx = &c;
@@ -889,7 +932,7 @@ void ChannelManager::initAde7953() {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
-    const auto type = channelBase(c.type);
+    const auto type = c.type;
     if (type == CHANNEL_ADE7953_IRQ) {
       if (irq) conflict = true;
       irq = &c;
@@ -1134,6 +1177,14 @@ void ChannelManager::initRollers() {
       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", rs.suplaChannel);
       continue;
     }
+    const ChannelConfig *owner = nullptr;
+    for (uint8_t i = 0; i < config.channelCount; ++i)
+      if (config.channels[i].type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP &&
+          config.channels[i].group == rs.index) owner = &config.channels[i];
+    if (!owner || !isSuplaChannelRangeAvailable(rs.suplaChannel, 1, owner)) {
+      SUPLA_LOG_ERROR("Roller shutter channel %u: channel unavailable; disabled", rs.suplaChannel);
+      continue;
+    }
     auto *ptr = new Supla::Control::RollerShutter(up, down);
     ptr->addTiltFunctions();
     ptr->getChannel()->setChannelNumber(rs.suplaChannel);
@@ -1144,7 +1195,7 @@ void ChannelManager::initRollers() {
 
 #ifdef SUPLA_HVAC
 void ChannelManager::initHvacs() {
-#if defined(SUPLA_PCF8574) || defined(SUPLA_PCF8575) || defined(SUPLA_MCP23017)
+#ifdef SUPLA_DIGITAL_IO_EXPANDER
   for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
     const auto *pin = Supla::IoExpander::getPinConfig(i);
     if (!pin) break;
@@ -1240,6 +1291,10 @@ void ChannelManager::initI2C() {
 #ifndef SUPLA_IO_EXPANDER
   if (sdaPin >= 0 && sclPin >= 0) Wire.begin(sdaPin, sclPin);
 #endif
+#ifdef SUPLA_DS1307
+  if (sdaPin >= 0 && sclPin >= 0 && !SuplaDevice.getClock())
+    new Ds1307Clock;
+#endif
 
 #ifdef SUPLA_I2C_SENSOR_UI
 #ifdef SUPLA_SECOND_I2C
@@ -1274,7 +1329,7 @@ void ChannelManager::initI2C() {
          Supla::Channel::GetByChannelNumber(cfg.pressureChannelNumber))) continue;
 
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
-    if (desc->type == I2C_OLED && oledConfig.type == TFT_ILI9341_2_8) continue;
+    if (desc->type == I2C_OLED && TftIli9341::isSupported(oledConfig.type)) continue;
 #endif
     I2CSensorLocation location = detectI2CSensor(*desc);
     if (!location.bus) {

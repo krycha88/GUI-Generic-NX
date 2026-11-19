@@ -21,7 +21,6 @@ class Thermocouple : public Thermometer {
   }
 
   static bool validGpio(::ChannelType type, int pin) {
-    type = channelBase(type);
     if (type != CHANNEL_SPI_SCK && type != CHANNEL_SPI_MOSI &&
         type != CHANNEL_SPI_MISO && type != CHANNEL_MAX6675_CS &&
         type != CHANNEL_MAX31855_CS && type != CHANNEL_MAX31856_CS)

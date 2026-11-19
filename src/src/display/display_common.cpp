@@ -5,11 +5,13 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/channel_manager.h"
+#include "../html/web_message.h"
 #include <SuplaDevice.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/config.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include <supla/sensor/distance.h>
+#include <supla/sensor/general_purpose_measurement.h>
 #include <supla/control/button.h>
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
@@ -44,18 +46,6 @@ uint8_t panelButtonChannel(uint8_t function) {
 
 }
 
-
-namespace {
-#ifdef SUPLA_OLED
-constexpr char kDisplayLabel[] = "OLED";
-constexpr char kDisplayGeneral[] = "OLED " S_GENERAL;
-constexpr char kDisplayScreens[] = "OLED " S_SCREENS;
-#else
-constexpr char kDisplayLabel[] = "TFT";
-constexpr char kDisplayGeneral[] = "TFT " S_GENERAL;
-#endif
-
-}
 
 bool DisplayCommon::isScreenHidden(int screen) {
   return screen >= 0 && screen < OLED_MAX_FRAMES && (oledConfig.hiddenScreens & (1U << screen));
@@ -92,10 +82,15 @@ void DisplayCommon::readScreen(const oledStruct& screen, DisplayReading& reading
       reading.numbers[0] = channel->getValueDouble();
       reading.available = reading.numbers[0] != DISTANCE_NOT_AVAILABLE;
       return;
-    case DisplayKind::General:
+    case DisplayKind::General: {
       reading.numbers[0] = screen.forSecondaryValue ? channel->getValueDoubleSecond() : channel->getValueDouble();
+      if (channel->getChannelType() == SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT) {
+        auto element = Supla::Element::getElementByChannelNumber(channel->getChannelNumber());
+        if (element) static_cast<Supla::Sensor::GeneralPurposeMeasurement*>(element)->getUnitAfterValue(reading.unit);
+      }
       reading.available = true;
       return;
+    }
     case DisplayKind::Voltage:
     case DisplayKind::Current:
     case DisplayKind::Power:
@@ -358,7 +353,7 @@ OledParameter::OledParameter() : Supla::CustomHtmlElement("/oled", HTML_SECTION_
 }
 
 void OledParameter::send(Supla::WebSender* sender) {
-  sender->tag("button").attr("type", "button").attr("onclick", "location.href='/oled'").body(kDisplayLabel);
+  sender->tag("button").attr("type", "button").attr("onclick", "location.href='/oled'").body(S_DISPLAY);
 }
 
 void OledParameter::sendCustom(Supla::WebSender* sender) {
@@ -367,7 +362,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
 
   auto general = sender->tag("div");
   general.attr("class", "box").close();
-  sender->tag("h3").body(kDisplayGeneral);
+  sender->tag("h3").body(S_DISPLAY " / " S_GENERAL);
 
   labeledFieldP(sender, "oled_type", PSTR(S_DISPLAY_TYPE), [&]() {
     sender->selectInput("oled_type", "oled_type", [&]() {
@@ -429,7 +424,14 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   labeledFieldP(sender, "oled_screen_time", PSTR(S_SCREEN_TIME), [&]() {
     sender->numberInput("oled_screen_time", {0, 65535, oledConfig.screenTime, 1});
   });
-  labeledFieldP(sender, "oled_brightness", PSTR(S_BRIGHTNESS), [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
+#ifdef SUPLA_TFT_ILI9341
+  if (TftIli9341::isSupported(oledConfig.type)) {
+    labeledFieldP(sender, "tft_brightness", PSTR(S_TFT_BRIGHTNESS), [&]() {
+      sender->numberInput("tft_brightness", {0, 100, (oledConfig.brightness * 100U + 127) / 255, 1});
+    });
+  } else
+#endif
+    labeledFieldP(sender, "oled_brightness", PSTR(S_BRIGHTNESS), [&]() { sender->numberInput("oled_brightness", {0, 255, oledConfig.brightness, 1}); });
 #ifdef SUPLA_TFT_ILI9341
   TftIli9341::sendConfig(sender);
 #endif
@@ -439,7 +441,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   screens.attr("class", "box").close();
 #ifdef SUPLA_OLED
   if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
-    sender->tag("h3").body(kDisplayScreens);
+    sender->tag("h3").body(S_DISPLAY " / " S_SCREENS);
     labeledFieldP(sender, "oled_channel_view", PSTR(S_CHANNEL_VIEW), [&]() {
       sender->selectInput("oled_channel_view", "oled_channel_view", [&]() {
         selectOptionP(sender, 0, PSTR(S_DETAILED), (oledConfig.channelView & OLED_OVERVIEW) == 0);
@@ -461,7 +463,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     screenCount = count < OLED_MAX_FRAMES ? count : OLED_MAX_FRAMES;
   }
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8) screenCount = 0;
+  if (TftIli9341::isSupported(oledConfig.type)) screenCount = 0;
 #endif
   if (screenCount != 0) {
     for (uint8_t i = 0; i < screenCount; i++) {
@@ -500,7 +502,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
     }
   }
 #ifdef SUPLA_TFT_ILI9341
-  if (oledConfig.type == TFT_ILI9341_2_8) TftIli9341::sendScreenOrder(sender);
+  if (TftIli9341::isSupported(oledConfig.type)) TftIli9341::sendScreenOrder(sender);
 #endif
   screens.end();
   sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
@@ -535,6 +537,7 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
       strcmp(key, "tft_touch_cs") == 0 || strcmp(key, "tft_touch_irq") == 0 ||
       strcmp(key, "tft_touch") == 0 || strcmp(key, "tft_touch_swipe") == 0 ||
       strcmp(key, "tft_touch_inverted") == 0 ||
+      strcmp(key, "tft_idle_brightness") == 0 || strcmp(key, "tft_number") == 0 ||
 #ifdef SUPLA_HVAC
       strcmp(key, "tft_thermostat_menu") == 0 ||
 #endif
@@ -585,8 +588,20 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
     return true;
   }
 
-  if (strcmp(key, "oled_brightness") == 0) {
-    const auto brightness = static_cast<uint8_t>(atoi(value));
+  if (strcmp(key, "oled_brightness") == 0
+#ifdef SUPLA_TFT_ILI9341
+      || strcmp(key, "tft_brightness") == 0
+#endif
+  ) {
+    auto brightness = static_cast<uint8_t>(atoi(value));
+#ifdef SUPLA_TFT_ILI9341
+    if (strcmp(key, "tft_brightness") == 0) {
+      char* end = nullptr;
+      const long percent = strtol(value, &end, 10);
+      if (!TftIli9341::isSupported(oledConfig.type) || end == value || *end || percent < 0 || percent > 100) return false;
+      brightness = (percent * 255 + 50) / 100;
+    }
+#endif
     if (oledConfig.brightness != brightness) {
       oledConfig.brightness = brightness;
       saveOLEDConfig();
@@ -629,9 +644,21 @@ void OledParameter::saveOLEDConfig() {
     strlcpy(blob.text[i], oledConfig.text[i], sizeof(blob.text[i]));
   }
 
-  cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob));
+  OledConfigBlob previous{};
+  const bool hadConfig = cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&previous), sizeof(previous));
+  bool restartRequired = !hadConfig || previous.type != blob.type;
+#ifdef SUPLA_OLED
+  const bool oledSelected = blob.type >= OLED_SSD1306_0_96 && blob.type <= OLED_SSD1306_0_66;
+  const bool oledWasSelected = hadConfig && previous.type >= OLED_SSD1306_0_96 && previous.type <= OLED_SSD1306_0_66;
+  restartRequired |= (oledSelected || oledWasSelected) &&
+      (!hadConfig || previous.type != blob.type || previous.brightness != blob.brightness ||
+       previous.hiddenScreens != blob.hiddenScreens || previous.channelView != blob.channelView);
+#endif
+  if (!cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob)))
+    return;
 
   cfg->saveWithDelay(500);
+  if (restartRequired) WebMessage::requireRestart();
 }
 
 void OledParameter::loadOLEDConfig() {
@@ -2288,7 +2315,7 @@ const uint8_t ArialMT_Win1250_Plain_24[] PROGMEM = {
 char utf8win1250(const uint8_t ch);
 
 const char utf8_win1250_table[] PROGMEM = {
-    0x7A,  // length of table
+    0x7D,  // length of table
 
     // format: 0xaa, 0xbb, 0xcc
     // 0xaabb (unicode)
@@ -2306,6 +2333,8 @@ const char utf8_win1250_table[] PROGMEM = {
     0x00, 0xAE, 0xAE,  // 0xAE = REGISTERED SIGN
     0x00, 0xB0, 0xB0,  // 0xB0 = DEGREE SIGN
     0x00, 0xB1, 0xB1,  // 0xB1 = PLUS-MINUS SIGN
+    0x00, 0xB2, 0x32,  // SUPERSCRIPT TWO: ASCII fallback
+    0x00, 0xB3, 0x33,  // SUPERSCRIPT THREE: ASCII fallback
     0x00, 0xB4, 0xB4,  // 0xB4 = ACUTE ACCENT
     0x00, 0xB5, 0xB5,  // 0xB5 = MICRO SIGN
     0x00, 0xB6, 0xB6,  // 0xB6 = PILCROW SIGN

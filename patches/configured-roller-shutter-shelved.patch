@@ -1,0 +1,62 @@
+SPDX-FileCopyrightText: 2026 krycha88
+SPDX-License-Identifier: GPL-3.0-or-later
+
+--- a/src/src/device/channel_manager_config.h
++++ b/src/src/device/channel_manager_config.h
+@@ -25,6 +25,24 @@
+ #include <supla/control/roller_shutter.h>
+ #include <supla/control/button.h>
+ #include <supla/actions.h>
++
++class ConfiguredRollerShutter : public Supla::Control::RollerShutter {
++ public:
++  using Supla::Control::RollerShutter::RollerShutter;
++
++  void handleAction(int event, int action) override {
++    bool up = action == Supla::MOVE_UP_OR_STOP || action == Supla::INTERNAL_BUTTON_MOVE_UP_OR_STOP;
++    bool down = action == Supla::MOVE_DOWN_OR_STOP || action == Supla::INTERNAL_BUTTON_MOVE_DOWN_OR_STOP;
++    if (getButtonsUpsideDown() == 2 &&
++        (action == Supla::INTERNAL_BUTTON_MOVE_UP_OR_STOP || action == Supla::INTERNAL_BUTTON_MOVE_DOWN_OR_STOP)) {
++      const bool originalUp = up;
++      up = down;
++      down = originalUp;
++    }
++    if (!inMove() && isCalibrated() && ((up && isTopReached()) || (down && isBottomReached()))) return;
++    Supla::Control::RollerShutter::handleAction(event, action);
++  }
++};
+ 
+ inline void attachRollerButton(Supla::Control::RollerShutter *roller,
+                               Supla::Control::Button *button, bool up) {
+--- a/src/src/device/channel_manager.cpp
++++ b/src/src/device/channel_manager.cpp
+@@ -1134,7 +1134,7 @@
+       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", rs.suplaChannel);
+       continue;
+     }
+-    auto *ptr = new Supla::Control::RollerShutter(up, down);
++    auto *ptr = new ConfiguredRollerShutter(up, down);
+     ptr->addTiltFunctions();
+     ptr->getChannel()->setChannelNumber(rs.suplaChannel);
+     rs.ptr = ptr;
+--- a/src/src/io_expander/io_expander.cpp
++++ b/src/src/io_expander/io_expander.cpp
+@@ -749,7 +749,7 @@
+       SUPLA_LOG_ERROR("Roller shutter channel %u: output unavailable; disabled", up->suplaChannel);
+       continue;
+     }
+-    auto *roller = new Supla::Control::RollerShutter(upPin, downPin);
++    auto *roller = new ConfiguredRollerShutter(upPin, downPin);
+     roller->addTiltFunctions();
+     roller->getChannel()->setChannelNumber(up->suplaChannel);
+     char caption[48];
+--- a/UserManual.md
++++ b/UserManual.md
+@@ -1867,6 +1867,7 @@
+ GPIO or expander configuration and control group. Buttons use the SUPLA
+ library's `attach()` bindings, without a separate project-specific button mode.
+ For monostable buttons, a short click starts movement or stops ongoing movement.
++The project skips a short click toward an already reached, calibrated end position.
+ Holding the button still permits manual movement; releasing it stops that movement.
+ Local, expander and mixed connections use the same bindings. No additional
+ configuration keys are created for the button mode.

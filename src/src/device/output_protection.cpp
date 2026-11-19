@@ -208,7 +208,7 @@ bool measurementMet(Supla::Channel *measurement, Supla::Element *element,
 }
 
 bool isLightingPin(ChannelType type) {
-  switch (channelBase(type)) {
+  switch (type) {
     case CHANNEL_RGB_R:
     case CHANNEL_RGB_G:
     case CHANNEL_RGB_B:
@@ -373,7 +373,7 @@ void targetLabel(uint8_t number, char *label, size_t capacity) {
   bool found = false;
   for (uint8_t i = 0; i < config.channelCount && used < static_cast<int>(capacity); ++i) {
     const auto &entry = config.channels[i];
-    if (relay ? (channelBase(entry.type) != CHANNEL_RELAY ||
+    if (relay ? (entry.type != CHANNEL_RELAY ||
                  entry.suplaChannelNumber != number) :
                 (group < 0 || entry.group != group || !isLightingPin(entry.type)))
       continue;

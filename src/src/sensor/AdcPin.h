@@ -32,5 +32,13 @@ void finish();
 void exportJson(Supla::WebSender *sender);
 bool importJson(const char *board, bool apply);
 bool readJson(const char *&cursor, bool apply, const char *board = nullptr);
+class Parameter : public Supla::CustomHtmlElement {
+ public:
+  Parameter();
+  void send(Supla::WebSender *) override {}
+  void sendCustom(Supla::WebSender *sender) override;
+  bool handleResponse(const char *key, const char *value) override { return handle(key, value); }
+  void onProcessingEnd() override { finish(); }
+};
 }
 #endif

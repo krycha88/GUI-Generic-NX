@@ -37,6 +37,9 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width = 1,
                               uint8_t excluded = 0xFF,
                               uint8_t secondExcluded = 0xFF);
 bool isSuplaChannelConfigured(uint8_t channel);
+#ifdef SUPLA_IO_EXPANDER
+bool isSuplaChannelConfiguredOutsideExpanders(uint8_t channel);
+#endif
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base);
 GpioFunction getFunctionByType(ChannelType type);
 uint8_t getChannelGpio(ChannelType type, uint8_t group);

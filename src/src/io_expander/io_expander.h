@@ -33,6 +33,7 @@ enum DeviceType : uint8_t {
   DEVICE_MCP23017,
   DEVICE_PCA9685,
   DEVICE_PCF8575,
+  DEVICE_PCA9535,
 };
 
 enum PinFunction : uint8_t {
@@ -85,10 +86,11 @@ bool importJson(const char *json);
 bool sendJson(Supla::WebSender *sender, bool embedded = false);
 bool isJsonRestartPending();
 const char *configuredDeviceName(uint8_t address, uint8_t bus = 0);
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
+#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);
+unsigned outputNumber(const PinConfig &pin);
 bool hasDevices();
 uint8_t firstUnusedChannel(SuplaBase base);
 uint8_t *getOutputFlags(uint8_t channel);

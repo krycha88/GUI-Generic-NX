@@ -8,6 +8,25 @@ See [LICENSING.md](LICENSING.md), the full [LICENSE](LICENSE), and
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for scope, component notices,
 release requirements and outstanding provenance questions.
 
+## Project support
+
+A compact white support banner with its own typography, an orange BuyCoffee
+button and a white PayPal button with an orange border
+is shown below device information on the home page and
+configuration subpages, without any build flags. It scrolls with
+the page. The browser loads only the button addresses from
+`https://gui-generic-builder.supla.io/f.php?l`, accepting only HTTPS links to
+BuyCoffee or PayPal. Buttons work immediately using built-in donation addresses:
+`https://buycoffee.to/gui-generic-and-builder` and
+`https://www.paypal.com/paypalme/GUIGenericIBuilder?country.x=PL&locale.x=pl_PL`.
+These remain available if fetching fails or no valid link is found.
+Short button labels use the built-in
+PL/EN translations. Remote HTML and labels are not inserted into the panel.
+The device makes no outgoing HTTPS request.
+The banner invites users to support development and opens either donation page
+in a new tab. Contributions are voluntary; the software remains free.
+This feature adds no persistent configuration keys or external scripts or images.
+
 ## WS2812 status LED (ESP32)
 
 Support is enabled by default on ESP32. Assign **Status LED WS2812** to the LED's
@@ -114,6 +133,54 @@ The optional value uses one `int32` key (`bme_alt` or `bmp_alt`) in `/supla-dev.
 in configuration backup and restore. Empty values remove the key. Maximum
 additional serialized storage is 22 bytes per sensor (44 bytes and two keys with both configured); no sensor arrays grow.
 A blob offers no saving for this single scalar value.
+
+## Sonoff WTS01 and THR316D
+
+Enable `SUPLA_WTS01` for ESP32. Import **Sonoff THR316D WTS01** from
+`template_boards.json` or assign **WTS01 RX** to GPIO25 and **WTS01 Power** to
+GPIO27 in **GPIO Parameters**. The template also assigns the two relays, button
+and LEDs. Enable `SUPLA_TM1621` and import **Sonoff THR316D WTS01 LCD**
+to show the WTS01 temperature in °C on the upper
+row of the built-in LCD. The lower row stays blank with this probe.
+
+WTS01 sends temperature on UART at 9600 baud (8N1). One probe creates one
+SUPLA temperature channel. The reading becomes unavailable after five seconds
+without a valid frame. The sensor uses the existing hardware UART and cannot
+share it with another configured consumer. A second WTS01 needs a separate
+receiver, for example another ESP32 running NX. A passive RJ9 splitter cannot
+separate readings from two WTS01 probes.
+
+On a generic ESP32 with an independently powered WTS01 assign only **WTS01 RX**.
+**WTS01 Power** is for the module's sensor supply output. Both assignments use
+existing GPIO slots without adding stored keys or serialized bytes.
+
+## Sonoff POWR316D and the TM1621 LCD
+
+On ESP32, enable `SUPLA_TM1621` and `SUPLA_CSE7766`, then import **Sonoff
+POWR316D**. Enable the relay and button options to use those parts of the
+profile. The upper row shows imported energy in kWh and the lower row shows
+active power in W from the on-board meter. Both Sonoff profiles assign the four
+LCD pins in GPIO Parameters. For an existing THR316D configuration, set
+CS=17, WR=18, RD=23 and DAT=5 there and restart to keep your channel assignments.
+POWR316D uses CS=25, WR=27, RD=26 and DAT=14. Dashes indicate an unavailable
+reading or a value outside the four-digit range.
+
+## DS1307 real-time clock
+
+Enable `SUPLA_DS1307` in the builder's **RTC clocks** section. Assign **I2C SDA**
+and **I2C SCL** for I2C 1 in **GPIO Parameters** and restart. DS1307 uses address
+`0x68` and requires a 100 kHz bus. Power the DS1307 from 5 V and make sure the
+ESP-side SDA and SCL are pulled up to 3.3 V. Use a level shifter if the module
+pulls either line up to 5 V.
+
+The battery-backed clock supplies the device time at startup. SUPLA time
+synchronization updates the RTC and starts a stopped oscillator. With the RTC
+absent or its time invalid, the device waits for time synchronization as usual.
+Open **Hardware → I2C Diagnostics** to see whether the RTC supplied the startup
+time, is waiting for time, or received an update from SUPLA.
+Reserve `0x68` for the DS1307 on I2C 1. The chip has no model ID register.
+The RTC uses the device clock, with zero new channels, configuration keys or
+serialized bytes.
 
 ## Home page channel readings
 
@@ -222,6 +289,18 @@ blocked until restart, as before.
 Virtual relay saves also use the shared notice instead of an automatic restart.
 Direct Links saves, distance sensor settings, I2C sensor enable/disable changes
 and BME280 altitude correction changes request the same restart button.
+With `SUPLA_DIRECT_LINKS`, Direct Links also supports General purpose measurement.
+Select this measurement type to read the numeric `value` field (including negative
+values) from a JSON response with `connected: true`. The result is exposed as a
+SUPLA general purpose measurement channel. Missing, null or non-finite values
+are rejected. This uses the existing Direct Links settings blob and channel range.
+Select **Impulse counter** to read the source's numeric `calculatedValue` as a
+SUPLA general purpose measurement. Both general measurements and impulse counters
+read the optional root-level JSON `unit` into the channel's runtime unit, which
+OLED and TFT display with the value. Units support up to 14 UTF-8 bytes; missing
+`unit` preserves the channel's existing unit, while null or an empty string clears
+it. This update does not request configuration writes. The raw impulse count is
+not exported. This uses `SUPLA_DIRECT_LINKS` and the existing settings format.
 Distance sensor pages conservatively request a restart on each successful form
 save, including saves that only change a correction applied at runtime.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that
@@ -327,12 +406,63 @@ One screen and the maximum
 screen count still use one existing blob. Appending one byte avoids another key
 and preserves the existing description layout.
 
-## TFT ILI9341 SPI (ESP32)
+## TFT ILI9341 / ST7796 / ST7789 SPI (ESP32)
+
+For the ESP32-2432S028R CYD v3 (dual USB), select **TFT ST7789 — SPI (CYD v3)**,
+save and restart. This uses the existing `SUPLA_TFT_ILI9341` flag and bundled
+Adafruit library: 240×320, SPI mode 3, 20 MHz, BGR colors, inversion off.
+In GPIO Parameters assign SPI MOSI=13, SPI SCK=14, TFT CS=15, TFT DC=2 and
+TFT BL=21; leave TFT RESET unassigned (connected to the board reset).
+For the onboard XPT2046 assign Touch MOSI=32, Touch SCK=25, SPI MISO=39,
+Touch CS=33 and optionally Touch IRQ=36. Enable touch, save and restart.
+Both Touch MOSI and Touch SCK select a separate HSPI bus on the original ESP32;
+leaving both unassigned preserves the shared display/touch SPI bus.
+One missing pin, duplicate roles, invalid pins and GPIO conflicts are rejected.
+The separate bus is not enabled on other ESP32 variants. Existing touch
+calibration and rotation settings apply; check alignment on the actual panel.
+No keys, blob bytes or buffers are added: ST7789 uses value 6 in the existing
+display type field. Existing values and backup/restore remain unchanged;
+ESP8266 storage and RAM are unaffected. Check colors and orientation on hardware.
+
+Select **TFT ST7796 — SPI** for a 4-inch 320×480 ST7796/ST7796S SPI
+module, save and restart. The existing `SUPLA_TFT_ILI9341` flag enables all three
+controllers. GPIO Parameters, screen layouts, thermostat, brightness and touch
+settings are shared; ST7796 uses the full 320×480 area (480×320 in landscape).
+Touch support remains XPT2046 over SPI; capacitive I2C touch controllers and
+parallel display modules are not supported by this option. The SPI driver uses
+BGR color order. The display runs at 10 MHz when touch uses the same SPI bus
+and at 20 MHz otherwise. Module-specific colors, orientation and touch
+calibration must be checked on the hardware.
+The drawing scratch buffer grows from 1200 to 4800 bytes on ESP32, while
+ILI9341 keeps its existing drawing limit. The scanline buffer grows from 640
+to 960 stack bytes. The thermostat arc scanline buffer also grows from 416
+to 640 stack bytes.
+No configuration keys or blob bytes are added: the existing
+display type field stores ST7796 as 5, preserving earlier values and backup.
 
 Connection indicator in TFT General is enabled by default. The top bar shows
 Wi-Fi signal bars (green when connected, crossed out when disconnected) and an
 S indicator (green when SUPLA is registered and ready, red otherwise). It can be
-disabled independently of the clock; with both disabled no bar space is reserved.
+disabled independently of the clock and screen number; with all three disabled
+no bar space is reserved.
+
+**Show screen number** in TFT General is disabled by default. When enabled, the
+top bar shows the current page and total (for example, 2/5), following the same
+order and Show/Hide settings as manual and automatic page switching. A Custom
+Screen counts as one page. A single page shows 1/1; no available pages hide the
+counter. The counter does not change screen identifiers or ordering.
+
+With a valid GPIO Parameters assignment for **TFT BL**, TFT General also exposes
+**Idle brightness [%]**. It uses the existing **Backlight time (s)** timeout and
+normal **Brightness [%]** (0–100%). Both TFT brightness fields use percentages;
+the existing stored brightness remains 0–255 and is converted for the GUI.
+Idle brightness defaults to 0% (backlight off), is
+limited to normal brightness, and dims through PWM on TFT BL. A timeout of zero
+disables the idle transition. User input restores normal brightness; the first
+press or touch while idle only wakes the display. Data refresh and automatic
+page switching do not wake it. Without TFT BL the idle brightness setting is
+hidden and the previous display-off behavior remains available. The ILI9341
+driver does not provide adjustable backlight brightness without that GPIO.
 
 Screen order in TFT Screens accepts screen numbers separated by commas, such as
 3,1,2. Listed screens appear first; unlisted screens keep their default order.
@@ -341,7 +471,14 @@ Use 11 for the optional clock tile. Empty input restores default ordering.
 Changes apply after saving without restart. Numbers identify the existing screen
 slots, not SUPLA channel numbers; changing the channel configuration can change
 the meaning of those slots. Settings and custom order share the existing variable-length
-tftConfig blob: 2 bytes with default order, 3-13 bytes with custom order. Backup includes it.
+tftConfig blob: the existing 2-byte header and variable-length page/order and
+name data are preserved. Idle brightness and screen numbering share one optional
+byte at the end, marked by bit 6 of the stored rotation byte. Default settings
+add no bytes; older blobs load with both options disabled. No new configuration
+keys are created. The maximum supported blob grows by one byte to 3334 bytes
+regardless of the number of configured pages; backup and restore use the existing
+`/supla/tftConfig` path. These options are guarded by `SUPLA_TFT_ILI9341` and do
+not change OLED operation.
 
 TFT General provides Clock: Off (default), Tile, or Fixed top bar. It uses the
 existing SuplaDevice clock and displays HH:MM, or --:-- until time is available.
@@ -376,6 +513,9 @@ Either flag enables the shared configuration, channel data and panel buttons;
 TFT does not require `SUPLA_OLED` or the OLED driver libraries. The
 `GUI-Generic-NX-ESP32` and `GUI-Generic-NX-ESP32C6-ZIGBEE-8MB-OTA`
 environments declare Adafruit ILI9341 1.6.2 (with Adafruit GFX and BusIO).
+The complete Adafruit ST7735 and ST7789 Library 1.12.0, including ST7796S,
+is bundled in `lib/Adafruit ST7735 and ST7789 Library@1.12.0`.
+Its diagnostic serial print in ST7796S rotation handling is removed locally.
 XPT2046 touch is included under `SUPLA_TFT_ILI9341`, disabled at runtime by
 default, and needs no extra touch library or compile-time flag. When disabling TFT in
 these environments, remove its flag and its ILI9341 dependency together.
@@ -504,7 +644,8 @@ display — SPI**, including optional XPT2046 touch. No separate touch flag is
 required; **Enable touch** is disabled by default in the device settings. With
 TFT excluded, the Touch settings, GPIO roles and runtime processing are excluded.
 The SUPLA template extensions
-60006 (SPI MISO), 60007 (Touch CS) and 60008 (Touch IRQ) preserve these roles
+60006 (SPI MISO), 60007 (Touch CS), 60008 (Touch IRQ), 60010 (Touch MOSI) and
+60011 (Touch SCK) preserve these roles
 on export and import.
 
 In **GPIO Parameters**, keep the existing **SPI MOSI** and **SPI SCK** assignments,
@@ -517,17 +658,26 @@ is enabled. After changing pins or enabling touch, save and restart using the
 shared restart notice. Changing Swipe navigation applies without a restart. The
 Swipe navigation setting is hidden and disabled while Enable touch is off.
 
-Connect the XPT2046 to the same SPI bus as the display, with its own chip select:
+Connect the XPT2046 to the same SPI bus as the display, with its own chip select,
+or assign both Touch MOSI and Touch SCK for a separate bus on the original ESP32:
 
 | XPT2046 signal | Connection |
 | --- | --- |
-| T_CLK | Existing TFT SPI SCK |
-| T_DIN | Existing TFT SPI MOSI |
+| T_CLK | Existing TFT SPI SCK, or separate Touch SCK |
+| T_DIN | Existing TFT SPI MOSI, or separate Touch MOSI |
 | T_DO | GPIO assigned to SPI MISO |
 | T_CS | Separate GPIO assigned to Touch CS |
 | T_IRQ | Optional GPIO assigned to Touch IRQ, or unconnected |
 | GND | Common ESP32/TFT ground |
 | VCC | Supply according to the module specification; ESP32 logic is 3.3 V |
+
+Separate-bus GPIO assignments use two existing `ChannelConfig` slots. They add
+no persistent keys or blob bytes, since the existing `cfg` blob already stores
+the GPIO slots; its maximum size and ESP8266 RAM usage remain unchanged.
+No separate configuration blob or per-feature pin copy is used. On the original
+ESP32 the TFT object additionally owns one `SPIClass` for HSPI; the XPT2046 reader
+and drawing buffers are reused. With `SUPLA_TFT_ILI9341` disabled these roles and
+the extra SPI object are excluded.
 
 The TFT CS and Touch CS pins must be distinct. If the display's SDO/MISO is
 connected too, it shares SPI MISO only when the module releases the line with
@@ -679,8 +829,11 @@ With `SUPLA_HVAC`, `/hvac` includes an
 "Absolute temperature limits" section for ROOM min/max and AUX min/max.
 These bounds are separate from auxiliary temperature setpoints. Each minimum
 must be lower than its maximum; invalid values or conflicting configured
-temperatures and schedules reject the save. Existing rules adjust the current
-operating setpoints to the accepted range.
+temperatures reject the save. When the bounds change, program temperatures in
+both applicable weekly schedules are clamped to the nearest accepted bound.
+Program modes and time assignments stay unchanged. Programs that still fail validation (for example,
+an invalid heating/cooling separation) reject the save before schedules change.
+Existing rules adjust the current operating setpoints to the accepted range.
 The bounds use the existing HVAC configuration blob, survive a restart, and
 remain protected against changes from the server. No extra flag or storage
 keys or supla-device library changes are required. The project-owned HTML
@@ -1107,7 +1260,7 @@ to change the expander configuration. No separate profile or JSON feature flag
 is used. Configure I2C SDA/SCL on the GPIO page first.
 
 The format is `{"EXPANDERS":[...]}`. Each expander requires `slot` (0-4),
-`type` (`PCF8574`, `PCF8575`, `MCP23017` or `PCA9685`, enabled in this firmware),
+`type` (`PCF8574`, `PCF8575`, `MCP23017`, `PCA9535` or `PCA9685`, enabled in this firmware),
 `address` (for example `"0x20"`) and `pins`. The import replaces the entire
 expander list; `{"EXPANDERS":[]}` clears it. The same object may include
 `NAME` and `GPIO`. All included sections are parsed and validated before saving.
@@ -1191,6 +1344,35 @@ Invalid or unsupported input is rejected before any write. Full boneIO support
 and a transaction for the complete TAR restore remain separate stages.
 
 ## Output state after restart
+
+### XL9535 / PCA9535 relay modules
+
+Enable `SUPLA_PCA9535` to use a PCA9535-compatible XL9535 module. In **I/O
+Expanders**, select **XL9535 / PCA9535**, its I2C bus and the 7-bit address
+selected by A0/A1/A2 (`0x20`–`0x27`). Assign SDA/SCL through **GPIO Parameters**.
+No additional library is required. Existing relay, roller shutter, HVAC,
+button and binary-input functions use the same channel allocation and
+validation as other digital expanders, subject to their firmware flags.
+
+Pins P0–P7 map to IO0_0–IO0_7; P8–P15 map to IO1_0–IO1_7. Configure only pins
+wired to relays on your 1/2/4/8/16-relay board. The photograph alone does not
+establish the relay-to-pin order, address jumper positions or active level;
+verify these on your module. Choose **LOW** for active-low relays and **HIGH**
+for active-high relays. The driver preloads inactive output levels before
+enabling output direction; unused pins remain inputs. PCA9535 has no internal
+input pull-ups: buttons and binary inputs need external bias resistors even
+when their logical mode requests a pull-up. INT is not used; inputs are polled.
+Register layout follows the [NXP PCA9535 datasheet](https://www.nxp.com/docs/en/data-sheet/PCA9535_PCA9535C.pdf).
+
+JSON import accepts `"type":"PCA9535"` or `"type":"XL9535"`; export always
+uses `"PCA9535"`. Address and bus are configured, not auto-detected. Existing
+backup/restore includes the unchanged `/supla/ioExpanders` path. No new keys
+or blob version are added: the existing variable-length blob costs
+`3 + 4 * devices + 6 * pins` bytes plus up to two allocation-history bytes
+(13–15 B for one device/one pin, at most 433 B
+for 5 devices/68 pins), using one existing KeyValue entry. The adapter adds
+one small runtime object per configured PCA9535, with two 16-bit state masks
+and two status flags; no fixed per-pin storage or new library is added.
 
 ### PCF8575 and a second I2C bus
 
@@ -1298,10 +1480,13 @@ countdown. Roller shutter motors and thermostat outputs are excluded.
 
 `SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section
 on the I/O Parameters page. A rule turns an output off when local temperature,
-phase 1 current, or active power exceeds its threshold. Invalid measurements
+phase 1 current, active power, or voltage exceeds its threshold. Invalid measurements
 also turn the output off. Rules trigger on entering the matching range and do
 not prevent someone from manually turning the output on again. Only configured
 rules are stored: one key, a two-byte header, and seven bytes per rule.
+Selecting **All relays** turns every registered relay off above the threshold
+and on below it, including relays that were previously off. It also turns them
+off for an invalid measurement. Shutters and lighting outputs are excluded.
 When a current threshold turns a relay off, its Supla channel reports the
 overcurrent cutoff flag. Power protection has no equivalent Supla flag.
 Form labels name the GPIO function and pin; the Supla channel number appears
@@ -1489,7 +1674,8 @@ selects 1F by default. Select 3F manually in GPIO Functions if needed.
 ### Universal ADC input (KPOP)
 
 Enable `SUPLA_ADC` in `platformio.ini`, select **ADC Pin** under GPIO Functions,
-then follow the GPIO link to **I/O Parameters**. Each input uses a general purpose
+then open **ADC Pin** on the home page or follow the GPIO link to `/adc`.
+Each input uses a general purpose
 measurement channel from the shared KPOP pool (including its existing common
 sensor fallback). Unit and display precision remain configurable in SUPLA Cloud.
 
@@ -1499,8 +1685,8 @@ published unchanged. Sampling intervals accept 100–3600000 ms and 1–64 sampl
 Set ADC1/Value1 and ADC2/Value2 for linear scaling; ADC1 must differ from ADC2.
 Negative and fractional values, reversed scaling and optional clamping are supported.
 **Get ADC** fetches the latest averaged reading into the selected calibration
-point (rounded to an integer), without saving. Readings refresh through the
-existing channel readings request. Save validates all ADC fields; restart the
+point (rounded to an integer), without saving. Readings refresh from `/adc`.
+Save validates all ADC fields; restart the
 device to apply measurement settings.
 
 ESP8266 supports A0 only. Check the board's physical voltage limit and divider;
@@ -1861,21 +2047,19 @@ removes its descriptor, UI option and runtime driver.
 
 Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).
 
-## Roller shutter physical button mode
+## Roller shutter physical buttons
 
-With `SUPLA_ROLLERSHUTTER`, **I/O Parameters → Roller shutters — physical
-buttons** offers a mode per roller shutter channel. Assign UP and DOWN buttons
-through the existing GPIO or expander configuration and control group.
-**Automatic** is the default and preserves the existing click/hold behavior.
-**Hold to run** maps monostable buttons' debounced `ON_PRESS` to SUPLA movement
-and `ON_RELEASE` directly to STOP. Release also stops a later app command;
-there is no separate tracking of which source owns the movement.
-Other button types and SUPLA tilt control keep their existing behavior.
-Local, expander and mixed connections use the same existing button bindings,
-debounce, motor interlocks, calibration and automatic end-position overrun.
+An expander roller shutter uses one SUPLA channel. Initial OUT labels number
+configured outputs in SUPLA channel order, with roller shutter UP before DOWN.
+Each roller shutter direction has its own OUT number; relays
+use the same numbering. Adding or removing outputs can change these numbers.
+Saving expander changes still requires a free pair of channel numbers.
+Initial labels do not overwrite names already set in SUPLA Cloud.
 
-Save the page and apply the change with the shared restart notice.
-The mode uses one optional UInt8 key per held-mode roller in `/supla-dev.cfg`
-(channel-generated `rs_btn` key): 19 serialized bytes per configured roller,
-at most 798 bytes for 42 rollers; Automatic stores no key. Ordinary scalar
-settings avoid a custom blob format. Existing backup/restore includes the file.
+With `SUPLA_ROLLERSHUTTER`, assign UP and DOWN buttons through the existing
+GPIO or expander configuration and control group. Buttons use the SUPLA
+library's `attach()` bindings, without a separate project-specific button mode.
+For monostable buttons, a short click starts movement or stops ongoing movement.
+Holding the button still permits manual movement; releasing it stops that movement.
+Local, expander and mixed connections use the same bindings. No additional
+configuration keys are created for the button mode.

@@ -31,16 +31,47 @@ void sendMenuLink(Supla::WebSender *sender, const char *url, const char *label) 
     }
   }
 }
+
+void sendSupportBanner(Supla::WebSender *sender) {
+  Supla::sendFlash(sender, PSTR("<style>"
+      "#project-support{padding:20px;border-radius:16px;box-shadow:none;overflow-wrap:anywhere}"
+      "#project-support h3{margin:0 0 8px;font-size:21px;font-weight:600;line-height:1.3;color:#1f2937}"
+      "#project-support p{margin:0 0 16px;font-size:16px;color:#4b5563}"
+      ".support-actions{display:flex;flex-wrap:wrap;gap:12px}"
+      "a.support-link{width:auto;margin:0;background:#c2410c;border:1px solid #c2410c;"
+      "min-height:44px;font-size:1em;font-weight:600;text-transform:none;box-shadow:none}"
+      "a.support-link:last-child{background:white;color:#c2410c}"
+      "#project-support a:focus-visible{outline:2px solid #1f2937;outline-offset:3px}"
+      "</style><section id='project-support' class='box' aria-labelledby='support-title'>"
+      "<h3 id='support-title'>" S_SUPPORT_TITLE "</h3>"
+      "<p>" S_SUPPORT_FUNDING "</p>"));
+  Supla::sendFlash(sender, PSTR("<div class='support-actions'>"
+      "<a class='wide-link support-link' href='https://buycoffee.to/gui-generic-and-builder' target='_blank' rel='noopener noreferrer'>"
+      S_SUPPORT_BUTTON "</a>"
+      "<a class='wide-link support-link' href='https://www.paypal.com/paypalme/GUIGenericIBuilder?country.x=PL&amp;locale.x=pl_PL' target='_blank' rel='noopener noreferrer'>"
+      S_SUPPORT_PAYPAL "</a></div></section><script>"
+      "(async()=>{try{"
+      "const buttons=document.querySelectorAll('#project-support a');"
+      "const r=await fetch('https://gui-generic-builder.supla.io/f.php?l',"
+      "{credentials:'omit',referrerPolicy:'no-referrer'});if(!r.ok)return;"
+      "const doc=new DOMParser().parseFromString(await r.text(),'text/html');"
+      "[/^https:\\/\\/buycoffee\\.to\\//,/^https:\\/\\/(paypal\\.me|(?:www\\.)?paypal\\.com)\\//].forEach((url,i)=>{"
+      "const a=[...doc.links].find(a=>url.test(a.href));if(!a)return;"
+      "buttons[i].href=a.href;});"
+      "}catch(e){}})();</script>"));
+}
 }
 
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   WebMessage::sendRestartNotice(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#cr{margin:12px 0 20px;border-radius:10px;overflow:hidden}"
-      "#cr table{width:100%;border-collapse:collapse;text-align:left;background:#f4f6f8;color:#17212b}"
-      "#cr th,#cr td{padding:12px;vertical-align:top;"
-      "text-align:left;border-bottom:1px solid #d6dde3;line-height:1.6;overflow-wrap:anywhere}"
-      "#cr th{width:28%;font-weight:600}"
+      "#cr table{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left;background:#f4f6f8;color:#17212b}"
+      "#cr th,#cr td{padding:6px 8px;vertical-align:middle;"
+      "text-align:left;border-bottom:1px solid #d6dde3;line-height:1.25;overflow-wrap:anywhere}"
+      "#cr th{width:35%;font-weight:600}"
+      "#cr th>div{display:block;font-size:.9em;font-weight:400}"
+      "#cr th>div:first-child{font-weight:600;white-space:nowrap}"
       "#cr tr:nth-child(even){background:#e8edf1}"
       "#cr tr:last-child>*{border-bottom:0}"
       "</style><div id='cr' aria-live='polite'>"));
@@ -76,6 +107,9 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
   sendMenuLink(sender, "/gpio", PSTR(S_GPIO_FUNCTIONS));
 #ifdef SUPLA_IO_PARAMETERS
   sendMenuLink(sender, "/io-parameters", PSTR(S_IO_PARAMETERS));
+#endif
+#ifdef SUPLA_ADC
+  sendMenuLink(sender, "/adc", PSTR("ADC Pin"));
 #endif
   sendMenuLink(sender, "/additional", PSTR(S_ADDITIONAL));
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -248,11 +282,11 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
       }
 #endif
       switch (channel->getChannelType()) {
-#ifdef SUPLA_THERMOMETER
+#if defined(SUPLA_THERMOMETER) || defined(SUPLA_DIRECT_LINKS)
         case SUPLA_CHANNELTYPE_THERMOMETER:
           sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
 #endif
-#ifdef SUPLA_THERM_HYGRO
+#if defined(SUPLA_THERM_HYGRO) || defined(SUPLA_DIRECT_LINKS)
         case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR:
           sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDoubleFirst() <= -273 ? NAN : channel->getValueDoubleFirst(), PSTR("\xC2\xB0" "C"));
           sendReading(sender, PSTR(S_HUMIDITY), channel->getValueDoubleSecond() < 0 ? NAN : channel->getValueDoubleSecond(), PSTR("%")); break;
@@ -360,6 +394,7 @@ void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, boo
   Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
+  sendSupportBanner(sender);
   sendForm(sender);
   if (includeSessionLinks) sendSessionLinks(sender);
   Supla::sendFlash(sender, PSTR("</div></div></div>"));
@@ -382,6 +417,7 @@ void CustomHtmlGenerator::sendPageBegin(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
+  sendSupportBanner(sender);
 
   WebMessage::sendRestartNotice(sender);
   WebMessage::send(sender);
@@ -392,7 +428,7 @@ void CustomHtmlGenerator::sendPageEnd(Supla::WebSender *sender) {
   auto request = static_cast<Supla::EspWebServer*>(Supla::WebServer::Instance())->getServerPtr();
   const auto &uri = request->uri();
   if (uri == "/io-parameters" || uri == "/hvac" ||
-      uri == "/i2c-sensors" || uri == "/ultrasonic")
+      uri == "/i2c-sensors" || uri == "/ultrasonic" || uri == "/adc")
     sender->tag("a").attr("href", "/gpio").attr("class", "wide-link")
         .body(flashText(sender, PSTR(S_GPIO_FUNCTIONS)));
 #endif
