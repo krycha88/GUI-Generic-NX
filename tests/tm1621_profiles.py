@@ -15,11 +15,11 @@ def assigned(name):
     assert profile["ARCH"] == "ESP32" and len(profile["GPIO"]) == len(slots)
     return {pin: role for pin, role in zip(slots, profile["GPIO"]) if role}
 
-thermometer = assigned("Sonoff THR316D WTS01")
+thermometer = assigned("Sonoff THR316D (WTS01)")
 assert thermometer[25] == 60012 and thermometer[27] == 60013
-assert assigned("Sonoff THR316D WTS01 LCD") == {
+assert assigned("Sonoff THR316D (WTS01 and LCD)") == {
     **thermometer, 17: 9184, 18: 9216, 23: 9248, 5: 9280}
-assert assigned("Sonoff POWR316D") == {
+assert assigned("Sonoff POW Elite (POWR316D)") == {
     0: 32, 5: 576, 13: 224, 14: 9280, 16: 3104, 18: 320, 25: 9184, 26: 9248, 27: 9216}
 
 mapping = (root / "src/src/template/template_board.cpp").read_text(encoding="utf-8")

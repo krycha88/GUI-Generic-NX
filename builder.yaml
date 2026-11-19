@@ -447,14 +447,14 @@ OTHER:
       desc: 'THR316D displays WTS01 temperature. POWR316D displays imported energy (kWh) and active power (W) from its CSE7766 meter. Enable the matching sensor and import the template for your model.'
   SUPLA_WTS01:
     name: Sonoff WTS01 — temperatura
-    desc: 'Obsługa jednej sondy WTS01 przez UART w ESP32. W Sonoff THR316D użyj szablonu Sonoff THR316D WTS01 albo przypisz WTS01 RX do GPIO25 i WTS01 Power do GPIO27. Tworzy jeden kanał temperatury SUPLA.'
+    desc: 'Obsługa jednej sondy WTS01 przez UART w ESP32. W Sonoff THR316D użyj szablonu Sonoff THR316D (WTS01) albo przypisz WTS01 RX do GPIO25 i WTS01 Power do GPIO27. Tworzy jeden kanał temperatury SUPLA.'
     defOn: false
     soc:
       exclude: [esp8266, esp8285]
     gpio: [SuplaWts01Rx, SuplaWts01Power]
     en:
       name: Sonoff WTS01 — temperature
-      desc: 'Supports one WTS01 probe via UART on ESP32. On Sonoff THR316D, use the Sonoff THR316D WTS01 template or assign WTS01 RX to GPIO25 and WTS01 Power to GPIO27. Creates one SUPLA temperature channel.'
+      desc: 'Supports one WTS01 probe via UART on ESP32. On Sonoff THR316D, use the Sonoff THR316D (WTS01) template or assign WTS01 RX to GPIO25 and WTS01 Power to GPIO27. Creates one SUPLA temperature channel.'
   SUPLA_VL53L0X:
     name: VL53L0X — odległość i poziom zbiornika
     desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'

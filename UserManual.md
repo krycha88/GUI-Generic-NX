@@ -136,10 +136,10 @@ A blob offers no saving for this single scalar value.
 
 ## Sonoff WTS01 and THR316D
 
-Enable `SUPLA_WTS01` for ESP32. Import **Sonoff THR316D WTS01** from
+Enable `SUPLA_WTS01` for ESP32. Import **Sonoff THR316D (WTS01)** from
 `template_boards.json` or assign **WTS01 RX** to GPIO25 and **WTS01 Power** to
 GPIO27 in **GPIO Parameters**. The template also assigns the two relays, button
-and LEDs. Enable `SUPLA_TM1621` and import **Sonoff THR316D WTS01 LCD**
+and LEDs. Enable `SUPLA_TM1621` and import **Sonoff THR316D (WTS01 and LCD)**
 to show the WTS01 temperature in °C on the upper
 row of the built-in LCD. The lower row stays blank with this probe.
 
@@ -156,9 +156,9 @@ existing GPIO slots without adding stored keys or serialized bytes.
 
 ## Sonoff POWR316D and the TM1621 LCD
 
-On ESP32, enable `SUPLA_TM1621` and `SUPLA_CSE7766`, then import **Sonoff
-POWR316D**. Enable the relay and button options to use those parts of the
-profile. The upper row shows imported energy in kWh and the lower row shows
+On ESP32, enable `SUPLA_TM1621` and `SUPLA_CSE7766`, then import
+**Sonoff POW Elite (POWR316D)**. Enable the relay and button options to use those
+parts of the profile. The upper row shows imported energy in kWh and the lower row shows
 active power in W from the on-board meter. Both Sonoff profiles assign the four
 LCD pins in GPIO Parameters. For an existing THR316D configuration, set
 CS=17, WR=18, RD=23 and DAT=5 there and restart to keep your channel assignments.
