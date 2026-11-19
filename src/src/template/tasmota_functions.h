@@ -203,6 +203,8 @@ enum FunctionNew
   SuplaCse7761RxDualR3 = 60009,
   SuplaTouchMosi = 60010,
   SuplaTouchSck,
+  SuplaWts01Rx = 60012,
+  SuplaWts01Power,
   SuplaMax6675Cs = 60100,
   SuplaMax31855Cs = 60164,
   SuplaMax31856Cs = 60228,

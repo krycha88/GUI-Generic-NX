@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#include "../sensor/wts01.h"
 #ifdef SUPLA_VL53L0X
 #include "../sensor/Vl53l0xSensor.h"
 #endif
@@ -594,20 +595,10 @@ void ChannelManager::processHvac(Supla::Io::IoPin output, uint8_t channel) {
 
 int16_t ChannelManager::findFirstThermometerChannel() const {
   for (uint8_t i = 0; i < config.channelCount; i++) {
-#ifdef SUPLA_DS18B20
-    if (config.channels[i].type == CHANNEL_DS18X20)
-      return config.channels[i].suplaChannelNumber;
-#endif
-#ifdef SUPLA_THERMOCOUPLE
-    if (channelBase(config.channels[i].type) == CHANNEL_MAX6675_CS ||
-        channelBase(config.channels[i].type) == CHANNEL_MAX31855_CS ||
-        channelBase(config.channels[i].type) == CHANNEL_MAX31856_CS)
-      return config.channels[i].suplaChannelNumber;
-#endif
-#ifdef SUPLA_DHT22
-    if (config.channels[i].type == CHANNEL_DHT22)
-      return config.channels[i].suplaChannelNumber;
-#endif
+    const auto &channel = config.channels[i];
+    const auto base = getFunctionByType(channel.type).base;
+    if (base == BASE_TEMP || base == BASE_TEMP_HUMID)
+      return channel.suplaChannelNumber;
   }
 
 #ifdef SUPLA_I2C
@@ -711,6 +702,38 @@ void ChannelManager::processCse7766(const ChannelConfig &c) {
 //   INITIALIZATION
 // ======================================================================
 
+#ifdef SUPLA_WTS01
+static void initWts01() {
+  const ChannelConfig *rx = nullptr;
+  const ChannelConfig *power = nullptr;
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &channel = config.channels[i];
+    if (channel.type != CHANNEL_WTS01_RX && channel.type != CHANNEL_WTS01_POWER) continue;
+    auto &role = channel.type == CHANNEL_WTS01_RX ? rx : power;
+    if (role || !Supla::Sensor::Wts01::validGpio(channel.type, channel.gpio)) {
+      SUPLA_LOG_ERROR("WTS01: invalid or repeated GPIO assignment");
+      return;
+    }
+    role = &channel;
+  }
+  if (!rx) return;
+  if ((power && power->gpio == rx->gpio) ||
+      !isSuplaChannelRangeAvailable(rx->suplaChannelNumber, 1, rx)) {
+    SUPLA_LOG_ERROR("WTS01: conflicting GPIO or channel");
+    return;
+  }
+  auto *uart = DeviceUtils::requestHardwareSerial(CHANNEL_WTS01_RX, rx->gpio, -1,
+                                                 9600, SERIAL_8N1);
+  if (!uart) return;
+  if (power) {
+    pinMode(power->gpio, OUTPUT);
+    digitalWrite(power->gpio, HIGH);
+  }
+  auto *sensor = new Supla::Sensor::Wts01(*uart);
+  sensor->getChannel()->setChannelNumber(rx->suplaChannelNumber);
+}
+#endif
+
 void ChannelManager::initializeAll() {
 #ifdef SUPLA_RELAY
   initRelays();
@@ -728,6 +751,9 @@ void ChannelManager::initializeAll() {
   initButtons();
 #endif
 
+#ifdef SUPLA_WTS01
+  initWts01();
+#endif
 #ifdef SUPLA_HVAC
   initHvacs();
 #endif

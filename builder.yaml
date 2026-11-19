@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.11.19"
+version: "26.11.19.1"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -418,6 +418,15 @@ ANALOG:
       desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
       alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
+  SUPLA_WTS01:
+    name: Sonoff WTS01 — temperatura
+    desc: 'Obsługa jednej sondy WTS01 przez UART w ESP32. W Sonoff THR316D użyj szablonu Sonoff THR316D WTS01 albo przypisz WTS01 RX do GPIO25 i WTS01 Power do GPIO27. Tworzy jeden kanał temperatury SUPLA.'
+    defOn: false
+    soc:
+      exclude: [esp8266, esp8285]
+    en:
+      name: Sonoff WTS01 — temperature
+      desc: 'Supports one WTS01 probe via UART on ESP32. On Sonoff THR316D, use the Sonoff THR316D WTS01 template or assign WTS01 RX to GPIO25 and WTS01 Power to GPIO27. Creates one SUPLA temperature channel.'
   SUPLA_VL53L0X:
     name: VL53L0X — odległość i poziom zbiornika
     desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'

@@ -134,6 +134,24 @@ in configuration backup and restore. Empty values remove the key. Maximum
 additional serialized storage is 22 bytes per sensor (44 bytes and two keys with both configured); no sensor arrays grow.
 A blob offers no saving for this single scalar value.
 
+## Sonoff WTS01 and THR316D
+
+Enable `SUPLA_WTS01` for ESP32. Import **Sonoff THR316D WTS01** from
+`template_boards.json` or assign **WTS01 RX** to GPIO25 and **WTS01 Power** to
+GPIO27 in **GPIO Parameters**. The template also assigns the two relays, button
+and LEDs. The built-in TM1621 LCD is unsupported.
+
+WTS01 sends temperature on UART at 9600 baud (8N1). One probe creates one
+SUPLA temperature channel. The reading becomes unavailable after five seconds
+without a valid frame. The sensor uses the existing hardware UART and cannot
+share it with another configured consumer. A second WTS01 needs a separate
+receiver, for example another ESP32 running NX. A passive RJ9 splitter cannot
+separate readings from two WTS01 probes.
+
+On a generic ESP32 with an independently powered WTS01 assign only **WTS01 RX**.
+**WTS01 Power** is for the module's sensor supply output. Both assignments use
+existing GPIO slots without adding stored keys or serialized bytes.
+
 ## DS1307 real-time clock
 
 Enable `SUPLA_DS1307` in the builder's **RTC clocks** section. Assign **I2C SDA**

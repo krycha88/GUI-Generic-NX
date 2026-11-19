@@ -129,8 +129,17 @@ static const char gpioMax6675[] PROGMEM = "SPI MAX6675 CS (K)";
 static const char gpioMax31855[] PROGMEM = "SPI MAX31855 CS";
 static const char gpioMax31856[] PROGMEM = "SPI MAX31856 CS (K)";
 #endif
+#ifdef SUPLA_WTS01
+static const char gpioWts01Rx[] PROGMEM = "WTS01 RX";
+static const char gpioWts01Power[] PROGMEM = "WTS01 Power";
+#endif
+
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
+#ifdef SUPLA_WTS01
+    {gpioWts01Rx, CHANNEL_WTS01_RX, BASE_TEMP, false, false, CHANNEL_WTS01_RX, true},
+    {gpioWts01Power, CHANNEL_WTS01_POWER, BASE_NONE, false, false},
+#endif
 #ifdef SUPLA_SPI_GPIO
     {gpioSpiMosi, CHANNEL_SPI_MOSI, BASE_NONE, false, false},
     {gpioSpiSck, CHANNEL_SPI_SCK, BASE_NONE, false, false},

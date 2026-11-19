@@ -10,6 +10,7 @@
 #endif
 
 #include "../device/device_config.h"
+#include "../sensor/wts01.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
 #include "../sensor/i2c_sensor_parameter.h"
@@ -301,6 +302,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     return getFunctionByType(CHANNEL_ADE7953_IRQ);
 #endif
   switch (id) {
+#ifdef SUPLA_WTS01
+    case SuplaWts01Rx: return getFunctionByType(CHANNEL_WTS01_RX);
+    case SuplaWts01Power: return getFunctionByType(CHANNEL_WTS01_POWER);
+#endif
 #ifdef SUPLA_SPI_GPIO
     case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
     case SuplaSpiSck: return getFunctionByType(CHANNEL_SPI_SCK);
@@ -484,6 +489,10 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   }
 #endif
   switch (type) {
+#ifdef SUPLA_WTS01
+    case CHANNEL_WTS01_RX: return SuplaWts01Rx;
+    case CHANNEL_WTS01_POWER: return SuplaWts01Power;
+#endif
 #ifdef SUPLA_THERMOCOUPLE
     case CHANNEL_MAX6675_CS: return group <= 64 ? SuplaMax6675Cs + group - 1 : NewNone;
     case CHANNEL_MAX31855_CS:
@@ -821,6 +830,10 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     for (size_t i = 0; i < gpioListSize; ++i)
       if (getGpioInfo(i).gpio == gpio) available = true;
     auto function = mapTemplateToFunction(id);
+#ifdef SUPLA_WTS01
+    if (!Supla::Sensor::Wts01::validAssignment(function.type, gpio))
+      return fail(PSTR("Invalid WTS01 GPIO"));
+#endif
 #ifdef SUPLA_BL0942
     if (bl0942Template && id == NewBL0939Tx) function = getFunctionByType(CHANNEL_BL0942_TX);
 #endif
@@ -1206,6 +1219,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       }
       else if (gpioAvailable) {
         func = mapTemplateToFunction(gpioJSON);
+#ifdef SUPLA_WTS01
+        if (!Supla::Sensor::Wts01::validAssignment(func.type, gpio)) func = {};
+#endif
 #ifdef SUPLA_BL0942
         if (bl0942Template && gpioJSON == NewBL0939Tx) func = getFunctionByType(CHANNEL_BL0942_TX);
 #endif

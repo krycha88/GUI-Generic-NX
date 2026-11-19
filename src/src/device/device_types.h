@@ -191,6 +191,10 @@ enum ChannelType : uint8_t
   CHANNEL_TOUCH_MOSI = 62,
   CHANNEL_TOUCH_SCK,
 #endif
+#ifdef SUPLA_WTS01
+  CHANNEL_WTS01_RX = 0xFE,
+  CHANNEL_WTS01_POWER,
+#endif
 };
 
 #ifdef SUPLA_THERMOCOUPLE
@@ -218,6 +222,8 @@ constexpr uint8_t CHANNEL_TYPE_MASK = 0x3F;
 constexpr uint8_t CHANNEL_FLAG_INVERTED = 0x40;
 constexpr uint8_t CHANNEL_FLAG_NO_PULLUP = 0x80;
 constexpr uint8_t CHANNEL_STARTUP_MASK = 0xC0;  // In buttonType, not in type.
+// 0xE0..0xFF are standalone GPIO roles. Legacy roles with both flags end at 0xDC.
+constexpr uint8_t CHANNEL_EXTENDED_TYPE_MIN = 0xE0;
 
 constexpr ChannelType makeChannelType(ChannelType type, uint8_t flags = 0) {
   return static_cast<ChannelType>(static_cast<uint8_t>(type) | flags);
@@ -232,15 +238,16 @@ constexpr ChannelType channelWithoutPullup(ChannelType type) {
 }
 
 constexpr ChannelType channelBase(ChannelType type) {
-  return static_cast<ChannelType>(static_cast<uint8_t>(type) & CHANNEL_TYPE_MASK);
+  return type >= CHANNEL_EXTENDED_TYPE_MIN
+      ? type : static_cast<ChannelType>(type & CHANNEL_TYPE_MASK);
 }
 
 constexpr bool channelIsInverted(ChannelType type) {
-  return (static_cast<uint8_t>(type) & CHANNEL_FLAG_INVERTED) != 0;
+  return type < CHANNEL_EXTENDED_TYPE_MIN && (type & CHANNEL_FLAG_INVERTED) != 0;
 }
 
 constexpr bool channelUsesPullup(ChannelType type) {
-  return (static_cast<uint8_t>(type) & CHANNEL_FLAG_NO_PULLUP) == 0;
+  return type >= CHANNEL_EXTENDED_TYPE_MIN || (type & CHANNEL_FLAG_NO_PULLUP) == 0;
 }
 
 constexpr ChannelType CHANNEL_RELAY_INVERTED = channelInverted(CHANNEL_RELAY);
@@ -253,6 +260,8 @@ constexpr ChannelType CHANNEL_HVAC_INVERTED = channelInverted(CHANNEL_HVAC);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED = channelInverted(CHANNEL_BINARY_SENSOR);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_NOPULLUP = channelWithoutPullup(CHANNEL_BINARY_SENSOR);
 constexpr ChannelType CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP = channelWithoutPullup(channelInverted(CHANNEL_BINARY_SENSOR));
+static_assert(CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP < CHANNEL_EXTENDED_TYPE_MIN &&
+              channelBase(static_cast<ChannelType>(0xFF)) == 0xFF, "GPIO role ranges overlap");
 
 enum SuplaBase : uint8_t
 {
