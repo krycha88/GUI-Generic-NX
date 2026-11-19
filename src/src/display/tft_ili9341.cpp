@@ -630,7 +630,7 @@ void TftIli9341::onInit() {
   if (oledConfig.type == TFT_ST7796_4_0) {
     auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
     display->init(320, 480, 0, 0, ST7796S_BGR);
-    display->setSPISpeed(touchSharesSpi ? 10000000 : 20000000);
+    display->setSPISpeed(20000000);
     display->invertDisplay(true);
     tft = display;
   } else if (oledConfig.type == TFT_ST7789_2_8) {
@@ -3062,8 +3062,7 @@ void TftIli9341::pollTouch() {
 void TftIli9341::iterateAlways() {
   if (!tft)
     return;
-  if (!pending || oledConfig.type != TFT_ST7796_4_0)
-    pollTouch();
+  pollTouch();
   const bool flushing = flush();
   if (flushing) return;
   const uint8_t barHeight = configuredClock() == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;

@@ -56,7 +56,7 @@ def main():
     assert 'pending = scanLine < listHeight;' in flush
     iterate = source.split('void TftIli9341::iterateAlways()', 1)[1]
     assert re.search(
-        r'if \(!pending \|\| oledConfig\.type != TFT_ST7796_4_0\)\s+'
+        r'if \(!tft\)\s+return;\s+'
         r'pollTouch\(\);\s+const bool flushing = flush\(\);',
         iterate,
     )
