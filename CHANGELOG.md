@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.19.3
+
+<!-- codex-changelog: 26b65c4134623b0468724cd3060e83f5d9c8c37c..ccccda61b55e1e76f7c9dd5beed3999a5327f214 -->
+<!-- Zakres obejmuje aktualizację wersji definicji Buildera. Lokalnie uwzględniono BUILD_VERSION NX26.11.19.3 i deklaracje opcjonalnych flag w platformio.ini. Zmiany flag pominięto jako techniczne. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono odświeżanie listy opcji firmware w Builderze.
+
 ## NX26.11.19.2
 
 <!-- codex-changelog: 6eb4c7963d4a2d46a57eb6e8839c17e02a7bad22..26b65c4134623b0468724cd3060e83f5d9c8c37c -->
