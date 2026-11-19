@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#include "../display/tm1621.h"
 #include "../sensor/wts01.h"
 #ifdef SUPLA_VL53L0X
 #include "../sensor/Vl53l0xSensor.h"
@@ -763,6 +764,9 @@ void ChannelManager::initializeAll() {
 
 #ifdef SUPLA_WTS01
   initWts01();
+#endif
+#ifdef SUPLA_TM1621
+  Tm1621::begin();
 #endif
 #ifdef SUPLA_HVAC
   initHvacs();

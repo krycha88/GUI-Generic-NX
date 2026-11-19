@@ -129,6 +129,12 @@ static const char gpioMax6675[] PROGMEM = "SPI MAX6675 CS (K)";
 static const char gpioMax31855[] PROGMEM = "SPI MAX31855 CS";
 static const char gpioMax31856[] PROGMEM = "SPI MAX31856 CS (K)";
 #endif
+#ifdef SUPLA_TM1621
+static const char gpioTm1621Cs[] PROGMEM = "TM1621 CS";
+static const char gpioTm1621Wr[] PROGMEM = "TM1621 WR";
+static const char gpioTm1621Rd[] PROGMEM = "TM1621 RD";
+static const char gpioTm1621Dat[] PROGMEM = "TM1621 DAT";
+#endif
 #ifdef SUPLA_WTS01
 static const char gpioWts01Rx[] PROGMEM = "WTS01 RX";
 static const char gpioWts01Power[] PROGMEM = "WTS01 Power";
@@ -136,6 +142,12 @@ static const char gpioWts01Power[] PROGMEM = "WTS01 Power";
 
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
+#ifdef SUPLA_TM1621
+    {gpioTm1621Cs, CHANNEL_TM1621_CS, BASE_NONE, false, false},
+    {gpioTm1621Wr, CHANNEL_TM1621_WR, BASE_NONE, false, false},
+    {gpioTm1621Rd, CHANNEL_TM1621_RD, BASE_NONE, false, false},
+    {gpioTm1621Dat, CHANNEL_TM1621_DAT, BASE_NONE, false, false},
+#endif
 #ifdef SUPLA_WTS01
     {gpioWts01Rx, CHANNEL_WTS01_RX, BASE_TEMP, false, false, CHANNEL_WTS01_RX, true},
     {gpioWts01Power, CHANNEL_WTS01_POWER, BASE_NONE, false, false},

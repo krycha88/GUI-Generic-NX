@@ -10,6 +10,7 @@
 #endif
 
 #include "../device/device_config.h"
+#include "../display/tm1621.h"
 #include "../sensor/wts01.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
@@ -303,6 +304,12 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
     return getFunctionByType(CHANNEL_ADE7953_IRQ);
 #endif
   switch (id) {
+#ifdef SUPLA_TM1621
+    case NewTm1621Cs: return getFunctionByType(CHANNEL_TM1621_CS);
+    case NewTm1621Wr: return getFunctionByType(CHANNEL_TM1621_WR);
+    case NewTm1621Rd: return getFunctionByType(CHANNEL_TM1621_RD);
+    case NewTm1621Dat: return getFunctionByType(CHANNEL_TM1621_DAT);
+#endif
 #ifdef SUPLA_WTS01
     case SuplaWts01Rx: return getFunctionByType(CHANNEL_WTS01_RX);
     case SuplaWts01Power: return getFunctionByType(CHANNEL_WTS01_POWER);
@@ -496,6 +503,12 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   }
 #endif
   switch (type) {
+#ifdef SUPLA_TM1621
+    case CHANNEL_TM1621_CS: return NewTm1621Cs;
+    case CHANNEL_TM1621_WR: return NewTm1621Wr;
+    case CHANNEL_TM1621_RD: return NewTm1621Rd;
+    case CHANNEL_TM1621_DAT: return NewTm1621Dat;
+#endif
 #ifdef SUPLA_WTS01
     case CHANNEL_WTS01_RX: return SuplaWts01Rx;
     case CHANNEL_WTS01_POWER: return SuplaWts01Power;
@@ -838,6 +851,9 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       if (getGpioInfo(i).gpio == gpio) available = true;
     uint8_t flags;
     auto function = mapTemplateToFunction(id, flags);
+#ifdef SUPLA_TM1621
+    if (!Tm1621::validAssignment(function.type, gpio)) return fail(PSTR("Invalid TM1621 GPIO"));
+#endif
 #ifdef SUPLA_WTS01
     if (!Supla::Sensor::Wts01::validAssignment(function.type, gpio))
       return fail(PSTR("Invalid WTS01 GPIO"));
@@ -1228,6 +1244,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       }
       else if (gpioAvailable) {
         func = mapTemplateToFunction(gpioJSON, flags);
+#ifdef SUPLA_TM1621
+        if (!Tm1621::validAssignment(func.type, gpio)) func = {};
+#endif
 #ifdef SUPLA_WTS01
         if (!Supla::Sensor::Wts01::validAssignment(func.type, gpio)) func = {};
 #endif

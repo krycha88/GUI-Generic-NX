@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.11.19.1"
+version: "26.11.19.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -418,6 +418,15 @@ ANALOG:
       desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
       alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
+  SUPLA_TM1621:
+    name: Wyświetlacz LCD Sonoff TH Elite / POW Elite (TM1621)
+    desc: 'THR316D pokazuje temperaturę z WTS01, a POWR316D energię pobraną (kWh) i moc czynną (W) z CSE7766. Włącz odpowiednio WTS01 lub CSE7766 i zaimportuj szablon swojego modelu.'
+    defOn: false
+    soc:
+      exclude: [esp8266, esp8285]
+    en:
+      name: Sonoff TH Elite / POW Elite LCD (TM1621)
+      desc: 'THR316D displays WTS01 temperature. POWR316D displays imported energy (kWh) and active power (W) from its CSE7766 meter. Enable the matching sensor and import the template for your model.'
   SUPLA_WTS01:
     name: Sonoff WTS01 — temperatura
     desc: 'Obsługa jednej sondy WTS01 przez UART w ESP32. W Sonoff THR316D użyj szablonu Sonoff THR316D WTS01 albo przypisz WTS01 RX do GPIO25 i WTS01 Power do GPIO27. Tworzy jeden kanał temperatury SUPLA.'

@@ -9,6 +9,7 @@
 #include "web_message.h"
 #include "../language/language.h"
 #include "device_parameter.h"
+#include "../display/tm1621.h"
 #include "../sensor/wts01.h"
 #ifdef SUPLA_THERMOCOUPLE
 #include "../sensor/Thermocouple.h"
@@ -343,6 +344,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_TM1621
+      if (!Tm1621::validAssignment(f.type, g.gpio)) continue;
+#endif
 #ifdef SUPLA_WTS01
       if (!Supla::Sensor::Wts01::validAssignment(f.type, g.gpio)) continue;
 #endif
@@ -478,6 +482,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_TM1621
+  if (!Tm1621::validAssignment(funcType, gpio)) {
+    WebMessage::error(PSTR("Invalid TM1621 GPIO"));
+    return true;
+  }
+#endif
 #ifdef SUPLA_WTS01
   if (!Supla::Sensor::Wts01::validAssignment(funcType, gpio)) {
     WebMessage::error(PSTR("Invalid WTS01 GPIO"));
