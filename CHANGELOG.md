@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.19.1
+
+<!-- codex-changelog: a00cf69ae3f720a8d83f39b2a6d223be599ee5ba..6eb4c7963d4a2d46a57eb6e8839c17e02a7bad22 -->
+<!-- Opis oparto na różnicach w kodzie. Uwzględniono lokalną zmianę BUILD_VERSION i ten wpis. Pominięto przygotowanie poprzedniego wydania. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano zegar RTC DS1307 (`SUPLA_DS1307`) pod adresem `0x68` na magistrali I2C 1. Czas zapisany w zegarze jest odczytywany przy starcie i dostępny m.in. na OLED i TFT przed połączeniem z serwerem. Synchronizacja z SUPLA aktualizuje RTC.
+- W **I2C Diagnostics** można sprawdzić, czy odczytano czas z DS1307 przy starcie, czy zegar czeka na synchronizację oraz czy zapis czasu się powiódł. Diagnostyka pokazuje również błędy odczytu i zapisu.
+
 ## NX26.11.18.5
 
 <!-- codex-changelog: 808933ec0228784d4555fa8863ae1e317a0c673f..a00cf69ae3f720a8d83f39b2a6d223be599ee5ba -->
