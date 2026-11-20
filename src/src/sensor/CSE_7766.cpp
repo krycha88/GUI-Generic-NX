@@ -47,24 +47,8 @@ void CSE_7766::onInit() {
 }
 
 void CSE_7766::readValuesFromDevice() {
-  bool currentChanelRelay = false;
   sensor.handle();
-
-  for (auto element = Supla::Element::begin(); element != nullptr;
-       element = element->next()) {
-    if (element->getChannel()) {
-      auto channel = element->getChannel();
-
-      if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY) {
-        if (channel->getValueBool()) currentChanelRelay = true;
-      }
-    }
-  }
-
-  if (currentChanelRelay) {
-    energy = _energy + (sensor.getEnergy() /
-                        36);  // current energy value = value at start
-  }
+  energy = _energy + static_cast<uint64_t>(sensor.getEnergy() / 36);
 
   unsigned int _reactive = 0;
   double _pf = 0;
@@ -89,6 +73,7 @@ void CSE_7766::readValuesFromDevice() {
   setCurrent(0, _current * 1000);           // current in 0.001 A
   setPowerActive(0, _active * 100000);      // power in 0.00001 kW
   setFwdActEnergy(0, energy);               // energy in 0.00001 kWh
+  eeprom.checkEnergyThreshold(savedEnergy, energy);
   setPowerApparent(0, _apparent * 100000);  // power in 0.00001 kVA
   setPowerReactive(0, _reactive * 100000);  // power in 0.00001 kvar
   setPowerFactor(0, _pf * 1000);            // power in 0.001
@@ -110,7 +95,7 @@ void CSE_7766::readValuesFromDevice() {
 }
 
 void CSE_7766::onSaveState() {
-  Supla::Storage::WriteState((unsigned char *)&energy, sizeof(energy));
+  eeprom.writeEnergy(savedEnergy, energy, energy);
   Supla::Storage::WriteState((unsigned char *)&currentMultiplier,
                              sizeof(currentMultiplier));
   Supla::Storage::WriteState((unsigned char *)&voltageMultiplier,
@@ -132,6 +117,7 @@ void CSE_7766::onLoadState() {
 
   Supla::Storage::ReadState((unsigned char *)&powerMultiplier,
                             sizeof(powerMultiplier));
+  eeprom.restoreEnergy(savedEnergy, energy);
 }
 
 double CSE_7766::getCurrentMultiplier() {

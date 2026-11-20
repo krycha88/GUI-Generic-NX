@@ -840,6 +840,16 @@ component restores the bounds before HVAC initialization and applies changes
 through the library's public setters. When changing the thermostat function,
 save it first and then set the bounds for that function.
 
+## Energy meter state
+
+HLW8012, CSE7766, CSE7761, BL0939, BL0942, ADE7953 and INA219 count energy
+regardless of relay state. Each meter channel requests a flash save once it
+has accumulated at least 10 Wh and at least 30 minutes have passed since the
+last successful shared state save. Bidirectional channels count imported and
+exported energy together for this threshold. A relay change, counter reset or
+calibration can save the current reading earlier and restart both intervals.
+PZEM meters read their energy totals from the module itself.
+
 ## BL0939 bring-up
 
 Enable `-D SUPLA_BL0939` and configure exactly one BL0939 RX/TX pair in
@@ -866,7 +876,7 @@ startup, invalid checksum, timeout or a sample gap exceeding 1500 ms establishes
 a new time baseline without adding energy for the gap. Negative power does not
 increase imported energy. No exported energy is reported.
 Each meter saves its counter and fractional remainder through SUPLA state
-storage every 10 minutes, and supports counter reset. A sudden power loss can
+storage under the [energy meter save policy](#energy-meter-state), and supports counter reset. A sudden power loss can
 lose energy accumulated since the last save. Two meters add 32 bytes of state
 payload and no configuration keys or additional files. Existing firmware with
 only input A gains a second consecutive channel, so check channel assignments
@@ -956,7 +966,7 @@ power increments forward energy and negative power increments reverse energy.
 SuplaDevice schedules one-second readings using millis(). Energy is integrated
 only between valid readings no more than three seconds apart. I2C failures mark
 the channel offline and pause integration; reconnection is retried without
-blocking waits. The existing state storage saves counters every 10 minutes,
+blocking waits. The counters use the [energy meter save policy](#energy-meter-state),
 so a sudden power loss can lose unsaved increments. Remote reset clears both
 counters and schedules a state save.
 
@@ -1963,7 +1973,7 @@ Functions. RX is the ESP input connected to the chip TX; TX is the ESP output
 connected to the chip RX. The meter uses one SUPLA channel and reports voltage,
 current, active power and imported energy integrated from positive power,
 following the existing BL0939 meter pattern. Communication gaps are excluded;
-the counter is saved by the shared meter state mechanism every 10 minutes.
+the counter uses the [energy meter save policy](#energy-meter-state).
 
 Default UART: 4800 baud, 8N1. ESP8266 uses software UART (GPIO16 cannot be RX);
 ESP32 uses exclusive hardware UART1. Improv Serial is disabled when a configured

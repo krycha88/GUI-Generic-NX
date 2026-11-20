@@ -77,10 +77,7 @@ void ADE7953Meter::onInit() {
 }
 
 void ADE7953Meter::onSaveState() {
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardEnergy),
-                             sizeof(forwardEnergy));
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardFraction),
-                             sizeof(forwardFraction));
+  eeprom.writeEnergy(savedEnergy, forwardEnergy, forwardEnergy, forwardFraction);
 }
 
 void ADE7953Meter::onLoadState() {
@@ -91,6 +88,7 @@ void ADE7953Meter::onLoadState() {
   if (!isfinite(forwardFraction) || forwardFraction < 0 ||
       forwardFraction >= 1)
     forwardFraction = 0;
+  eeprom.restoreEnergy(savedEnergy, forwardEnergy);
 }
 
 void ADE7953Meter::resetStorage() {
@@ -119,6 +117,7 @@ void ADE7953Meter::acceptSample(double voltage, double current, double power,
     }
   }
   setFwdActEnergy(0, forwardEnergy);
+  eeprom.checkEnergyThreshold(savedEnergy, forwardEnergy);
   getChannel()->setStateOnline();
   updateChannelValues();
 }

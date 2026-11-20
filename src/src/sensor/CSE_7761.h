@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <supla/element.h>
 #include <supla/sensor/one_phase_electricity_meter.h>
+#include "../device/meter_state_eeprom.h"
 #include "cse7761_calibration.h"
 
 namespace Supla {
@@ -24,6 +25,7 @@ class CSE7761Meter : public OnePhaseElectricityMeter {
  private:
   uint64_t forwardEnergy = 0;
   uint64_t reverseEnergy = 0;
+  uint64_t savedEnergy[2] = {0, 0};
   double forwardFraction = 0;
   double reverseFraction = 0;
 };

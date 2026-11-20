@@ -7,6 +7,7 @@
 #include <Arduino.h>
 #include <supla/element.h>
 #include <supla/sensor/one_phase_electricity_meter.h>
+#include "../device/meter_state_eeprom.h"
 
 namespace Supla {
 namespace Sensor {
@@ -23,6 +24,7 @@ class BL0939Meter : public OnePhaseElectricityMeter {
  private:
   uint64_t forwardEnergy = 0;
   double forwardFraction = 0;
+  uint64_t savedEnergy[2] = {0, 0};
 };
 
 class BL0939 : public Supla::Element {

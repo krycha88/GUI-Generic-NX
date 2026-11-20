@@ -40,10 +40,7 @@ void BL0939Meter::onInit() {
 }
 
 void BL0939Meter::onSaveState() {
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardEnergy),
-                           sizeof(forwardEnergy));
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardFraction),
-                           sizeof(forwardFraction));
+  eeprom.writeEnergy(savedEnergy, forwardEnergy, forwardEnergy, forwardFraction);
 }
 
 void BL0939Meter::onLoadState() {
@@ -53,6 +50,7 @@ void BL0939Meter::onLoadState() {
                           sizeof(forwardFraction));
   if (!isfinite(forwardFraction) || forwardFraction < 0 || forwardFraction >= 1)
     forwardFraction = 0;
+  eeprom.restoreEnergy(savedEnergy, forwardEnergy);
 }
 
 void BL0939Meter::resetStorage() {
@@ -75,6 +73,7 @@ void BL0939Meter::acceptSample(double voltage, double current, double power,
     forwardFraction -= whole;
   }
   setFwdActEnergy(0, forwardEnergy);
+  eeprom.checkEnergyThreshold(savedEnergy, forwardEnergy);
   updateChannelValues();
 }
 

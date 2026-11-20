@@ -284,6 +284,24 @@ When implementing a new sensor or feature:
   rejects collisions; the library may renumber another channel. Keep sensor
   pin and measurement-range validation where required.
 
+## Adding energy meters
+
+* For energy totals persisted by NX, follow `src/src/sensor/CSE_7761.cpp` and
+  add the driver's feature flag to the `SUPLA_LOCAL_METER_STATE` condition in
+  `src/src/device/meter_state_eeprom.h`. Meters such as PZEM restore totals
+  directly from the measurement module.
+* Keep `uint64_t savedEnergy[2] = {0, 0};` in RAM per channel. After updating
+  a reading, call `eeprom.checkEnergyThreshold(savedEnergy, total)`. For a
+  bidirectional channel, use imported plus exported energy as `total` in all
+  three adapter calls. For raw units other than 0.01 Wh, pass the number of
+  raw units per 0.01 Wh to the threshold check, as in `INA219.h`.
+* In `onLoadState()`, read the stored fields and call
+  `eeprom.restoreEnergy(savedEnergy, total)`. In `onSaveState()`, always call
+  `eeprom.writeEnergy(savedEnergy, total, fields...)` with the energy fields
+  in their EEPROM order and types. Only meter-triggered saves require 10 Wh
+  and 30 minutes. Earlier shared saves include current energy, and the adapter
+  updates the reference only after a successful commit.
+
 ## Adding I2C sensors
 
 * Extend the existing I2C path; do not add a separate scanner or manual

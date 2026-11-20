@@ -40,7 +40,7 @@
 #endif
 #include <supla/device/status_led.h>
 #include <supla/storage/littlefs_config.h>
-#include <supla/storage/eeprom.h>
+#include "src/device/meter_state_eeprom.h"
 #include "src/html/device_info.h"
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
@@ -109,10 +109,14 @@ Supla::Lan::Ethernet ethernet;
 Supla::LittleFsConfig configSupla(2048);
 
 #define SAVE_PERIOD_NORMAL 5000  // 5 sekund
-#define SAVE_PERIOD_METER  600000  // 10 minut
+#define SAVE_PERIOD_WITH_METER 600000  // 10 minut dla wspolnego stanu
 #define STORAGE_OFFSET     0
 
+#ifdef SUPLA_LOCAL_METER_STATE
+MeterStateEeprom eeprom(STORAGE_OFFSET);
+#else
 Supla::Eeprom eeprom(STORAGE_OFFSET);
+#endif
 
 Supla::CustomHtmlGenerator customHtmlGenerator;
 Supla::EspWebServerAuth authServer(&customHtmlGenerator);
@@ -128,8 +132,8 @@ void setup() {
   Supla::Storage::Init();
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
 
-#if defined(SUPLA_HLW8012) || defined(SUPLA_PZEM) || defined(SUPLA_CSE7766) || defined(SUPLA_CSE7759B) || defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_ADE7953) || defined(SUPLA_INA219)
-  savePeriod = SAVE_PERIOD_METER;
+#if defined(SUPLA_LOCAL_METER_STATE) || defined(SUPLA_PZEM) || defined(SUPLA_CSE7759B)
+  savePeriod = SAVE_PERIOD_WITH_METER;
 #endif
   eeprom.setStateSavePeriod(savePeriod);
 

@@ -22,10 +22,7 @@ void CSE7761Meter::onInit() {
 }
 
 void CSE7761Meter::onSaveState() {
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardEnergy),
-                           sizeof(forwardEnergy));
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&reverseEnergy),
-                           sizeof(reverseEnergy));
+  eeprom.writeEnergy(savedEnergy, forwardEnergy + reverseEnergy, forwardEnergy, reverseEnergy);
 }
 
 void CSE7761Meter::onLoadState() {
@@ -33,6 +30,7 @@ void CSE7761Meter::onLoadState() {
                           sizeof(forwardEnergy));
   Supla::Storage::ReadState(reinterpret_cast<unsigned char *>(&reverseEnergy),
                           sizeof(reverseEnergy));
+  eeprom.restoreEnergy(savedEnergy, forwardEnergy + reverseEnergy);
 }
 
 void CSE7761Meter::resetStorage() {
@@ -59,6 +57,7 @@ void CSE7761Meter::acceptSample(double voltage, double current, double power,
   energy += whole;
   fraction -= whole;
   setFwdActEnergy(0, forwardEnergy);
+  eeprom.checkEnergyThreshold(savedEnergy, forwardEnergy + reverseEnergy);
   setRvrActEnergy(0, reverseEnergy);
   updateChannelValues();
 }

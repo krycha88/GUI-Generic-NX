@@ -56,23 +56,7 @@ void HLW_8012::onInit() {
 }
 
 void HLW_8012::readValuesFromDevice() {
-  bool currentChanelRelay = false;
-
-  for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
-    if (element->getChannel()) {
-      auto channel = element->getChannel();
-
-      if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY) {
-        if (channel->getValueBool())
-          currentChanelRelay = true;
-      }
-    }
-  }
-
-  const float measuredEnergy = sensor->getEnergy();
-  if (currentChanelRelay) {
-    energy = _energy + (measuredEnergy / 36);
-  }
+  energy = _energy + static_cast<uint64_t>(sensor->getEnergy() / 36);
 
   bool valid;
   float _reactive = 0;
@@ -104,12 +88,13 @@ void HLW_8012::readValuesFromDevice() {
 
   setPowerFactor(0, _pf * 1000);
   setFwdActEnergy(0, energy);
+  eeprom.checkEnergyThreshold(savedEnergy, energy);
   setPowerApparent(0, _apparent * 100000);
   setPowerReactive(0, _reactive * 100000);
 }
 
 void HLW_8012::onSaveState() {
-  Supla::Storage::WriteState((unsigned char *)&energy, sizeof(energy));
+  eeprom.writeEnergy(savedEnergy, energy, energy);
 
   double tempValue = static_cast<double>(currentMultiplier);
   Supla::Storage::WriteState((unsigned char *)&tempValue, sizeof(tempValue));
@@ -125,7 +110,7 @@ void HLW_8012::onSaveState() {
 
 void HLW_8012::onLoadState() {
   if (Supla::Storage::ReadState((unsigned char *)&energy, sizeof(energy))) {
-    setCounter(energy);
+    _energy = energy;
   }
 
   double tempValue;
@@ -139,6 +124,7 @@ void HLW_8012::onLoadState() {
   powerMultiplier = static_cast<float>(tempValue);
 
   Supla::Storage::ReadState((unsigned char *)&currentWhen, sizeof(currentWhen));
+  eeprom.restoreEnergy(savedEnergy, energy);
 }
 
 float HLW_8012::getCurrentMultiplier() {
@@ -184,6 +170,7 @@ void HLW_8012::setMode(bool value) {
 void HLW_8012::setCounter(_supla_int64_t newEnergy) {
   _energy = newEnergy;  // ------- energy value read from memory at startup
   energy = newEnergy;
+  sensor->resetEnergy();
   setFwdActEnergy(0, newEnergy);
   Supla::Storage::ScheduleSave(1000);
 }

@@ -25,6 +25,7 @@
 // https://github.com/xoseperez/hlw8012
 #include <HLW8012.h>
 #include <supla/sensor/one_phase_electricity_meter.h>
+#include "../device/meter_state_eeprom.h"
 #include <supla/storage/storage.h>
 #include "../network/custom_html_element.h"
 
@@ -74,6 +75,7 @@ class HLW_8012 : public OnePhaseElectricityMeter, public CustomHtmlElement {
   bool currentWhen;
 
   unsigned _supla_int64_t energy = 0;
+  uint64_t savedEnergy[2] = {0, 0};
   unsigned _supla_int64_t _energy = 0;  // energy value read from memory at startup
 };
 

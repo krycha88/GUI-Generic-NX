@@ -8,6 +8,7 @@
 #include <Adafruit_INA219.h>
 #include <math.h>
 #include <supla/sensor/one_phase_electricity_meter.h>
+#include "../device/meter_state_eeprom.h"
 #include <supla/storage/storage.h>
 
 namespace Supla {
@@ -25,8 +26,8 @@ class INA219 : public OnePhaseElectricityMeter {
   void onInit() override {
     ready = sensor.begin(wire);
     lastReadTime = millis();
-    setFwdActEnergy(0, forwardEnergy / 3600000000ULL);
-    setRvrActEnergy(0, reverseEnergy / 3600000000ULL);
+    setFwdActEnergy(0, forwardEnergy / kUnitsPerCentiWh);
+    setRvrActEnergy(0, reverseEnergy / kUnitsPerCentiWh);
     getChannel()->setStateOffline();
     updateChannelValues();
   }
@@ -62,19 +63,20 @@ class INA219 : public OnePhaseElectricityMeter {
     setVoltage(0, static_cast<uint16_t>(lroundf(voltage * 100)));
     setCurrent(0, static_cast<uint32_t>(lroundf(fabsf(amperes) * 1000)));
     setPowerActive(0, power);
-    setFwdActEnergy(0, forwardEnergy / 3600000000ULL);
-    setRvrActEnergy(0, reverseEnergy / 3600000000ULL);
+    setFwdActEnergy(0, forwardEnergy / kUnitsPerCentiWh);
+    eeprom.checkEnergyThreshold(savedEnergy, forwardEnergy + reverseEnergy, kUnitsPerCentiWh);
+    setRvrActEnergy(0, reverseEnergy / kUnitsPerCentiWh);
     getChannel()->setStateOnline();
   }
 
   void onSaveState() override {
-    Supla::Storage::WriteState(reinterpret_cast<const unsigned char *>(&forwardEnergy), sizeof(forwardEnergy));
-    Supla::Storage::WriteState(reinterpret_cast<const unsigned char *>(&reverseEnergy), sizeof(reverseEnergy));
+    eeprom.writeEnergy(savedEnergy, forwardEnergy + reverseEnergy, forwardEnergy, reverseEnergy);
   }
 
   void onLoadState() override {
     Supla::Storage::ReadState(reinterpret_cast<unsigned char *>(&forwardEnergy), sizeof(forwardEnergy));
     Supla::Storage::ReadState(reinterpret_cast<unsigned char *>(&reverseEnergy), sizeof(reverseEnergy));
+    eeprom.restoreEnergy(savedEnergy, forwardEnergy + reverseEnergy);
   }
 
   void resetStorage() override {
@@ -87,6 +89,7 @@ class INA219 : public OnePhaseElectricityMeter {
   }
 
  private:
+  static constexpr uint64_t kUnitsPerCentiWh = 3600000000ULL;
   Adafruit_INA219 sensor;
   TwoWire *wire;
   bool ready = false;
@@ -94,6 +97,7 @@ class INA219 : public OnePhaseElectricityMeter {
   uint32_t lastSample = 0;
   uint64_t forwardEnergy = 0;
   uint64_t reverseEnergy = 0;
+  uint64_t savedEnergy[2] = {0, 0};
 };
 
 }  // namespace Sensor
