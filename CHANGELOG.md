@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.11.20.1
+
+<!-- codex-changelog: 6c30c22a9bc5c1f16450efe1793c166f820d9f2e..e07e4fc4625adc43ea6bd80ce7f430bd636994e7 -->
+<!-- Lokalnie podbito BUILD_VERSION i dodano ten wpis. Pominięto instrukcje dla agenta. Bez kompilacji firmware. -->
+
+### Nowe funkcje
+
+- Dotknięcie kafelka na ekranie TFT przełącza również przekaźniki podłączone przez ekspander.
+
+### Poprawki
+
+- Licznik wyzwala zapis do flash po przyroście co najmniej 10 Wh na jednym kanale i upływie 30 minut od ostatniego udanego zapisu. Wcześniejszy zapis stanu przekaźnika utrwala też bieżącą energię.
+- HLW8012 i CSE7766 naliczają energię również przy wyłączonym przekaźniku.
+
 ## NX26.11.19.4
 
 <!-- codex-changelog: ccccda61b55e1e76f7c9dd5beed3999a5327f214..6c30c22a9bc5c1f16450efe1793c166f820d9f2e -->
