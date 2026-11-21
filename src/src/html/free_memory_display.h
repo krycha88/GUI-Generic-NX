@@ -52,14 +52,10 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
 #endif
 
 #ifdef SUPLA_LOCAL_METER_STATE
-    Supla::sendFlash(sender, PSTR("<br>" S_EEPROM_WRITE_INTERVAL ": "));
-    const int seconds = eeprom.getWriteIntervalSeconds();
-    if (seconds < 0) {
-      sender->send("&mdash;");
-    } else {
-      sender->send(seconds);
-      sender->send(" s");
-    }
+    Supla::sendFlash(sender, PSTR("<br>" S_EEPROM_WRITE_COUNT ": "));
+    SUPLA_WEB_SNPRINTF(buffer, sizeof(buffer), "%lu",
+             static_cast<unsigned long>(eeprom.getWriteCount()));
+    sender->send(buffer);
 #endif
 
     sender->send("</span>");
