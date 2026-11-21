@@ -158,12 +158,24 @@ existing GPIO slots without adding stored keys or serialized bytes.
 
 On ESP32, enable `SUPLA_TM1621` and `SUPLA_CSE7766`, then import
 **Sonoff POW Elite (POWR316D)**. Enable the relay and button options to use those
-parts of the profile. The upper row shows imported energy in kWh and the lower row shows
-active power in W from the on-board meter. Both Sonoff profiles assign the four
+parts of the profile. When the on-board meter reports voltage or current, the
+LCD alternates imported energy with active power (kWh and W) and voltage with
+current (V and A). Both Sonoff profiles assign the four
 LCD pins in GPIO Parameters. For an existing THR316D configuration, set
 CS=17, WR=18, RD=23 and DAT=5 there and restart to keep your channel assignments.
 POWR316D uses CS=25, WR=27, RD=26 and DAT=14. Dashes indicate an unavailable
 reading or a value outside the four-digit range.
+
+The LCD also lists SUPLA measurement channels by channel number, including
+sources from `SUPLA_DIRECT_LINKS`. Temperature appears on top in °C and humidity
+on the bottom in %RH. Pressure, distance, depth, general-purpose measurements and
+impulse-counter values appear on top in the source's units.
+
+For additional electricity meters, screens cycle through each supported phase
+in order. Each phase can display kWh/W, V/A, reactive power (var) above apparent
+power (VA), and power factor as a percentage. The LCD has symbols for kWh/W
+and V/A. Other readings use digits alone. When additional readings are available,
+the LCD advances to the next screen every 10 seconds.
 
 ## DS1307 real-time clock
 

@@ -6,10 +6,8 @@
 #include "../device/device_config.h"
 #include <supla/element.h>
 #include <supla/channel.h>
-#include <supla/sensor/thermometer.h>
-#ifdef SUPLA_CSE7766
 #include <supla/sensor/electricity_meter.h>
-#endif
+#include <supla/sensor/thermometer.h>
 #ifdef ARDUINO_ARCH_ESP32
 #include <driver/gpio.h>
 #endif
@@ -17,14 +15,42 @@
 
 namespace Tm1621 {
 namespace {
+constexpr uint32_t pageIntervalMs = 10000;
+
+enum class PageKind : uint8_t {
+  None, Temperature, TempHumidity, General, NonNegativeValue,
+  EnergyPower, VoltageCurrent, ReactiveApparent, PowerFactor
+};
+
+struct Page {
+  int channelNumber;
+  PageKind kind;
+  uint8_t phase;
+};
+
+constexpr Page noPage = {-1, PageKind::None, 0};
+
+PageKind measurementKind(uint32_t channelType) {
+  switch (channelType) {
+    case SUPLA_CHANNELTYPE_THERMOMETER: return PageKind::Temperature;
+    case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR: return PageKind::TempHumidity;
+    case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT: return PageKind::General;
+    case SUPLA_CHANNELTYPE_PRESSURESENSOR:
+    case SUPLA_CHANNELTYPE_DISTANCESENSOR: return PageKind::NonNegativeValue;
+    case SUPLA_CHANNELTYPE_ELECTRICITY_METER: return PageKind::EnergyPower;
+    default: return PageKind::None;
+  }
+}
+
 bool isLcdRole(ChannelType type) {
   return type >= CHANNEL_TM1621_CS && type <= CHANNEL_TM1621_DAT;
 }
 
 class Display : public Supla::Element {
  public:
-  Display(int cs, int wr, int rd, int data, Supla::Channel *source, bool meter)
-      : cs(cs), wr(wr), rd(rd), data(data), source(source), meter(meter) {}
+  Display(int cs, int wr, int rd, int data, int localChannel, bool meter)
+      : cs(cs), wr(wr), rd(rd), data(data),
+        localPage{localChannel, meter ? PageKind::EnergyPower : PageKind::Temperature, 0} {}
 
   void onInit() override {
     for (int pin : {cs, wr, rd, data}) {
@@ -42,14 +68,83 @@ class Display : public Supla::Element {
     writeBits(0x140, 9);  // Clear all 32 four-bit RAM addresses.
     for (int i = 0; i < 16; ++i) writeBits(0, 8);
     digitalWrite(cs, HIGH);
+    page = firstPage();
+    lastPage = millis();
     refresh();
   }
 
   void iterateAlways() override {
-    if (millis() - lastUpdate >= 1000) refresh();
+    const uint32_t now = millis();
+    if (now - lastPage >= pageIntervalMs) nextPage();
+    else if (now - lastUpdate >= 1000) refresh();
   }
 
  private:
+  Page findPage(Supla::Channel *channel, PageKind after = PageKind::None,
+                uint8_t phase = 0) const {
+    if (!channel || !channel->isStateOnline() || channel->isStateOnlineAndNotAvailable())
+      return noPage;
+
+    const int number = channel->getChannelNumber();
+    if (number < 0) return noPage;
+    const bool local = number == localPage.channelNumber;
+    const auto kind = measurementKind(channel->getChannelType());
+    if (kind == PageKind::None || (local && kind != localPage.kind)) return noPage;
+    if (kind != PageKind::EnergyPower) {
+      const Page candidate = {number, kind, 0};
+      return after == PageKind::None && hasReading(*channel, candidate) ? candidate : noPage;
+    }
+
+    constexpr PageKind meterPages[] = {PageKind::EnergyPower, PageKind::VoltageCurrent,
+                                      PageKind::ReactiveApparent, PageKind::PowerFactor};
+    constexpr uint64_t unsupported[] = {SUPLA_CHANNEL_FLAG_PHASE1_UNSUPPORTED,
+                                       SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED,
+                                       SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED};
+    for (; phase < (local ? 1 : MAX_PHASES); ++phase) {
+      if (!(channel->getFlags() & unsupported[phase])) {
+        for (const auto kind : meterPages) {
+          if (local && kind > PageKind::VoltageCurrent) break;
+          const Page candidate = {number, kind, phase};
+          if (kind > after && hasReading(*channel, candidate)) return candidate;
+        }
+      }
+      after = PageKind::None;
+    }
+    return noPage;
+  }
+
+  Page findMeasurementAfter(int after) const {
+    Page next = noPage;
+    for (auto *channel = Supla::Channel::Begin(); channel; channel = channel->next()) {
+      const int number = channel->getChannelNumber();
+      if (number <= after || number == localPage.channelNumber ||
+          (next.channelNumber >= 0 && number >= next.channelNumber)) continue;
+      const auto candidate = findPage(channel);
+      if (candidate.channelNumber >= 0) next = candidate;
+    }
+    return next;
+  }
+
+  Page firstPage() const {
+    const auto local = findPage(Supla::Channel::GetByChannelNumber(localPage.channelNumber));
+    if (local.channelNumber >= 0) return local;
+    const auto next = findMeasurementAfter(-1);
+    return next.channelNumber >= 0 ? next : localPage;
+  }
+
+  void nextPage() {
+    Page next = noPage;
+    if (page.kind >= PageKind::EnergyPower)
+      next = findPage(Supla::Channel::GetByChannelNumber(page.channelNumber), page.kind, page.phase);
+    if (next.channelNumber < 0) {
+      const int after = page.channelNumber == localPage.channelNumber ? -1 : page.channelNumber;
+      next = findMeasurementAfter(after);
+    }
+    page = next.channelNumber >= 0 ? next : firstPage();
+    lastPage = millis();
+    refresh();
+  }
+
   void writeBit(bool value) {
     digitalWrite(wr, LOW);
     digitalWrite(data, value);
@@ -87,35 +182,111 @@ class Display : public Supla::Element {
     if (decimal) frame[row ? 5 : 2] |= row ? 0x08 : 0x80;
   }
 
+  static void readPage(Supla::Channel &source, Page reading, double &top, double &bottom) {
+    const auto kind = measurementKind(source.getChannelType());
+    if (kind == PageKind::EnergyPower && reading.kind >= PageKind::EnergyPower) {
+      readMeter(source, reading, top, bottom);
+      return;
+    }
+    if (reading.kind != kind) return;
+    switch (kind) {
+      case PageKind::Temperature:
+      case PageKind::TempHumidity: {
+        const double temp = source.getLastTemperature();
+        if (temp != TEMPERATURE_NOT_AVAILABLE) top = temp;
+        if (kind == PageKind::TempHumidity) {
+          const double humidity = source.getValueDoubleSecond();
+          if (humidity >= 0 && humidity <= 100) bottom = humidity;
+        }
+        break;
+      }
+      case PageKind::General:
+      case PageKind::NonNegativeValue:
+        top = source.getValueDouble();
+        if (kind == PageKind::NonNegativeValue && top < 0) top = NAN;
+        break;
+      default:
+        break;
+    }
+  }
+
+  static void readMeter(Supla::Channel &source, Page reading, double &top, double &bottom) {
+    auto *ext = source.getExtValue();
+    if (!ext || ext->type != EV_TYPE_ELECTRICITY_METER_MEASUREMENT_V3) return;
+
+    const auto &em = *reinterpret_cast<const TElectricityMeter_ExtendedValue_V3 *>(ext->value);
+    using Supla::Sensor::ElectricityMeter;
+    // The energy counter is valid even when the instantaneous sample is missing.
+    auto flags = em.measured_values;
+    if (!em.m_count) flags &= EM_VAR_FORWARD_ACTIVE_ENERGY;
+    const auto phase = reading.phase;
+
+    switch (reading.kind) {
+      case PageKind::EnergyPower:
+        if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY)
+          top = ElectricityMeter::getFwdActEnergy(em, phase) / 100000.0;
+        if (flags & (EM_VAR_POWER_ACTIVE | EM_VAR_POWER_ACTIVE_KW))
+          bottom = ElectricityMeter::getPowerActive(em, phase) / 100000.0;
+        break;
+      case PageKind::VoltageCurrent:
+        if (flags & EM_VAR_VOLTAGE)
+          top = ElectricityMeter::getVoltage(em, phase) / 100.0;
+        if (flags & EM_VAR_CURRENT)
+          bottom = ElectricityMeter::getCurrent(em, phase) / 1000.0;
+        break;
+      case PageKind::ReactiveApparent:
+        if (flags & (EM_VAR_POWER_REACTIVE | EM_VAR_POWER_REACTIVE_KVAR))
+          top = ElectricityMeter::getPowerReactive(em, phase) / 100000.0;
+        if (flags & (EM_VAR_POWER_APPARENT | EM_VAR_POWER_APPARENT_KVA))
+          bottom = ElectricityMeter::getPowerApparent(em, phase) / 100000.0;
+        break;
+      case PageKind::PowerFactor:
+        if (flags & EM_VAR_POWER_FACTOR)
+          top = ElectricityMeter::getPowerFactor(em, phase) / 10.0;  // Percent.
+        break;
+      default:
+        break;
+    }
+  }
+
+  static bool hasReading(Supla::Channel &channel, Page candidate) {
+    double top = NAN, bottom = NAN;
+    readPage(channel, candidate, top, bottom);
+    return isfinite(top) || isfinite(bottom);
+  }
+
   void refresh() {
     lastUpdate = millis();
     double top = NAN, bottom = NAN;
-    if (source && source->isStateOnline() && !source->isStateOnlineAndNotAvailable()) {
-      if (!meter && source->getChannelType() == SUPLA_CHANNELTYPE_THERMOMETER) {
-        const double temp = source->getLastTemperature();
-        if (temp != TEMPERATURE_NOT_AVAILABLE) top = temp;
-      }
-#ifdef SUPLA_CSE7766
-      if (meter && source->getChannelType() == SUPLA_CHANNELTYPE_ELECTRICITY_METER) {
-        auto *ext = source->getExtValue();
-        if (ext && ext->type == EV_TYPE_ELECTRICITY_METER_MEASUREMENT_V3) {
-          const auto &em = *reinterpret_cast<const TElectricityMeter_ExtendedValue_V3 *>(ext->value);
-          using Supla::Sensor::ElectricityMeter;
-          if (em.measured_values & EM_VAR_FORWARD_ACTIVE_ENERGY)
-            top = ElectricityMeter::getFwdActEnergy(em, 0) / 100000.0;
-          if (em.m_count && (em.measured_values & (EM_VAR_POWER_ACTIVE | EM_VAR_POWER_ACTIVE_KW)))
-            bottom = ElectricityMeter::getPowerActive(em, 0) / 100000.0;
-        }
-      }
-#endif
-    }
+    auto *source = page.channelNumber >= 0
+        ? Supla::Channel::GetByChannelNumber(page.channelNumber) : nullptr;
+    if (source && source->isStateOnline() && !source->isStateOnlineAndNotAvailable())
+      readPage(*source, page, top, bottom);
     uint8_t frame[8] = {};
     number(frame, 0, top);
-    if (meter) {
-      number(frame, 1, bottom);
-      frame[4] |= 0x08;  // Paired kWh and W symbols on POW Elite.
-    } else {
-      frame[3] |= 0x80;  // Celsius on TH Elite.
+    switch (page.kind) {
+      case PageKind::EnergyPower:
+        number(frame, 1, bottom);
+        frame[4] |= 0x08;  // kWh + W
+        break;
+      case PageKind::VoltageCurrent:
+        number(frame, 1, bottom);
+        frame[7] |= 0x08;  // V + A
+        break;
+      case PageKind::ReactiveApparent:
+        number(frame, 1, bottom);
+        break;
+      case PageKind::TempHumidity:
+        number(frame, 1, bottom);
+        frame[6] |= 0x08;  // %RH
+        frame[3] |= 0x80;  // °C
+        break;
+      case PageKind::Temperature:
+      case PageKind::None:
+        frame[3] |= 0x80;  // °C
+        break;
+      default:
+        break;
     }
     digitalWrite(cs, LOW);
     writeBits(0x150, 9);  // Write from address 16; RAM payload is LSB first.
@@ -126,8 +297,9 @@ class Display : public Supla::Element {
   }
 
   const uint8_t cs, wr, rd, data;
-  Supla::Channel *source;
-  bool meter;
+  const Page localPage;
+  Page page = noPage;
+  uint32_t lastPage = 0;
   uint32_t lastUpdate = 0;
 };
 }
@@ -168,8 +340,7 @@ void begin() {
 #endif
   }
   for (int pin : pins) if (pin < 0) return;
-  auto *source = sourceNumber < 0 ? nullptr : Supla::Channel::GetByChannelNumber(sourceNumber);
-  new Display(pins[0], pins[1], pins[2], pins[3], source, meter);
+  new Display(pins[0], pins[1], pins[2], pins[3], sourceNumber, meter);
 }
 }
 #endif
