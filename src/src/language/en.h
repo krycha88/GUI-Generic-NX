@@ -79,6 +79,9 @@
 #ifndef S_UPTIME
 #define S_UPTIME "Uptime"
 #endif
+#ifndef S_EEPROM_WRITE_INTERVAL
+#define S_EEPROM_WRITE_INTERVAL "EEPROM write interval"
+#endif
 #ifndef S_FREE_MEMORY
 #define S_FREE_MEMORY "Free Memory"
 #endif

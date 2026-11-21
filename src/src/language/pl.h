@@ -25,6 +25,7 @@
 #define S_LAST_STATE                    "OSTATNI STAN"
 #define S_FIRMWARE                      "Firmware"
 #define S_UPTIME                        "Czas pracy"
+#define S_EEPROM_WRITE_INTERVAL         "Odstęp między zapisami EEPROM"
 #define S_FREE_MEMORY                   "Wolna pamięć"
 #define S_LARGEST_FREE_BLOCK            "Największy wolny blok"
 #define S_HEAP_FRAGMENTATION            "Fragmentacja sterty"

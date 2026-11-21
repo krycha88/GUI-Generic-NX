@@ -14,6 +14,8 @@ class MeterStateEeprom : public Supla::Eeprom {
  public:
   using Eeprom::Eeprom;
 
+  int getWriteIntervalSeconds() const { return writeIntervalSeconds; }
+
   void restoreEnergy(uint64_t savedEnergy[2], uint64_t total) const {
     savedEnergy[committedSlot] = total;
   }
@@ -86,10 +88,16 @@ class MeterStateEeprom : public Supla::Eeprom {
     if (!failed && mode != Deferred && dataChanged) {
       failed = !EEPROM.commit();
       dataChanged = failed;
-      if (!failed && hasMeter) {
-        committedSlot = 1 - committedSlot;
-        lastCommit = millis();
-        intervalPassed = thresholdReached = false;
+      if (!failed) {
+        const uint32_t now = millis();
+        if (hasPreviousWrite) writeIntervalSeconds = (now - lastWrite) / 1000;
+        lastWrite = now;
+        hasPreviousWrite = true;
+        if (hasMeter) {
+          committedSlot = 1 - committedSlot;
+          lastCommit = now;
+          intervalPassed = thresholdReached = false;
+        }
       }
     }
     if (failed) scheduleSave(5000, 0);
@@ -103,6 +111,9 @@ class MeterStateEeprom : public Supla::Eeprom {
   // All meters stage into the other slot before the shared EEPROM commit.
   uint8_t committedSlot = 0;
   uint32_t lastCommit = 0;
+  uint32_t lastWrite = 0;
+  int writeIntervalSeconds = -1;
+  bool hasPreviousWrite = false;
   bool intervalPassed = false, thresholdReached = false, requested = false;
   bool writingEnergy = false, hasMeter = false, failed = false;
 };
