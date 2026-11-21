@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.21.1
+
+<!-- codex-changelog: e07e4fc4625adc43ea6bd80ce7f430bd636994e7..9f34375df8ccdbe016b27834fdde7a1530504e15 -->
+<!-- Lokalnie podbito BUILD_VERSION i dodano ten wpis. Pominięto aktualizację opisu w Builderze. Bez kompilacji firmware. -->
+
+### Nowe funkcje
+
+- LCD TM1621 przełącza co 10 sekund dostępne pomiary z kanałów SUPLA, także z Direct Links. POW Elite pokazuje również napięcie i prąd z wbudowanego licznika.
+- Na stronie głównej urządzeń z obsługiwanym licznikiem energii widać odstęp między dwoma ostatnimi udanymi zapisami EEPROM.
+
 ## NX26.11.20.1
 
 <!-- codex-changelog: 6c30c22a9bc5c1f16450efe1793c166f820d9f2e..e07e4fc4625adc43ea6bd80ce7f430bd636994e7 -->
