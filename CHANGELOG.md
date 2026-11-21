@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.21.3
+
+<!-- codex-changelog: 41f57ca953b742a052551f07a79c7cce61042be4..3d114c7de027570214dcdabaaf0a7842a9afb7e0 -->
+<!-- Lokalnie podbito BUILD_VERSION i dodano ten wpis. Bez kompilacji firmware. -->
+
+### Poprawki
+
+- Informacje o urządzeniu pokazują liczbę udanych zapisów EEPROM od restartu.
+
 ## NX26.11.21.2
 
 <!-- codex-changelog: 9f34375df8ccdbe016b27834fdde7a1530504e15..41f57ca953b742a052551f07a79c7cce61042be4 -->
