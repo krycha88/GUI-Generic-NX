@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.21.2
+
+<!-- codex-changelog: 9f34375df8ccdbe016b27834fdde7a1530504e15..41f57ca953b742a052551f07a79c7cce61042be4 -->
+<!-- Lokalnie podbito BUILD_VERSION i dodano ten wpis. Bez kompilacji firmware. -->
+
+### Poprawki
+
+- Odstęp między zapisami EEPROM jest widoczny w informacjach o urządzeniu pod statystykami pamięci. Wartość aktualizuje się po odświeżeniu strony.
+
 ## NX26.11.21.1
 
 <!-- codex-changelog: e07e4fc4625adc43ea6bd80ce7f430bd636994e7..9f34375df8ccdbe016b27834fdde7a1530504e15 -->
