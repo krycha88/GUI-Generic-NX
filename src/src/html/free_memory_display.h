@@ -8,6 +8,7 @@
 #endif
 
 #include <supla/network/html_element.h>
+#include "../device/meter_state_eeprom.h"
 #include "../network/flash_web.h"
 #include "../language/language.h"
 
@@ -48,6 +49,17 @@ class FreeMemoryDisplay : public Supla::HtmlElement {
     SUPLA_WEB_SNPRINTF(buffer, sizeof(buffer), " (DRAM: %lu " S_BYTES ")",
              static_cast<unsigned long>(dram));
     sender->send(buffer);
+#endif
+
+#ifdef SUPLA_LOCAL_METER_STATE
+    Supla::sendFlash(sender, PSTR("<br>" S_EEPROM_WRITE_INTERVAL ": "));
+    const int seconds = eeprom.getWriteIntervalSeconds();
+    if (seconds < 0) {
+      sender->send("&mdash;");
+    } else {
+      sender->send(seconds);
+      sender->send(" s");
+    }
 #endif
 
     sender->send("</span>");

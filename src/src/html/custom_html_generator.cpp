@@ -7,7 +7,6 @@
 #include "web_message.h"
 #include "settings_pages.h"
 #include "gpio_parameter.h"
-#include "../device/meter_state_eeprom.h"
 #include "../sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
@@ -256,22 +255,6 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
 
 void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<table><tbody>"));
-#ifdef SUPLA_LOCAL_METER_STATE
-  {
-    auto row = sender->tag("tr");
-    row.close();
-    sender->tag("th").attr("scope", "row").body(flashText(sender, PSTR(S_EEPROM_WRITE_INTERVAL)));
-    sender->tag("td").body([&]() {
-      const int seconds = eeprom.getWriteIntervalSeconds();
-      if (seconds < 0) {
-        sender->send("&mdash;");
-      } else {
-        sender->send(seconds);
-        sender->send(" s");
-      }
-    });
-  }
-#endif
   const auto sendChannel = [sender](Channel *channel) {
     auto row = sender->tag("tr");
     row.close();
