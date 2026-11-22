@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.22.2
+
+<!-- codex-changelog: d235b05684de1f34cd2bdfa5a2fc5719c87a6c9a..600cd3394cd2a8ede9c30a039a463904321c62ab -->
+<!-- Lokalnie podbito BUILD_VERSION i dodano ten wpis. Pominięto lokalną zmianę flagi SUPLA_CSE7766. Symulacja kalibracji w Node.js przeszła. Bez kompilacji firmware. -->
+
+### Poprawki
+
+- Kalibracja HLW8012 / BL0937 zapisuje korektę mocy i napięcia także przy chwilowym braku odczytu prądu.
+
 ## NX26.11.22.1
 
 <!-- codex-changelog: 3d114c7de027570214dcdabaaf0a7842a9afb7e0..d235b05684de1f34cd2bdfa5a2fc5719c87a6c9a -->
