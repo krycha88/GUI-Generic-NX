@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.22.1
+
+<!-- codex-changelog: 3d114c7de027570214dcdabaaf0a7842a9afb7e0..d235b05684de1f34cd2bdfa5a2fc5719c87a6c9a -->
+<!-- Lokalnie podbito BUILD_VERSION i dodano ten wpis. Pominięto aktualizację opisów w Builderze. Test profili TM1621 przeszedł. Bez kompilacji firmware. -->
+
+### Nowe funkcje
+
+- Liczniki CSE7766 / CSE7759B obsługują kalibrację mocy czynnej w menu „Kalibracja energii”. Współczynnik jest wyliczany z mocy wzorcowej i zapisywany na stałe.
+
 ## NX26.11.21.3
 
 <!-- codex-changelog: 41f57ca953b742a052551f07a79c7cce61042be4..3d114c7de027570214dcdabaaf0a7842a9afb7e0 -->
