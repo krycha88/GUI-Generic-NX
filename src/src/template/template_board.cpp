@@ -1290,21 +1290,41 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
         ch.buttonType = 0;
 
-        if (func.grouped) {
-          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base, func.sharedChannel,
-                                                           &previousConfig);
-          if (func.sharedChannel != CHANNEL_NONE) restartRequired = true;
-        }
-        else {
-          ch.suplaChannelNumber = getReservedChannelSpan(func.type) > 1 ?
-              findFreeSensorChannel(func.base, getReservedChannelSpan(func.type)) :
-              findLowestFreeSuplaChannel(func.base);
+        ch.suplaChannelNumber = 0xFF;
+        const uint8_t span = getReservedChannelSpan(ch.type);
+        if (func.base != BASE_NONE && func.sharedChannel == CHANNEL_NONE) {
+          const uint8_t width = func.base == BASE_ROLLER_SHUTTER ? 2 : span;
+          for (uint8_t i = 0; i < previousConfig.channelCount; ++i) {
+            const auto &old = previousConfig.channels[i];
+            if (old.gpio != ch.gpio || old.type != ch.type || old.group != ch.group)
+              continue;
+            const uint16_t end = static_cast<uint16_t>(old.suplaChannelNumber) + width;
+            if (end > SUPLA_CHANNELMAXCOUNT) break;
+
+            // The running channel may belong to this same GPIO assignment.
+            uint16_t number = old.suplaChannelNumber;
+            for (; number < end; ++number)
+              if (isSuplaChannelConfigured(number)) break;
+            if (number == end) ch.suplaChannelNumber = old.suplaChannelNumber;
+            break;
+          }
         }
 
         if (func.base != BASE_NONE && ch.suplaChannelNumber == 0xFF) {
-          config = previousConfig;
-          WebMessage::error(PSTR(S_TPL_NO_CHANNEL));
-          return;
+          if (func.grouped) {
+            ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base, func.sharedChannel,
+                                                             &previousConfig);
+            if (func.sharedChannel != CHANNEL_NONE) restartRequired = true;
+          }
+          else {
+            ch.suplaChannelNumber = span > 1 ? findFreeSensorChannel(func.base, span) :
+                                               findLowestFreeSuplaChannel(func.base);
+          }
+          if (ch.suplaChannelNumber == 0xFF) {
+            config = previousConfig;
+            WebMessage::error(PSTR(S_TPL_NO_CHANNEL));
+            return;
+          }
         }
 
         SUPLA_LOG_DEBUG("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);

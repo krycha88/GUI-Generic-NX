@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.22.4
+
+<!-- codex-changelog: 74db0564b14153bac99e648dd5c3c6b912c6aa3a..62c532346885cae03390a9be18c9b5235b76944c -->
+<!-- Zmiany z podanego zakresu opisano w NX26.11.22.3. Ten wpis obejmuje lokalną poprawkę ponownego importu GPIO i zmianę BUILD_VERSION. Pominięto lokalne flagi kompilacji. Symulacja w Node.js przeszła. Bez kompilacji firmware. -->
+
+### Poprawki
+
+- Ponowny import szablonu GPIO zachowuje numery kanałów SUPLA dla tych samych pinów, funkcji i grup, o ile nie kolidują z innymi przypisaniami. Zapobiega to rejestrowaniu dodatkowego Action Triggera dla tego samego przycisku.
+
 ## NX26.11.22.3
 
 <!-- codex-changelog: 600cd3394cd2a8ede9c30a039a463904321c62ab..74db0564b14153bac99e648dd5c3c6b912c6aa3a -->
