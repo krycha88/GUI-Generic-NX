@@ -231,9 +231,12 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_HLW8012
-    {gpioFunctionsText28, CHANNEL_POWER_CF, BASE_ELECTRICITY_METER, false, false},
-    {gpioFunctionsText29, CHANNEL_POWER_CF1, BASE_ELECTRICITY_METER, false, false},
-    {gpioFunctionsText30, CHANNEL_POWER_SEL, BASE_ELECTRICITY_METER, false, false},
+    {gpioFunctionsText28, CHANNEL_POWER_CF, BASE_ELECTRICITY_METER,
+     false, true, CHANNEL_NONE, false, CHANNEL_POWER_CF},
+    {gpioFunctionsText29, CHANNEL_POWER_CF1, BASE_ELECTRICITY_METER,
+     false, true, CHANNEL_NONE, false, CHANNEL_POWER_CF},
+    {gpioFunctionsText30, CHANNEL_POWER_SEL, BASE_ELECTRICITY_METER,
+     false, true, CHANNEL_NONE, false, CHANNEL_POWER_CF},
 #endif
 
 #ifdef SUPLA_CSE7766
@@ -510,7 +513,37 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
 }
 #endif
 
-uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
+uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
+                                  ChannelType sharedChannel,
+                                  const ConfigData *previous, bool *changed) {
+  if (sharedChannel != CHANNEL_NONE) {
+    uint8_t number = 0xFF;
+    const ConfigData *sources[] = {&config, previous};
+    for (const auto *source : sources) {
+      if (!source || number != 0xFF) break;
+      // Older HLW8012 configurations used the last pin's channel.
+      for (uint8_t i = source->channelCount; i > 0; --i) {
+        const auto &pin = source->channels[i - 1];
+        if (pin.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+            getFunctionByType(pin.type).sharedChannel != sharedChannel)
+          continue;
+        if (source == &config || !isSuplaChannelConfigured(pin.suplaChannelNumber))
+          number = pin.suplaChannelNumber;
+        break;
+      }
+    }
+    if (number == 0xFF) return findLowestFreeSuplaChannel(base);
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      auto &pin = config.channels[i];
+      if (pin.suplaChannelNumber == number ||
+          getFunctionByType(pin.type).sharedChannel != sharedChannel)
+        continue;
+      pin.suplaChannelNumber = number;
+      if (changed) *changed = true;
+    }
+    return number;
+  }
+
 #ifdef SUPLA_IO_EXPANDER
   if (base >= BASE_ELECTRICITY_METER && base < BASE_RGBW &&
       Supla::IoExpander::hasDevices()) {

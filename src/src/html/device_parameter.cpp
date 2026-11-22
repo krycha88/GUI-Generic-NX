@@ -453,7 +453,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         ch.group = number;
 
         auto f = getFunctionByType(ch.type);
-        if (f.name && f.grouped) {
+        if (f.name && f.grouped && f.sharedChannel == CHANNEL_NONE) {
           if (f.base == BASE_ROLLER_SHUTTER && oldGroup != number)
             ch.suplaChannelNumber = 0xFF;
           ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base);
@@ -596,15 +596,21 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       }
 
       ch.type = newFunc.type;
+      bool sharedChannelChanged = false;
 
       if (newFunc.grouped) {
+        if (newFunc.sharedChannel != oldFunc.sharedChannel)
+          ch.suplaChannelNumber = 0xFF;
         if (newFunc.base == BASE_ROLLER_SHUTTER &&
             oldType != CHANNEL_ROLLER_SHUTTER_MOTOR_UP && oldType != CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)
           ch.suplaChannelNumber = 0xFF;
-        ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, newFunc.base);
+        ch.suplaChannelNumber =
+            assignGroupedSuplaChannel(ch.group, newFunc.base, newFunc.sharedChannel,
+                                      nullptr, &sharedChannelChanged);
       }
       else {
-        if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF
+        if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF ||
+            oldFunc.sharedChannel != CHANNEL_NONE
 #ifdef SUPLA_CSE7761
             || ((oldType == CHANNEL_CSE7761_RX ||
                  oldType == CHANNEL_CSE7761_RX_DUAL_R3 ||
@@ -638,11 +644,13 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 #ifdef SUPLA_ADC
       if (newFunc.type == CHANNEL_ADC && oldType != CHANNEL_ADC) ch.group = 0;
 #endif
+      const bool changed = oldType != ch.type || oldChannel != ch.suplaChannelNumber ||
+                           sharedChannelChanged;
 #ifdef SUPLA_ROLLER_BUTTON_GPIO
       if (buttonFunction >= 0) setButtonFunction(gpio, buttonFunction);
-      saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber || buttonFunctionChanged);
+      saveGpioConfiguration(changed || buttonFunctionChanged);
 #else
-      saveGpioConfiguration(oldType != ch.type || oldChannel != ch.suplaChannelNumber);
+      saveGpioConfiguration(changed);
 #endif
       SUPLA_LOG_DEBUG("[UPDATE] GPIO=%d type=%d group=%d supla=%d", gpio, ch.type, ch.group, ch.suplaChannelNumber);
       return true;
@@ -671,7 +679,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   newCh.flags = 0;
 
   if (newFunc.grouped) {
-    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base);
+    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base, newFunc.sharedChannel);
   }
   else {
     newCh.suplaChannelNumber = getReservedChannelSpan(newFunc.type) > 1 ?

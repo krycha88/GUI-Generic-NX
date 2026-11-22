@@ -883,9 +883,10 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       if (previous.channels[i].gpio == gpio && previous.channels[i].type == channel.type &&
           previous.channels[i].flags == channel.flags && previous.channels[i].group == channel.group) old = &previous.channels[i];
     if (old) channel = *old;
-    else if (function.grouped)
-      channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base);
-    else
+    if (function.grouped && (!old || function.sharedChannel != CHANNEL_NONE))
+      channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base,
+                                                            function.sharedChannel, &previous);
+    else if (!old)
       channel.suplaChannelNumber = getReservedChannelSpan(function.type) > 1 ?
           findFreeSensorChannel(function.base, getReservedChannelSpan(function.type)) :
           findLowestFreeSuplaChannel(function.base);
@@ -910,8 +911,11 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       if (fb.base == BASE_NONE) continue;
       const uint16_t otherEnd = static_cast<uint16_t>(b.suplaChannelNumber) + getReservedChannelSpan(b.type);
       if (a.suplaChannelNumber >= otherEnd || b.suplaChannelNumber >= end) continue;
-      if (!(fa.grouped && fb.grouped && fa.base == fb.base && a.group && a.group == b.group &&
-            a.suplaChannelNumber == b.suplaChannelNumber)) return fail(PSTR(S_TPL_OVERLAP));
+      if (a.suplaChannelNumber == b.suplaChannelNumber && fa.grouped && fb.grouped &&
+          fa.sharedChannel == fb.sharedChannel &&
+          (fa.sharedChannel != CHANNEL_NONE || (fa.base == fb.base && a.group && a.group == b.group)))
+        continue;
+      return fail(PSTR(S_TPL_OVERLAP));
     }
   }
   return true;
@@ -1002,9 +1006,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   size_t lanSlot = 0;
 #endif
 
+  uint8_t btnAdcCount = 0;
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   uint16_t btnAdcValues[MAX_LADDER_BUTTONS] = {};
-  uint8_t btnAdcCount = 0;
   const char *btnAdc = strstr(board, "\"BTNADC\"");
   if (btnAdc) {
     btnAdc += 8;
@@ -1153,19 +1157,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
-  importTemplateName(board);
   // -------- RESET CONFIG --------
-#ifdef SUPLA_I2C_SENSOR_UI
   const ConfigData previousConfig = config;
-#endif
+  bool restartRequired = i2cPresent;
   cleanupChannelsAndI2C();
   for (uint8_t i = 0; i < importedCount; ++i)
     config.i2cSensors[i] = importedSensors[i];
   config.i2cSensorCount = importedCount;
-#ifdef SUPLA_ADC
-  Adc::clear();
-#endif
-
   size_t index = 0;
   char unsupportedList[128] = {0};
   bool unsupportedFound = false;
@@ -1293,7 +1291,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         ch.buttonType = 0;
 
         if (func.grouped) {
-          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base);
+          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base, func.sharedChannel,
+                                                           &previousConfig);
+          if (func.sharedChannel != CHANNEL_NONE) restartRequired = true;
         }
         else {
           ch.suplaChannelNumber = getReservedChannelSpan(func.type) > 1 ?
@@ -1302,19 +1302,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         }
 
         if (func.base != BASE_NONE && ch.suplaChannelNumber == 0xFF) {
-          unsupportedFound = true;
-          continue;
+          config = previousConfig;
+          WebMessage::error(PSTR(S_TPL_NO_CHANNEL));
+          return;
         }
 
         SUPLA_LOG_DEBUG("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
-
         config.channelCount++;
-        if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER
-#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
-            && !btnAdcCount
-#endif
-        )
-          configureDefaultLadder(ch.gpio);
       }
     }
 
@@ -1325,6 +1319,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     }
     gpioStart++;  // skip comma
     index++;
+  }
+
+  if (!btnAdcCount) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto &ch = config.channels[i];
+      if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER) configureDefaultLadder(ch.gpio);
+    }
   }
 
 #ifdef SUPLA_BUTTON
@@ -1380,6 +1381,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
 #ifdef SUPLA_ADC
+  Adc::clear();
   if (!Adc::importJson(board, true)) {
     WebMessage::error(PSTR(S_TPL_ADC_MISMATCH));
     return;
@@ -1400,8 +1402,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
+  importTemplateName(board);
   saveChannels();
-  if (i2cPresent) WebMessage::requireRestart();
+  if (restartRequired) WebMessage::requireRestart();
 
   // -------- UI MESSAGE --------
   if (unsupportedFound) {

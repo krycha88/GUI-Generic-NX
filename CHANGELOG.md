@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.22.3
+
+<!-- codex-changelog: 600cd3394cd2a8ede9c30a039a463904321c62ab..74db0564b14153bac99e648dd5c3c6b912c6aa3a -->
+<!-- Uwzględniono lokalne poprawki przydziału kanałów i importu GPIO oraz zmianę BUILD_VERSION. Pominięto lokalne flagi kompilacji. Bez kompilacji firmware. -->
+
+### Poprawki
+
+- Piny CF, CF1 i SEL liczników HLW8012 / BL0937 współdzielą jeden kanał SUPLA przy edycji GPIO i imporcie szablonu. Import zachowuje dotychczasowy numer kanału licznika, jeśli jest dostępny.
+- Gdy podczas importu szablonu GPIO zabraknie wolnych kanałów SUPLA, urządzenie zgłasza błąd i zachowuje poprzednią konfigurację GPIO.
+
 ## NX26.11.22.2
 
 <!-- codex-changelog: d235b05684de1f34cd2bdfa5a2fc5719c87a6c9a..600cd3394cd2a8ede9c30a039a463904321c62ab -->

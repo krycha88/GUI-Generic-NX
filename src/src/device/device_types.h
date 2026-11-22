@@ -272,9 +272,10 @@ struct GpioFunction {
   constexpr GpioFunction(const char *name = nullptr, ChannelType type = CHANNEL_NONE,
                SuplaBase base = BASE_NONE, bool hasNumber = false,
                bool grouped = false, ChannelType uartOwner = CHANNEL_NONE,
-               bool hardwareUart = false)
+               bool hardwareUart = false, ChannelType sharedChannel = CHANNEL_NONE)
       : name(name), type(type), base(base), hasNumber(hasNumber),
-        grouped(grouped), uartOwner(uartOwner), hardwareUart(hardwareUart) {}
+        grouped(grouped), uartOwner(uartOwner), hardwareUart(hardwareUart),
+        sharedChannel(sharedChannel) {}
   const char *name;
   ChannelType type;
   SuplaBase base;
@@ -282,6 +283,7 @@ struct GpioFunction {
   bool grouped;
   ChannelType uartOwner;
   bool hardwareUart;
+  ChannelType sharedChannel;
 };
 
 #ifdef ESP8266
