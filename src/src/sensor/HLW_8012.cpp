@@ -195,62 +195,39 @@ void IRAM_ATTR HLW_8012::hjl01_cf_interrupt() {
 }
 
 bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
-  sensor->resetMultipliers();
-
-  bool valid = false;
-  float activePower = 0;
-  float voltage = 0;
-  float current = 0;
-
-  // krótkie okno stabilizacji
-  unsigned long start = millis();
-  while (millis() - start < 2000) {
-    delay(10);
-    yield();
+  if (!isfinite(calibPower) || calibPower <= 0 ||
+      !isfinite(calibVoltage) || calibVoltage <= 0) {
+    return false;
   }
 
-  // kilka prób
-  for (uint8_t i = 0; i < 10; i++) {
-    activePower = sensor->getActivePower(valid);
-    voltage = sensor->getVoltage(valid);
-    current = sensor->getCurrent(valid);
-
-    if (valid && activePower > 0 && voltage > 0)
-      break;
-
-    delay(50);
-    yield();
-  }
-
-  if (!valid) {
+  bool powerValid;
+  bool voltageValid;
+  const float activePower = sensor->getActivePower(powerValid);
+  const float voltage = sensor->getVoltage(voltageValid);
+  if (!powerValid || !voltageValid || !isfinite(activePower) ||
+      activePower <= 0 || !isfinite(voltage) || voltage <= 0) {
     SUPLA_LOG_ERROR("[HLW] Calibration failed - invalid readings");
     return false;
   }
 
-  SUPLA_LOG_INFO("[HLW] Active Power (W): %.2f", activePower);
-  SUPLA_LOG_INFO("[HLW] Voltage (V): %.2f", voltage);
-  SUPLA_LOG_INFO("[HLW] Current (A): %.2f", current);
-
-  // ustawienie referencji
-  if (calibPower > 0)
-    sensor->expectedActivePower(calibPower);
-
-  if (calibVoltage > 0)
-    sensor->expectedVoltage(calibVoltage);
-
-  if (calibPower > 0 && calibVoltage > 0 && current > 0)
-    sensor->setCurrentMultiplier(sensor->getCurrentMultiplier() * (calibPower / calibVoltage) / current);
-
-  // stabilizacja
-  start = millis();
-  while (millis() - start < 1000) {
-    delay(10);
-    yield();
+  const float newPowerMultiplier = powerMultiplier * (calibPower / activePower);
+  const float newVoltageMultiplier = voltageMultiplier * (calibVoltage / voltage);
+  if (!isfinite(newPowerMultiplier) || newPowerMultiplier <= 0 ||
+      !isfinite(newVoltageMultiplier) || newVoltageMultiplier <= 0) {
+    return false;
   }
 
-  currentMultiplier = sensor->getCurrentMultiplier();
-  voltageMultiplier = sensor->getVoltageMultiplier();
-  powerMultiplier = sensor->getPowerMultiplier();
+  bool currentValid;
+  const float current = sensor->getCurrent(currentValid);
+  if (currentValid && isfinite(current) && current > 0) {
+    const float newCurrentMultiplier =
+        currentMultiplier * ((calibPower / calibVoltage) / current);
+    if (isfinite(newCurrentMultiplier) && newCurrentMultiplier > 0) {
+      setCurrentMultiplier(newCurrentMultiplier);
+    }
+  }
+  setPowerMultiplier(newPowerMultiplier);
+  setVoltageMultiplier(newVoltageMultiplier);
 
   SUPLA_LOG_INFO("[HLW] New multipliers:");
   SUPLA_LOG_INFO("Current: %.2f", currentMultiplier);
