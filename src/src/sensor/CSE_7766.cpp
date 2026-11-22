@@ -21,6 +21,7 @@
 */
 #ifdef SUPLA_CSE7766
 #include "CSE_7766.h"
+#include "../html/HLWCalibrationParameters.h"
 #include <supla/log_wrapper.h>
 
 namespace Supla {
@@ -31,6 +32,7 @@ CSE_7766::CSE_7766(HardwareSerial &serial)
       currentMultiplier(1),
       voltageMultiplier(1),
       powerMultiplier(1) {
+  Html::HLWCalibrationParameters::instance().cse = this;
 }
 
 void CSE_7766::onInit() {
@@ -170,6 +172,16 @@ int CSE_7766::handleCalcfgFromServer(TSD_DeviceCalCfgRequest *request) {
 void CSE_7766::iterateAlways() {
   sensor.handle();
   Supla::Sensor::ElectricityMeter::iterateAlways();
+}
+
+bool CSE_7766::calibratePower(double reference) {
+  const double measured = getPowerActive(0) / 100000.0;
+  if (!isfinite(reference) || reference <= 0 || measured <= 0) return false;
+  const double multiplier = powerMultiplier * (reference / measured);
+  if (!isfinite(multiplier) || multiplier <= 0) return false;
+  setPowerMultiplier(multiplier);
+  Supla::Storage::ScheduleSave(1000);
+  return true;
 }
 
 void CSE_7766::unblockingDelay(unsigned long mseconds) {

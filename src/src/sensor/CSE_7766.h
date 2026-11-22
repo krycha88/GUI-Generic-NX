@@ -54,6 +54,7 @@ class CSE_7766 : public OnePhaseElectricityMeter {
   void iterateAlways();
   void unblockingDelay(unsigned long mseconds);
   void calibrate(double calibPower, double calibVoltage);
+  bool calibratePower(double reference);
 
  protected:
   CSE7766 sensor;

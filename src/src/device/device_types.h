@@ -38,6 +38,10 @@
 #define SUPLA_IO_PARAMETERS
 #endif
 
+#if defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766)
+#define SUPLA_METER_CALIBRATION
+#endif
+
 #if defined(SUPLA_BME280) || defined(SUPLA_AHT10) || defined(SUPLA_SHT3X) || defined(SUPLA_SHT4X)
 #define SUPLA_I2C_THERM_HYGRO
 #endif

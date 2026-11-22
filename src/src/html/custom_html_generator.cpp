@@ -137,7 +137,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #ifdef SUPLA_IO_EXPANDER
   sendMenuLink(sender, "/expanders", PSTR(S_IO_EXPANDERS));
 #endif
-#ifdef SUPLA_HLW8012
+#ifdef SUPLA_METER_CALIBRATION
   sendMenuLink(sender, "/calibrate", PSTR(S_CALIBRATE_ENERGY));
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);

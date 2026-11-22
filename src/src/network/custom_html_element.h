@@ -83,7 +83,7 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_DIRECT_LINKS
       + 1
 #endif
-#ifdef SUPLA_HLW8012
+#ifdef SUPLA_METER_CALIBRATION
       + 1
 #endif
       ;

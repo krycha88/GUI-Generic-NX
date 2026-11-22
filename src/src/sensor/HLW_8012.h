@@ -32,7 +32,7 @@
 namespace Supla {
 namespace Sensor {
 
-class HLW_8012 : public OnePhaseElectricityMeter, public CustomHtmlElement {
+class HLW_8012 : public OnePhaseElectricityMeter {
  public:
   HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupts = true);
 
@@ -58,9 +58,8 @@ class HLW_8012 : public OnePhaseElectricityMeter, public CustomHtmlElement {
   static IRAM_ATTR void hjl01_cf_interrupt();
   bool calibrate(float calibPower, float calibVoltage);
 
-  void send(Supla::WebSender *sender) override;
-  void sendCustom(Supla::WebSender *sender) override;
-  bool handleResponse(const char *key, const char *value) override;
+  void sendCustom(Supla::WebSender *sender);
+  bool handleResponse(const char *key, const char *value);
 
  protected:
   static HLW8012 *sensor;

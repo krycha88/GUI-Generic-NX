@@ -166,6 +166,10 @@ CS=17, WR=18, RD=23 and DAT=5 there and restart to keep your channel assignments
 POWR316D uses CS=25, WR=27, RD=26 and DAT=14. Dashes indicate an unavailable
 reading or a value outside the four-digit range.
 
+To calibrate active power, connect a stable load and enter the reference wattmeter
+reading in **Calibrate Energy**. The CSE7759B uses the CSE7766 UART driver
+with RX on GPIO16. The meter saves the power multiplier and restores it at startup.
+
 The LCD also lists SUPLA measurement channels by channel number, including
 sources from `SUPLA_DIRECT_LINKS`. Temperature appears on top in °C and humidity
 on the bottom in %RH. Pressure, distance, depth, general-purpose measurements and

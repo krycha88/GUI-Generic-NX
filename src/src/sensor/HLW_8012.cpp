@@ -21,6 +21,7 @@
 #ifdef SUPLA_HLW8012
 
 #include "HLW_8012.h"
+#include "../html/HLWCalibrationParameters.h"
 #include "../html/web_message.h"
 #include <supla/log_wrapper.h>
 
@@ -28,8 +29,7 @@ namespace Supla {
 namespace Sensor {
 
 HLW_8012::HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupts)
-    : CustomHtmlElement("/calibrate", HTML_SECTION_BUTTON_AFTER),
-      pinCF(pinCF),
+    : pinCF(pinCF),
       pinCF1(pinCF1),
       pinSEL(pinSEL),
       useInterrupts(useInterrupts),
@@ -38,6 +38,7 @@ HLW_8012::HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupt
       powerMultiplier(2586583),
       currentWhen(LOW) {
   sensor = new HLW8012();
+  Html::HLWCalibrationParameters::instance().hlw = this;
 }
 
 void HLW_8012::onInit() {
@@ -261,17 +262,9 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
   return true;
 }
 
-void HLW_8012::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
-      S_CALIBRATE_ENERGY_BTN
-      "</button>"));
-}
-
 void HLW_8012::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<h3>HLW8012 / BL0937 " S_CALIBRATION_LC "</h3>"));
-
-  Supla::sendFlash(sender, PSTR("<p>" S_HLW_LOAD_HINT "</p>"));
 
   // ===== CURRENT VALUES =====
 
@@ -293,34 +286,7 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("</small></p>"));
 
-  // ===== FORM =====
-
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/calibrate'>"));
-
-  // POWER
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  const char pKey[] = "hlw_power";
-  labelForP(sender, pKey, PSTR(S_REF_POWER));
-  Supla::sendFlash(sender, PSTR("<input type='number' min='1' "));
-  sender->sendNameAndId(pKey);
-  Supla::sendFlash(sender, PSTR(" required>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  // VOLTAGE
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  const char vKey[] = "hlw_voltage";
-  labelForP(sender, vKey, PSTR(S_REF_VOLTAGE));
-  Supla::sendFlash(sender, PSTR("<input type='number' min='100' "));
-  sender->sendNameAndId(vKey);
-  Supla::sendFlash(sender, PSTR(" value='230' required>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  Supla::sendFlash(sender, PSTR("<button type='submit' name='hlw_apply' value='1' "
-      "class='btn btn-primary'>"
-      S_CALIBRATE
-      "</button>"));
-
-  Supla::sendFlash(sender, PSTR("</form>"));
+  Html::HLWCalibrationParameters::sendReferenceForm(sender, true);
   Supla::sendFlash(sender, PSTR("</div>"));
 }
 
