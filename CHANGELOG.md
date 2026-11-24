@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.11.24.1
+
+<!-- codex-changelog: 62c532346885cae03390a9be18c9b5235b76944c..e638193fb14f21b1719f169f423f9a266dd52f7e -->
+<!-- Zakres Git obejmuje obsługę RF 433 MHz. Uwzględniono również lokalną poprawkę przycisków rolet i zmianę BUILD_VERSION. Poprawkę importu GPIO opisano w NX26.11.22.4. Pominięto zmiany domyślnych flag kompilacji. Bez kompilacji firmware i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- W wersjach z `SUPLA_RF433` można zapisać do 16 przycisków pilotów 433 MHz ze stałym kodem. Każdy przycisk ma własny kanał Action Trigger i może sterować przypisaną grupą. Kopia zapasowa urządzenia obejmuje także zapisane przyciski.
+- Dodano szablony dla Sonoff RF Bridge R2 w wersjach sprzętowych V1.0, V2.0 i V2.2.
+
+### Poprawki
+
+- Przyciski monostabilne góra/dół dla rolet i żaluzji podłączone do GPIO lub drabinki rezystorowej rozpoznają kliknięcie i przytrzymanie także bez zapisanych parametrów. Domyślny czas wielokliku wynosi 0,3 s, a przytrzymania 0,7 s.
+
 ## NX26.11.22.4
 
 <!-- codex-changelog: 74db0564b14153bac99e648dd5c3c6b912c6aa3a..62c532346885cae03390a9be18c9b5235b76944c -->

@@ -39,6 +39,28 @@
 #include <supla/storage/config.h>
 
 namespace {
+void configureButtonTiming(Supla::Control::Button *button, ButtonFunction function) {
+  if (function == BUTTON_FUNCTION_LEGACY) {
+    button->setMulticlickTime(200);
+    button->setHoldTime(400);
+    button->repeatOnHoldEvery(35);
+  }
+#ifdef SUPLA_ROLLERSHUTTER
+  else if ((function == BUTTON_FUNCTION_ROLLER_UP || function == BUTTON_FUNCTION_ROLLER_DOWN) && button->isMonostable()) {
+    button->setMulticlickTime(300);
+    button->setHoldTime(700);
+  }
+#endif
+  else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
+           function == BUTTON_FUNCTION_PANEL_PLUS) {
+    button->setHoldTime(500);
+    button->repeatOnHoldEvery(200);
+  }
+  else if (function == BUTTON_FUNCTION_HVAC_MODE) {
+    button->setHoldTime(1000);
+  }
+}
+
 void configureConfigGesture(Supla::Control::Button *button) {
   button->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
   auto cfg = Supla::Storage::ConfigInstance();
@@ -322,26 +344,12 @@ void ChannelManager::processButton(const ChannelConfig &c) {
       const bool panelButton = function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK;
       //btn->dontUseOnLoadConfig();
       btn->setButtonType(static_cast<Supla::Control::Button::ButtonType>(buttonConfig.type & BUTTON_TYPE_MASK));
-      // btn->setMulticlickTime(200);
-      // btn->setHoldTime(400);
       const bool dedicated = function != BUTTON_FUNCTION_LEGACY &&
                              function != BUTTON_FUNCTION_ROLLER_UP &&
                              function != BUTTON_FUNCTION_ROLLER_DOWN;
       if (!useConfigMode || panelButton)
         btn->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
-      if (function == BUTTON_FUNCTION_LEGACY) {
-        btn->setMulticlickTime(200);
-        btn->setHoldTime(400);
-        btn->repeatOnHoldEvery(35);
-      }
-      else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
-               function == BUTTON_FUNCTION_PANEL_PLUS) {
-        btn->setHoldTime(500);
-        btn->repeatOnHoldEvery(200);
-      }
-      else if (function == BUTTON_FUNCTION_HVAC_MODE) {
-        btn->setHoldTime(1000);
-      }
+      configureButtonTiming(btn, function);
 #ifdef SUPLA_DISPLAY
       if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
         btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
@@ -379,19 +387,7 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   //btn->dontUseOnLoadConfig();
   if (!useConfigMode || panelButton)
     btn->setOnLoadConfigType(Supla::Control::Button::OnLoadConfigType::LOAD_BUTTON_SETUP_ONLY);
-  if (function == BUTTON_FUNCTION_LEGACY) {
-    btn->setMulticlickTime(200);
-    btn->setHoldTime(400);
-    btn->repeatOnHoldEvery(35);
-  }
-  else if (function == BUTTON_FUNCTION_HVAC_MINUS || function == BUTTON_FUNCTION_HVAC_PLUS || function == BUTTON_FUNCTION_PANEL_MINUS ||
-           function == BUTTON_FUNCTION_PANEL_PLUS) {
-    btn->setHoldTime(500);
-    btn->repeatOnHoldEvery(200);
-  }
-  else if (function == BUTTON_FUNCTION_HVAC_MODE) {
-    btn->setHoldTime(1000);
-  }
+  configureButtonTiming(btn, function);
 
 #ifdef SUPLA_DISPLAY
   if (function >= BUTTON_FUNCTION_PANEL_MINUS && function <= BUTTON_FUNCTION_PANEL_OK) {
