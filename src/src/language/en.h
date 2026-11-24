@@ -488,6 +488,29 @@
 #ifndef S_LIGHTING_GROUP_ACTIONS
 #define S_LIGHTING_GROUP_ACTIONS "Lighting group actions"
 #endif
+#ifndef S_RF_BUTTONS
+#define S_RF_BUTTONS "433 MHz RF buttons"
+#define S_RF_ADD "Add RF button"
+#define S_RF_FIRST "Press the remote button."
+#define S_RF_SECOND "Release the button, wait a moment and press it again."
+#define S_RF_NO_CODE "No code was received."
+#define S_RF_NO_SECOND "No second press was received."
+#define S_RF_DIFFERENT "Two different codes were received. Try again with the same button."
+#define S_RF_DUPLICATE "An RF button already uses this code."
+#define S_RF_READY "Code confirmed. Enter a name, set a group and save the button."
+#define S_RF_NAME "RF button name"
+#define S_RF_GROUP "Group (0 = unassigned)"
+#define S_RF_ACTION "Button function"
+#define S_RF_DELETE "Delete RF button"
+#define S_RF_FULL "RF button limit reached. Delete an entry and save."
+#define S_RF_INVALID_NAME "Enter an RF button name (1 to 24 UTF-8 bytes)."
+#define S_RF_SAVE_ERROR "Could not save RF buttons."
+#ifdef ARDUINO_ARCH_ESP8266
+#define S_RF_GPIO_CONFIG "Select one RF DATA pin or an RF Sonoff RX/TX pair."
+#else
+#define S_RF_GPIO_CONFIG "Select one RF DATA pin."
+#endif
+#endif
 #ifndef S_BUTTON_ROLLER_UP
 #define S_BUTTON_ROLLER_UP "Roller shutter: Up"
 #endif

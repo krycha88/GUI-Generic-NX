@@ -40,6 +40,45 @@ sequences and status LED settings. It controls one WS2812 pixel through
 Arduino's `rgbLedWrite()`, without an additional library or configuration
 keys. The GPIO assignment uses the existing `ChannelConfig` storage.
 
+## 433 MHz RF buttons
+
+Enable **433 MHz RF receiver** in Builder (`SUPLA_RF433`). For a GPIO
+receiver on ESP8266 or ESP32, assign **RF DATA** to the pin wired to the
+receiver's digital output. For a Sonoff RF Bridge R2, select the template
+matching the radio chip on the board. R2 V1.0 uses EFM8BB1. The white revision
+listed as V2.0 or V2.2 uses OB38S003. Both templates assign **RF Sonoff RX** to
+GPIO3 and **RF Sonoff TX** to GPIO1. The stock coprocessor communicates on UART0
+at 19200 baud, so serial logging and Improv Serial are unavailable with this
+assignment. Configure Wi-Fi in NX's web interface.
+
+Open **RF 433 MHz** in the hardware menu. Use its **GPIO Functions**
+link to set the receiver pins, then save and restart. Select **Add RF
+button**, press the remote button, release it briefly, and press it again.
+Enter a name and the group number of the output you want to control, then
+save. **Lighting group actions** uses the group action for a single
+monostable press. Builds with roller shutter support also offer the
+existing up and down actions. Use the shared restart notice if shown.
+Use the same RF page to rename or delete learned buttons, or put `0` in
+the group field to unassign a button.
+
+Each saved button has a separate SUPLA Action Trigger channel for a short
+press. The RF button name is sent as its channel caption. Adding and
+deleting buttons requires a restart to register the updated channel list.
+An RF button with group `0` still has its Action Trigger channel.
+
+The receiver supports up to 16 fixed-code buttons. Silence between repeat
+frames determines when a new press can be recognized. The GPIO interval
+depends on pulse timing, with a minimum of 65 ms. Sonoff uses 120 ms between
+decoded frames for the same code. The stock Sonoff radio decodes a limited
+set of 24-bit fixed-code signals. Two different received codes can occur
+for several reasons, including pressing two different buttons.
+
+The versioned `rf433` blob uses one configuration entry. It stores only
+saved buttons, with one byte per button for its Action Trigger channel.
+One button uses 12–35 bytes, with a 545-byte maximum for 16 buttons.
+The NX configuration backup includes the blob when LittleFS stores it
+separately.
+
 ## SHT4x temperature and humidity
 
 Enable `-D SUPLA_SHT4X` for one SHT40, SHT41 or SHT45 at `0x44` or

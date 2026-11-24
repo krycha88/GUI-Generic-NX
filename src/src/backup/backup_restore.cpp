@@ -26,6 +26,9 @@ namespace {
 
 constexpr char kConfigFile[] = "/supla-dev.cfg";
 constexpr char kBackupConfigFile[] = "/supla-dev.cfg.bak";
+#ifdef SUPLA_RF433
+constexpr char kRfConfigFile[] = "/supla/rf433";
+#endif
 constexpr char kIncomingArchive[] = "/.backup-upload.tar";
 constexpr size_t kBlockSize = 512;
 constexpr size_t kMaxArchiveSize = 65535;
@@ -238,6 +241,9 @@ bool BackupRestore::restoreArchive(const char *path) {
     return false;
   }
   bool result = true;
+#ifdef SUPLA_RF433
+  bool rfFileSeen = false;
+#endif
   char target[sizeof(TarHeader::name) + 2] = {};
   size_t size = 0;
   TarEntry entry;
@@ -246,6 +252,9 @@ bool BackupRestore::restoreArchive(const char *path) {
       result = false;
       break;
     }
+#ifdef SUPLA_RF433
+    rfFileSeen |= strcmp(target, kRfConfigFile) == 0;
+#endif
     char *separator = strrchr(target, '/');
     if (separator && separator != target) {
       *separator = '\0';
@@ -269,6 +278,10 @@ bool BackupRestore::restoreArchive(const char *path) {
     result = result && archive.seek(archive.position() + tarPadding(size), SeekSet);
   }
   archive.close();
+#ifdef SUPLA_RF433
+  if (result && !rfFileSeen && LittleFS.exists(kRfConfigFile))
+    result = LittleFS.remove(kRfConfigFile);
+#endif
   return result;
 }
 
@@ -291,6 +304,9 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, kBackupConfigFile) &&
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
+#ifdef SUPLA_RF433
+                    sendExistingArchiveFile(nativeServer, kRfConfigFile) &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/adcCfg1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/tftConfig") &&

@@ -10,6 +10,9 @@
 #endif
 
 #include "../device/device_config.h"
+#ifdef SUPLA_RF433
+#include "../rf/rf433.h"
+#endif
 #include "../display/tm1621.h"
 #include "../sensor/wts01.h"
 #include "../device/gpio_board_profiles.h"
@@ -304,6 +307,11 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
     return getFunctionByType(CHANNEL_ADE7953_IRQ);
 #endif
   switch (id) {
+#ifdef SUPLA_RF433
+    case SuplaRf433Data: return getFunctionByType(CHANNEL_RF433_DATA);
+    case SuplaRf433Rx: return getFunctionByType(CHANNEL_RF433_RX);
+    case SuplaRf433Tx: return getFunctionByType(CHANNEL_RF433_TX);
+#endif
 #ifdef SUPLA_TM1621
     case NewTm1621Cs: return getFunctionByType(CHANNEL_TM1621_CS);
     case NewTm1621Wr: return getFunctionByType(CHANNEL_TM1621_WR);
@@ -503,6 +511,11 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   }
 #endif
   switch (type) {
+#ifdef SUPLA_RF433
+    case CHANNEL_RF433_DATA: return SuplaRf433Data;
+    case CHANNEL_RF433_RX: return SuplaRf433Rx;
+    case CHANNEL_RF433_TX: return SuplaRf433Tx;
+#endif
 #ifdef SUPLA_TM1621
     case CHANNEL_TM1621_CS: return NewTm1621Cs;
     case CHANNEL_TM1621_WR: return NewTm1621Wr;
@@ -893,6 +906,9 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return fail(PSTR(S_TPL_NO_CHANNEL));
     ++config.channelCount;
   }
+#ifdef SUPLA_RF433
+  if (!Rf433::validateConfiguration(config.channels, config.channelCount)) return false;
+#endif
   for (uint8_t i = 0; i < previous.channelCount; ++i) {
     const auto type = previous.channels[i].type;
     if (type != CHANNEL_I2C_SDA && type != CHANNEL_I2C_SCL) continue;
@@ -1160,6 +1176,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   // -------- RESET CONFIG --------
   const ConfigData previousConfig = config;
   bool restartRequired = i2cPresent;
+#ifdef SUPLA_RF433
+  const bool hadRf = Rf433::configured();
+#endif
   cleanupChannelsAndI2C();
   for (uint8_t i = 0; i < importedCount; ++i)
     config.i2cSensors[i] = importedSensors[i];
@@ -1341,6 +1360,17 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     index++;
   }
 
+#ifdef SUPLA_RF433
+  if (!Rf433::validateConfiguration(config.channels, config.channelCount)) {
+    config = previousConfig;
+    return;
+  }
+  if ((hadRf || Rf433::configured()) &&
+      (config.channelCount != previousConfig.channelCount ||
+       memcmp(config.channels, previousConfig.channels,
+              config.channelCount * sizeof(ChannelConfig)) != 0))
+    restartRequired = true;
+#endif
   if (!btnAdcCount) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       const auto &ch = config.channels[i];

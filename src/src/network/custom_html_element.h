@@ -50,6 +50,9 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_IO_PARAMETERS
       + 1
 #endif
+#ifdef SUPLA_RF433
+      + 1
+#endif
 #ifdef SUPLA_ADC
       + 1
 #endif

@@ -63,7 +63,7 @@
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC) || defined(SUPLA_DS1307)
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_RF433) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC) || defined(SUPLA_DS1307)
 #define SUPLA_GPIO_CONFIG_LINKS
 #endif
 
@@ -194,6 +194,11 @@ enum ChannelType : uint8_t
 #ifdef SUPLA_TFT_ILI9341
   CHANNEL_TOUCH_MOSI = 62,
   CHANNEL_TOUCH_SCK,
+#endif
+#ifdef SUPLA_RF433
+  CHANNEL_RF433_DATA = 64,
+  CHANNEL_RF433_RX = 65,
+  CHANNEL_RF433_TX = 66,
 #endif
 #ifdef SUPLA_TM1621
   CHANNEL_TM1621_CS = 224,

@@ -121,6 +121,10 @@ Supla::Eeprom eeprom(STORAGE_OFFSET);
 Supla::CustomHtmlGenerator customHtmlGenerator;
 Supla::EspWebServerAuth authServer(&customHtmlGenerator);
 
+#ifdef SUPLA_RF433
+#include "src/rf/rf433.h"
+#endif
+
 ChannelManager cm;
 
 #ifdef SUPLA_IMPROV_SERIAL
@@ -128,7 +132,9 @@ DeviceUtils::ImprovSerial improvSerial;
 #endif
 
 void setup() {
+#if !defined(SUPLA_RF433) || !defined(ARDUINO_ARCH_ESP8266)
   Serial.begin(115200);
+#endif
   Supla::Storage::Init();
   uint32_t savePeriod = SAVE_PERIOD_NORMAL;
 
@@ -217,6 +223,9 @@ void setup() {
   new Supla::Html::ZigbeeParameter;
 #endif
 
+#ifdef SUPLA_RF433
+  Rf433::load();
+#endif
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON
     Supla::Html::TemplateParameter::applyTemplateToChannels(TEMPLATE_JSON);
@@ -224,6 +233,9 @@ void setup() {
     Supla::Html::TemplateParameter::applyTemplateToChannels("{\"GPIO\":[0,0,544]}");
 #endif
   }
+#ifdef SUPLA_RF433
+  Rf433::startSerialConsole();
+#endif
 
 #ifdef SUPLA_IO_EXPANDER
   Supla::IoExpander::load();
@@ -252,6 +264,9 @@ void setup() {
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();
 #endif
+#ifdef SUPLA_RF433
+  Rf433::begin(cm, authServer);
+#endif
 
   SuplaDevice.setInitialMode(Supla::InitialMode::StartInCfgMode);
 #ifdef ARDUINO_ARCH_ESP8266
@@ -273,6 +288,9 @@ void setup() {
 }
 
 void loop() {
+#ifdef SUPLA_RF433
+  Rf433::loop();
+#endif
 #ifdef SUPLA_ZIGBEE
   ZigbeeBridge::loop();
 #endif

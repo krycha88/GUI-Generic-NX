@@ -3,6 +3,9 @@
 
 #include "device_config.h"
 #include "../language/language.h"
+#ifdef SUPLA_RF433
+#include "../rf/rf433.h"
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
@@ -28,6 +31,13 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = S_FN_NONE;
+#ifdef SUPLA_RF433
+static const char gpioRf433Data[] PROGMEM = "RF DATA";
+#ifdef ARDUINO_ARCH_ESP8266
+static const char gpioRf433Rx[] PROGMEM = "RF Sonoff RX";
+static const char gpioRf433Tx[] PROGMEM = "RF Sonoff TX";
+#endif
+#endif
 #ifdef SUPLA_SPI_GPIO
 static const char gpioSpiMosi[] PROGMEM = "SPI MOSI";
 static const char gpioSpiSck[] PROGMEM = "SPI SCK";
@@ -156,6 +166,13 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioSpiMosi, CHANNEL_SPI_MOSI, BASE_NONE, false, false},
     {gpioSpiSck, CHANNEL_SPI_SCK, BASE_NONE, false, false},
     {gpioSpiMiso, CHANNEL_SPI_MISO, BASE_NONE, false, false},
+#endif
+#ifdef SUPLA_RF433
+    {gpioRf433Data, CHANNEL_RF433_DATA},
+#ifdef ARDUINO_ARCH_ESP8266
+    {gpioRf433Rx, CHANNEL_RF433_RX, BASE_NONE, false, false, CHANNEL_RF433_RX, true},
+    {gpioRf433Tx, CHANNEL_RF433_TX, BASE_NONE, false, false, CHANNEL_RF433_RX, true},
+#endif
 #endif
 #ifdef SUPLA_THERMOCOUPLE
     {gpioMax6675, CHANNEL_MAX6675_CS, BASE_TEMP, true, false},
@@ -310,6 +327,9 @@ uint8_t getReservedChannelSpan(ChannelType type) {
 static bool isLocalSuplaChannelConfiguredImpl(uint8_t channelNumber,
                                               const ChannelConfig *excluded,
                                               bool includeExpanders) {
+#ifdef SUPLA_RF433
+  if (Rf433::isChannelUsed(channelNumber)) return true;
+#endif
 #ifdef SUPLA_CALCULATED_SENSORS
   if (CalculatedSensors::isChannelUsed(channelNumber)) return true;
 #endif
@@ -589,6 +609,10 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
 #endif
   if (candidate >= rangeEnd(base))
     return findLowestFreeSuplaChannel(base);
+#ifdef SUPLA_RF433
+  if (Rf433::isChannelUsed(candidate))
+    return findLowestFreeSuplaChannel(base);
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(candidate))
     return findLowestFreeSuplaChannel(base);

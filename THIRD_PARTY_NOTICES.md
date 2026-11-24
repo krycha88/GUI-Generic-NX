@@ -39,6 +39,12 @@ actual terms and author credits; this table is not a substitute for them.
 
 ## Third-party material inside application source
 
+- [rc-switch 2.6.4](https://github.com/sui77/rc-switch/tree/2.6.4),
+  Suat Özgür and contributors, LGPL-2.1-or-later. The unchanged upstream
+  implementation uses the `.inc` extension for conditional inclusion.
+  [License](src/src/rf/vendor/LICENSE) and
+  [source notice](src/src/rf/vendor/RCSwitch.h).
+
 The following application files retain AC SOFTWARE SP. Z O.O. copyright
 notices and GPL-2.0-or-later identifiers:
 

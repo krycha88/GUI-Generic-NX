@@ -15,6 +15,9 @@
 #include "../sensor/Thermocouple.h"
 #endif
 #include "gpio_parameter.h"
+#ifdef SUPLA_RF433
+#include "../rf/rf433.h"
+#endif
 #ifdef SUPLA_TFT_ILI9341
 #include "../display/tft_ili9341.h"
 #endif
@@ -44,6 +47,11 @@ namespace Html {
 #ifdef SUPLA_GPIO_CONFIG_LINKS
 static const char *gpioParameterPath(::ChannelType type) {
   switch (type) {
+#ifdef SUPLA_RF433
+    case CHANNEL_RF433_DATA:
+    case CHANNEL_RF433_RX:
+    case CHANNEL_RF433_TX: return "/rf-buttons";
+#endif
 #ifdef SUPLA_IO_PARAMETERS
     case CHANNEL_RELAY:
 #ifdef SUPLA_BUTTON
@@ -344,6 +352,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_RF433
+      if (!Rf433::validGpio(f.type, g.gpio)) continue;
+#endif
 #ifdef SUPLA_TM1621
       if (!Tm1621::validAssignment(f.type, g.gpio)) continue;
 #endif
@@ -482,6 +493,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_RF433
+  if (!Rf433::validGpio(funcType, gpio)) {
+    WebMessage::error(PSTR(S_RF_GPIO_CONFIG));
+    return true;
+  }
+#endif
 #ifdef SUPLA_TM1621
   if (!Tm1621::validAssignment(funcType, gpio)) {
     WebMessage::error(PSTR("Invalid TM1621 GPIO"));

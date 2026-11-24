@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.11.22.2"
+version: "26.11.24"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -114,6 +114,16 @@ BASIC:
       desc: Provides the ESPHome-compatible Improv Serial protocol over UART for device discovery and Wi-Fi credential provisioning. This option is enabled by default in every build.
       alertOff: Disabling this option prevents Builder from provisioning Wi-Fi through Improv Serial.
 CONTROL:
+  SUPLA_RF433:
+    name: Odbiornik RF 433 MHz
+    desc: Steruje grupami NX pilotami o stałym kodzie. Obsługuje odbiornik GPIO oraz fabryczny kontroler Sonoff RF Bridge R2 na ESP8285.
+    defOn: false
+    new: true
+    depOpt: [SUPLA_BUTTON]
+    gpio: [SuplaRf433Data, SuplaRf433Rx, SuplaRf433Tx]
+    en:
+      name: 433 MHz RF receiver
+      desc: Controls NX groups with fixed-code remotes. Supports GPIO receivers and the stock Sonoff RF Bridge R2 coprocessor on ESP8285.
   SUPLA_HVAC:
     name: Ogrzewanie i chłodzenie (HVAC)
     desc: Włącza obsługę HVAC do sterowania ogrzewaniem i chłodzeniem. Funkcje i GPIO konfiguruje się w GUI urządzenia.
