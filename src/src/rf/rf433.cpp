@@ -30,7 +30,7 @@
 #include <new>
 
 // Keep the optional decoder out of builds that omit RF.
-#include "vendor/RCSwitch.inc"
+#include "vendor/RCSwitchImpl.h"
 
 namespace Rf433 {
 namespace {

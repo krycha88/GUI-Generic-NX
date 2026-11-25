@@ -22,6 +22,10 @@ extern ConfigData config;
 GpioFunction getGpioFunction(uint8_t index);
 extern const uint8_t gpioFunctionsCount;
 
+#ifdef SUPLA_IMPULSE_COUNTER
+bool isImpulseCounterGpio(int gpio);
+#endif
+
 // ===================== DEKLARACJE FUNKCJI =====================
 uint8_t findLowestFreeSuplaChannel(SuplaBase base);
 #ifdef SUPLA_IO_EXPANDER

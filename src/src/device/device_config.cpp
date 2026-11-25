@@ -21,6 +21,9 @@
 #include <supla/storage/storage.h>
 #include <supla-common/proto.h>
 #include <supla/channels/channel.h>
+#ifdef SUPLA_IMPULSE_COUNTER
+#include "gpio_board_profiles.h"
+#endif
 #ifdef SUPLA_DS18B20
 #include <supla/sensor/multi_ds_handler_base.h>
 #endif
@@ -31,6 +34,18 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = S_FN_NONE;
+#ifdef SUPLA_IMPULSE_COUNTER
+static const char gpioImpulseCounter[] PROGMEM = S_FN_IMPULSE_COUNTER;
+
+bool isImpulseCounterGpio(int gpio) {
+#ifdef ARDUINO_ARCH_ESP8266
+  if (gpio > 16) return false;
+#endif
+  for (size_t i = 0; i < gpioListSize; ++i)
+    if (getGpioInfo(i).gpio == gpio) return true;
+  return false;
+}
+#endif
 #ifdef SUPLA_RF433
 static const char gpioRf433Data[] PROGMEM = "RF DATA";
 #ifdef ARDUINO_ARCH_ESP8266
@@ -152,6 +167,9 @@ static const char gpioWts01Power[] PROGMEM = "WTS01 Power";
 
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
+#ifdef SUPLA_IMPULSE_COUNTER
+    {gpioImpulseCounter, CHANNEL_IMPULSE_COUNTER, BASE_SENSOR_COMMON, false, false},
+#endif
 #ifdef SUPLA_TM1621
     {gpioTm1621Cs, CHANNEL_TM1621_CS, BASE_NONE, false, false},
     {gpioTm1621Wr, CHANNEL_TM1621_WR, BASE_NONE, false, false},

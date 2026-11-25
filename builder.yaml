@@ -358,6 +358,14 @@ RTC:
       name: DS1307 — RTC clock
       desc: 'Real-time clock at address 0x68 on I2C bus 1 (100 kHz). Assign I2C SDA and I2C SCL in GPIO Parameters. The battery-backed time is read at startup and updated by SUPLA time sync. Check its status in I2C Diagnostics.'
 ENERGY_METER:
+  SUPLA_IMPULSE_COUNTER:
+    name: Licznik impulsów
+    desc: 'Przypisz GPIO jako Licznik impulsów. Każde wejście tworzy kanał SUPLA, a zbocze i podciąganie ustawisz w Parametrach wejść/wyjść.'
+    defOn: false
+    gpio: [NewCounter1, NewCounter1n]
+    en:
+      name: Impulse counter
+      desc: 'Assign a GPIO as Impulse counter. Each input creates a SUPLA channel. Set the signal edge and pull-up in I/O Parameters.'
   SUPLA_HLW8012:
     name: Licznik energii HLW8012 / BL0937
     desc: Ustawienia urządzenia -> Inne. Włącza obsługę układów pomiaru energii HLW8012 / BL0937 oraz kompatybilnych klonów (BL0936, CSE7759).
@@ -555,6 +563,8 @@ DEBUG:
 GPIO:
   noOption: [NewLedLink, NewLedLinki, NewI2CSCL, NewI2CSCL2, NewI2CSDA, NewI2CSDA2, SuplaSpiMosi, SuplaSpiSck, SuplaSpiMiso]
   ranges:
+    NewCounter1: 4
+    NewCounter1n: 4
     NewMax31855Cs: 32
     SuplaMax6675Cs: 64
     SuplaMax31855Cs: 64

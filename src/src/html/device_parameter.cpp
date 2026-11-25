@@ -62,6 +62,9 @@ static const char *gpioParameterPath(::ChannelType type) {
     case CHANNEL_LED:
     case CHANNEL_STATUS_LED:
     case CHANNEL_BINARY_SENSOR:
+#ifdef SUPLA_IMPULSE_COUNTER
+    case CHANNEL_IMPULSE_COUNTER:
+#endif
 #ifdef SUPLA_ROLLERSHUTTER
     case CHANNEL_ROLLER_SHUTTER_MOTOR_UP:
     case CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN:
@@ -381,6 +384,10 @@ void DeviceParameter::send(Supla::WebSender* sender) {
           (f.type == CHANNEL_ULTRASONIC_ECHO && !Ultrasonic::validPin(g.gpio, false)))
         continue;
 #endif
+#ifdef SUPLA_IMPULSE_COUNTER
+      if (f.type == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(g.gpio))
+        continue;
+#endif
       if (f.type == selectedType)
         selectedHasNumber = f.hasNumber;
 
@@ -460,6 +467,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 #ifdef SUPLA_ADC
         if (ch.type == CHANNEL_ADC) return true;
 #endif
+#ifdef SUPLA_IMPULSE_COUNTER
+        if (ch.type == CHANNEL_IMPULSE_COUNTER) return true;
+#endif
         const uint8_t oldChannel = ch.suplaChannelNumber;
         ch.group = number;
 
@@ -493,6 +503,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_IMPULSE_COUNTER
+  if (funcType == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) {
+    WebMessage::error(PSTR("Invalid impulse counter GPIO"));
+    return true;
+  }
+#endif
 #ifdef SUPLA_RF433
   if (!Rf433::validGpio(funcType, gpio)) {
     WebMessage::error(PSTR(S_RF_GPIO_CONFIG));

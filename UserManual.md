@@ -2057,6 +2057,24 @@ of persisted energy state (uint64 counter and double fraction), like BL0939.
 No separate blob is needed, and unused meters create no state entries.
 
 
+### Licznik impulsów
+
+Włącz `SUPLA_IMPULSE_COUNTER` i przypisz funkcję **Licznik impulsów** w
+ustawieniach GPIO. Każdy pin tworzy osobny kanał SUPLA. W Parametrach
+wejść/wyjść wybierz stan aktywny LOW (zbocze opadające) lub HIGH (rosnące)
+oraz podciąganie. Domyślnie licznik zlicza zbocza opadające, włącza
+podciąganie na obsługiwanych pinach i używa domyślnego odstępu SUPLA 10 ms
+między impulsami. GPIO16 na ESP8266 i piny ESP32 przeznaczone wyłącznie
+do odczytu wymagają zewnętrznego podciągania przy styku zwieranym do masy.
+Po zapisaniu uruchom urządzenie ponownie.
+
+Typ licznika i liczbę impulsów na jednostkę ustawisz w SUPLA Cloud.
+Stan licznika zapisuje biblioteka SUPLA we wspólnym cyklu zapisu urządzenia.
+Import JSON dodaje liczniki w kolejności wpisów GPIO. Eksport nadaje numery
+od 1 do 4 według kolejności zapisanych liczników ze zboczem opadającym.
+Tasmota Counter1–4 włącza podciąganie, a Counter1n–4 je wyłącza.
+Zbocze rosnące można ustawić w konfiguratorze urządzenia.
+
 ### Termopary MAX6675, MAX31855 i MAX31856
 
 Flaga `SUPLA_THERMOCOUPLE` włącza obsługę termopar bez dodatkowych bibliotek.

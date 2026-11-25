@@ -286,6 +286,14 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 
 GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
   flags = 0;
+#ifdef SUPLA_IMPULSE_COUNTER
+  if (id >= NewCounter1 && id < NewCounter1 + 4)
+    return getFunctionByType(CHANNEL_IMPULSE_COUNTER);
+  if (id >= NewCounter1n && id < NewCounter1n + 4) {
+    flags = CHANNEL_FLAG_NO_PULLUP;
+    return getFunctionByType(CHANNEL_IMPULSE_COUNTER);
+  }
+#endif
 #ifdef SUPLA_THERMOCOUPLE
   if (id >= NewMax31855Cs && id < NewMax31855Cs + 32)
     return getFunctionByType(CHANNEL_MAX31855_CS);
@@ -550,6 +558,11 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
 #endif
     case CHANNEL_RELAY:
       return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;
+#ifdef SUPLA_IMPULSE_COUNTER
+    case CHANNEL_IMPULSE_COUNTER:
+      if (group > 4 || inverted) return NewNone;
+      return (channel.usesPullup() ? NewCounter1 : NewCounter1n) + group - 1;
+#endif
     case CHANNEL_BUTTON:
       if (!inverted && channel.usesPullup())
         return group <= 8 ? NewButton1 + group - 1 : NewNone;
@@ -678,13 +691,22 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
 bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   int gpio[kGpioSlots] = {};
   bool unsupported = false;
+#ifdef SUPLA_IMPULSE_COUNTER
+  uint8_t counterNumber = 0;
+#endif
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   int ladderGpio = -1;
   uint8_t ladderCount = 0;
 #endif
 
   for (uint8_t channelIndex = 0; channelIndex < config.channelCount; ++channelIndex) {
+#ifdef SUPLA_IMPULSE_COUNTER
+    auto channel = config.channels[channelIndex];
+    if (channel.type == CHANNEL_IMPULSE_COUNTER && !channel.isInverted())
+      channel.group = ++counterNumber;
+#else
     const auto &channel = config.channels[channelIndex];
+#endif
     const int function = mapFunctionToTemplate(channel);
     bool found = false;
     for (size_t slot = 0; slot < kGpioSlots; ++slot) {
@@ -864,6 +886,9 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       if (getGpioInfo(i).gpio == gpio) available = true;
     uint8_t flags;
     auto function = mapTemplateToFunction(id, flags);
+#ifdef SUPLA_IMPULSE_COUNTER
+    if (function.type == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) function = {};
+#endif
 #ifdef SUPLA_TM1621
     if (!Tm1621::validAssignment(function.type, gpio)) return fail(PSTR("Invalid TM1621 GPIO"));
 #endif
@@ -892,9 +917,16 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     channel = {static_cast<int8_t>(gpio), function.type,
                static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0, flags};
     const ChannelConfig *old = nullptr;
-    for (uint8_t i = 0; i < previous.channelCount; ++i)
-      if (previous.channels[i].gpio == gpio && previous.channels[i].type == channel.type &&
-          previous.channels[i].flags == channel.flags && previous.channels[i].group == channel.group) old = &previous.channels[i];
+    for (uint8_t i = 0; i < previous.channelCount; ++i) {
+      const auto &pin = previous.channels[i];
+      if (pin.gpio != gpio || pin.type != channel.type || pin.flags != channel.flags)
+        continue;
+      if (pin.group == channel.group
+#ifdef SUPLA_IMPULSE_COUNTER
+          || channel.type == CHANNEL_IMPULSE_COUNTER
+#endif
+      ) old = &pin;
+    }
     if (old) channel = *old;
     if (function.grouped && (!old || function.sharedChannel != CHANNEL_NONE))
       channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base,
@@ -1261,6 +1293,9 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       }
       else if (gpioAvailable) {
         func = mapTemplateToFunction(gpioJSON, flags);
+#ifdef SUPLA_IMPULSE_COUNTER
+        if (func.type == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) func = {};
+#endif
 #ifdef SUPLA_TM1621
         if (!Tm1621::validAssignment(func.type, gpio)) func = {};
 #endif
@@ -1315,7 +1350,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
           const uint8_t width = func.base == BASE_ROLLER_SHUTTER ? 2 : span;
           for (uint8_t i = 0; i < previousConfig.channelCount; ++i) {
             const auto &old = previousConfig.channels[i];
-            if (old.gpio != ch.gpio || old.type != ch.type || old.group != ch.group)
+            if (old.gpio != ch.gpio || old.type != ch.type)
+              continue;
+            if (old.group != ch.group
+#ifdef SUPLA_IMPULSE_COUNTER
+                && ch.type != CHANNEL_IMPULSE_COUNTER
+#endif
+            )
               continue;
             const uint16_t end = static_cast<uint16_t>(old.suplaChannelNumber) + width;
             if (end > SUPLA_CHANNELMAXCOUNT) break;
@@ -1470,6 +1511,10 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 }
 
 int TemplateParameter::convertOldToNew(int oldId) {
+#ifdef SUPLA_IMPULSE_COUNTER
+  if (oldId >= Counter1 && oldId < Counter1 + 4) return NewCounter1 + oldId - Counter1;
+  if (oldId >= Counter1n && oldId < Counter1n + 4) return NewCounter1n + oldId - Counter1n;
+#endif
   switch (oldId) {
 #ifdef SUPLA_THERMOCOUPLE
     case 119: return NewMax31855Cs;

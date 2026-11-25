@@ -387,6 +387,9 @@
 #ifndef S_FN_BINARY_SENSOR
 #define S_FN_BINARY_SENSOR "Binary sensor"
 #endif
+#ifndef S_FN_IMPULSE_COUNTER
+#define S_FN_IMPULSE_COUNTER "Impulse counter"
+#endif
 #ifndef S_FN_ADC_PIN
 #define S_FN_ADC_PIN "ADC Pin"
 #endif

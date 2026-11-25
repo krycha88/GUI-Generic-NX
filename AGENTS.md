@@ -27,6 +27,9 @@ intentionally strict to keep context, token usage, and the change set small.
 * Do not change public APIs, behavior outside the requested path, build flags,
   dependencies, or board support without explicit approval.
 * Do not add abstractions unless the requested fix cannot be implemented locally.
+* For new hardware support, start from the closest existing feature and use the
+  library's native API. Add project code only where the requested behavior
+  needs it.
 * Do not modify generated files, `managed_components/`, or third-party library
   code unless the user explicitly names that file or directory.
 * Preserve existing style and user changes. Never revert unrelated work.
@@ -217,6 +220,11 @@ For every new persistent feature report:
 - why a blob was or was not used.
 
 ## Template mapping changes
+
+Follow the closest existing mapping, such as relays for numbered GPIO inputs
+and outputs. Use standard Tasmota codes and their supported settings and group
+numbers by default. Extend the NX format only when the user requests template
+support for a setting that Tasmota cannot represent.
 
 For every new template mapping:
 

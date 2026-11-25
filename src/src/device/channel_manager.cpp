@@ -22,6 +22,9 @@
 #include "../sensor/calculated_sensors.h"
 #endif
 #include "channel_manager_config.h"
+#ifdef SUPLA_IMPULSE_COUNTER
+#include <supla/sensor/impulse_counter.h>
+#endif
 #ifdef SUPLA_DS1307
 #include "ds1307_clock.h"
 #endif
@@ -175,6 +178,22 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_BINARY_SENSOR:
         processBinarySensor(c);
         break;
+#endif
+
+#ifdef SUPLA_IMPULSE_COUNTER
+      case CHANNEL_IMPULSE_COUNTER: {
+        if (!isImpulseCounterGpio(c.gpio) ||
+            !isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c))
+          break;
+#ifdef ARDUINO_ARCH_ESP8266
+        const bool pullup = c.usesPullup() && c.gpio != 16;
+#else
+        const bool pullup = c.usesPullup() && digitalPinCanOutput(c.gpio);
+#endif
+        auto *counter = new Supla::Sensor::ImpulseCounter(c.gpio, c.isInverted(), pullup);
+        counter->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        break;
+      }
 #endif
 
 #ifdef SUPLA_RGBW

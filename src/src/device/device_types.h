@@ -30,7 +30,7 @@
 #define SUPLA_SPI_GPIO
 #endif
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_THERMOCOUPLE) || defined(SUPLA_ADE7953)
+#if defined(SUPLA_RELAY) || defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ROLLERSHUTTER) || defined(SUPLA_THERMOCOUPLE) || defined(SUPLA_ADE7953) || defined(SUPLA_IMPULSE_COUNTER)
 #define SUPLA_GPIO_PARAMETERS
 #endif
 
@@ -199,6 +199,9 @@ enum ChannelType : uint8_t
   CHANNEL_RF433_DATA = 64,
   CHANNEL_RF433_RX = 65,
   CHANNEL_RF433_TX = 66,
+#endif
+#ifdef SUPLA_IMPULSE_COUNTER
+  CHANNEL_IMPULSE_COUNTER = 67,
 #endif
 #ifdef SUPLA_TM1621
   CHANNEL_TM1621_CS = 224,

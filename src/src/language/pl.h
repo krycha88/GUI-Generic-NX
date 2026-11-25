@@ -136,6 +136,7 @@
 #define S_FN_SHUTTER_UP                 "Roleta — silnik w górę"
 #define S_FN_SHUTTER_DOWN               "Roleta — silnik w dół"
 #define S_FN_BINARY_SENSOR              "Czujnik binarny"
+#define S_FN_IMPULSE_COUNTER            "Licznik impulsów"
 #define S_FN_ADC_PIN                    "Pin ADC"
 #define S_FN_ULTRASONIC_TRIG            "Ultradźwięki TRIG"
 #define S_FN_ULTRASONIC_ECHO            "Ultradźwięki ECHO"

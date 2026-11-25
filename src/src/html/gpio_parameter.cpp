@@ -10,9 +10,11 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/output_startup.h"
+#if defined(SUPLA_VIRTUAL_RELAY) || defined(SUPLA_IMPULSE_COUNTER)
+#include "web_message.h"
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "../device/virtual_relays.h"
-#include "web_message.h"
 #endif
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "../device/output_protection.h"
@@ -24,6 +26,13 @@
 namespace Supla {
 namespace Html {
 
+static bool hasPullupSetting(::ChannelType type) {
+#ifdef SUPLA_IMPULSE_COUNTER
+  if (type == CHANNEL_IMPULSE_COUNTER) return true;
+#endif
+  return type == CHANNEL_BINARY_SENSOR;
+}
+
 #ifdef SUPLA_GPIO_PARAMETERS
 static bool isElectricalGpio(::ChannelType type) {
 #ifdef SUPLA_ROLLERSHUTTER
@@ -31,7 +40,7 @@ static bool isElectricalGpio(::ChannelType type) {
     return true;
 #endif
   return type == CHANNEL_RELAY || type == CHANNEL_LED ||
-         type == CHANNEL_STATUS_LED || type == CHANNEL_BINARY_SENSOR ||
+         type == CHANNEL_STATUS_LED || hasPullupSetting(type) ||
          type == CHANNEL_HVAC;
 }
 
@@ -43,6 +52,9 @@ static const char *electricalTypeName(::ChannelType type) {
     case CHANNEL_LED: return PSTR("LED");
     case CHANNEL_STATUS_LED: return PSTR(S_FN_STATUS_LED);
     case CHANNEL_BINARY_SENSOR: return PSTR(S_FN_BINARY_SENSOR);
+#ifdef SUPLA_IMPULSE_COUNTER
+    case CHANNEL_IMPULSE_COUNTER: return PSTR(S_FN_IMPULSE_COUNTER);
+#endif
     case CHANNEL_HVAC: return PSTR(S_FN_HVAC_OUTPUT);
 #ifdef SUPLA_ROLLERSHUTTER
     case CHANNEL_ROLLER_SHUTTER_MOTOR_UP: return PSTR(S_ROLLER_SHUTTER_UP);
@@ -81,7 +93,11 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 
   for (uint8_t group = 0; group <= MAX_CONTROL_GROUPS; ++group) for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channel.gpio < 0 || channel.type != expectedType || channel.group != group)
+    auto channelGroup = channel.group;
+#ifdef SUPLA_IMPULSE_COUNTER
+    if (channel.type == CHANNEL_IMPULSE_COUNTER) channelGroup = 0;
+#endif
+    if (channel.gpio < 0 || channel.type != expectedType || channelGroup != group)
       continue;
 
     auto settings = sender->tag("div");
@@ -110,7 +126,7 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
     if (expectedType == CHANNEL_RELAY)
       OutputStartup::send(sender, channel.suplaChannelNumber);
 
-    if (expectedType == CHANNEL_BINARY_SENSOR) {
+    if (hasPullupSetting(expectedType)) {
       snprintf(name, sizeof(name), "gpioPullup%d", channel.gpio);
       labeledFieldP(sender,
           name, PSTR(S_INTERNAL_PULLUP),
@@ -153,6 +169,9 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   sendElectricalSettings(sender, CHANNEL_LED);
   sendElectricalSettings(sender, CHANNEL_STATUS_LED);
   sendElectricalSettings(sender, CHANNEL_BINARY_SENSOR);
+#ifdef SUPLA_IMPULSE_COUNTER
+  sendElectricalSettings(sender, CHANNEL_IMPULSE_COUNTER);
+#endif
 #endif
 
 #ifdef SUPLA_OUTPUT_PROTECTION
@@ -212,14 +231,21 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &channel = config.channels[i];
     const ::ChannelType type = channel.type;
-    if (channel.gpio != gpio || !isElectricalGpio(channel.type) || (isPullup && type != CHANNEL_BINARY_SENSOR))
+    if (channel.gpio != gpio || !isElectricalGpio(type) || (isPullup && !hasPullupSetting(type)))
       continue;
 
+#ifdef SUPLA_IMPULSE_COUNTER
+    const auto previousFlags = channel.flags;
+#endif
     if ((isLevel && atoi(value) != 0) || (isPullup && atoi(value) == 0))
       channel.flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
     else
       channel.flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
     saveChannels();
+#ifdef SUPLA_IMPULSE_COUNTER
+    if (type == CHANNEL_IMPULSE_COUNTER && channel.flags != previousFlags)
+      WebMessage::requireRestart();
+#endif
     return true;
   }
   return true;

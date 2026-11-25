@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.11.25.2
+
+<!-- codex-changelog: 5bdeaf94d54ddc0240f8deba8ed3fda6e6426aba..7bb418a20944163cc58174b361c97790c4e662b6 -->
+<!-- Poprawki z zakresu Git opisano w NX26.11.25.1. Ten wpis obejmuje lokalną obsługę liczników impulsów, zmianę nazwy pliku RCSwitch i BUILD_VERSION. Pominięto instrukcje agenta i ustawienie domyślnej flagi kompilacji. Bez kompilacji firmware. -->
+
+### Nowe funkcje
+
+- Dodano liczniki impulsów na GPIO z importem i eksportem szablonów Tasmota (`SUPLA_IMPULSE_COUNTER`).
+
+### Poprawki
+
+- Zmieniono rozszerzenie pliku RCSwitch na `.h` na potrzeby buildera firmware z RF 433 MHz.
+
 ## NX26.11.25.1
 
 <!-- codex-changelog: e638193fb14f21b1719f169f423f9a266dd52f7e..5bdeaf94d54ddc0240f8deba8ed3fda6e6426aba -->
