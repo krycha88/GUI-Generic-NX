@@ -66,7 +66,7 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   static TileBounds thermostatButtonBounds(const ThermostatGeometry& geometry, uint8_t button,
                                            int16_t screenWidth, int16_t screenHeight);
 #endif
-  uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? (tilesPerPage == 4 ? 28 : 24) : 12; }
+  uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? 28 : 12; }
   int16_t viewHeight() const;
   void drawClockBar();
   uint8_t pageSize(uint8_t frame) const;
@@ -77,7 +77,8 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   bool drawValue(const char* value, const char* unit, uint16_t valueColor = 0xFFFF);
   void drawTile(uint8_t mode);
   void drawIcon(const oledStruct& screen, bool active = true, bool stacked = false);
-  void drawText(int16_t y, const char* text, const uint8_t* font, int16_t left = 4, int16_t available = -1);
+  void drawText(int16_t y, const char* text, const uint8_t* font, int16_t left = 4, int16_t available = -1,
+                int16_t stride = 0);
   int16_t textWidth(const char* text, const uint8_t* font);
   void queueRow();
   bool flush();

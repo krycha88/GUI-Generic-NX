@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.25.3
+
+<!-- codex-changelog: 7bb418a20944163cc58174b361c97790c4e662b6..a833f52edd31930b6515d715a92d2cfc9d9c7066 -->
+<!-- Zmiany z porównania Git opisano w NX26.11.25.2. Nowy wpis obejmuje lokalne poprawki TFT i zmianę BUILD_VERSION. Pominięto cofniętą zmianę Direct Links. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Na ekranie TFT powiększono podpisy i jednostki na kafelkach, ujednolicono rozmiar odczytów faz i przeznaczono więcej miejsca na wartości obok długich nazw kanałów.
+
 ## NX26.11.25.2
 
 <!-- codex-changelog: 5bdeaf94d54ddc0240f8deba8ed3fda6e6426aba..7bb418a20944163cc58174b361c97790c4e662b6 -->

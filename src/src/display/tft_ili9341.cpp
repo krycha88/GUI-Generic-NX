@@ -72,6 +72,20 @@ constexpr uint16_t kMuted = 0xAD96;
 constexpr uint16_t kAccent = 0x35B8;
 constexpr uint16_t kSelection = 0x1B4B;
 
+void drawTileUnit(Adafruit_SPITFT* tft, const char* unit, bool celsius, int16_t x, int16_t y,
+                  uint8_t scale, uint16_t color) {
+  tft->setFont();
+  tft->setTextSize(scale);
+  tft->setTextColor(color);
+  if (celsius) {
+    tft->drawCircle(x + 3 * scale, y + 2 * scale, 2 * scale, color);
+    x += 6 * scale;
+  }
+  tft->setCursor(x, y);
+  tft->print(celsius ? "C" : unit);
+  tft->setTextSize(1);
+}
+
 void drawMeasurementIcon(Adafruit_SPITFT* tft, bool humidity, int16_t x, int16_t y,
                          float scale, uint16_t color, uint16_t background) {
   if (!humidity) {
@@ -781,9 +795,12 @@ int16_t TftIli9341::textWidth(const char* text, const uint8_t* font) {
   return result;
 }
 
-void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int16_t left, int16_t available) {
-  if (available < 0 || available > width - left - 4)
-    available = width - left - 4;
+void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int16_t left, int16_t available,
+                          int16_t stride) {
+  const bool tileTitle = stride != 0;
+  if (!stride) stride = width;
+  if (available < 0 || available > stride - left - 4)
+    available = stride - left - 4;
   const uint8_t first = pgm_read_byte(font + 2);
   const uint16_t chars = pgm_read_byte(font + 3);
   const uint8_t glyphHeight = pgm_read_byte(font + 1);
@@ -831,8 +848,8 @@ void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int1
         for (uint8_t bit = 0; bit < 8; bit++) {
           const int16_t py = y + (i % pages) * 8 + bit;
           if ((bits & (1U << bit)) && px >= left && px < left + available &&
-              py >= (list ? 0 : 4) && py < (list ? height : height - 4))
-            scratch[px + (py / 8) * width] |= 1U << (py & 7);
+              py >= (list || tileTitle ? 0 : 4) && py < (tileTitle ? glyphHeight : list ? height : height - 4))
+            scratch[px + (py / 8) * stride] |= 1U << (py & 7);
         }
       }
     }
@@ -1106,9 +1123,12 @@ bool TftIli9341::drawValue(const char* value, const char* unit, uint16_t valueCo
   tft->setFont();
   tft->getTextBounds(celsius ? "C" : unit, 0, 0, &ux, &uy, &uw, &uh);
   if (celsius) uw += 6;
-  uy = -int16_t(uh);
-  if (!unit[0]) ux = uy = 0;
   const bool unitBelow = meter && (tilesPerPage == 2 || (compact && portrait)) && !meterStatus && unit[0];
+  const uint8_t unitScale = availableHeight >= (unitBelow ? 32 : 16) &&
+      2 * uw <= (unitBelow ? valueWidth : valueWidth - 24) ? 2 : 1;
+  uw *= unitScale;
+  uh *= unitScale;
+  uy = -int16_t(uh);
   const int16_t unitWidth = unitBelow ? 0 : uw;
   const int16_t gap = unitBelow ? 0 : unit[0] ? 8 : 0;
   const int16_t numberHeight = availableHeight - (unitBelow ? uh + 5 : 0);
@@ -1157,14 +1177,9 @@ bool TftIli9341::drawValue(const char* value, const char* unit, uint16_t valueCo
     tft->setTextColor(valueColor);
     tft->setCursor(x - vx, baseline + (font ? 0 : vy));
     tft->print(value);
-    tft->setTextSize(1);
-    tft->setFont();
-    tft->setTextColor(kCustomUnit);
     const int16_t unitX = unitBelow ? left + (valueWidth - uw) / 2 : x + vw + gap;
     const int16_t unitY = unitBelow ? baseline + maxY + 5 : baseline + uy;
-    if (celsius) tft->drawCircle(unitX + 3, unitY + 2, 2, kCustomUnit);
-    tft->setCursor(unitX - ux + (celsius ? 6 : 0), unitY);
-    tft->print(celsius ? "C" : unit);
+    drawTileUnit(tft, unit, celsius, unitX, unitY, unitScale, kCustomUnit);
     valueHashes[row] = hash;
   }
   nativeValues |= 1U << row;
@@ -1326,15 +1341,10 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
   const uint8_t* nameFont = pgm_read_byte(ArialMT_Win1250_Plain_24 + 1) <= height ?
                               ArialMT_Win1250_Plain_24 : ArialMT_Win1250_Plain_16;
   const int16_t measuredName = textWidth(name, nameFont);
-  const int16_t maxNameWidth = width - 32 - 8 - 4 - 80;
-  const int16_t reservedNameWidth = measuredName < 56 ? 56 : measuredName > maxNameWidth ? maxNameWidth : measuredName;
-  int16_t maxValueWidth = width - 32 - 8 - 4 - reservedNameWidth;
+  const int16_t reservedName = measuredName < width / 4 ? measuredName : width / 4;
+  const int16_t maxValueWidth = width - 32 - 8 - 4 - reservedName;
   if (compact[0] && textWidth(value, ArialMT_Win1250_Plain_10) > maxValueWidth)
     strlcpy(value, compact, sizeof(value));
-  const int16_t minValueWidth = textWidth(value, ArialMT_Win1250_Plain_10);
-  const int16_t valueWidthLimit = width - 32 - 8 - 4 - 56;
-  if (minValueWidth > maxValueWidth)
-    maxValueWidth = minValueWidth < valueWidthLimit ? minValueWidth : valueWidthLimit;
   const uint8_t* valueFont = ArialMT_Win1250_Plain_10;
   for (const auto* font : {ArialMT_Win1250_Plain_24, ArialMT_Win1250_Plain_16, ArialMT_Win1250_Plain_10}) {
     if (pgm_read_byte(font + 1) <= height && textWidth(value, font) <= maxValueWidth) {
@@ -1419,11 +1429,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     else snprintf(name, sizeof(name), "%s #%u", metric, screen.channelSensor);
     title = name;
   }
-  const uint8_t* titleFont = ArialMT_Win1250_Plain_10;
-  if (tilesPerPage == 4 || (screen.kind == DisplayKind::Thermostat && tilesPerPage == 1))
-    titleFont = textWidth(title, ArialMT_Win1250_Plain_16) <= width - 12 ?
-                  ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_10;
-  drawText(5, title, titleFont, 6, width - 12);
+  const int16_t titleWidth = width * pixelScale;
+  drawText(0, title, ArialMT_Win1250_Plain_16, 12, titleWidth - 24, titleWidth);
   if (screen.kind == DisplayKind::ElectricitySummary) {
     const bool offline = rowModes[row] == kOfflineMode;
     const uint8_t columns = tilesPerPage == 4 ? 2 : 1;
@@ -1433,9 +1440,10 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     const int16_t valueWidth = tileWidth - 24;
     const int16_t left = (row % columns) * tileWidth + 12;
     const int16_t top = clockBarHeight + (row / columns) * (viewHeight() / rows) + 12;
-    const int16_t labelWidth = 24;
     const int16_t headerHeight = 10;
     const int16_t metricHeight = (bodyHeight - headerHeight) / 4;
+    const uint8_t unitScale = metricHeight >= 18 && valueWidth >= 180 ? 2 : 1;
+    const int16_t labelWidth = 18 * unitScale + 6;
     const uint8_t phaseCount = (!screen.channel ||
         (screen.channel->getFlags() & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED))) ? 1 : 3;
     const uint32_t flags[] = {EM_VAR_POWER_ACTIVE, EM_VAR_FORWARD_ACTIVE_ENERGY, EM_VAR_VOLTAGE, EM_VAR_CURRENT};
@@ -1518,10 +1526,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       for (uint8_t i = 0; i < 4; ++i) {
         const int16_t lineTop = top + headerHeight + i * (bodyHeight - headerHeight) / 4;
         const int16_t lineHeight = (i + 1) * (bodyHeight - headerHeight) / 4 - i * (bodyHeight - headerHeight) / 4;
-        tft->setFont();
-        tft->setTextColor(offline ? kBorder : kCustomUnit);
-        tft->setCursor(left, lineTop + (lineHeight - 8) / 2);
-        tft->print(units[i]);
+        drawTileUnit(tft, units[i], false, left, lineTop + (lineHeight - 8 * unitScale) / 2,
+                     unitScale, offline ? kBorder : kCustomUnit);
         const uint8_t cells = i == 1 ? 1 : phaseCount;
         const int16_t cellWidth = (valueWidth - labelWidth) / cells;
         tft->setFont(fonts[metricFont]);
@@ -1579,7 +1585,9 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const uint8_t iconScale = pairHeight >= 64 && pairWidth >= 140 ? 2 : 1;
       const int16_t iconWidth = 18 * iconScale;
       const int16_t unitGap = offline ? 0 : 5;
-      const int16_t availableWidth = pairWidth - iconWidth - 9 - (offline ? 0 : 12 + unitGap);
+      const uint8_t unitScale = pairHeight >= 20 ? 2 : 1;
+      const int16_t availableWidth = pairWidth - iconWidth - 9 - unitGap;
+      const int16_t unitWidths[] = {int16_t(offline ? 0 : 12 * unitScale), int16_t(offline ? 0 : 6 * unitScale)};
       const uint16_t background = offline ? kOfflineTile : customStyle ? kCustomTile : kTile;
       tft->fillRect(left, top, bodyWidth, bodyHeight, background);
       tft->setTextWrap(false);
@@ -1590,11 +1598,11 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->setFont(font);
         tft->setTextSize(1);
         bool fits = true;
-        for (const char* value : {temperature, humidity}) {
+        for (uint8_t i = 0; i < 2; ++i) {
           int16_t x, y;
           uint16_t w, h;
-          tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
-          fits &= w <= availableWidth && h <= pairHeight - 8;
+          tft->getTextBounds(i ? humidity : temperature, 0, 0, &x, &y, &w, &h);
+          fits &= w + unitWidths[i] <= availableWidth && h <= pairHeight - 8;
         }
         if (fits) break;
       }
@@ -1604,14 +1612,13 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         int16_t x, y;
         uint16_t w, h;
         tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
-        if (w > availableWidth || h > pairHeight - 8) {
+        if (w + unitWidths[i] > availableWidth || h > pairHeight - 8) {
           value = "--";
           tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
         }
         const int16_t pairLeft = left + (horizontal ? i * pairWidth : 0);
         const int16_t pairTop = top + (horizontal ? 0 : i * pairHeight);
-        const int16_t unitWidth = offline ? 0 : i ? 6 : 12;
-        const int16_t iconX = pairLeft + (pairWidth - iconWidth - 9 - w - unitGap - unitWidth) / 2 + iconWidth / 2;
+        const int16_t iconX = pairLeft + (availableWidth - w - unitWidths[i]) / 2 + iconWidth / 2;
         const int16_t centerY = pairTop + pairHeight / 2;
         const uint16_t color = offline ? kBorder : i ? uint16_t(0x349F) : ILI9341_ORANGE;
         drawMeasurementIcon(tft, i != 0, iconX, centerY, iconScale, color, background);
@@ -1621,12 +1628,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->print(value);
         if (!offline) {
           const int16_t unitX = iconX + iconWidth / 2 + 9 + w + unitGap;
-          const int16_t unitY = pairTop + (pairHeight + h) / 2 - 8;
-          tft->setFont();
-          tft->setTextColor(kCustomUnit);
-          if (!i) tft->drawCircle(unitX + 3, unitY + 2, 2, kCustomUnit);
-          tft->setCursor(unitX + (i ? 0 : 6), unitY);
-          tft->print(i ? "%" : "C");
+          const int16_t unitY = centerY + (h > 8 * unitScale ? h : 8 * unitScale) / 2 - 8 * unitScale;
+          drawTileUnit(tft, i ? "%" : "C", !i, unitX, unitY, unitScale, kCustomUnit);
         }
       }
       tft->setFont();
@@ -2269,20 +2272,31 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       tft->fillRect(left, top, valueWidth, bodyHeight,
                     rowModes[row] == kOfflineMode ? kOfflineTile : customStyle ? kCustomTile : kTile);
       tft->setTextSize(1); tft->setTextWrap(false); tft->setTextColor(color);
+      const bool celsius = screen.kind == DisplayKind::Temperature && unit[0];
+      const int16_t baseUnitWidth = celsius ? 12 : strlen(unit) * 6;
+      const uint8_t unitScale = lineHeight >= 18 && 2 * baseUnitWidth + 24 <= valueWidth ? 2 : 1;
+      const int16_t unitWidth = baseUnitWidth * unitScale;
+      const int16_t unitHeight = unitWidth ? 8 * unitScale : 0;
+      const int16_t gap = unitWidth ? 5 : 0;
+      const int16_t numberWidth = valueWidth - unitWidth - gap;
+      const GFXfont* valueFont = nullptr;
+      for (const auto* font : {&FreeSans18pt7b, &FreeSans12pt7b}) {
+        tft->setFont(font);
+        bool fits = true;
+        for (uint8_t i = 0; i < reading.count; ++i) {
+          int16_t x, y;
+          uint16_t w, h;
+          tft->getTextBounds(text[i], 0, 0, &x, &y, &w, &h);
+          fits &= w <= numberWidth && h <= lineHeight - 2;
+        }
+        if (fits) { valueFont = font; break; }
+      }
       for (uint8_t i = 0; i < reading.count; ++i) {
         strlcpy(value, text[i], sizeof(value));
-        const bool celsius = screen.kind == DisplayKind::Temperature && unit[0];
-        const int16_t unitWidth = celsius ? 12 : strlen(unit) * 6;
-        const int16_t gap = unitWidth ? 5 : 0;
-        const int16_t numberWidth = valueWidth - unitWidth - gap;
         int16_t x, y;
         uint16_t w, h;
-        const GFXfont* fonts[] = {&FreeSans18pt7b, &FreeSans12pt7b, nullptr};
-        for (const auto* font : fonts) {
-          tft->setFont(font);
-          tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
-          if (w <= numberWidth && h <= lineHeight - 2) break;
-        }
+        tft->setFont(valueFont);
+        tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
         if (w > numberWidth && reading.available && !reading.error) {
           snprintf(value, sizeof(value), "%.3g", reading.numbers[i]);
           tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
@@ -2292,17 +2306,13 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
           tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
         }
         const int16_t textLeft = left + (valueWidth - w - gap - unitWidth) / 2;
-        const int16_t bandHeight = h < 8 ? 8 : h;
+        const int16_t bandHeight = h < unitHeight ? unitHeight : h;
         const int16_t baseline = top + i * lineHeight + (lineHeight - bandHeight) / 2 + bandHeight;
         tft->setTextColor(color);
         tft->setCursor(textLeft - x, baseline - h - y);
         tft->print(value);
-        tft->setFont();
-        tft->setTextColor(rowModes[row] == kOfflineMode ? kBorder : kCustomUnit);
-        if (celsius) tft->drawCircle(textLeft + w + gap + 3, baseline - 6, 2,
-                                    rowModes[row] == kOfflineMode ? kBorder : kCustomUnit);
-        tft->setCursor(textLeft + w + gap + (celsius ? 6 : 0), baseline - 8);
-        tft->print(celsius ? "C" : unit);
+        drawTileUnit(tft, unit, celsius, textLeft + w + gap, baseline - unitHeight, unitScale,
+                     rowModes[row] == kOfflineMode ? kBorder : kCustomUnit);
       }
       tft->setFont(); tft->setTextWrap(true);
       valueHashes[row] = contentKey;
@@ -2586,7 +2596,9 @@ void TftIli9341::drawRow() {
 
 void TftIli9341::queueRow() {
   uint32_t hash = 2166136261UL;
-  for (uint16_t i = 0; i < width * height / 8; i++)
+  const uint16_t bytes = gridLayout && tilesPerPage != 8 ?
+      width * pixelScale * ((pgm_read_byte(ArialMT_Win1250_Plain_16 + 1) + 7) / 8) : width * height / 8;
+  for (uint16_t i = 0; i < bytes; i++)
     hash = (hash ^ scratch[i]) * 16777619UL;
   if (gridLayout && tilesPerPage == 8) {
     hash = (hash ^ listValueLeft) * 16777619UL;
@@ -2638,14 +2650,15 @@ bool TftIli9341::flush() {
     const bool thermostat = customStyle ? customScreens[pendingRow].kind == DisplayKind::Thermostat :
                             gridLayout && firstFrame < count && screens[firstFrame].kind == DisplayKind::Thermostat;
     const bool portrait = tft->height() > tft->width() && tilesPerPage != 1;
-    const uint8_t titleEnd = tilesPerPage == 4 || (thermostat && single) ?
-                               5 + pgm_read_byte(ArialMT_Win1250_Plain_16 + 1) : 18;
+    const uint8_t titleEnd = 5 + pgm_read_byte(ArialMT_Win1250_Plain_16 + 1);
     if (gridLayout && scanLine >= 5 && scanLine < titleEnd) {
       if (!(namedTiles & (1U << pendingRow))) continue;
-      const uint16_t lineWidth = width - 12;
-      for (uint16_t x = 6; x < width - 6; ++x) {
-        const bool on = scratch[x + (scanLine / 8) * width] & (1U << (scanLine & 7));
-        pixels[x - 6] = on ? (offline ? kBorder : thermostat && single ? ILI9341_WHITE : kCustomLabel) :
+      const uint16_t titleWidth = width * pixelScale;
+      const uint16_t lineWidth = titleWidth - 24;
+      const uint8_t titleLine = scanLine - 5;
+      for (uint16_t x = 12; x < titleWidth - 12; ++x) {
+        const bool on = scratch[x + (titleLine / 8) * titleWidth] & (1U << (titleLine & 7));
+        pixels[x - 12] = on ? (offline ? kBorder : thermostat && single ? ILI9341_WHITE : kCustomLabel) :
                             thermostat && single ? uint16_t(0x1082) : background;
       }
       const uint8_t columns = tilesPerPage == 4 ? 2 : 1;
@@ -2653,7 +2666,7 @@ bool TftIli9341::flush() {
       const uint16_t x = (pendingRow % columns) * (tft->width() / columns) +
                          (tft->width() / columns - lineWidth) / 2;
       const uint16_t y = clockBarHeight + (pendingRow / columns) * (viewHeight() / rows) +
-                         (thermostat && single ? 12 : viewHeight() / rows - (tilesPerPage == 4 ? 27 : 21)) + scanLine - 5;
+                         (thermostat && single ? 12 : viewHeight() / rows - 27) + titleLine;
       tft->setAddrWindow(x, y, lineWidth, 1);
       tft->writePixels(pixels, lineWidth);
       continue;
