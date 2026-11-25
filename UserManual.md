@@ -344,11 +344,7 @@ blocked until restart, as before.
 Virtual relay saves also use the shared notice instead of an automatic restart.
 Direct Links saves, distance sensor settings, I2C sensor enable/disable changes
 and BME280 altitude correction changes request the same restart button.
-With `SUPLA_DIRECT_LINKS`, ESP32 supports 10 direct links. Links 1–6 use SUPLA
-channels 122–127 and links 7–10 use channels 118–121, respectively. ESP8266
-supports one direct link on channel 122. If another feature uses the assigned
-channel, the link reports a channel conflict.
-Direct Links also supports General purpose measurement.
+With `SUPLA_DIRECT_LINKS`, Direct Links also supports General purpose measurement.
 Select this measurement type to read the numeric `value` field (including negative
 values) from a JSON response with `connected: true`. The result is exposed as a
 SUPLA general purpose measurement channel. Missing, null or non-finite values

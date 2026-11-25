@@ -3,7 +3,6 @@
 
 #include "backup_restore.h"
 #include "../language/language.h"
-#include "../sensor/direct_links.h"
 #include "../sensor/distance_sensor_parameter.h"
 #if defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_DIRECT_LINKS)
 #define SUPLA_BACKUP_GPM_CONFIG
@@ -316,12 +315,12 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");
-      for (uint8_t slot = 0; result && slot < DirectLinks::BackupSlotCount; ++slot) {
+      for (uint8_t slot = 0; result && slot < 6; ++slot) {
         char path[16] = {};
         snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);
         result = sendExistingArchiveFile(nativeServer, path);
 #ifdef SUPLA_DIRECT_LINKS
-        if (result) result = sendGpmConfig(nativeServer, DirectLinks::channelForSlot(slot));
+        if (result) result = sendGpmConfig(nativeServer, 122 + slot);
 #endif
       }
 #ifdef SUPLA_ULTRASONIC
