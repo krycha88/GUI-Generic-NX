@@ -33,14 +33,9 @@
 
 namespace DirectLinks {
 
-#ifdef ARDUINO_ARCH_ESP8266
-constexpr uint8_t SlotCount = 1;
-#else
-constexpr uint8_t SlotCount = 6;
-#endif
 constexpr size_t UrlSize = 256;
-constexpr uint8_t FirstChannel = 122;
-static_assert(FirstChannel + SlotCount <= SUPLA_CHANNELMAXCOUNT, "Direct Links channel numbers exceed SUPLA limit");
+static_assert(channelForSlot(5) < SUPLA_CHANNELMAXCOUNT, "Direct Links channel numbers exceed SUPLA limit");
+static_assert(SlotCount <= 10, "Direct Links form keys use single-digit slot indices");
 
 struct Settings {
   char url[UrlSize] = {};
@@ -497,7 +492,7 @@ void Page::sendCustom(Supla::WebSender *sender) {
     Settings s;
     load(i, s);
     char key[16], label[80];
-    SUPLA_WEB_SNPRINTF(label, sizeof(label), S_DL_SOURCE_FMT, i + 1, FirstChannel + i);
+    SUPLA_WEB_SNPRINTF(label, sizeof(label), S_DL_SOURCE_FMT, i + 1, channelForSlot(i));
     auto form = sender->tag("form");
     form.attr("class", "box").attr("method", "POST").attr("action", "/direct-links").close();
     sender->tag("h3").body(label);
@@ -615,7 +610,8 @@ void setupDirectLinks() {
                    i + 1, s.enabled, s.url[0] ? 1 : 0, s.type, s.interval);
     if (!s.enabled || !s.url[0]) continue;
     Runtime &r = slots[i];
-    if (!isSuplaChannelRangeAvailable(FirstChannel + i, 1)) { r.status = S_DL_CHANNEL_CONFLICT; continue; }
+    const uint8_t channelNumber = channelForSlot(i);
+    if (!isSuplaChannelRangeAvailable(channelNumber, 1)) { r.status = S_DL_CHANNEL_CONFLICT; continue; }
     if (!manager) manager = new Manager;
     if (!manager) { r.status = S_DL_NO_RAM; continue; }
     r.type = static_cast<Type>(s.type);
@@ -630,7 +626,7 @@ void setupDirectLinks() {
       created = element;
       if (element) r.channel = element->getChannel();
     } else {
-      auto element = new Supla::ChannelElement(FirstChannel + i);
+      auto element = new Supla::ChannelElement(channelNumber);
       created = element;
       if (element) r.channel = element->getChannel();
       if (r.channel) {
@@ -659,7 +655,7 @@ void setupDirectLinks() {
       }
     }
     if (!r.channel) { r.status = S_DL_NO_RAM_CHANNEL; continue; }
-    if (!r.channel->setChannelNumber(FirstChannel + i)) {
+    if (!r.channel->setChannelNumber(channelNumber)) {
       delete created;
       r.channel = nullptr;
       r.meter = nullptr;
@@ -669,7 +665,7 @@ void setupDirectLinks() {
     r.channel->setStateOffline();
     r.lastAttempt = millis() - r.interval * 1000UL + 5000 + i * 2000;
     r.status = S_DL_WAITING;
-    SUPLA_LOG_INFO("DirectLinks[%u]: ready channel=%u", i + 1, FirstChannel + i);
+    SUPLA_LOG_INFO("DirectLinks[%u]: ready channel=%u", i + 1, channelNumber);
   }
 }
 #endif
