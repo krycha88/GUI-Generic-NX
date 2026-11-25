@@ -16,7 +16,8 @@
 #include <supla/control/pin_status_led.h>
 #endif
 
-#ifdef SUPLA_BUTTON
+#if defined(SUPLA_BUTTON) || defined(SUPLA_RF433)
+#define SUPLA_BUTTON_TARGETS
 #include <supla/control/button.h>
 #include <supla/control/action_trigger.h>
 #endif

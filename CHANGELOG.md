@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.25.1
+
+<!-- codex-changelog: e638193fb14f21b1719f169f423f9a266dd52f7e..5bdeaf94d54ddc0240f8deba8ed3fda6e6426aba -->
+<!-- Poprawkę z zakresu Git opisano w NX26.11.24.1. Ten wpis obejmuje lokalne zmiany obsługi przycisków i BUILD_VERSION. Bez kompilacji firmware. -->
+
+### Poprawki
+
+- Kanał Action Trigger przycisku pilota 433 MHz wskazuje powiązany kanał urządzenia także wtedy, gdy kilka przycisków ma tę samą grupę i funkcję.
+- Po zmianie grupy lub funkcji przycisku pilota konfigurator wyświetla komunikat o wymaganym restarcie.
+
 ## NX26.11.24.1
 
 <!-- codex-changelog: 62c532346885cae03390a9be18c9b5235b76944c..e638193fb14f21b1719f169f423f9a266dd52f7e -->

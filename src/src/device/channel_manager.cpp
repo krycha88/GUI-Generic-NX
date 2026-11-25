@@ -1041,13 +1041,16 @@ Supla::ActionHandler *ChannelManager::getLocalActionTarget(uint8_t channel) cons
 }
 #endif
 
-#ifdef SUPLA_BUTTON
+#ifdef SUPLA_BUTTON_TARGETS
 void ChannelManager::attachButtonToTargets(
     uint8_t group,
     uint8_t function,
     Supla::Control::Button *button,
     Supla::Control::ActionTrigger *actionTrigger) {
+  (void)group;
   (void)function;
+  (void)button;
+  (void)actionTrigger;
 #ifdef SUPLA_RELAY
   for (auto &relayEntry : relays) {
     auto &relayConfig = relayEntry.second;
@@ -1068,22 +1071,28 @@ void ChannelManager::attachButtonToTargets(
   }
 #endif
 #ifdef SUPLA_RGBW
+#ifdef SUPLA_BUTTON
   auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
+#else
+  Supla::Control::GroupButtonControlRgbw *rgbGroup = nullptr;
+#endif
   uint8_t rgbGroupIndex = 0;
   for (auto &ledEntry : leds) {
     auto &ledConfig = ledEntry.second;
-    if (ledConfig.index == group && ledConfig.ptr) {
-      for (uint8_t i = 0; i < ledConfig.pwmCount; ++i) {
-        rgbGroup->addToGroup(ledConfig.pwm[i]);
-        rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
-      }
-      actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
+    if (ledConfig.index != group || !ledConfig.ptr || !ledConfig.pwmCount) continue;
+    if (!rgbGroup) rgbGroup = new Supla::Control::GroupButtonControlRgbw;
+    for (uint8_t i = 0; i < ledConfig.pwmCount; ++i) {
+      rgbGroup->addToGroup(ledConfig.pwm[i]);
+      rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
     }
+    actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
   }
-  rgbGroup->attach(button);
+  if (rgbGroup) rgbGroup->attach(button);
 #endif
 }
+#endif
 
+#ifdef SUPLA_BUTTON
 void ChannelManager::initButtons() {
   for (auto &buttonEntry : buttons) {
     auto &buttonConfig = buttonEntry.second;
@@ -1101,56 +1110,7 @@ void ChannelManager::initButtons() {
 
     actionTrigger->attach(button);
 
-    // --------------------------
-    // POWIĄZANIE Z PRZEKAŹNIKAMI
-    // --------------------------
-#ifdef SUPLA_RELAY
-    for (auto &relayEntry : relays) {
-      auto &relayConfig = relayEntry.second;
-
-      if (relayConfig.index == buttonConfig.index) {
-        relayConfig.ptr->attach(button);
-        actionTrigger->setRelatedChannel(relayConfig.ptr);
-      }
-    }
-#endif  // SUPLA_RELAY
-
-#ifdef SUPLA_ROLLERSHUTTER
-    for (auto &rollerEntry : rollers) {
-      auto &rollerConfig = rollerEntry.second;
-      if (rollerConfig.index != buttonConfig.index || rollerConfig.ptr == nullptr)
-        continue;
-      if (buttonConfig.function != BUTTON_FUNCTION_ROLLER_UP && buttonConfig.function != BUTTON_FUNCTION_ROLLER_DOWN)
-        continue;
-      attachRollerButton(rollerConfig.ptr, button, buttonConfig.function == BUTTON_FUNCTION_ROLLER_UP);
-      actionTrigger->setRelatedChannel(rollerConfig.ptr);
-    }
-#endif
-
-    // --------------------------
-    // RGB / DIMMER / RGBW GROUP
-    // --------------------------
-#ifdef SUPLA_RGBW
-    auto *rgbGroup = new Supla::Control::GroupButtonControlRgbw;
-    uint8_t rgbGroupIndex = 0;
-
-    for (auto &ledEntry : leds) {
-      auto &ledConfig = ledEntry.second;
-
-      bool sameGroup = (ledConfig.index == buttonConfig.index);
-      bool initialized = (ledConfig.ptr != nullptr);
-
-      if (sameGroup && initialized) {
-        for (uint8_t i = 0; i < ledConfig.pwmCount; ++i) {
-          rgbGroup->addToGroup(ledConfig.pwm[i]);
-          rgbGroup->setButtonControlType(rgbGroupIndex++, ledConfig.ctrlType);
-        }
-        actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
-      }
-    }
-        rgbGroup->attach(button);
-
-#endif  // SUPLA_RGBW
+    attachButtonToTargets(buttonConfig.index, buttonConfig.function, button, actionTrigger);
 #ifdef SUPLA_IO_EXPANDER
     Supla::IoExpander::attachButtonToTargets(
         buttonConfig.index, buttonConfig.function, button, actionTrigger);

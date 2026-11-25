@@ -59,6 +59,8 @@ class ChannelManager {
 
 #ifdef SUPLA_BUTTON
   Supla::Control::Button *getButtonByChannelNumber(uint8_t channelNumber) const;
+#endif
+#ifdef SUPLA_BUTTON_TARGETS
   void attachButtonToTargets(uint8_t group,
                              uint8_t function,
                              Supla::Control::Button *button,

@@ -48,6 +48,7 @@ class RadioButton : public Supla::Control::Button {
   void onTimer() override {}
   const uint8_t group;
   const uint8_t operation;
+  uint8_t relatedChannelNumber = 0;
 };
 
 struct Pins {
@@ -172,42 +173,6 @@ RadioButton *binding(const ButtonRecord &button) {
       return target;
   return nullptr;
 }
-
-#ifndef SUPLA_BUTTON
-void attachLocalTargets(ChannelManager &manager, RadioButton *button) {
-  (void)manager;
-  (void)button;
-#ifdef SUPLA_RELAY
-  for (const auto &entry : manager.relays) {
-    const auto &relay = entry.second;
-    if (relay.index == button->group && relay.ptr) relay.ptr->attach(button);
-  }
-#endif
-#ifdef SUPLA_ROLLERSHUTTER
-  if (button->operation == BUTTON_FUNCTION_ROLLER_UP || button->operation == BUTTON_FUNCTION_ROLLER_DOWN) {
-    for (const auto &entry : manager.rollers) {
-      const auto &roller = entry.second;
-      if (roller.index == button->group && roller.ptr)
-        attachRollerButton(roller.ptr, button, button->operation == BUTTON_FUNCTION_ROLLER_UP);
-    }
-  }
-#endif
-#ifdef SUPLA_RGBW
-  Supla::Control::GroupButtonControlRgbw *lighting = nullptr;
-  uint8_t index = 0;
-  for (const auto &entry : manager.leds) {
-    const auto &led = entry.second;
-    if (led.index != button->group || !led.ptr) continue;
-    if (!lighting) lighting = new Supla::Control::GroupButtonControlRgbw;
-    for (uint8_t i = 0; i < led.pwmCount; ++i) {
-      lighting->addToGroup(led.pwm[i]);
-      lighting->setButtonControlType(index++, led.ctrlType);
-    }
-  }
-  if (lighting) lighting->attach(button);
-#endif
-}
-#endif
 
 void receive(Code code, uint32_t now, uint16_t gap) {
   auto *button = acceptedButton(presses, learning, buttons, buttonCount, code, now, gap);
@@ -419,7 +384,7 @@ class RfPage : public Supla::CustomHtmlElement {
         }
       }
       changed |= candidate || reassign || strcmp(button.name, old.name) != 0;
-      needsRestart |= candidate || (reassign && button.group && !binding(button));
+      needsRestart |= candidate || reassign;
       added |= candidate;
       ++count;
     }
@@ -537,20 +502,22 @@ void begin(ChannelManager &manager, Supla::EspWebServerAuth &server) {
   for (uint8_t i = 0; i < buttonCount; ++i) {
     const auto &button = buttons[i];
     auto *trigger = triggers[i];
-    if (!trigger || !button.group || !validOperation(button.operation) || binding(button)) continue;
+    if (!trigger || !button.group || !validOperation(button.operation)) continue;
+    if (auto *existing = binding(button)) {
+      if (existing->relatedChannelNumber)
+        static_cast<Supla::AtChannel *>(trigger->getChannel())->setRelatedChannel(
+            existing->relatedChannelNumber - 1);
+      continue;
+    }
     auto *target = new (std::nothrow) RadioButton(button.group, button.operation);
     if (!target) break;
     bindings[count++] = target;
-#ifdef SUPLA_BUTTON
     manager.attachButtonToTargets(button.group, button.operation, target, trigger);
-#else
-    attachLocalTargets(manager, target);
-#endif
 #ifdef SUPLA_IO_EXPANDER
     Supla::IoExpander::attachButtonToTargets(button.group, button.operation, target, trigger);
 #endif
-    // The protocol stores the related channel plus one. Zero keeps the AT standalone.
-    static_cast<Supla::AtChannel *>(trigger->getChannel())->setRelatedChannel(kNoChannel);
+    target->relatedChannelNumber = trigger->getChannel()->getValuePtr()[
+        offsetof(TActionTriggerProperties, relatedChannelNumber)];
   }
   web->getServerPtr()->on("/rf-learning", HTTP_GET, []() {
     if (!web->checkAuth()) return;
