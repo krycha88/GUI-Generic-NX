@@ -30,6 +30,8 @@ bez jawnego żądania z nazwą środowiska.
 
 ## Changelog
 
+Każdy punkt opisz jednym krótkim zdaniem o tym, co zmienia się dla użytkownika. Powiązane poprawki połącz w jeden punkt.
+
 Użyj [skilla changelog](../changelog/SKILL.md) i jego procedury, przekazując
 ustalony powyżej zakres jako zakres tego workflow zamiast domyślnej granicy
 zmiany wersji. To pozwala opisać poprawki już zapisane przed podbiciem wersji.
