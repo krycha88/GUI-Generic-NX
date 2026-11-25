@@ -62,8 +62,9 @@ void CSE7761Meter::acceptSample(double voltage, double current, double power,
   updateChannelValues();
 }
 
-CSE_7761::CSE_7761(Stream &serial, CSE7761Meter *inputA, CSE7761Meter *inputB)
-    : serial(serial), meters{inputA, inputB} {
+CSE_7761::CSE_7761(Stream &serial, CSE7761Meter *inputA, CSE7761Meter *inputB,
+                   bool powCt)
+    : serial(serial), meters{inputA, inputB}, powCt(powCt) {
 }
 
 bool CSE_7761::setInputScaling(uint8_t input, double current, double power) {
@@ -145,6 +146,10 @@ void CSE_7761::communicationFailure() {
   nextAction = millis() + 5000;
 }
 
+uint16_t CSE_7761::configurationValue(uint8_t index) const {
+  return powCt && index == 0 ? 0xFE00 : configurationValues[index];
+}
+
 void CSE_7761::acceptRead(uint32_t value) {
   if (step == 1) {
     if (value != 0x0A04) {
@@ -159,7 +164,7 @@ void CSE_7761::acceptRead(uint32_t value) {
   } else if (step == 10) {
     const uint16_t calculated = coefficients.checksum();
     (void)calculated;
-    const bool factory = coefficients.useFactoryOrDefaults(value);
+    const bool factory = coefficients.useFactoryOrDefaults(value, !powCt);
     SUPLA_LOG_DEBUG("CSE7761: calibration checksum stored=%04x calculated=%04x valid=%u",
                     static_cast<unsigned>(value), static_cast<unsigned>(calculated),
                     static_cast<unsigned>(factory));
@@ -173,13 +178,13 @@ void CSE_7761::acceptRead(uint32_t value) {
     return;
   } else if (step >= 13 && step <= 16) {
     const uint16_t mask = configurationMasks[step - 13];
-    if ((value & mask) != (configurationValues[step - 13] & mask)) {
+    if ((value & mask) != (configurationValue(step - 13) & mask)) {
       communicationFailure();
       return;
     }
     verifyWrite = false;
   } else if (step >= 19 && step <= 23) {
-    if (step <= 21 && value >= 0x800000) {
+    if ((step <= 20 || (step == 21 && !powCt)) && value >= 0x800000) {
       communicationFailure();
       return;
     }
@@ -187,7 +192,7 @@ void CSE_7761::acceptRead(uint32_t value) {
   }
   retries = 0;
   ++step;
-  if (step == 24) {
+  if (step == (powCt ? 23 : 24)) {
     publishSample();
     step = 18;
     nextAction = millis() + 1000;
@@ -199,6 +204,18 @@ void CSE_7761::publishSample() {
   const uint32_t elapsed = lastSample ? now - lastSample : 0;
   lastSample = now;
   const double voltage = coefficients.voltage(sample[0]) * voltageScale;
+  if (powCt) {
+    constexpr uint32_t noLoadThreshold = 1600;
+    constexpr double currentAndPowerScale = 5;
+    const double current = sample[1] < noLoadThreshold ? 0 :
+        coefficients.current(0, sample[1]) * currentAndPowerScale;
+    double power = current == 0 ? 0 : fabs(coefficients.power(0, sample[3])) * currentAndPowerScale;
+    if (sample[2] & 0x800000) power = -power;
+    if (meters[0])
+      meters[0]->acceptSample(voltage, current * currentScale[0], power * powerScale[0],
+                              elapsed <= 2000 ? elapsed : 0);
+    return;
+  }
   for (uint8_t i = 0; i < 2; ++i) {
     if (!meters[i]) continue;
     const double power = coefficients.power(i, sample[3 + i]);
@@ -256,7 +273,7 @@ void CSE_7761::iterateAlways() {
     if (verifyWrite) {
       requestRead(configurationRegisters[step - 13] & 0x7F, 2);
     } else if (writeRegister(configurationRegisters[step - 13],
-                             configurationValues[step - 13], 2)) {
+                             configurationValue(step - 13), 2)) {
       verifyWrite = true;
     }
   } else if (step == 17) {
@@ -267,7 +284,7 @@ void CSE_7761::iterateAlways() {
   } else {
     if (step == 18) step = 19;
     static const uint8_t registers[] = {0x26, 0x24, 0x25, 0x2C, 0x2D};
-    requestRead(registers[step - 19], step >= 22 ? 4 : 3);
+    requestRead(powCt && step == 21 ? 0x27 : registers[step - 19], step >= 22 ? 4 : 3);
   }
 }
 

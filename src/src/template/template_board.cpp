@@ -468,6 +468,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
       return getFunctionByType(CHANNEL_CSE7761_TX);
     case NewCSE7761Rx:
       return getFunctionByType(CHANNEL_CSE7761_RX);
+    case NewCSE7761RxPowCt:
+      return getFunctionByType(CHANNEL_CSE7761_RX_POWCT);
     case SuplaCse7761RxDualR3:
       return getFunctionByType(CHANNEL_CSE7761_RX_DUAL_R3);
 #endif
@@ -597,6 +599,8 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewCSE7761Tx;
     case CHANNEL_CSE7761_RX:
       return NewCSE7761Rx;
+    case CHANNEL_CSE7761_RX_POWCT:
+      return NewCSE7761RxPowCt;
     case CHANNEL_CSE7761_RX_DUAL_R3:
       return SuplaCse7761RxDualR3;
 #endif

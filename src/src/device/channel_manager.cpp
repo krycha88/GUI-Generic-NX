@@ -832,7 +832,8 @@ void ChannelManager::initCse7761() {
     const auto &c = config.channels[i];
     if (c.gpio < 0) continue;
     const auto type = c.type;
-    if (type == CHANNEL_CSE7761_RX || type == CHANNEL_CSE7761_RX_DUAL_R3) {
+    if (type == CHANNEL_CSE7761_RX || type == CHANNEL_CSE7761_RX_DUAL_R3 ||
+        type == CHANNEL_CSE7761_RX_POWCT) {
       if (rx) conflict = true;
       rx = &c;
     } else if (type == CHANNEL_CSE7761_TX) {
@@ -846,7 +847,7 @@ void ChannelManager::initCse7761() {
     return;
   }
   const uint8_t first = rx->suplaChannelNumber;
-  if (!isSuplaChannelRangeAvailable(first, 2, rx)) {
+  if (!isSuplaChannelRangeAvailable(first, getReservedChannelSpan(rx->type), rx)) {
     SUPLA_LOG_ERROR("CSE7761: unavailable SUPLA channel range");
     return;
   }
@@ -858,11 +859,12 @@ void ChannelManager::initCse7761() {
                                                  tx->gpio, 38400, SERIAL_8E1);
 #endif
   if (!uart) return;
+  const bool powCt = rx->type == CHANNEL_CSE7761_RX_POWCT;
   auto *inputA = new Supla::Sensor::CSE7761Meter;
-  auto *inputB = new Supla::Sensor::CSE7761Meter;
+  auto *inputB = powCt ? nullptr : new Supla::Sensor::CSE7761Meter;
   inputA->getChannel()->setChannelNumber(first);
-  inputB->getChannel()->setChannelNumber(first + 1);
-  auto *monitor = new Supla::Sensor::CSE_7761(*uart, inputA, inputB);
+  if (inputB) inputB->getChannel()->setChannelNumber(first + 1);
+  auto *monitor = new Supla::Sensor::CSE_7761(*uart, inputA, inputB, powCt);
   monitor->setConsumptionOnly(rx->type == CHANNEL_CSE7761_RX_DUAL_R3);
 }
 #endif

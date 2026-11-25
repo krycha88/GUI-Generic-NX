@@ -111,6 +111,7 @@ static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
 static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
 static const char gpioFunctionsCse7761Rx[] PROGMEM = S_FN_CSE7761_RX;
 static const char gpioFunctionsCse7761RxDualR3[] PROGMEM = "CSE7761 RX - Sonoff Dual R3";
+static const char gpioFunctionsCse7761RxPowCt[] PROGMEM = "CSE7761 RX - Sonoff POWCT";
 #endif
 #ifdef SUPLA_BL0939
 static const char gpioFunctionsBl0939Tx[] PROGMEM = "BL0939 TX";
@@ -294,6 +295,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
     {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
     {gpioFunctionsCse7761RxDualR3, CHANNEL_CSE7761_RX_DUAL_R3, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
+    {gpioFunctionsCse7761RxPowCt, CHANNEL_CSE7761_RX_POWCT, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
 #endif
 #ifdef SUPLA_BL0939
     {gpioFunctionsBl0939Tx, CHANNEL_BL0939_TX, BASE_NONE, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},

@@ -17,15 +17,17 @@ struct Coefficients {
     return static_cast<uint16_t>(~sum);
   }
 
-  bool valid(uint16_t storedChecksum) const {
+  bool valid(uint16_t storedChecksum, bool requireInputB = true) const {
     if (!storedChecksum || checksum() != storedChecksum) return false;
-    for (uint8_t i = 0; i < 5; ++i)
+    for (uint8_t i = 0; i < 5; ++i) {
+      if (!requireInputB && (i == 1 || i == 4)) continue;
       if (!values[i] || values[i] == 0xFFFF) return false;
+    }
     return true;
   }
 
-  bool useFactoryOrDefaults(uint16_t storedChecksum) {
-    if (valid(storedChecksum)) return true;
+  bool useFactoryOrDefaults(uint16_t storedChecksum, bool requireInputB = true) {
+    if (valid(storedChecksum, requireInputB)) return true;
     values[0] = values[1] = 52241;
     values[2] = 42563;
     values[3] = values[4] = 44513;

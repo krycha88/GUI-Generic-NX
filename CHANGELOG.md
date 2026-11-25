@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.25.4
+
+<!-- codex-changelog: a833f52edd31930b6515d715a92d2cfc9d9c7066..664de1b39dcd51e9f9dcb87cc8913bbf72cd942a -->
+<!-- Poprawki TFT z zakresu Git opisano w NX26.11.25.3. Ten wpis obejmuje lokalną obsługę POWCT, szablon i zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano obsługę Sonoff POW Ring (POWCT) na ESP32 z jednym kanałem pomiarowym SUPLA, pomiarem energii pobranej i oddanej oraz szablonem GPIO licznika i wyświetlacza (`SUPLA_CSE7761`, `SUPLA_TM1621` dla LCD).
+
 ## NX26.11.25.3
 
 <!-- codex-changelog: 7bb418a20944163cc58174b361c97790c4e662b6..a833f52edd31930b6515d715a92d2cfc9d9c7066 -->

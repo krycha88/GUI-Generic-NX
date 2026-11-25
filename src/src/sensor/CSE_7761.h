@@ -33,7 +33,7 @@ class CSE7761Meter : public OnePhaseElectricityMeter {
 class CSE_7761 : public Supla::Element {
  public:
   explicit CSE_7761(Stream &serial, CSE7761Meter *inputA,
-                    CSE7761Meter *inputB);
+                    CSE7761Meter *inputB, bool powCt = false);
   void onInit() override;
   void iterateAlways() override;
   bool setInputScaling(uint8_t input, double currentScale, double powerScale);
@@ -45,11 +45,13 @@ class CSE_7761 : public Supla::Element {
   bool writeRegister(uint8_t reg, uint16_t value, uint8_t size);
   void requestRead(uint8_t reg, uint8_t size);
   void communicationFailure();
+  uint16_t configurationValue(uint8_t index) const;
   void acceptRead(uint32_t value);
   void publishSample();
 
   Stream &serial;
   CSE7761Meter *meters[2];
+  const bool powCt;
   Cse7761Calibration::Coefficients coefficients;
   double voltageScale = 1;
   double currentScale[2] = {1, 1};

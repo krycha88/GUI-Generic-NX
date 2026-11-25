@@ -649,6 +649,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
                  oldType == CHANNEL_CSE7761_RX_DUAL_R3 ||
                  newFunc.type == CHANNEL_CSE7761_RX ||
                  newFunc.type == CHANNEL_CSE7761_RX_DUAL_R3) &&
+                newFunc.type != CHANNEL_CSE7761_RX_POWCT &&
                 getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
 #endif
 #ifdef SUPLA_ADE7953

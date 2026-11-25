@@ -1831,6 +1831,14 @@ No additional persistent keys or configuration bytes are required: the mode
 uses the existing GPIO channel type. Previously accumulated energy counters
 are not changed.
 
+On ESP32, use **Sonoff POW Ring (POWCT)** with `SUPLA_CSE7761` and
+`SUPLA_TM1621` for the built-in LCD. The template assigns the button, LEDs,
+relay, LCD and meter pins. In an existing configuration, set GPIO25 to
+`CSE7761 RX - Sonoff POWCT` and leave GPIO26 as `CSE7761 TX`, then save
+and restart. POWCT uses one SUPLA meter channel and the sign of the power
+factor to distinguish imported from exported power. Tasmota GPIO code 7329
+selects the same POWCT mode on import and export.
+
 The GPIO integration supports one IC at 38400 baud, 8E1. ESP8266/ESP8285 uses
 the core's EspSoftwareSerial on the configured free GPIOs, for example RX12
 and TX14. RX cannot use GPIO16; the library validates the selected pins and

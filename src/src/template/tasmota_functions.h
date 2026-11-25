@@ -184,6 +184,7 @@ enum FunctionNew
   NewCSE7766Rx = 3104,
   NewCSE7761Tx = 7296,
   NewCSE7761Rx = 7328,
+  NewCSE7761RxPowCt = 7329,
   NewBL0939Tx = 3200,
   NewBL0939Rx = 8128,
 #ifdef ARDUINO_ARCH_ESP8266
