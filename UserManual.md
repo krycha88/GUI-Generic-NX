@@ -1839,6 +1839,12 @@ and restart. POWCT uses one SUPLA meter channel and the sign of the power
 factor to distinguish imported from exported power. Tasmota GPIO code 7329
 selects the same POWCT mode on import and export.
 
+In **Calibrate Energy**, select the CSE7761 channel and enter the reference
+power (W), current (A), or both while the measured load is stable. Calibrate
+inputs A and B independently. POWCT only exposes input A. Leave a field blank
+to keep its current calibration. Corrections take effect on the next reading,
+apply to future energy totals and persist across restarts.
+
 The GPIO integration supports one IC at 38400 baud, 8E1. ESP8266/ESP8285 uses
 the core's EspSoftwareSerial on the configured free GPIOs, for example RX12
 and TX14. RX cannot use GPIO16; the library validates the selected pins and

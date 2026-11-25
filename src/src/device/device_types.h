@@ -38,7 +38,7 @@
 #define SUPLA_IO_PARAMETERS
 #endif
 
-#if defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766)
+#if defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766) || defined(SUPLA_CSE7761)
 #define SUPLA_METER_CALIBRATION
 #endif
 

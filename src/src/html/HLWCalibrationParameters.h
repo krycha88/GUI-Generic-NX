@@ -8,6 +8,7 @@
 namespace Supla {
 namespace Sensor {
 class CSE_7766;
+class CSE_7761;
 class HLW_8012;
 }
 namespace Html {
@@ -21,6 +22,10 @@ class HLWCalibrationParameters : public CustomHtmlElement {
 #endif
 #ifdef SUPLA_CSE7766
   Sensor::CSE_7766 *cse = nullptr;
+#endif
+#ifdef SUPLA_CSE7761
+  Sensor::CSE_7761 *cse7761 = nullptr;
+  bool handlePost(Supla::EspWebServer *server) override;
 #endif
 
   void send(Supla::WebSender *sender) override;

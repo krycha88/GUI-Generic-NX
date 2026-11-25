@@ -3,13 +3,20 @@
 
 #ifdef SUPLA_CSE7761
 #include "CSE_7761.h"
+#include "../html/HLWCalibrationParameters.h"
+#include <float.h>
 #include <math.h>
+#include <string.h>
 #include <supla/log_wrapper.h>
+#include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 
 namespace Supla {
 namespace Sensor {
 namespace {
+constexpr char calibrationKey[] = "cseCal1";
+constexpr char legacyPowCtCalibrationKey[] = "pctCal1";
+constexpr uint8_t powCtCalibrationFlag = 0x80;
 const uint8_t configurationRegisters[] = {0x80, 0x81, 0x93, 0x9D};
 const uint16_t configurationValues[] = {0xFF04, 0x1183, 0x0FC1, 0x3290};
 const uint16_t configurationMasks[] = {0x07FF, 0x1DFF, 0x1FFF, 0xFFFF};
@@ -65,6 +72,7 @@ void CSE7761Meter::acceptSample(double voltage, double current, double power,
 CSE_7761::CSE_7761(Stream &serial, CSE7761Meter *inputA, CSE7761Meter *inputB,
                    bool powCt)
     : serial(serial), meters{inputA, inputB}, powCt(powCt) {
+  Html::HLWCalibrationParameters::instance().cse7761 = this;
 }
 
 bool CSE_7761::setInputScaling(uint8_t input, double current, double power) {
@@ -83,7 +91,83 @@ bool CSE_7761::setVoltageScaling(double scale) {
   return true;
 }
 
+int CSE_7761::calibrationChannel(uint8_t input) const {
+  return input < (powCt ? 1 : 2) && meters[input] ?
+      meters[input]->getChannel()->getChannelNumber() : -1;
+}
+
+bool CSE_7761::calibrateInput(uint8_t input, double referenceCurrent, double referencePower) {
+  if (calibrationChannel(input) < 0 || !lastSample || millis() - lastSample > 2000 ||
+      !isfinite(referenceCurrent) || !isfinite(referencePower) ||
+      referenceCurrent < 0 || referencePower < 0 ||
+      (referenceCurrent == 0 && referencePower == 0) ||
+      (referenceCurrent > 0 && lastCurrent[input] <= 0) ||
+      (referencePower > 0 && lastPower[input] == 0)) return false;
+
+  const double current = referenceCurrent > 0 ? referenceCurrent / lastCurrent[input] : currentScale[input];
+  const double power = referencePower > 0 ? referencePower / fabs(lastPower[input]) : fabs(powerScale[input]);
+  if (!(current >= FLT_MIN && current <= FLT_MAX && power >= FLT_MIN && power <= FLT_MAX))
+    return false;
+  const float currentFactor = current;
+  const float powerFactor = powerScale[input] < 0 ? -power : power;
+  if (currentFactor == currentScale[input] && powerFactor == powerScale[input]) return true;
+
+  uint8_t data[1 + 4 * sizeof(float)] = {uint8_t(powCt ? powCtCalibrationFlag : 0)};
+  size_t size = 1;
+  for (uint8_t i = 0; i < 2; ++i) {
+    const float scales[] = {i == input ? currentFactor : float(currentScale[i]),
+                            i == input ? powerFactor : float(powerScale[i])};
+    if (calibrationChannel(i) < 0 || (scales[0] == 1 && scales[1] == 1)) continue;
+    data[0] |= 1U << i;
+    memcpy(data + size, scales, sizeof(scales));
+    size += sizeof(scales);
+  }
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return false;
+  if (size > 1) {
+    if (!cfg->setBlob(calibrationKey, reinterpret_cast<const char *>(data), size)) return false;
+  } else if (cfg->getBlobSize(calibrationKey) >= 0 && !cfg->eraseKey(calibrationKey)) {
+    return false;
+  }
+  if (cfg->getBlobSize(legacyPowCtCalibrationKey) >= 0) cfg->eraseKey(legacyPowCtCalibrationKey);
+  setInputScaling(input, currentFactor, powerFactor);
+  cfg->saveWithDelay(1000);
+  return true;
+}
+
+void CSE_7761::loadCalibration() {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return;
+
+  uint8_t data[1 + 4 * sizeof(float)] = {};
+  const int size = cfg->getBlobSize(calibrationKey);
+  if (size < 0 && powCt) {
+    float scales[2];
+    if (cfg->getBlobSize(legacyPowCtCalibrationKey) == static_cast<int>(sizeof(scales)) &&
+        cfg->getBlob(legacyPowCtCalibrationKey, reinterpret_cast<char *>(scales), sizeof(scales)) &&
+        scales[1] > 0)
+      setInputScaling(0, scales[0], scales[1]);
+    return;
+  }
+  if (size < 1 || size > static_cast<int>(sizeof(data)) ||
+      !cfg->getBlob(calibrationKey, reinterpret_cast<char *>(data), size) ||
+      bool(data[0] & powCtCalibrationFlag) != powCt) return;
+
+  const uint8_t inputs = data[0] & ~powCtCalibrationFlag;
+  const size_t count = bool(inputs & 1) + bool(inputs & 2);
+  if (inputs > (powCt ? 1 : 3) || static_cast<size_t>(size) != 1 + count * 2 * sizeof(float)) return;
+  size_t offset = 1;
+  for (uint8_t i = 0; i < 2; ++i) {
+    if (!(inputs & (1U << i))) continue;
+    float scales[2];
+    memcpy(scales, data + offset, sizeof(scales));
+    if (calibrationChannel(i) >= 0) setInputScaling(i, scales[0], scales[1]);
+    offset += sizeof(scales);
+  }
+}
+
 void CSE_7761::onInit() {
+  loadCalibration();
   step = 0;
   pending = false;
   verifyWrite = false;
@@ -211,6 +295,8 @@ void CSE_7761::publishSample() {
         coefficients.current(0, sample[1]) * currentAndPowerScale;
     double power = current == 0 ? 0 : fabs(coefficients.power(0, sample[3])) * currentAndPowerScale;
     if (sample[2] & 0x800000) power = -power;
+    lastCurrent[0] = current;
+    lastPower[0] = power;
     if (meters[0])
       meters[0]->acceptSample(voltage, current * currentScale[0], power * powerScale[0],
                               elapsed <= 2000 ? elapsed : 0);
@@ -218,9 +304,11 @@ void CSE_7761::publishSample() {
   }
   for (uint8_t i = 0; i < 2; ++i) {
     if (!meters[i]) continue;
+    const double current = coefficients.current(i, sample[1 + i]);
     const double power = coefficients.power(i, sample[3 + i]);
-    meters[i]->acceptSample(voltage,
-        coefficients.current(i, sample[1 + i]) * currentScale[i],
+    lastCurrent[i] = current;
+    lastPower[i] = power;
+    meters[i]->acceptSample(voltage, current * currentScale[i],
         (consumptionOnly ? fabs(power) : power) * powerScale[i],
         elapsed <= 2000 ? elapsed : 0);
   }

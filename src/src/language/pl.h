@@ -528,6 +528,7 @@
 #define S_POWER                         "Moc"
 #define S_REF_POWER                     "Moc odniesienia (W)"
 #define S_REF_VOLTAGE                   "Napięcie odniesienia (V)"
+#define S_REF_CURRENT                   "Prąd odniesienia (A)"
 #define S_CALIBRATE                     "Kalibruj"
 #define S_HLW_REF_POWER_SET             "Ustawiono moc odniesienia"
 #define S_HLW_REF_VOLTAGE_SET           "Ustawiono napięcie odniesienia"

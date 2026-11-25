@@ -1463,6 +1463,9 @@
 #ifndef S_REF_VOLTAGE
 #define S_REF_VOLTAGE "Reference voltage (V)"
 #endif
+#ifndef S_REF_CURRENT
+#define S_REF_CURRENT "Reference current (A)"
+#endif
 #ifndef S_CALIBRATE
 #define S_CALIBRATE "Calibrate"
 #endif

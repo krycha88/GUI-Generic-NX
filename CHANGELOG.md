@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.25.5
+
+<!-- codex-changelog: 664de1b39dcd51e9f9dcb87cc8913bbf72cd942a..99fb605b93290b87d5bf23f8fe460338d4d7349a -->
+<!-- Obsługę POWCT z zakresu Git opisano w NX26.11.25.4. Ten wpis obejmuje lokalną kalibrację CSE7761 i zmianę BUILD_VERSION. Przeniesienie punktu rosy i indeksu cieplnego do sekcji Inne dotyczy tylko buildera. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- W menu Kalibracja energii dodano niezależną korektę prądu i mocy dla każdego wejścia pomiarowego CSE7761, także w Sonoff POWCT i Dual R3.
+
 ## NX26.11.25.4
 
 <!-- codex-changelog: a833f52edd31930b6515d715a92d2cfc9d9c7066..664de1b39dcd51e9f9dcb87cc8913bbf72cd942a -->
