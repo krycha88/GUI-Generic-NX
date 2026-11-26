@@ -1,5 +1,16 @@
 # Lista zmian
 
+## NX26.11.26.4
+
+<!-- codex-changelog: 3d68fbff0aead84753c7e9577f0843d05a096b47..91c621a8adca7b0e9f743b367e54b6359e9ab07a -->
+<!-- Różnice z zakresu Git opisano w NX26.11.26.3. Wpis obejmuje lokalne zmiany Zigbee i BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Nauka przycisków Zigbee uwzględnia liczbę zgłoszonych endpointów, pokazuje odebraną sygnaturę i pozwala dodać do SUPLA tylko potwierdzone gesty.
+- Gotowy profil można zastosować jednym przyciskiem, a sekcja przenoszenia profili znajduje się na dole strony Zigbee.
+- Uproszczono widok konfiguracji Zigbee i zachowano pozycję przewinięcia podczas odświeżania.
+
 ## NX26.11.26.3
 
 <!-- codex-changelog: 42ff3e40a65f556fc239dc3d43f029ea8a304852..3d68fbff0aead84753c7e9577f0843d05a096b47 -->

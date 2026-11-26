@@ -23,6 +23,7 @@ struct Slot {
   ZigbeeInterview::NetworkDevice network;
   ZigbeeInterview::State state;
   uint8_t endpointCount;
+  uint8_t activeEndpointCount;
   char manufacturer[33];
   char model[33];
   bool queued;
@@ -144,6 +145,10 @@ void activeReply(esp_zb_zdp_status_t status, uint8_t count,
   if (active >= 0 && work.waiting && work.phase == Phase::Active &&
       work.token == token) {
     if (status == ESP_ZB_ZDP_STATUS_SUCCESS && endpoints && count) {
+      slots[active].activeEndpointCount = 0;
+      for (uint8_t i = 0; i < count; ++i) {
+        if (endpoints[i] > 0 && endpoints[i] <= 240) ++slots[active].activeEndpointCount;
+      }
       work.info.endpointCount = count > ZigbeeInterview::kMaxEndpoints
                                     ? ZigbeeInterview::kMaxEndpoints : count;
       work.info.truncated = count > ZigbeeInterview::kMaxEndpoints;
@@ -428,6 +433,7 @@ bool get(const uint8_t ieee[8], Info *info) {
       info->hasDetails = true;
     }
     info->state = slots[index].state;
+    info->activeEndpointCount = slots[index].activeEndpointCount;
     info->capabilityCount = slots[index].capabilityCount;
     info->signature = slots[index].signature;
     memcpy(info->capabilities, slots[index].capabilities,

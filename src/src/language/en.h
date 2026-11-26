@@ -2419,7 +2419,7 @@
 #define S_ZB_CLICK "Click"
 #endif
 #ifndef S_ZB_CONFIGURE
-#define S_ZB_CONFIGURE "Configure"
+#define S_ZB_CONFIGURE "Configure manually"
 #endif
 #ifndef S_ZB_CONFIG_BUTTONS
 #define S_ZB_CONFIG_BUTTONS "Configure buttons"
@@ -2543,6 +2543,9 @@
 #endif
 #ifndef S_ZB_PRESET_CONFLICT
 #define S_ZB_PRESET_CONFLICT "Received events differ from this preset. Use Learn actions or choose a saved profile."
+#endif
+#ifndef S_ZB_APPLY_PRESET
+#define S_ZB_APPLY_PRESET "Apply ready-made profile"
 #endif
 #ifndef S_ZB_PROFILE_APPLIED
 #define S_ZB_PROFILE_APPLIED "Button profile applied"

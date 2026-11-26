@@ -29,7 +29,6 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
  private:
 #ifdef SUPLA_ZIGBEE_GENERIC
   void startGenericLearning();
-  char tuyaPresetMapping[3 * ZigbeeBridge::kMaxTuyaPresetButtons + 1] = {};
   uint8_t tuyaPresetIeee[8] = {};
   bool tuyaPresetApply = false;
   bool portableExportRequested = false;
