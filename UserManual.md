@@ -1347,9 +1347,11 @@ For outputs, LOW means active low and HIGH means active high. Outputs
 also require `startup` (`off`, `on`, `restore`) or `flags`; no board-specific
 polarity or startup state is guessed. `group` defaults to 0 and links buttons
 to outputs as in the existing UI. Roller and PWM outputs require a nonzero
-group and a complete pair/component set. Functions are `relay`, `button`,
-`binary`, `roller_up`, `roller_down`, `rgb_r`, `rgb_g`, `rgb_b`, `cct_warm`,
-`cct_cold`, and `hvac`, subject to existing firmware capabilities.
+group. Roller shutters require an UP/DOWN pair. PCA9685 PWM groups use the
+output combinations described in the I/O Expanders section. Functions are
+`relay`, `button`, `binary`, `roller_up`, `roller_down`, `rgb_r`, `rgb_g`,
+`rgb_b`, `cct_warm`, `cct_cold`, and `hvac`, subject to existing firmware
+capabilities.
 For relay pins with a nonzero group, the channel number is assigned as
 `group - 1`; a conflicting explicit `channel` is rejected. This keeps relay
 channel order aligned with device groups regardless of expander pin order.
@@ -1617,13 +1619,13 @@ DOWN functions are also available. Assign one UP and one DOWN output to the
 same non-zero group to create a roller shutter. The outputs may be located on
 different expanders. Saving the page restarts the device.
 
-With `SUPLA_PCA9685`, PWM outputs are configured as Red, Green, Blue, Warm
-white and Cold white. The same color model is used for GPIO PWM outputs. All
-colors of one light use the same non-zero group. Each group creates one SUPLA
-channel: Warm white alone is a Dimmer, Warm white with Cold white is CCT,
-Red/Green/Blue is RGB, and all five colors are RGBCCT. PWM functions are
-available when `SUPLA_RGBW` is enabled. PCA9685 outputs use a shared 1000 Hz
-frequency.
+With `SUPLA_PCA9685`, select Relay for a digital ON/OFF output and choose
+the active level required by the external relay module. With `SUPLA_RGBW`,
+you can also select Red, Green, Blue, Warm white or Cold white. All outputs
+of one light use the same non-zero group. A single output creates a Dimmer,
+two white outputs create CCT, and a full Red/Green/Blue set creates RGB.
+A full RGB set with one white output creates RGBW, and with both white
+outputs creates RGBCCT. PCA9685 outputs use a shared 1000 Hz frequency.
 
 The Device group list links outputs and buttons to a device. PCF8574 and
 MCP23017 pins are marked as Button and assigned to a group on the I/O

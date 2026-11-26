@@ -335,8 +335,8 @@ bool isFunctionEnabled(PinFunction function) {
 
 bool isFunctionAllowed(DeviceType device, PinFunction function) {
   if (!isFunctionEnabled(function)) return false;
-  return device == DEVICE_PCA9685 ? isPwmFunction(function)
-                                  : !isPwmFunction(function);
+  if (device == DEVICE_PCA9685) return function == PIN_RELAY || isPwmFunction(function);
+  return !isPwmFunction(function);
 }
 
 bool isDeviceTypeEnabled(DeviceType type) {
@@ -507,14 +507,9 @@ bool preparePwmGroups() {
       if (!first) first = &pins[i];
     }
     if (!first) continue;
-    const bool anyRgb = counts[0] || counts[1] || counts[2];
-    const bool completeRgb = counts[0] && counts[1] && counts[2];
-    const bool hasWarm = counts[3];
-    const bool hasCold = counts[4];
-    const bool complete = (!anyRgb || completeRgb) &&
-                          (!hasCold || hasWarm) &&
-                          (completeRgb || hasWarm);
-    if (!complete) return false;
+    const uint8_t rgbCount = counts[0] + counts[1] + counts[2];
+    const uint8_t whiteCount = counts[3] + counts[4];
+    if (rgbCount && rgbCount != 3 && rgbCount + whiteCount != 1) return false;
     for (uint8_t i = 0; i < pinCount; ++i)
       if (pins[i].group == group && isPwmFunction(pins[i].function))
         pins[i].suplaChannel = first->suplaChannel;
@@ -528,19 +523,15 @@ bool prepareChannels(const uint8_t *replaceable) {
   nextOutputChannel = 0;
   nextInputChannel = EXPANDER_OUTPUT_END;
   for (uint8_t i = 0; i < pinCount; ++i) {
-    if (pins[i].function != PIN_NONE && pins[i].suplaChannel != 0xFF)
-      reservePinChannels(reserved, pins[i]);
+    auto &pin = pins[i];
+    if (pin.function == PIN_NONE) continue;
+    if (pin.suplaChannel == 0xFF) pin.suplaChannel = channelForPinGroup(pin);
+    if (pin.suplaChannel != 0xFF) reservePinChannels(reserved, pin);
   }
   for (uint8_t index = 0; index < pinCount; ++index) {
     auto &pin = pins[index];
     if (pin.function == PIN_NONE) continue;
     if (pin.suplaChannel != 0xFF) continue;
-    const uint8_t groupChannel = channelForPinGroup(pin);
-    if (groupChannel != 0xFF) {
-      pin.suplaChannel = groupChannel;
-      reserved[groupChannel / 8] |= 1u << (groupChannel % 8);
-      continue;
-    }
     const auto base = baseForFunction(pin.function);
     const bool grouped = isRollerFunction(pin.function) || isPwmFunction(pin.function);
     uint8_t channel = 0xFF;
@@ -850,7 +841,8 @@ void setup() {
       lightingByGroup[group][0] = lighting;
       lightingCountByGroup[group] = 1;
     }
-    lightingControlByGroup[group] =
+    lightingControlByGroup[group] = outputCount < 3 ?
+        Supla::Control::LightingPwmBase::BUTTON_FOR_W :
         Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW;
   }
 #endif
@@ -932,6 +924,11 @@ void setup() {
         trigger->attach(button);
         const uint8_t buttonFunction =
             decodeButtonFunction(pin.flags);
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+        if (!configHold && button->isMonostable() && pin.group <= MAX_CONTROL_GROUPS &&
+            lightingCountByGroup[pin.group])
+          button->repeatOnHoldEvery(35);
+#endif
         const char *direction = "";
 #ifdef SUPLA_ROLLERSHUTTER
         if (buttonFunction == BUTTON_FUNCTION_ROLLER_UP) direction = " ↑";
@@ -1659,7 +1656,7 @@ void Parameter::onProcessingEnd() {
     else if (!error && !prepareRollerShutters())
       error = PSTR(S_EXP_ERR_ROLLER);
     else if (!error && !preparePwmGroups())
-      error = PSTR(S_EXP_ERR_PWM);
+      error = PSTR(S_EXP_ERR_INVALID);
     else if (!error && !validate())
       error = PSTR(S_EXP_ERR_IN_USE);
     else if (!error && !validateRollerChannels(replaceable))
@@ -2277,7 +2274,9 @@ Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int deviceSlot) {
     using namespace Supla::IoExpander;
     const auto *device = deviceSlot >= 0 && deviceSlot < MAX_DEVICES ? findDevice(deviceSlot) : nullptr;
     valid = valid && device && isDeviceTypeEnabled(device->type) &&
-            (device->type == DEVICE_PCF8574 || device->type == DEVICE_PCF8575 || device->type == DEVICE_MCP23017 || device->type == DEVICE_PCA9535) &&
+            (device->type == DEVICE_PCF8574 || device->type == DEVICE_PCF8575 ||
+             device->type == DEVICE_MCP23017 || device->type == DEVICE_PCA9535 ||
+             device->type == DEVICE_PCA9685) &&
             pin < (device->type == DEVICE_PCF8574 ? 8 : 16);
     if (valid) {
       io = ioDevices[deviceSlot];
