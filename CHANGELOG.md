@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.11.26.2
+
+<!-- codex-changelog: 2b6c932a2aa7b4c82fb59b43486fca3a96017b76..42ff3e40a65f556fc239dc3d43f029ea8a304852 -->
+<!-- Zmiany do d5f8fee838cc20389feda08a9ba3da00e30eb9bb opisano w NX26.11.26.1. Ten wpis obejmuje kolejny commit oraz lokalne podbicie BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Przekaźniki ekspanderów można wybrać jako cele sterowania lokalnego Zigbee i RF433, także bez przypisania do grupy.
+- W RF433 wybór kanału przekaźnika lub RGBW zastępuje sterowanie grupowe, w tym dotychczasowe akcje rolet, a zapamiętane kody pilotów pozostają dostępne.
+
 ## NX26.11.26.1
 
 <!-- codex-changelog: 99fb605b93290b87d5bf23f8fe460338d4d7349a..2b6c932a2aa7b4c82fb59b43486fca3a96017b76 -->
