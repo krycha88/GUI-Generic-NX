@@ -3093,7 +3093,7 @@ void loop() {
   }
   if (restartScheduled) return;
 
-  uint8_t expiredIeee[8], expiredEndpoint = 0, expiredCount = 0;
+  uint8_t expiredIeee[8] = {}, expiredEndpoint = 0, expiredCount = 0;
   uint16_t expiredClusters[14], expiredAttributes[14];
   uint8_t expiredSequences[14];
   bool expiredResponse = false;
