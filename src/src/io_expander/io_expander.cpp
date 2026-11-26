@@ -871,7 +871,7 @@ void setup() {
 #ifdef SUPLA_OUTPUT_PROTECTION
       OutputProtection::registerOutput(pin.suplaChannel, relay);
 #endif
-      if (pin.group && pin.group <= MAX_CONTROL_GROUPS && expanderRelayCount < MAX_PINS)
+      if (expanderRelayCount < MAX_PINS)
         expanderRelays[expanderRelayCount++] = {pin.group, relay};
     }
   }
@@ -955,6 +955,14 @@ void setup() {
       }
     }
   }
+}
+
+Supla::ActionHandler *getRelayByChannelNumber(uint8_t channel) {
+  for (uint8_t i = 0; i < expanderRelayCount; ++i) {
+    auto *relay = expanderRelays[i].relay;
+    if (relay->getChannel()->getChannelNumber() == channel) return relay;
+  }
+  return nullptr;
 }
 
 bool attachButtonToTargets(uint8_t group,

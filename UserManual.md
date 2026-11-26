@@ -54,17 +54,16 @@ assignment. Configure Wi-Fi in NX's web interface.
 Open **RF 433 MHz** in the hardware menu. Use its **GPIO Functions**
 link to set the receiver pins, then save and restart. Select **Add RF
 button**, press the remote button, release it briefly, and press it again.
-Enter a name and the group number of the output you want to control, then
-save. **Lighting group actions** uses the group action for a single
-monostable press. Builds with roller shutter support also offer the
-existing up and down actions. Use the shared restart notice if shown.
-Use the same RF page to rename or delete learned buttons, or put `0` in
-the group field to unassign a button.
+Enter a name and optionally select a local output under **Local target**.
+A press toggles the selected GPIO relay, expander relay or RGBW channel.
+Save and restart to apply a changed target. Buttons previously assigned to
+groups keep their learned codes and need a local target selected manually.
+Use the same RF page to rename or delete learned buttons.
 
 Each saved button has a separate SUPLA Action Trigger channel for a short
 press. The RF button name is sent as its channel caption. Adding and
 deleting buttons requires a restart to register the updated channel list.
-An RF button with group `0` still has its Action Trigger channel.
+An RF button without a local target still has its Action Trigger channel.
 
 The receiver supports up to 16 fixed-code buttons. Silence between repeat
 frames determines when a new press can be recognized. The GPIO interval
@@ -1202,9 +1201,9 @@ Wake sleepy sensors and retry incomplete interviews. Descriptor details are
 limited to three endpoints and eight clusters per direction; capability detection
 uses the full input cluster list for each interviewed endpoint.
 For a saved Zigbee button or motion sensor, expand **Local control** under its
-SUPLA channel. Assign a local relay or RGBW channel and choose Turn on, Turn off
-or Toggle for each press or motion transition. Motion still updates its SUPLA
-binary sensor. Local actions use SuplaDevice's LocalAction mechanism and run
+SUPLA channel. Assign a GPIO relay, expander relay or RGBW channel and choose
+Turn on, Turn off or Toggle for each press or motion transition. Motion still
+updates its SUPLA binary sensor. Local actions use SuplaDevice's LocalAction mechanism and run
 independently of Wi-Fi, Internet and the SUPLA Cloud while the coordinator is
 running in normal mode. Saving the mapping
 restarts the gateway; the mapping stays in `/supla/zigbee` and is included in

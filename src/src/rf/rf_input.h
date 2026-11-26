@@ -23,13 +23,17 @@ constexpr size_t kRecordHeader = 10;
 constexpr size_t kMaxBlob = 1 + kMaxButtons * (kRecordHeader + kNameBytes);
 constexpr uint8_t kVersion = 1;
 constexpr uint8_t kNoChannel = 0xFF;
+constexpr uint8_t kDirectTarget = 0x80;
 
 struct ButtonRecord {
   Code code;
-  uint8_t group;
+  uint8_t targetValue;  // Channel number for new assignments, legacy group value in old records.
   uint8_t operation;
   char name[kNameBytes + 1];
   uint8_t channel;
+
+  bool usesDirectTarget() const { return operation == kDirectTarget; }
+  uint8_t targetChannel() const { return usesDirectTarget() ? targetValue : kNoChannel; }
 };
 
 inline int findButton(Code code, const ButtonRecord *list, uint8_t count) {
@@ -39,7 +43,7 @@ inline int findButton(Code code, const ButtonRecord *list, uint8_t count) {
 }
 
 inline uint8_t decodeButtons(const uint8_t *blob, size_t size, ButtonRecord *list,
-                             uint8_t maxGroup) {
+                             uint8_t maxLegacyGroup) {
   if (size == 0 || size > kMaxBlob || blob[0] != kVersion) return 0;
   size_t offset = 1;
   uint8_t count = 0;
@@ -47,13 +51,14 @@ inline uint8_t decodeButtons(const uint8_t *blob, size_t size, ButtonRecord *lis
     auto &button = list[count];
     memcpy(&button.code.value, blob + offset, 4);
     memcpy(&button.code.format, blob + offset + 4, 2);
-    button.group = blob[offset + 6];
+    button.targetValue = blob[offset + 6];
     button.operation = blob[offset + 7];
     const size_t length = blob[offset + 8];
     button.channel = blob[offset + 9];
     offset += kRecordHeader;
     if (length == 0 || length > kNameBytes || offset + length > size ||
-        button.group > maxGroup || memchr(blob + offset, 0, length) ||
+        (!button.usesDirectTarget() && button.targetValue > maxLegacyGroup) ||
+        memchr(blob + offset, 0, length) ||
         findButton(button.code, list, count) >= 0)
       return 0;
     memcpy(button.name, blob + offset, length);
@@ -72,7 +77,7 @@ inline size_t encodeButtons(uint8_t *blob, const ButtonRecord *list, uint8_t cou
     const size_t length = strlen(button.name);
     memcpy(blob + offset, &button.code.value, 4);
     memcpy(blob + offset + 4, &button.code.format, 2);
-    blob[offset + 6] = button.group;
+    blob[offset + 6] = button.targetValue;
     blob[offset + 7] = button.operation;
     blob[offset + 8] = length;
     blob[offset + 9] = button.channel;

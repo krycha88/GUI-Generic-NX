@@ -11,6 +11,10 @@
 #include <SuplaDevice.h>
 #include <supla/io/io_pin.h>
 
+#if defined(SUPLA_ZIGBEE) || defined(SUPLA_RF433)
+#define SUPLA_LOCAL_ACTION_TARGETS
+#endif
+
 #ifdef SUPLA_RELAY
 #include <supla/control/relay.h>
 #include <supla/control/pin_status_led.h>

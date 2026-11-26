@@ -22,6 +22,9 @@
 #include "../sensor/calculated_sensors.h"
 #endif
 #include "channel_manager_config.h"
+#ifdef SUPLA_LOCAL_ACTION_TARGETS
+#include "../language/language.h"
+#endif
 #ifdef SUPLA_IMPULSE_COUNTER
 #include <supla/sensor/impulse_counter.h>
 #endif
@@ -1047,11 +1050,15 @@ void ChannelManager::initLeds() {
 }
 #endif
 
-#ifdef SUPLA_ZIGBEE
+#ifdef SUPLA_LOCAL_ACTION_TARGETS
 Supla::ActionHandler *ChannelManager::getLocalActionTarget(uint8_t channel) const {
+  if (channel >= SUPLA_CHANNELMAXCOUNT) return nullptr;
 #ifdef SUPLA_RELAY
   auto relay = relays.find(channel);
   if (relay != relays.end() && relay->second.ptr) return relay->second.ptr;
+#endif
+#ifdef SUPLA_IO_EXPANDER
+  if (auto *relay = Supla::IoExpander::getRelayByChannelNumber(channel)) return relay;
 #endif
 #ifdef SUPLA_RGBW
   for (const auto &entry : leds)
@@ -1059,6 +1066,26 @@ Supla::ActionHandler *ChannelManager::getLocalActionTarget(uint8_t channel) cons
       return entry.second.ptr;
 #endif
   return nullptr;
+}
+
+bool ChannelManager::formatLocalActionTarget(uint8_t channel, char *label, size_t size) const {
+  if (!getLocalActionTarget(channel)) return false;
+  auto *registered = Supla::Channel::GetByChannelNumber(channel);
+  if (!registered) return false;
+  if (registered->getChannelType() == SUPLA_CHANNELTYPE_RELAY) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto &pin = config.channels[i];
+      if (pin.suplaChannelNumber == channel && pin.type == CHANNEL_RELAY && pin.gpio >= 0) {
+        snprintf(label, size, S_ZB_LOCAL_RELAY, pin.gpio, unsigned(channel));
+        return true;
+      }
+    }
+    const char *caption = registered->getInitialCaption();
+    snprintf(label, size, "%s [%u]", caption && *caption ? caption : S_FN_RELAY, unsigned(channel));
+  } else {
+    snprintf(label, size, "RGBCCT [%u]", unsigned(channel));
+  }
+  return true;
 }
 #endif
 

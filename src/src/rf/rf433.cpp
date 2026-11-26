@@ -13,12 +13,8 @@
 #include "../network/custom_html_element.h"
 #include "../network/esp_web_server_auth.h"
 #include "../network/flash_web.h"
-#ifdef SUPLA_IO_EXPANDER
-#include "../io_expander/io_expander.h"
-#endif
 
 #include <supla/control/action_trigger.h>
-#include <supla/control/button.h>
 #include <supla/events.h>
 #include <supla/log_wrapper.h>
 #include <supla/protocol/protocol_layer.h>
@@ -38,19 +34,6 @@ namespace {
 constexpr char kKey[] = "rf433";
 constexpr char kRfPage[] = "/rf-buttons";
 
-class RadioButton : public Supla::Control::Button {
- public:
-  RadioButton(uint8_t group, uint8_t operation)
-      : Button(Supla::Io::IoPin()), group(group), operation(operation) {
-    dontUseOnLoadConfig();
-  }
-  void onInit() override {}
-  void onTimer() override {}
-  const uint8_t group;
-  const uint8_t operation;
-  uint8_t relatedChannelNumber = 0;
-};
-
 struct Pins {
   int8_t data = -1;
   int8_t rx = -1;
@@ -59,7 +42,7 @@ struct Pins {
 };
 
 ButtonRecord buttons[kMaxButtons] = {};
-RadioButton *bindings[kMaxButtons] = {};
+Supla::ActionHandler *bindings[kMaxButtons] = {};
 Supla::Control::ActionTrigger *triggers[kMaxButtons] = {};
 uint8_t buttonCount = 0;
 bool active = false;
@@ -102,14 +85,6 @@ Pins radioPins(const ChannelConfig *channels, uint8_t count) {
   return pins;
 }
 
-bool validOperation(long operation) {
-  return operation == BUTTON_FUNCTION_LEGACY
-#ifdef SUPLA_ROLLERSHUTTER
-         || operation == BUTTON_FUNCTION_ROLLER_UP || operation == BUTTON_FUNCTION_ROLLER_DOWN
-#endif
-      ;
-}
-
 bool persist(const ButtonRecord *list, uint8_t count) {
   auto *cfg = Supla::Storage::ConfigInstance();
   if (!cfg) return false;
@@ -133,10 +108,10 @@ uint8_t findActionChannel() {
   return kNoChannel;
 }
 
-Supla::Control::ActionTrigger *triggerFor(uint8_t number) {
-  for (auto *trigger : triggers)
-    if (trigger && trigger->getChannel()->getChannelNumber() == number) return trigger;
-  return nullptr;
+int triggerIndex(uint8_t number) {
+  for (uint8_t i = 0; i < kMaxButtons; ++i)
+    if (triggers[i] && triggers[i]->getChannel()->getChannelNumber() == number) return i;
+  return -1;
 }
 
 void initActionTriggers() {
@@ -167,22 +142,14 @@ void initActionTriggers() {
     SUPLA_LOG_ERROR("RF433: failed to save Action Trigger channel numbers");
 }
 
-RadioButton *binding(const ButtonRecord &button) {
-  for (auto *target : bindings)
-    if (target && target->group == button.group && target->operation == button.operation)
-      return target;
-  return nullptr;
-}
-
 void receive(Code code, uint32_t now, uint16_t gap) {
   auto *button = acceptedButton(presses, learning, buttons, buttonCount, code, now, gap);
   if (!button) return;
-  if (auto *trigger = triggerFor(button->channel))
-    trigger->handleAction(Supla::ON_CLICK_1, Supla::SEND_AT_SHORT_PRESS_x1);
-  if (auto *target = binding(*button)) {
-    target->runAction(Supla::CONDITIONAL_ON_PRESS);
-    target->runAction(Supla::ON_CLICK_1);
-  }
+  const int index = triggerIndex(button->channel);
+  if (index < 0) return;
+  triggers[index]->handleAction(Supla::ON_CLICK_1, Supla::SEND_AT_SHORT_PRESS_x1);
+  if (auto *target = bindings[index])
+    target->handleAction(Supla::ON_CLICK_1, Supla::TOGGLE);
 }
 
 bool decodeGpio(Code &code, uint16_t &gap) {
@@ -228,7 +195,8 @@ const char *learningMessage() {
   }
 }
 
-void sendButton(Supla::WebSender *sender, const ButtonRecord &button, bool saved) {
+void sendButton(Supla::WebSender *sender, const ChannelManager &manager,
+                const ButtonRecord &button, bool saved) {
   using namespace Supla;
   char key[16];
   auto box = sender->tag("div");
@@ -238,24 +206,22 @@ void sendButton(Supla::WebSender *sender, const ButtonRecord &button, bool saved
     sender->voidTag("input").attr("type", "text").attr("id", key).attr("name", key)
         .attr("value", button.name).attr("maxlength", kNameBytes);
   });
-  fieldKey(key, 'g', button.code);
-  labeledFieldP(sender, key, PSTR(S_RF_GROUP), [&]() {
-    sender->numberInput(key, {fixed(0, 0), fixed(MAX_CONTROL_GROUPS, 0),
-                              fixed(button.group, 0), fixed(1, 0)});
-  });
-#ifdef SUPLA_ROLLERSHUTTER
-  fieldKey(key, 'o', button.code);
-  labeledFieldP(sender, key, PSTR(S_RF_ACTION), [&]() {
+  fieldKey(key, 't', button.code);
+  labeledFieldP(sender, key, PSTR(S_ZB_LOCAL_TARGET), [&]() {
     sender->selectInput(key, key, [&]() {
-      selectOptionP(sender, BUTTON_FUNCTION_LEGACY, PSTR(S_LIGHTING_GROUP_ACTIONS),
-                    button.operation == BUTTON_FUNCTION_LEGACY);
-      selectOptionP(sender, BUTTON_FUNCTION_ROLLER_UP, PSTR(S_BUTTON_ROLLER_UP),
-                    button.operation == BUTTON_FUNCTION_ROLLER_UP);
-      selectOptionP(sender, BUTTON_FUNCTION_ROLLER_DOWN, PSTR(S_BUTTON_ROLLER_DOWN),
-                    button.operation == BUTTON_FUNCTION_ROLLER_DOWN);
+      const uint8_t selected = button.targetChannel();
+      selectOptionP(sender, kNoChannel, PSTR(S_ZB_SELECT_TARGET), selected == kNoChannel);
+      char label[64];
+      if (selected != kNoChannel && !manager.getLocalActionTarget(selected)) {
+        snprintf(label, sizeof(label), "%s [%u]", S_RF_TARGET_UNAVAILABLE, unsigned(selected));
+        sender->selectOption(selected, label, true);
+      }
+      for (uint16_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
+        if (manager.formatLocalActionTarget(channel, label, sizeof(label)))
+          sender->selectOption(channel, label, channel == selected);
+      }
     });
   });
-#endif
   if (saved) {
     fieldKey(key, 'd', button.code);
     labeledFieldP(sender, key, PSTR(S_RF_DELETE), [&]() {
@@ -267,7 +233,8 @@ void sendButton(Supla::WebSender *sender, const ButtonRecord &button, bool saved
 
 class RfPage : public Supla::CustomHtmlElement {
  public:
-  RfPage() : CustomHtmlElement(kRfPage, Supla::HTML_SECTION_BUTTON_AFTER) {}
+  explicit RfPage(const ChannelManager &manager)
+      : CustomHtmlElement(kRfPage, Supla::HTML_SECTION_BUTTON_AFTER), manager(manager) {}
 
   MenuGroup getMenuGroup() const override { return MenuGroup::Hardware; }
 
@@ -310,8 +277,9 @@ class RfPage : public Supla::CustomHtmlElement {
       form.attr("method", "POST").attr("action", getUrl()).close();
       sender->sendCsrfField();
       if (ready)
-        sendButton(sender, ButtonRecord{learning.candidate, 0, BUTTON_FUNCTION_LEGACY, "", kNoChannel}, false);
-      for (uint8_t i = 0; i < buttonCount; ++i) sendButton(sender, buttons[i], true);
+        sendButton(sender, manager,
+                   ButtonRecord{learning.candidate, kNoChannel, kDirectTarget, "", kNoChannel}, false);
+      for (uint8_t i = 0; i < buttonCount; ++i) sendButton(sender, manager, buttons[i], true);
       sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
     }
     sender->tag("a").attr("href", "/gpio").attr("class", "wide-link")
@@ -337,7 +305,7 @@ class RfPage : public Supla::CustomHtmlElement {
     for (uint8_t i = 0; i < buttonCount + ready; ++i) {
       const bool candidate = i == buttonCount;
       const ButtonRecord old = candidate
-          ? ButtonRecord{learning.candidate, 0, BUTTON_FUNCTION_LEGACY, "", kNoChannel}
+          ? ButtonRecord{learning.candidate, kNoChannel, kDirectTarget, "", kNoChannel}
           : buttons[i];
       char key[16];
       fieldKey(key, 'd', old.code);
@@ -359,23 +327,23 @@ class RfPage : public Supla::CustomHtmlElement {
       } else if (candidate) {
         continue;
       }
-      fieldKey(key, 'g', old.code);
+      fieldKey(key, 't', old.code);
       if (server->hasArg(key)) {
         const auto arg = server->arg(key);
         char *end;
-        const long group = strtol(arg.c_str(), &end, 10);
-        if (end == arg.c_str() || *end || group < 0 || group > MAX_CONTROL_GROUPS) return;
-        button.group = group;
+        const long target = strtol(arg.c_str(), &end, 10);
+        if (end == arg.c_str() || *end) return;
+        if (target != old.targetChannel()) {
+          if (target != kNoChannel &&
+              (target < 0 || target >= SUPLA_CHANNELMAXCOUNT || !manager.getLocalActionTarget(target))) {
+            WebMessage::error(PSTR(S_RF_TARGET_UNAVAILABLE));
+            return;
+          }
+          button.targetValue = target;
+          button.operation = kDirectTarget;
+        }
       }
-      fieldKey(key, 'o', old.code);
-      if (server->hasArg(key)) {
-        const auto arg = server->arg(key);
-        char *end;
-        const long operation = strtol(arg.c_str(), &end, 10);
-        if (end == arg.c_str() || *end || !validOperation(operation)) return;
-        button.operation = operation;
-      }
-      const bool reassign = button.group != old.group || button.operation != old.operation;
+      const bool reassign = button.targetChannel() != old.targetChannel();
       if (candidate) {
         button.channel = findActionChannel();
         if (button.channel == kNoChannel) {
@@ -397,8 +365,9 @@ class RfPage : public Supla::CustomHtmlElement {
     buttonCount = count;
     for (uint8_t i = 0; i < buttonCount; ++i) {
       const auto &button = buttons[i];
-      if (auto *trigger = triggerFor(button.channel)) {
-        auto *channel = trigger->getChannel();
+      const int index = triggerIndex(button.channel);
+      if (index >= 0) {
+        auto *channel = triggers[index]->getChannel();
         const auto *caption = channel->getInitialCaption();
         if (!caption || strcmp(caption, button.name) != 0) {
           channel->setInitialCaption(button.name);
@@ -413,6 +382,9 @@ class RfPage : public Supla::CustomHtmlElement {
     if (needsRestart) WebMessage::requireRestart();
     WebMessage::success(PSTR(S_DATA_SAVED));
   }
+
+ private:
+  const ChannelManager &manager;
 };
 
 }  // namespace
@@ -466,7 +438,7 @@ void startSerialConsole() {
 
 void begin(ChannelManager &manager, Supla::EspWebServerAuth &server) {
   web = &server;
-  static RfPage page;
+  static RfPage page(manager);
   initActionTriggers();
   const auto pins = radioPins(config.channels, config.channelCount);
   if (pins.invalid) {
@@ -498,26 +470,12 @@ void begin(ChannelManager &manager, Supla::EspWebServerAuth &server) {
   }
 #endif
   if (!active) return;
-  uint8_t count = 0;
   for (uint8_t i = 0; i < buttonCount; ++i) {
-    const auto &button = buttons[i];
     auto *trigger = triggers[i];
-    if (!trigger || !button.group || !validOperation(button.operation)) continue;
-    if (auto *existing = binding(button)) {
-      if (existing->relatedChannelNumber)
-        static_cast<Supla::AtChannel *>(trigger->getChannel())->setRelatedChannel(
-            existing->relatedChannelNumber - 1);
-      continue;
-    }
-    auto *target = new (std::nothrow) RadioButton(button.group, button.operation);
-    if (!target) break;
-    bindings[count++] = target;
-    manager.attachButtonToTargets(button.group, button.operation, target, trigger);
-#ifdef SUPLA_IO_EXPANDER
-    Supla::IoExpander::attachButtonToTargets(button.group, button.operation, target, trigger);
-#endif
-    target->relatedChannelNumber = trigger->getChannel()->getValuePtr()[
-        offsetof(TActionTriggerProperties, relatedChannelNumber)];
+    if (!trigger) continue;
+    const uint8_t channel = buttons[i].targetChannel();
+    bindings[i] = manager.getLocalActionTarget(channel);
+    if (bindings[i]) trigger->setRelatedChannel(Supla::Channel::GetByChannelNumber(channel));
   }
   web->getServerPtr()->on("/rf-learning", HTTP_GET, []() {
     if (!web->checkAuth()) return;

@@ -21,6 +21,7 @@ Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int device = -1);
 class ChannelManager;
 
 namespace Supla {
+class ActionHandler;
 namespace Control {
 class ActionTrigger;
 class Button;
@@ -102,6 +103,7 @@ Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);
 bool usesConfigHold(Supla::Control::Button *button);
 #endif
 bool isChannelUsed(uint8_t channel);
+Supla::ActionHandler *getRelayByChannelNumber(uint8_t channel);
 bool attachButtonToTargets(uint8_t group,
                            uint8_t function,
                            Supla::Control::Button *button,

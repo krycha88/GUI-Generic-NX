@@ -2552,32 +2552,11 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                  "<option value='255'>" S_ZB_SELECT_TARGET "</option>", event);
         sender->send(row);
         for (uint16_t target = 0; target < SUPLA_CHANNELMAXCOUNT; ++target) {
-          if (!cm.getLocalActionTarget(static_cast<uint8_t>(target))) continue;
-          auto *channel = Supla::Channel::GetByChannelNumber(target);
-          const bool relay = channel &&
-              channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY;
           char targetLabel[64];
-          int gpio = -1;
-          if (relay)
-            for (uint8_t i = 0; i < config.channelCount; ++i)
-              if (config.channels[i].suplaChannelNumber == target &&
-                  config.channels[i].type == CHANNEL_RELAY) {
-                gpio = config.channels[i].gpio;
-                break;
-              }
-          if (relay && gpio >= 0)
-            snprintf(targetLabel, sizeof(targetLabel), S_ZB_LOCAL_RELAY,
-                     gpio, target);
-          else
-            snprintf(targetLabel, sizeof(targetLabel), "%s [%u]",
-                     relay ? S_FN_RELAY : "RGBCCT", target);
-          snprintf(row, sizeof(row),
-                   "<option value='%u'%s>%s</option>", target,
-                   device.localBindings[event].targetChannel == target &&
-                           device.localBindings[event].command !=
-                               ZigbeeBridge::LocalCommand::None
-                       ? " selected" : "", targetLabel);
-          sender->send(row);
+          if (!cm.formatLocalActionTarget(target, targetLabel, sizeof(targetLabel))) continue;
+          sender->selectOption(target, targetLabel,
+              device.localBindings[event].targetChannel == target &&
+              device.localBindings[event].command != ZigbeeBridge::LocalCommand::None);
         }
         Supla::sendFlash(sender, PSTR("</select></p>"));
       }
