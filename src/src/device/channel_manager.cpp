@@ -24,6 +24,7 @@
 #include "channel_manager_config.h"
 #ifdef SUPLA_LOCAL_ACTION_TARGETS
 #include "../language/language.h"
+#include <supla/channels/channel.h>
 #endif
 #ifdef SUPLA_IMPULSE_COUNTER
 #include <supla/sensor/impulse_counter.h>

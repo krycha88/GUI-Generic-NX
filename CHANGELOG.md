@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.26.3
+
+<!-- codex-changelog: 42ff3e40a65f556fc239dc3d43f029ea8a304852..3d68fbff0aead84753c7e9577f0843d05a096b47 -->
+<!-- Zakres Git obejmuje poprzednie wydanie. Wpis opisuje lokalną poprawkę kompilacji oraz podbicie BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Dodano brakujący nagłówek, który blokował kompilację konfiguracji Zigbee na ESP32-C6 bez obsługi przekaźników i RGBW.
+
 ## NX26.11.26.2
 
 <!-- codex-changelog: 2b6c932a2aa7b4c82fb59b43486fca3a96017b76..42ff3e40a65f556fc239dc3d43f029ea8a304852 -->
