@@ -313,6 +313,9 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/calcSens1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
+#ifdef SUPLA_ZIGBEE
+                    sendExistingArchiveFile(nativeServer, "/supla/zbPortable") &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");
       for (uint8_t slot = 0; result && slot < 6; ++slot) {

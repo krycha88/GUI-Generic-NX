@@ -5,6 +5,8 @@
 
 #ifdef SUPLA_ZIGBEE
 
+#include "../language/language.h"
+
 #include <Arduino.h>
 
 #if !defined(CONFIG_IDF_TARGET_ESP32C6) || !defined(ZIGBEE_MODE_ZCZR)
@@ -41,6 +43,9 @@
 
 #include <cmath>
 #include <new>
+#include <memory>
+#include <cJSON.h>
+
 
 bool zb_apsde_data_indication_handler(esp_zb_apsde_data_ind_t frame);
 extern ChannelManager cm;
@@ -1629,10 +1634,14 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
 
 void queueBattery(uint8_t level, uint8_t endpoint, const uint8_t ieee[8]) {
   portENTER_CRITICAL(&readingsLock);
-  if (discoveryPresent && discovered.endpoint == endpoint &&
-      memcmp(discovered.ieee, ieee, 8) == 0) {
+  if (discoveryPresent && memcmp(discovered.ieee, ieee, 8) == 0) {
     discovered.batteryLevel = level;
-    discovered.hasBattery = true;
+    discovered.hasBattery = level <= 100;
+    discovered.invalidBattery = level > 100;
+  }
+  if (level > 100) {
+    portEXIT_CRITICAL(&readingsLock);
+    return;
   }
   bool matched = false;
   for (uint8_t i = 0; i < recordCount; ++i) {
@@ -1788,8 +1797,11 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
   }
   if (valueLength > 2 ||
       !ZigbeeCapabilities::normalize(frame.cluster_id, attribute, datatype,
-                                     static_cast<uint16_t>(bits), &measurement))
+                                     static_cast<uint16_t>(bits), &measurement)) {
+    if (frame.cluster_id == 0x0001 && attribute == 0x0021)
+      queueBattery(0xFF, frame.src_endpoint, ieee);
     return;
+  }
   ZigbeeInterview::confirmCapability(ieee, frame.src_endpoint,
                                      measurement.capability);
   if (measurement.capability == ZigbeeCapabilities::Battery) {
@@ -2319,6 +2331,19 @@ bool sendZclLocked(uint16_t shortAddress, uint8_t endpoint, uint16_t cluster,
   return esp_zb_aps_data_request(&request) == ESP_OK;
 }
 
+void requestBattery(const ZigbeeInterview::Info &interview) {
+  for (uint8_t i = 0; i < interview.capabilityCount; ++i) {
+    const auto &capability = interview.capabilities[i];
+    if (!(capability.candidates & ZigbeeCapabilities::Battery)) continue;
+    if (!esp_zb_lock_acquire(0)) return;
+    static uint8_t sequence = 0;
+    uint8_t request[] = {0x10, ++sequence, 0x00, 0x21, 0x00};
+    sendZclLocked(interview.nwk, capability.endpoint, 0x0001, request, sizeof(request));
+    esp_zb_lock_release();
+    return;
+  }
+}
+
 bool sendIasEnrollLocked(uint16_t shortAddress, uint8_t endpoint,
                          uint8_t sequence) {
   if (shortAddress == 0xFFFF || !endpoint) return false;
@@ -2410,25 +2435,25 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       diagnostic.sourceEndpoint = frame.src_endpoint;
       diagnostic.destinationEndpoint = frame.dst_endpoint;
       const uint8_t headerSize = frame.asdu_length && (frame.asdu[0] & 0x04) ? 5 : 3;
-      diagnostic.result = "Malformed format: incomplete or invalid ZCL header";
+      diagnostic.result = S_ZB_TUYA_BAD_ZCL;
       if (frame.status != 0 || frame.profile_id != ESP_ZB_AF_HA_PROFILE_ID) {
-        diagnostic.result = "Rejected by APS status/profile filter";
+        diagnostic.result = S_ZB_TUYA_BAD_APS;
       } else if (frame.dst_endpoint != 1 || !frame.src_endpoint) {
-        diagnostic.result = "Rejected by endpoint filter: destination must be 1, source must be nonzero";
+        diagnostic.result = S_ZB_TUYA_BAD_EP;
       } else if (frame.asdu_length >= headerSize && (frame.asdu[0] & 0x03) == 0x01) {
         const uint8_t command = frame.asdu[headerSize - 1];
         uint16_t offset = 0;
         if (ZigbeeTuya::gatewayStatusRequested(frame.asdu, frame.asdu_length)) {
-          diagnostic.result = "Gateway status request (not a DP report)";
+          diagnostic.result = S_ZB_TUYA_STATUS;
         } else if (command != 0x01 && command != 0x02) {
-          diagnostic.result = "Unsupported command: DP parser accepts only 0x01 and 0x02";
+          diagnostic.result = S_ZB_TUYA_BAD_CMD;
         } else if (!ZigbeeTuya::begin(frame.asdu, frame.asdu_length, &offset)) {
-          diagnostic.result = "Malformed format: incomplete Tuya report";
+          diagnostic.result = S_ZB_TUYA_BAD_REPORT;
         } else {
-          diagnostic.result = "No supported DP types/lengths in this report";
+          diagnostic.result = S_ZB_TUYA_BAD_TYPES;
           for (uint16_t i = 0; offset < frame.asdu_length && i < frame.asdu_length / 4; ++i) {
             if (frame.asdu_length - offset < 4) {
-              diagnostic.result = "Malformed format: incomplete DP header";
+              diagnostic.result = S_ZB_TUYA_BAD_DP;
               break;
             }
             const uint8_t type = frame.asdu[offset + 1];
@@ -2436,12 +2461,12 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
                                     frame.asdu[offset + 3];
             offset += 4;
             if (!length || length > frame.asdu_length - offset) {
-              diagnostic.result = "Malformed format: invalid DP length";
+              diagnostic.result = S_ZB_TUYA_BAD_LENGTH;
               break;
             }
             if (length <= 4 && (type == 0x01 || type == 0x02 || type == 0x04)) {
               ++diagnostic.decodedCount;
-              diagnostic.result = "Supported DPs decoded successfully";
+              diagnostic.result = S_ZB_TUYA_OK;
             }
             offset += length;
           }
@@ -2580,6 +2605,7 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
 }  // namespace
 
 namespace ZigbeeBridge {
+void loadPortableSensorProfiles();
 bool requestMeteringDiagnostics(const uint8_t ieee[8], uint8_t endpoint,
                                uint16_t cluster, uint16_t attribute, bool automatic) {
   ZigbeeInterview::Info info = {};
@@ -2671,6 +2697,7 @@ void loadAssignments() {
   if (!assignmentsLoaded) {
     assignmentsLoaded = true;
     loadConfig();
+    loadPortableSensorProfiles();
   }
 }
 
@@ -2844,10 +2871,8 @@ void loop() {
     }
   }
 
-  if (pairingAllowed && static_cast<int32_t>(millis() - pairingUntil) >= 0) {
-    pairingAllowed = false;
-    pairingClosePending = true;
-  }
+  if (pairingAllowed && static_cast<int32_t>(millis() - pairingUntil) >= 0)
+    closePairing();
   if (pairingClosePending && stackStarted && !stackStopped &&
       esp_zb_lock_acquire(0)) {
     Zigbee.closeNetwork();
@@ -2868,6 +2893,27 @@ void loop() {
                    static_cast<unsigned>(interview.endpointCount),
                    static_cast<unsigned>(interview.durationMs),
                    static_cast<unsigned>(ESP.getFreeHeap()));
+  }
+  static uint32_t batteryCommandSerial = 0;
+  static uint32_t lastBatteryRequest = 0;
+  if (stackStarted && !stackStopped && !restartScheduled) {
+    LastCommand command = {};
+    if (getLastCommand(&command) && command.serial != batteryCommandSerial) {
+      batteryCommandSerial = command.serial;
+      bool awaitingBattery = false;
+      portENTER_CRITICAL(&readingsLock);
+      awaitingBattery = discoveryPresent && !discovered.hasBattery &&
+                        memcmp(discovered.ieee, command.ieee, 8) == 0;
+      portEXIT_CRITICAL(&readingsLock);
+      if (awaitingBattery && static_cast<uint32_t>(millis() - lastBatteryRequest) >= 3000) {
+        ZigbeeInterview::Info batteryDevice = {};
+        if (ZigbeeInterview::get(command.ieee, &batteryDevice)) {
+          batteryDevice.nwk = command.nwk;
+          requestBattery(batteryDevice);
+          lastBatteryRequest = millis();
+        }
+      }
+    }
   }
   if (interviewCompleted && interview.endpointCount) {
     for (uint8_t i = 0; i < interview.endpointCount; ++i) {
@@ -2969,6 +3015,7 @@ void loop() {
 #endif
     if ((interview.manufacturer[0] || interview.model[0]) && !saveConfig())
       SUPLA_LOG_WARNING("Zigbee interview save failed");
+    requestBattery(interview);
     if (definition && definition->buttonProtocol !=
                           ZigbeeDefinitions::ButtonProtocol::None &&
         findRecord(interview.ieee, sourceEndpoint) < 0 &&
@@ -3774,6 +3821,179 @@ bool getButtonSignatures(const uint8_t ieee[8], uint8_t endpoint,
   return true;
 }
 
+bool validTuyaButtonMapping(const char *mapping, uint8_t buttonCount) {
+  if (!mapping || buttonCount == 0 || buttonCount > kMaxTuyaPresetButtons ||
+      strlen(mapping) != 3 * buttonCount) return false;
+  for (uint8_t ep = 0; ep < buttonCount; ++ep) {
+    uint8_t used = 0;
+    for (uint8_t action = 0; action < 3; ++action) {
+      const char gesture = mapping[ep * 3 + action];
+      if (gesture == '-') continue;
+      if (gesture < '0' || gesture > '2') return false;
+      const uint8_t bit = 1 << (gesture - '0');
+      if (used & bit) return false;
+      used |= bit;
+    }
+    if (!used) return false;
+  }
+  return true;
+}
+
+size_t encodeButtonProfile(const ButtonProfile &profile, uint8_t *data, size_t size) {
+  const size_t manufacturerSize = strlen(profile.manufacturer);
+  const size_t modelSize = strlen(profile.model);
+  if (!manufacturerSize || manufacturerSize > 32 || !modelSize || modelSize > 32 ||
+      !profile.buttonCount || profile.buttonCount > kMaxActionTriggerButtons) return 0;
+  ConfigBuffer output{data, size};
+  const uint8_t header[] = {1, static_cast<uint8_t>(manufacturerSize),
+                           static_cast<uint8_t>(modelSize), profile.buttonCount};
+  if (!output.write(header, sizeof(header)) ||
+      !output.write(reinterpret_cast<const uint8_t *>(profile.manufacturer), manufacturerSize) ||
+      !output.write(reinterpret_cast<const uint8_t *>(profile.model), modelSize)) return 0;
+  for (uint8_t button = 0; button < profile.buttonCount; ++button) {
+    uint8_t endpoint = 0, mask = 0;
+    const auto &signatures = profile.buttons[button].signatures;
+    for (uint8_t action = 0; action < 3; ++action) {
+      const auto &signature = signatures[action];
+      if (!signature.enabled) continue;
+      if (!signature.endpoint || signature.endpoint > 240 ||
+          (endpoint && endpoint != signature.endpoint) ||
+          signature.length > sizeof(signature.payload)) return 0;
+      endpoint = signature.endpoint;
+      mask |= 1 << action;
+    }
+    if (!mask || !output.write(endpoint) || !output.write(mask)) return 0;
+    for (uint8_t action = 0; action < 3; ++action) {
+      const auto &signature = signatures[action];
+      if (!signature.enabled) continue;
+      for (uint8_t previous = 0; previous <= button; ++previous) {
+        const uint8_t limit = previous == button ? action : 3;
+        for (uint8_t i = 0; i < limit; ++i) {
+          const auto &other = profile.buttons[previous].signatures[i];
+          if (other.enabled && other.endpoint == endpoint && other.cluster == signature.cluster &&
+              other.command == signature.command && other.length == signature.length &&
+              memcmp(other.payload, signature.payload, signature.length) == 0) return 0;
+        }
+      }
+      const uint8_t fields[] = {static_cast<uint8_t>(signature.cluster),
+                                static_cast<uint8_t>(signature.cluster >> 8),
+                                signature.command, signature.length};
+      if (!output.write(fields, sizeof(fields)) ||
+          output.write(signature.payload, signature.length) != signature.length) return 0;
+    }
+  }
+  return output.position;
+}
+
+bool decodeButtonProfile(uint8_t *data, size_t size, ButtonProfile *profile) {
+  ConfigBuffer input{data, size};
+  uint8_t header[4];
+  if (!input.read(header, sizeof(header)) || header[0] != 1 ||
+      !header[1] || header[1] > 32 || !header[2] || header[2] > 32 ||
+      !header[3] || header[3] > kMaxActionTriggerButtons) return false;
+  memset(profile, 0, sizeof(*profile));
+  if (!input.read(reinterpret_cast<uint8_t *>(profile->manufacturer), header[1]) ||
+      !input.read(reinterpret_cast<uint8_t *>(profile->model), header[2]) ||
+      strlen(profile->manufacturer) != header[1] || strlen(profile->model) != header[2])
+    return false;
+  profile->buttonCount = header[3];
+  for (uint8_t button = 0; button < profile->buttonCount; ++button) {
+    uint8_t row[2];
+    if (!input.read(row, sizeof(row)) || !row[1] || row[1] > 7) return false;
+    for (uint8_t action = 0; action < 3; ++action) {
+      if (!(row[1] & (1 << action))) continue;
+      uint8_t fields[4];
+      auto &signature = profile->buttons[button].signatures[action];
+      if (!input.read(fields, sizeof(fields)) || fields[3] > sizeof(signature.payload) ||
+          input.read(signature.payload, fields[3]) != fields[3]) return false;
+      signature.endpoint = row[0];
+      signature.cluster = fields[0] | (static_cast<uint16_t>(fields[1]) << 8);
+      signature.command = fields[2];
+      signature.length = fields[3];
+      signature.enabled = true;
+    }
+  }
+  // Reuse the encoder's validation without allocating a second buffer.
+  return !input.available() && encodeButtonProfile(*profile, data, size) == size;
+}
+
+constexpr char kPortableProfilesKey[] = "zbPortable";
+constexpr uint8_t kPortableVersion = 1;
+constexpr uint8_t kPortableButton = 'B', kPortableRelay = 'R', kPortableSensor = 'S';
+constexpr uint8_t kMaxStoredButtonProfiles = 128;
+
+bool captureButtonProfile(const uint8_t ieee[8], ButtonProfile *profile) {
+  ZigbeeInterview::Info interview = {};
+  if (!ZigbeeInterview::get(ieee, &interview) ||
+      !interview.manufacturer[0] || !interview.model[0]) return false;
+  memset(profile, 0, sizeof(*profile));
+  memcpy(profile->manufacturer, interview.manufacturer, sizeof(profile->manufacturer));
+  memcpy(profile->model, interview.model, sizeof(profile->model));
+  for (uint8_t i = 0; i < recordCount && profile->buttonCount < kMaxActionTriggerButtons; ++i) {
+    if (records[i].measurementType != MeasurementType::ActionTrigger ||
+        records[i].profileId != kStandardProfile || memcmp(records[i].ieee, ieee, 8) != 0)
+      continue;
+    bool learned = false;
+    for (const auto &signature : buttonSignatures[i]) learned |= signature.enabled;
+    if (learned) memcpy(profile->buttons[profile->buttonCount++].signatures, buttonSignatures[i],
+                        sizeof(buttonSignatures[i]));
+  }
+  // Compare devices independently of the order their endpoints were configured.
+  const auto endpointOf = [](const ButtonConfiguration &button) {
+    for (const auto &signature : button.signatures)
+      if (signature.enabled) return signature.endpoint;
+    return uint8_t{0};
+  };
+  for (uint8_t i = 1; i < profile->buttonCount; ++i) {
+    const ButtonConfiguration button = profile->buttons[i];
+    uint8_t position = i;
+    for (; position && endpointOf(profile->buttons[position - 1]) > endpointOf(button); --position)
+      profile->buttons[position] = profile->buttons[position - 1];
+    profile->buttons[position] = button;
+  }
+  return profile->buttonCount != 0;
+}
+
+bool suggestButtonProfile(const DiscoveredDevice &device, ButtonProfile *profile) {
+  if (!device.manufacturer[0] || !device.model[0]) return false;
+  bool found = false;
+  std::unique_ptr<ButtonProfile> candidate;
+  std::unique_ptr<uint8_t[]> encoded;
+  size_t matchingSize = 0;
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    const auto &record = records[i];
+    if (record.measurementType != MeasurementType::ActionTrigger ||
+        record.profileId != kStandardProfile || memcmp(record.ieee, device.ieee, 8) == 0)
+      continue;
+    bool visited = false;
+    for (uint8_t j = 0; j < i; ++j)
+      if (records[j].measurementType == MeasurementType::ActionTrigger &&
+          records[j].profileId == kStandardProfile &&
+          memcmp(records[j].ieee, record.ieee, 8) == 0) visited = true;
+    if (visited) continue;
+    ZigbeeInterview::Info interview = {};
+    if (!ZigbeeInterview::get(record.ieee, &interview) ||
+        strcmp(interview.manufacturer, device.manufacturer) != 0 ||
+        strcmp(interview.model, device.model) != 0) continue;
+    if (!found) {
+      found = captureButtonProfile(record.ieee, profile);
+      continue;
+    }
+    if (!candidate) {
+      candidate.reset(new (std::nothrow) ButtonProfile);
+      encoded.reset(new (std::nothrow) uint8_t[2 * kMaxButtonProfileBytes]);
+      if (!candidate || !encoded) return false;
+      matchingSize = encodeButtonProfile(*profile, encoded.get(), kMaxButtonProfileBytes);
+      if (!matchingSize) return false;
+    }
+    if (!captureButtonProfile(record.ieee, candidate.get())) continue;
+    uint8_t *comparison = encoded.get() + kMaxButtonProfileBytes;
+    if (encodeButtonProfile(*candidate, comparison, kMaxButtonProfileBytes) != matchingSize ||
+        memcmp(encoded.get(), comparison, matchingSize) != 0) return false;
+  }
+  return found;
+}
+
 bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
                       const ButtonConfiguration buttons[],
                       uint8_t buttonCount) {
@@ -3790,7 +4010,7 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
   LastCommand evidence = {};
   const bool emptyButton = buttonCount == 1 &&
       (updatingButton || getButtonEvidence(ieee, endpoint, &evidence));
-  if (existingButton >= 0 && !updatingButton) {
+  if (existingButton >= 0 && buttonCount == 1 && !updatingButton) {
 #else
   if (existingButton >= 0) {
 #endif
@@ -3820,12 +4040,7 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     selectedButtons[configuredButtonCount++] = 0;
   }
 #endif
-  if (!configuredButtonCount ||
-      (recordCount + configuredButtonCount > kMaxSensors
-#ifdef SUPLA_ZIGBEE_GENERIC
-      && !updatingButton
-#endif
-      )) {
+  if (!configuredButtonCount) {
     SUPLA_LOG_WARNING("Zigbee button mapping rejected: no configured buttons or free records");
     return false;
   }
@@ -3876,8 +4091,46 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     return true;
   }
 #endif
-  uint8_t channels[kMaxActionTriggerButtons] = {};
+  uint8_t addedButtons[kMaxActionTriggerButtons] = {};
+  uint8_t additions = 0;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  bool claimedRecords[kMaxSensors] = {};
+  uint8_t updateRecords[kMaxActionTriggerButtons] = {};
+  uint8_t updateButtons[kMaxActionTriggerButtons] = {};
+  uint8_t updates = 0;
+#endif
   for (uint8_t button = 0; button < configuredButtonCount; ++button) {
+    const uint8_t selected = selectedButtons[button];
+#ifdef SUPLA_ZIGBEE_GENERIC
+    uint8_t target = endpoint;
+    for (const auto &signature : buttons[selected].signatures) {
+      if (!signature.enabled) continue;
+      target = signature.endpoint;
+      break;
+    }
+    int existing = -1;
+    for (uint8_t i = 0; i < recordCount; ++i) {
+      if (records[i].endpoint != target || memcmp(records[i].ieee, ieee, 8) != 0)
+        continue;
+      if (records[i].measurementType != MeasurementType::ActionTrigger ||
+          records[i].profileId != kStandardProfile) return false;
+      if (!claimedRecords[i] && existing < 0) existing = i;
+    }
+    if (existing >= 0) {
+      claimedRecords[existing] = true;
+      if (memcmp(buttonSignatures[existing], buttons[selected].signatures,
+                 sizeof(buttonSignatures[existing])) != 0) {
+        updateRecords[updates] = existing;
+        updateButtons[updates++] = selected;
+      }
+      continue;
+    }
+#endif
+    addedButtons[additions++] = selected;
+  }
+  if (recordCount + additions > kMaxSensors) return false;
+  uint8_t channels[kMaxActionTriggerButtons] = {};
+  for (uint8_t button = 0; button < additions; ++button) {
     const uint8_t first = freeChannel(MeasurementType::ActionTrigger);
     if (first == 0xFF) {
       SUPLA_LOG_WARNING("Zigbee button mapping rejected: no free channel");
@@ -3896,8 +4149,18 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     }
     channels[button] = channel;
   }
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (!additions && !updates) return true;
+  auto *previous = updates ? new (std::nothrow) ButtonConfiguration[updates] : nullptr;
+  if (updates && !previous) return false;
+  for (uint8_t i = 0; i < updates; ++i) {
+    auto &signatures = buttonSignatures[updateRecords[i]];
+    memcpy(previous[i].signatures, signatures, sizeof(signatures));
+    memcpy(signatures, buttons[updateButtons[i]].signatures, sizeof(signatures));
+  }
+#endif
   const uint8_t firstIndex = recordCount;
-  for (uint8_t button = 0; button < configuredButtonCount; ++button) {
+  for (uint8_t button = 0; button < additions; ++button) {
     const uint8_t index = recordCount;
     SensorRecord &record = records[index];
     record = {};
@@ -3906,7 +4169,7 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
 #ifdef SUPLA_ZIGBEE_GENERIC
     record.endpoint = endpoint;
 #endif
-    const auto &configuration = buttons[selectedButtons[button]];
+    const auto &configuration = buttons[addedButtons[button]];
     for (uint8_t action = 0; action < 3; ++action)
       if (configuration.signatures[action].enabled)
         record.endpoint = configuration.signatures[action].endpoint;
@@ -3921,12 +4184,21 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
     SUPLA_LOG_WARNING("Zigbee button mapping rejected: configuration save failed");
     recordCount = firstIndex;
     for (uint8_t index = firstIndex;
-         index < firstIndex + configuredButtonCount; ++index) {
+         index < firstIndex + additions; ++index) {
       records[index] = {};
       memset(buttonSignatures[index], 0, sizeof(buttonSignatures[index]));
     }
+#ifdef SUPLA_ZIGBEE_GENERIC
+    for (uint8_t i = 0; i < updates; ++i)
+      memcpy(buttonSignatures[updateRecords[i]], previous[i].signatures,
+             sizeof(previous[i].signatures));
+    delete[] previous;
+#endif
     return false;
   }
+#ifdef SUPLA_ZIGBEE_GENERIC
+  delete[] previous;
+#endif
   restartPending = true;
   return true;
 }
@@ -4050,6 +4322,648 @@ bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
   restartPending = true;
   commitConfigBeforeRestart();
   return true;
+}
+
+RelayMeterPreset importedRelayMeter(const char *manufacturer, const char *model, uint8_t endpoint);
+
+RelayMeterPreset suggestRelayMeter(const uint8_t ieee[8], uint8_t endpoint) {
+  if (findRecord(ieee, endpoint, MeasurementType::Relay) >= 0)
+    return RelayMeterPreset::Default;
+  ZigbeeInterview::Info target = {};
+  if (!ZigbeeInterview::get(ieee, &target) || !target.manufacturer[0] || !target.model[0])
+    return RelayMeterPreset::Default;
+
+  RelayMeterPreset suggestion = RelayMeterPreset::Default;
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    const auto &record = records[i];
+    if (record.measurementType != MeasurementType::Relay || record.endpoint != endpoint ||
+        memcmp(record.ieee, ieee, 8) == 0) continue;
+    ZigbeeInterview::Info saved = {};
+    if (!ZigbeeInterview::get(record.ieee, &saved) ||
+        strcmp(target.manufacturer, saved.manufacturer) != 0 ||
+        strcmp(target.model, saved.model) != 0) continue;
+    const auto preset = findRecord(record.ieee, endpoint, MeasurementType::ElectricityMeter) >= 0
+                            ? RelayMeterPreset::Enabled : RelayMeterPreset::Disabled;
+    if (suggestion != RelayMeterPreset::Default && suggestion != preset)
+      return RelayMeterPreset::Conflict;
+    suggestion = preset;
+  }
+  return suggestion == RelayMeterPreset::Default
+             ? importedRelayMeter(target.manufacturer, target.model, endpoint) : suggestion;
+}
+
+struct PortableItem {
+  uint8_t tag;
+  uint8_t *data;
+  size_t size;
+};
+
+bool nextPortableItem(ConfigBuffer &input, PortableItem &item) {
+  uint8_t header[3];
+  if (!input.read(header, sizeof(header))) return false;
+  item.tag = header[0];
+  item.size = header[1] | (static_cast<size_t>(header[2]) << 8);
+  if (!item.size || item.size > input.size - input.position) return false;
+  item.data = input.data + input.position;
+  input.position += item.size;
+  return true;
+}
+
+bool appendPortableItem(ConfigBuffer &output, uint8_t tag, const uint8_t *data, size_t size) {
+  ConfigBuffer existing{output.data, output.position, 1};
+  PortableItem item = {};
+  while (nextPortableItem(existing, item))
+    if (item.tag == tag && item.size == size && memcmp(item.data, data, size) == 0) return true;
+  const uint8_t header[] = {tag, static_cast<uint8_t>(size), static_cast<uint8_t>(size >> 8)};
+  return output.write(header, sizeof(header)) && output.write(data, size) == size;
+}
+
+std::unique_ptr<uint8_t[]> readPortableProfiles(size_t &size, bool editable = false) {
+  size = 0;
+  auto *cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return {};
+  const int stored = cfg->getBlobSize(kPortableProfilesKey);
+  if (stored > static_cast<int>(kMaxPortableProfileBytes)) return {};
+  const size_t capacity = editable ? kMaxPortableProfileBytes : stored > 0 ? stored : 0;
+  if (!capacity) return {};
+  std::unique_ptr<uint8_t[]> result(new (std::nothrow) uint8_t[capacity]);
+  if (!result) return {};
+  if (stored <= 0) {
+    result[0] = kPortableVersion;
+    size = 1;
+  } else {
+    if (!cfg->getBlob(kPortableProfilesKey, reinterpret_cast<char *>(result.get()), stored) ||
+        result[0] != kPortableVersion) return {};
+    size = stored;
+  }
+  return result;
+}
+
+bool writePortableProfiles(const uint8_t *data, size_t size) {
+  auto *cfg = Supla::Storage::ConfigInstance();
+  if (!cfg || !cfg->setBlob(kPortableProfilesKey, reinterpret_cast<const char *>(data), size) ||
+      cfg->getBlobSize(kPortableProfilesKey) != static_cast<int>(size)) return false;
+  cfg->saveWithDelay(5000);
+  return true;
+}
+
+bool portableCatalogFits(ConfigBuffer input) {
+  input.size = input.position;
+  input.position = 1;
+  uint8_t buttons = 0;
+  while (input.available()) {
+    PortableItem item = {};
+    if (!nextPortableItem(input, item) ||
+        (item.tag == kPortableButton && ++buttons > kMaxStoredButtonProfiles)) return false;
+  }
+  return true;
+}
+
+bool getButtonProfile(uint8_t index, ButtonProfile *profile) {
+  size_t size;
+  auto data = readPortableProfiles(size);
+  if (!data) return false;
+  ConfigBuffer input{data.get(), size, 1};
+  PortableItem item = {};
+  while (nextPortableItem(input, item)) {
+    if (item.tag != kPortableButton) continue;
+    if (index == 0) return decodeButtonProfile(item.data, item.size, profile);
+    --index;
+  }
+  return false;
+}
+
+bool saveButtonProfile(const ButtonProfile &profile) {
+  size_t size;
+  auto catalog = readPortableProfiles(size, true);
+  std::unique_ptr<uint8_t[]> encoded(new (std::nothrow) uint8_t[kMaxButtonProfileBytes]);
+  if (!catalog || !encoded) return false;
+  const size_t length = encodeButtonProfile(profile, encoded.get(), kMaxButtonProfileBytes);
+  if (!length) return false;
+  const size_t identityLength = 4 + encoded[1] + encoded[2];
+  ConfigBuffer input{catalog.get(), size, 1};
+  size_t end = 1;
+  while (input.available()) {
+    const size_t start = input.position;
+    PortableItem item = {};
+    if (!nextPortableItem(input, item)) return false;
+    const bool sameModel = item.tag == kPortableButton && item.size >= identityLength &&
+        item.data[0] == encoded[0] && item.data[1] == encoded[1] && item.data[2] == encoded[2] &&
+        memcmp(item.data + 4, encoded.get() + 4, identityLength - 4) == 0;
+    if (sameModel) continue;
+    const size_t bytes = input.position - start;
+    if (end != start) memmove(catalog.get() + end, catalog.get() + start, bytes);
+    end += bytes;
+  }
+  ConfigBuffer output{catalog.get(), kMaxPortableProfileBytes, end};
+  return appendPortableItem(output, kPortableButton, encoded.get(), length) &&
+         portableCatalogFits(output) && writePortableProfiles(output.data, output.position);
+}
+
+bool readPortableIdentity(ConfigBuffer &item, Profile &profile) {
+  uint8_t sizes[2];
+  return item.read(sizes, sizeof(sizes)) &&
+         sizes[0] > 0 && sizes[0] <= 32 && sizes[1] > 0 && sizes[1] <= 32 &&
+         item.read(reinterpret_cast<uint8_t *>(profile.manufacturer), sizes[0]) == sizes[0] &&
+         item.read(reinterpret_cast<uint8_t *>(profile.model), sizes[1]) == sizes[1] &&
+         strlen(profile.manufacturer) == sizes[0] && strlen(profile.model) == sizes[1];
+}
+
+bool writePortableIdentity(ConfigBuffer &item, const char *manufacturer, const char *model) {
+  const uint8_t sizes[] = {static_cast<uint8_t>(strlen(manufacturer)),
+                           static_cast<uint8_t>(strlen(model))};
+  return sizes[0] && sizes[1] && sizes[0] <= 32 && sizes[1] <= 32 &&
+         item.write(sizes, sizeof(sizes)) &&
+         item.write(reinterpret_cast<const uint8_t *>(manufacturer), sizes[0]) == sizes[0] &&
+         item.write(reinterpret_cast<const uint8_t *>(model), sizes[1]) == sizes[1];
+}
+
+bool readPortableSensor(const PortableItem &record, Profile &profile) {
+  ConfigBuffer item{record.data, record.size};
+  uint8_t f[16];
+  if (!readPortableIdentity(item, profile) || !item.read(f, sizeof(f)) || item.available())
+    return false;
+  profile.measurementType = static_cast<MeasurementType>(f[0]);
+  profile.temperature = {f[1], f[2]};
+  profile.humidity = {f[3], f[4]};
+  profile.batteryDp = f[5];
+  profile.binaryDp = f[6];
+  profile.binaryFunction = f[7] | (static_cast<uint16_t>(f[8]) << 8);
+  profile.kpop = {f[9], f[10]};
+  profile.kpopCluster = f[11] | (static_cast<uint16_t>(f[12]) << 8);
+  profile.kpopAttribute = f[13] | (static_cast<uint16_t>(f[14]) << 8);
+  profile.kpopUnit = f[15];
+  const auto type = profile.measurementType;
+  if (type < MeasurementType::Temperature || type > MeasurementType::Kpop ||
+      type == MeasurementType::ActionTrigger || profile.kpopUnit > 3) return false;
+  const auto validSource = [](Source source) {
+    return source.divisor == 1 || source.divisor == 10 || source.divisor == 100;
+  };
+  if ((profile.temperature.dp && !validSource(profile.temperature)) ||
+      (profile.humidity.dp && !validSource(profile.humidity)) ||
+      ((profile.kpop.dp || profile.kpopCluster) && !validSource(profile.kpop)) ||
+      (profile.kpop.dp && profile.kpopCluster) ||
+      ((type == MeasurementType::VirtualBinary) != (profile.binaryDp != 0)) ||
+      (type == MeasurementType::Kpop && !profile.kpop.dp && !profile.kpopCluster))
+    return false;
+  if (type == MeasurementType::VirtualBinary) {
+    Supla::BinarySensorChannel channel;
+    if (!channel.isFunctionValid(profile.binaryFunction)) return false;
+  }
+  switch (profile.kpopCluster) {
+    case 0x0001: case 0x0006: case 0x0406: case 0x0500: case 0x0702: case 0x0B04:
+      return false;
+    case 0x0400:
+      return profile.kpopAttribute != 0 && profile.kpopUnit == 1;
+    default:
+      return !profile.kpop.dp ||
+             (profile.kpop.dp != profile.temperature.dp && profile.kpop.dp != profile.humidity.dp &&
+              profile.kpop.dp != profile.batteryDp && profile.kpop.dp != profile.binaryDp);
+  }
+}
+
+bool decodePortableRelay(const PortableItem &record, Profile &identity, uint8_t &endpoint,
+                         RelayMeterPreset &preset) {
+  ConfigBuffer item{record.data, record.size};
+  uint8_t f[2];
+  if (!readPortableIdentity(item, identity) || !item.read(f, sizeof(f)) || item.available() ||
+      !f[0] || f[0] > 240 || f[1] < static_cast<uint8_t>(RelayMeterPreset::Disabled) ||
+      f[1] > static_cast<uint8_t>(RelayMeterPreset::Conflict)) return false;
+  endpoint = f[0];
+  preset = static_cast<RelayMeterPreset>(f[1]);
+  return true;
+}
+
+RelayMeterPreset importedRelayMeter(const char *manufacturer, const char *model, uint8_t endpoint) {
+  size_t size;
+  auto data = readPortableProfiles(size);
+  if (!data) return RelayMeterPreset::Default;
+  ConfigBuffer input{data.get(), size, 1};
+  PortableItem item = {};
+  RelayMeterPreset result = RelayMeterPreset::Default;
+  while (nextPortableItem(input, item)) {
+    Profile identity = {};
+    uint8_t savedEndpoint = 0;
+    RelayMeterPreset preset = RelayMeterPreset::Default;
+    if (item.tag == kPortableRelay && decodePortableRelay(item, identity, savedEndpoint, preset) &&
+        savedEndpoint == endpoint && strcmp(identity.manufacturer, manufacturer) == 0 &&
+        strcmp(identity.model, model) == 0) {
+      if (result != RelayMeterPreset::Default && result != preset)
+        return RelayMeterPreset::Conflict;
+      result = preset;
+    }
+  }
+  return result;
+}
+
+void loadPortableSensorProfiles() {
+  size_t size;
+  auto data = readPortableProfiles(size);
+  if (!data) return;
+  ConfigBuffer input{data.get(), size, 1};
+  PortableItem item = {};
+  while (profileCount < kMaxSensors && nextPortableItem(input, item)) {
+    Profile profile = {};
+    if (item.tag != kPortableSensor || !readPortableSensor(item, profile) ||
+        findStoredProfile(profile.manufacturer, profile.model) >= 0 ||
+        ZigbeeDefinitions::suggestedMapping(profile.manufacturer, profile.model)) continue;
+    ConfigBuffer remaining{data.get(), size, 1};
+    PortableItem other = {};
+    bool conflicting = false;
+    while (nextPortableItem(remaining, other)) {
+      Profile candidate = {};
+      if (other.tag == kPortableSensor && readPortableSensor(other, candidate) &&
+          strcmp(profile.manufacturer, candidate.manufacturer) == 0 &&
+          strcmp(profile.model, candidate.model) == 0 &&
+          (item.size != other.size || memcmp(item.data, other.data, item.size) != 0)) {
+        conflicting = true;
+        break;
+      }
+    }
+    if (!conflicting) profiles[profileCount++] = profile;
+  }
+}
+
+bool validatePortableProfiles(uint8_t *data, size_t size) {
+  if (size <= 1 || size > kMaxPortableProfileBytes || data[0] != kPortableVersion) return false;
+  std::unique_ptr<ButtonProfile> button;
+  uint8_t buttons = 0;
+  ConfigBuffer input{data, size, 1};
+  while (input.available()) {
+    PortableItem item = {};
+    Profile profile = {};
+    uint8_t endpoint;
+    RelayMeterPreset preset;
+    if (!nextPortableItem(input, item)) return false;
+    if (item.tag == kPortableButton) {
+      if (!button) button.reset(new (std::nothrow) ButtonProfile);
+      if (!button || ++buttons > kMaxStoredButtonProfiles ||
+          !decodeButtonProfile(item.data, item.size, button.get())) return false;
+    } else if (item.tag == kPortableRelay) {
+      if (!decodePortableRelay(item, profile, endpoint, preset)) return false;
+    } else if (item.tag == kPortableSensor) {
+      if (!readPortableSensor(item, profile)) return false;
+    } else {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool importPortableProfiles(uint8_t *data, size_t size) {
+  if (!validatePortableProfiles(data, size)) return false;
+  size_t stored;
+  auto catalog = readPortableProfiles(stored, true);
+  if (!catalog) return false;
+  ConfigBuffer output{catalog.get(), kMaxPortableProfileBytes, stored};
+  ConfigBuffer input{data, size, 1};
+  PortableItem item = {};
+  while (nextPortableItem(input, item))
+    if (!appendPortableItem(output, item.tag, item.data, item.size)) return false;
+  return portableCatalogFits(output) && writePortableProfiles(output.data, output.position);
+}
+
+const char *portableProfileType(MeasurementType type) {
+  switch (type) {
+    case MeasurementType::Temperature: return "temperature";
+    case MeasurementType::TemperatureHumidity: return "temperatureHumidity";
+    case MeasurementType::Humidity: return "humidity";
+    case MeasurementType::VirtualBinary: return "binary";
+    case MeasurementType::ActionTrigger: return "buttons";
+    case MeasurementType::Kpop: return "measurement";
+    case MeasurementType::Relay: return "relay";
+    default: return "";
+  }
+}
+
+bool appendPortableSensor(ConfigBuffer &output, const Profile &profile) {
+  uint8_t data[2 + 64 + 16];
+  ConfigBuffer item{data, sizeof(data)};
+  const auto &p = profile;
+  const uint8_t fields[] = {static_cast<uint8_t>(p.measurementType), p.temperature.dp,
+      p.temperature.divisor, p.humidity.dp, p.humidity.divisor, p.batteryDp, p.binaryDp,
+      static_cast<uint8_t>(p.binaryFunction), static_cast<uint8_t>(p.binaryFunction >> 8),
+      p.kpop.dp, p.kpop.divisor, static_cast<uint8_t>(p.kpopCluster),
+      static_cast<uint8_t>(p.kpopCluster >> 8), static_cast<uint8_t>(p.kpopAttribute),
+      static_cast<uint8_t>(p.kpopAttribute >> 8), p.kpopUnit};
+  return writePortableIdentity(item, p.manufacturer, p.model) &&
+         item.write(fields, sizeof(fields)) == sizeof(fields) &&
+         appendPortableItem(output, kPortableSensor, item.data, item.position);
+}
+
+bool readJsonNumber(const cJSON *object, const char *key, uint16_t &number,
+                    uint16_t maximum, bool required = false) {
+  const cJSON *value = cJSON_GetObjectItemCaseSensitive(object, key);
+  if (!value) return !required;
+  if (!cJSON_IsNumber(value) || value->valuedouble < 0 ||
+      value->valuedouble > maximum || value->valuedouble != value->valueint) return false;
+  number = value->valueint;
+  return true;
+}
+
+template <typename Value>
+bool readJsonField(const cJSON *object, const char *key, Value &field,
+                   uint16_t maximum, bool required = false) {
+  uint16_t value = field;
+  if (!readJsonNumber(object, key, value, maximum, required)) return false;
+  field = static_cast<Value>(value);
+  return true;
+}
+
+bool readJsonIdentity(const cJSON *object, const char *key, char result[33]) {
+  const char *value = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(object, key));
+  if (!value || !value[0] || strlen(value) > 32) return false;
+  memcpy(result, value, strlen(value) + 1);
+  return true;
+}
+
+bool readJsonSignature(const cJSON *item, ButtonSignature &signature) {
+  const char *payload = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(item, "payload"));
+  if (!payload || strlen(payload) % 2 || strlen(payload) > 2 * sizeof(signature.payload) ||
+      !readJsonField(item, "cluster", signature.cluster, 65535, true) ||
+      !readJsonField(item, "command", signature.command, 255, true)) return false;
+  const auto digit = [](char c) -> int {
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    return -1;
+  };
+  signature.length = strlen(payload) / 2;
+  for (uint8_t i = 0; i < signature.length; ++i) {
+    const int high = digit(payload[2 * i]), low = digit(payload[2 * i + 1]);
+    if (high < 0 || low < 0) return false;
+    signature.payload[i] = (high << 4) | low;
+  }
+  signature.enabled = true;
+  return true;
+}
+
+bool encodeJsonButtonProfile(const cJSON *entry, ConfigBuffer &output) {
+  std::unique_ptr<ButtonProfile> button(new (std::nothrow) ButtonProfile{});
+  std::unique_ptr<uint8_t[]> encoded(new (std::nothrow) uint8_t[kMaxButtonProfileBytes]);
+  const cJSON *rows = cJSON_GetObjectItemCaseSensitive(entry, "buttons");
+  if (!button || !encoded || !cJSON_IsArray(rows) ||
+      !readJsonIdentity(entry, "manufacturer", button->manufacturer) ||
+      !readJsonIdentity(entry, "model", button->model)) return false;
+  const char *gestures[] = {"click", "doubleClick", "hold"};
+  const cJSON *row = nullptr;
+  cJSON_ArrayForEach(row, rows) {
+    uint8_t endpoint = 0;
+    if (button->buttonCount == kMaxActionTriggerButtons ||
+        !readJsonField(row, "endpoint", endpoint, 240, true) || !endpoint) return false;
+    for (uint8_t i = 0; i < 3; ++i) {
+      const cJSON *item = cJSON_GetObjectItemCaseSensitive(row, gestures[i]);
+      if (!item) continue;
+      auto &signature = button->buttons[button->buttonCount].signatures[i];
+      signature.endpoint = endpoint;
+      if (!readJsonSignature(item, signature)) return false;
+    }
+    ++button->buttonCount;
+  }
+  const size_t size = encodeButtonProfile(*button, encoded.get(), kMaxButtonProfileBytes);
+  return size && appendPortableItem(output, kPortableButton, encoded.get(), size);
+}
+
+bool encodePortableProfilesJson(const char *json, size_t length, ConfigBuffer &output) {
+  if (!json || !length || length > kMaxPortableProfileJsonBytes) return false;
+  if (length >= 3 && memcmp(json, "\xEF\xBB\xBF", 3) == 0) {
+    json += 3;
+    length -= 3;
+  }
+  const char *end = nullptr;
+  std::unique_ptr<cJSON, decltype(&cJSON_Delete)> root(
+      cJSON_ParseWithLengthOpts(json, length, &end, false), cJSON_Delete);
+  if (!root || !end) return false;
+  for (; end < json + length; ++end)
+    if (*end != ' ' && *end != '\r' && *end != '\n' && *end != '\t') return false;
+  uint16_t version = 0;
+  const cJSON *entries = cJSON_GetObjectItemCaseSensitive(root.get(), "profiles");
+  if (!readJsonNumber(root.get(), "version", version, kPortableVersion, true) ||
+      version != kPortableVersion || !cJSON_IsArray(entries)) return false;
+  if (!output.write(kPortableVersion)) return false;
+  const cJSON *entry = nullptr;
+  cJSON_ArrayForEach(entry, entries) {
+    const char *name = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(entry, "type"));
+    if (!name) return false;
+    MeasurementType type = {};
+    for (uint8_t i = 1; i <= static_cast<uint8_t>(MeasurementType::Relay); ++i)
+      if (strcmp(name, portableProfileType(static_cast<MeasurementType>(i))) == 0)
+        type = static_cast<MeasurementType>(i);
+    if (type == MeasurementType::ActionTrigger) {
+      if (!encodeJsonButtonProfile(entry, output)) return false;
+      continue;
+    }
+    Profile p = {};
+    p.measurementType = type;
+    if (!readJsonIdentity(entry, "manufacturer", p.manufacturer) ||
+        !readJsonIdentity(entry, "model", p.model)) return false;
+    if (type == MeasurementType::Relay) {
+      uint8_t endpoint = 0;
+      const cJSON *meter = cJSON_GetObjectItemCaseSensitive(entry, "energyMeter");
+      if (!readJsonField(entry, "endpoint", endpoint, 240, true) || !endpoint ||
+          (!cJSON_IsBool(meter) && !cJSON_IsNull(meter))) return false;
+      const auto preset = cJSON_IsTrue(meter) ? RelayMeterPreset::Enabled :
+                          cJSON_IsFalse(meter) ? RelayMeterPreset::Disabled : RelayMeterPreset::Conflict;
+      uint8_t record[2 + 64 + 2];
+      ConfigBuffer item{record, sizeof(record)};
+      if (!writePortableIdentity(item, p.manufacturer, p.model) ||
+          !item.write(endpoint) || !item.write(static_cast<uint8_t>(preset)) ||
+          !appendPortableItem(output, kPortableRelay, item.data, item.position)) return false;
+    } else if (type == MeasurementType{} ||
+               !readJsonField(entry, "temperatureDp", p.temperature.dp, 255) ||
+               !readJsonField(entry, "temperatureDivisor", p.temperature.divisor, 100) ||
+               !readJsonField(entry, "humidityDp", p.humidity.dp, 255) ||
+               !readJsonField(entry, "humidityDivisor", p.humidity.divisor, 100) ||
+               !readJsonField(entry, "batteryDp", p.batteryDp, 255) ||
+               !readJsonField(entry, "binaryDp", p.binaryDp, 255) ||
+               !readJsonField(entry, "binaryFunction", p.binaryFunction, 65535) ||
+               !readJsonField(entry, "measurementDp", p.kpop.dp, 255) ||
+               !readJsonField(entry, "measurementDivisor", p.kpop.divisor, 100) ||
+               !readJsonField(entry, "measurementCluster", p.kpopCluster, 65535) ||
+               !readJsonField(entry, "measurementAttribute", p.kpopAttribute, 65535) ||
+               !readJsonField(entry, "measurementUnit", p.kpopUnit, 3) ||
+               !appendPortableSensor(output, p)) return false;
+  }
+  return true;
+}
+
+bool importPortableProfilesJson(const char *json) {
+  if (!json) return false;
+  std::unique_ptr<uint8_t[]> data(new (std::nothrow) uint8_t[kMaxPortableProfileBytes]);
+  if (!data) return false;
+  ConfigBuffer output{data.get(), kMaxPortableProfileBytes};
+  return encodePortableProfilesJson(json, strlen(json), output) &&
+         importPortableProfiles(output.data, output.position);
+}
+
+bool hasPortableRecordMapping(const SensorRecord &record) {
+  return record.measurementType == MeasurementType::Relay ||
+         (record.profileId == kStandardProfile &&
+          (record.measurementType == MeasurementType::Temperature ||
+           record.measurementType == MeasurementType::Humidity ||
+           record.measurementType == MeasurementType::TemperatureHumidity));
+}
+
+bool appendPortableRecord(ConfigBuffer &output, const SensorRecord &record) {
+  if (!hasPortableRecordMapping(record)) return true;
+  ZigbeeInterview::Info identity = {};
+  if (!ZigbeeInterview::get(record.ieee, &identity) ||
+      !identity.manufacturer[0] || !identity.model[0]) return true;
+  if (record.measurementType != MeasurementType::Relay) {
+    if (ZigbeeDefinitions::suggestedMapping(identity.manufacturer, identity.model)) return true;
+    Profile standard = {};
+    memcpy(standard.manufacturer, identity.manufacturer, sizeof(standard.manufacturer));
+    memcpy(standard.model, identity.model, sizeof(standard.model));
+    standard.measurementType = record.measurementType;
+    return appendPortableSensor(output, standard);
+  }
+  uint8_t data[2 + 64 + 2];
+  ConfigBuffer item{data, sizeof(data)};
+  const auto meter = findRecord(record.ieee, record.endpoint, MeasurementType::ElectricityMeter) >= 0
+                         ? RelayMeterPreset::Enabled : RelayMeterPreset::Disabled;
+  return writePortableIdentity(item, identity.manufacturer, identity.model) &&
+         item.write(record.endpoint) && item.write(static_cast<uint8_t>(meter)) &&
+         appendPortableItem(output, kPortableRelay, item.data, item.position);
+}
+
+bool containsButtonMapping(const ButtonProfile &saved, const ButtonProfile &candidate) {
+  if (strcmp(saved.manufacturer, candidate.manufacturer) != 0 ||
+      strcmp(saved.model, candidate.model) != 0) return false;
+  for (uint8_t row = 0; row < candidate.buttonCount; ++row) {
+    bool found = false;
+    for (uint8_t i = 0; i < saved.buttonCount && !found; ++i) {
+      found = true;
+      for (uint8_t action = 0; action < 3 && found; ++action) {
+        const auto &want = candidate.buttons[row].signatures[action];
+        const auto &have = saved.buttons[i].signatures[action];
+        if (want.enabled)
+          found = have.enabled && want.endpoint == have.endpoint &&
+                  want.cluster == have.cluster && want.command == have.command &&
+                  want.length == have.length && memcmp(want.payload, have.payload, want.length) == 0;
+      }
+    }
+    if (!found) return false;
+  }
+  return true;
+}
+
+bool appendCapturedButtons(ConfigBuffer &output, const uint8_t ieee[8]) {
+  std::unique_ptr<ButtonProfile> profile(new (std::nothrow) ButtonProfile);
+  if (!profile) return false;
+  if (!captureButtonProfile(ieee, profile.get())) return true;
+  std::unique_ptr<ButtonProfile> saved(new (std::nothrow) ButtonProfile);
+  if (!saved) return false;
+  ConfigBuffer input{output.data, output.position, 1};
+  PortableItem item = {};
+  while (nextPortableItem(input, item))
+    if (item.tag == kPortableButton && decodeButtonProfile(item.data, item.size, saved.get()) &&
+        containsButtonMapping(*saved, *profile)) return true;
+  std::unique_ptr<uint8_t[]> data(new (std::nothrow) uint8_t[kMaxButtonProfileBytes]);
+  if (!data) return false;
+  const size_t size = encodeButtonProfile(*profile, data.get(), kMaxButtonProfileBytes);
+  return size && appendPortableItem(output, kPortableButton, data.get(), size);
+}
+
+size_t exportPortableProfiles(uint8_t *data, size_t capacity) {
+  ConfigBuffer output{data, capacity};
+  if (!output.write(kPortableVersion)) return 0;
+  size_t importedSize;
+  auto imported = readPortableProfiles(importedSize);
+  if (imported) {
+    ConfigBuffer input{imported.get(), importedSize, 1};
+    PortableItem item = {};
+    while (nextPortableItem(input, item))
+      if ((item.tag == kPortableButton || item.tag == kPortableRelay || item.tag == kPortableSensor) &&
+          !appendPortableItem(output, item.tag, item.data, item.size)) return 0;
+  }
+  for (uint8_t i = 0; i < profileCount; ++i)
+    if (!appendPortableSensor(output, profiles[i])) return 0;
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    const auto &record = records[i];
+    if (record.measurementType == MeasurementType::ActionTrigger && record.profileId == kStandardProfile) {
+      bool first = true;
+      for (uint8_t j = 0; j < i; ++j)
+        if (records[j].measurementType == MeasurementType::ActionTrigger &&
+            records[j].profileId == kStandardProfile && memcmp(records[j].ieee, record.ieee, 8) == 0)
+          first = false;
+      if (first && !appendCapturedButtons(output, record.ieee)) return 0;
+    }
+    if (!appendPortableRecord(output, record)) return 0;
+  }
+  return portableCatalogFits(output) ? output.position : 0;
+}
+
+bool visitPortableProfiles(uint8_t *data, size_t size,
+                           void (*visit)(const PortableProfileView &, void *), void *context) {
+  if (!data || !visit || !size || size > kMaxPortableProfileBytes || data[0] != kPortableVersion)
+    return false;
+  ConfigBuffer input{data, size, 1};
+  std::unique_ptr<ButtonProfile> buttons;
+  while (input.available()) {
+    PortableItem item = {};
+    PortableProfileView view = {};
+    Profile profile = {};
+    if (!nextPortableItem(input, item)) return false;
+    if (item.tag == kPortableButton) {
+      if (!buttons) buttons.reset(new (std::nothrow) ButtonProfile);
+      if (!buttons || !decodeButtonProfile(item.data, item.size, buttons.get())) return false;
+      view.manufacturer = buttons->manufacturer;
+      view.model = buttons->model;
+      view.type = MeasurementType::ActionTrigger;
+      view.buttons = buttons.get();
+    } else {
+      if (item.tag == kPortableRelay) {
+        if (!decodePortableRelay(item, profile, view.endpoint, view.meter)) return false;
+        view.type = MeasurementType::Relay;
+      } else if (item.tag == kPortableSensor) {
+        if (!readPortableSensor(item, profile)) return false;
+        view.type = profile.measurementType;
+        view.temperature = profile.temperature;
+        view.humidity = profile.humidity;
+        view.kpop = profile.kpop;
+        view.kpopCluster = profile.kpopCluster;
+        view.kpopAttribute = profile.kpopAttribute;
+        view.batteryDp = profile.batteryDp;
+        view.binaryDp = profile.binaryDp;
+        view.binaryFunction = profile.binaryFunction;
+        view.kpopUnit = profile.kpopUnit;
+      } else {
+        return false;
+      }
+      view.manufacturer = profile.manufacturer;
+      view.model = profile.model;
+    }
+    visit(view, context);
+  }
+  return true;
+}
+
+bool retainRemovedProfiles(const uint8_t ieee[8], bool endpointOnly) {
+  bool hasMapping = false;
+  for (uint8_t i = 0; i < recordCount && !hasMapping; ++i) {
+    const auto &record = records[i];
+    if (memcmp(record.ieee, ieee, 8) != 0) continue;
+    if (!endpointOnly) {
+      hasMapping = hasPortableRecordMapping(record);
+    } else if (record.measurementType == MeasurementType::ActionTrigger &&
+               record.profileId == kStandardProfile) {
+      for (const auto &signature : buttonSignatures[i]) hasMapping |= signature.enabled;
+    }
+  }
+  if (!hasMapping) return true;
+  size_t size;
+  auto data = readPortableProfiles(size, true);
+  if (!data) return false;
+  ConfigBuffer output{data.get(), kMaxPortableProfileBytes, size};
+  if (endpointOnly) {
+    if (!appendCapturedButtons(output, ieee)) return false;
+  } else {
+    for (uint8_t i = 0; i < recordCount; ++i)
+      if (memcmp(records[i].ieee, ieee, 8) == 0 && !appendPortableRecord(output, records[i]))
+        return false;
+  }
+  return output.position == size ||
+         (portableCatalogFits(output) && writePortableProfiles(output.data, output.position));
 }
 
 bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter) {
@@ -4376,6 +5290,18 @@ bool restartGateway() {
   return true;
 }
 
+bool closePairing() {
+  if (!isReady()) return false;
+  pairingAllowed = false;
+  pairingClosePending = true;
+  if (esp_zb_lock_acquire(0)) {
+    Zigbee.closeNetwork();
+    esp_zb_lock_release();
+    pairingClosePending = false;
+  }
+  return true;
+}
+
 bool openPairing() {
   if (!isReady() || !esp_zb_lock_acquire(0)) return false;
   Zigbee.openNetwork(180);
@@ -4396,17 +5322,20 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
 #ifdef SUPLA_ZIGBEE_GENERIC
   const bool endpointOnly = records[index].measurementType == MeasurementType::ActionTrigger &&
                             records[index].profileId == kStandardProfile;
+#else
+  constexpr bool endpointOnly = false;
 #endif
+  if (!retainRemovedProfiles(ieee, endpointOnly)) {
+    SUPLA_LOG_WARNING("Could not retain Zigbee profile before removing its channels");
+    return false;
+  }
   SensorRecord previous[kMaxSensors] = {};
   LatestReading previousLatest[kMaxSensors] = {};
-  Profile previousProfiles[kMaxSensors] = {};
   ButtonSignature previousButtons[kMaxSensors][3] = {};
   memcpy(previous, records, recordCount * sizeof(SensorRecord));
   memcpy(previousLatest, latest, recordCount * sizeof(LatestReading));
-  memcpy(previousProfiles, profiles, profileCount * sizeof(Profile));
   memcpy(previousButtons, buttonSignatures, sizeof(buttonSignatures));
   const uint8_t previousCount = recordCount;
-  const uint8_t previousProfileCount = profileCount;
   recordCount = 0;
   for (uint8_t i = 0; i < previousCount; ++i)
     if (memcmp(previous[i].ieee, ieee, 8) != 0
@@ -4423,27 +5352,11 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     }
   for (uint8_t i = recordCount; i < previousCount; ++i)
     memset(buttonSignatures[i], 0, sizeof(buttonSignatures[i]));
-  for (uint8_t profileId = 0; profileId < profileCount;) {
-    bool used = false;
-    for (uint8_t i = 0; i < recordCount; ++i)
-      if (records[i].profileId == profileId) used = true;
-    if (used) {
-      ++profileId;
-      continue;
-    }
-    const uint8_t last = --profileCount;
-    profiles[profileId] = profiles[last];
-    profiles[last] = {};
-    for (uint8_t i = 0; i < recordCount; ++i)
-      if (records[i].profileId == last) records[i].profileId = profileId;
-  }
   if (!saveConfig()) {
     memcpy(records, previous, previousCount * sizeof(SensorRecord));
     memcpy(latest, previousLatest, previousCount * sizeof(LatestReading));
-    memcpy(profiles, previousProfiles, previousProfileCount * sizeof(Profile));
     memcpy(buttonSignatures, previousButtons, sizeof(buttonSignatures));
     recordCount = previousCount;
-    profileCount = previousProfileCount;
     SUPLA_LOG_WARNING("Zigbee mapping save failed during removal");
     return false;
   }

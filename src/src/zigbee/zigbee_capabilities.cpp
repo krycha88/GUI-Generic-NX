@@ -5,6 +5,8 @@
 
 #ifdef SUPLA_ZIGBEE
 
+#include "../language/language.h"
+
 namespace {
 struct Definition {
   uint16_t cluster;
@@ -46,13 +48,13 @@ const char *clusterName(uint16_t cluster) {
 
 const char *genericName(uint8_t capability) {
   switch (capability) {
-    case 1: return "Switch";
-    case 2: return "Dimmer";
-    case 4: return "Pressure";
-    case 8: return "Occupancy / motion";
-    case 16: return "Security sensor (zone type unknown)";
-    case 32: return "Metering (units and scaling unknown)";
-    case 64: return "Electrical measurement (attributes and scaling unknown)";
+    case 1: return S_ZB_ROLE_SWITCH;
+    case 2: return S_ZB_ROLE_DIMMER;
+    case 4: return S_ZB_ROLE_PRESSURE;
+    case 8: return S_ZB_ROLE_OCCUPANCY;
+    case 16: return S_ZB_ROLE_IAS;
+    case 32: return S_ZB_ROLE_METER;
+    case 64: return S_ZB_ROLE_ELECTRIC;
     default: return "Unknown";
   }
 }

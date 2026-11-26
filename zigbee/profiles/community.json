@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "manufacturer": "_TZ3000_zgyzgdua",
+      "model": "TS0044",
+      "type": "buttons",
+      "buttons": [
+        {
+          "endpoint": 1,
+          "click": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "00"
+          },
+          "doubleClick": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "01"
+          },
+          "hold": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "02"
+          }
+        },
+        {
+          "endpoint": 2,
+          "click": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "00"
+          },
+          "doubleClick": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "01"
+          },
+          "hold": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "02"
+          }
+        },
+        {
+          "endpoint": 3,
+          "click": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "00"
+          },
+          "doubleClick": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "01"
+          },
+          "hold": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "02"
+          }
+        },
+        {
+          "endpoint": 4,
+          "click": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "00"
+          },
+          "doubleClick": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "01"
+          },
+          "hold": {
+            "cluster": 6,
+            "command": 253,
+            "payload": "02"
+          }
+        }
+      ]
+    }
+  ]
+}

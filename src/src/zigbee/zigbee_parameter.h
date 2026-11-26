@@ -29,6 +29,11 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
  private:
 #ifdef SUPLA_ZIGBEE_GENERIC
   void startGenericLearning();
+  char tuyaPresetMapping[3 * ZigbeeBridge::kMaxTuyaPresetButtons + 1] = {};
+  uint8_t tuyaPresetIeee[8] = {};
+  bool tuyaPresetApply = false;
+  bool portableExportRequested = false;
+  bool portablePreviewRequested = false;
   bool genericLearning = false;
   bool editingButton = false;
   bool addingButton = false;
@@ -59,6 +64,7 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   char learningStatus[160] = {};
   bool saveRequested = false;
   bool relayMeter = true;
+  ZigbeeBridge::RelayMeterPreset relayMeterPreset = ZigbeeBridge::RelayMeterPreset::Default;
   ZigbeeBridge::LocalBinding localBindings[3] = {};
   uint8_t localIeee[8] = {};
   uint8_t localEndpoint = 0;

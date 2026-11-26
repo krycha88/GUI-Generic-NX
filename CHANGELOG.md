@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.11.26.1
+
+<!-- codex-changelog: 99fb605b93290b87d5bf23f8fe460338d4d7349a..2b6c932a2aa7b4c82fb59b43486fca3a96017b76 -->
+<!-- Kalibrację CSE7761 z zakresu Git opisano w NX26.11.25.5. Wpis obejmuje także lokalne zmiany Zigbee i BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano profile Zigbee z podglądem, importem i eksportem JSON oraz zachowaniem mapowań po usunięciu urządzenia.
+- Dodano gotowe mapowania dla wybranych pilotów Tuya i podpowiedź ustawienia licznika przy dodawaniu kolejnego zgodnego gniazdka.
+- PCA9685 obsługuje wyjścia przekaźnikowe i dodatkowe układy PWM, w tym pojedyncze wyjścia.
+
+### Poprawki
+
+- Uzupełniono polskie tłumaczenie strony Zigbee, dodano kończenie parowania bez przeładowania formularza i poprawiono odczyt baterii.
+
 ## NX26.11.25.5
 
 <!-- codex-changelog: 664de1b39dcd51e9f9dcb87cc8913bbf72cd942a..99fb605b93290b87d5bf23f8fe460338d4d7349a -->

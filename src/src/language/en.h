@@ -2375,3 +2375,1124 @@
 #ifndef S_INACTIVE
 #define S_INACTIVE "Inactive"
 #endif
+
+// Zigbee gateway
+#ifndef S_ZB_ADD_TO_SUPLA
+#define S_ZB_ADD_TO_SUPLA "Add to SUPLA"
+#endif
+#ifndef S_ZB_APPLY_PROFILE
+#define S_ZB_APPLY_PROFILE "Apply profile"
+#endif
+#ifndef S_ZB_APPLY_SAVED
+#define S_ZB_APPLY_SAVED "Apply saved profile"
+#endif
+#ifndef S_ZB_AVAILABLE_SOURCES
+#define S_ZB_AVAILABLE_SOURCES "Available sources"
+#endif
+#ifndef S_ZB_BATTERY
+#define S_ZB_BATTERY "Battery"
+#endif
+#ifndef S_ZB_BATTERY_DECLARED
+#define S_ZB_BATTERY_DECLARED "Declared only"
+#endif
+#ifndef S_ZB_BATTERY_INVALID
+#define S_ZB_BATTERY_INVALID "Battery: invalid ZCL value"
+#endif
+#ifndef S_ZB_BATTERY_WAIT
+#define S_ZB_BATTERY_WAIT "Awaiting a valid standard reading; no value confirmed."
+#endif
+#ifndef S_ZB_BATTERY_WAKE
+#define S_ZB_BATTERY_WAKE "cluster declared; press a button to wake the device for a battery read"
+#endif
+#ifndef S_ZB_BUTTON
+#define S_ZB_BUTTON "Button"
+#endif
+#ifndef S_ZB_BUTTON_CHANNELS
+#define S_ZB_BUTTON_CHANNELS "Each button gets its own SUPLA ActionTrigger channel. Existing buttons keep their SUPLA channel numbers."
+#endif
+#ifndef S_ZB_CANCEL
+#define S_ZB_CANCEL "Cancel"
+#endif
+#ifndef S_ZB_CHOOSE_FUNCTION
+#define S_ZB_CHOOSE_FUNCTION "Choose channel function"
+#endif
+#ifndef S_ZB_CLICK
+#define S_ZB_CLICK "Click"
+#endif
+#ifndef S_ZB_CONFIGURE
+#define S_ZB_CONFIGURE "Configure"
+#endif
+#ifndef S_ZB_CONFIG_BUTTONS
+#define S_ZB_CONFIG_BUTTONS "Configure buttons"
+#endif
+#ifndef S_ZB_CONFIG_RELAY
+#define S_ZB_CONFIG_RELAY "Configure Relay / Socket"
+#endif
+#ifndef S_ZB_COPY_DIAGNOSTICS
+#define S_ZB_COPY_DIAGNOSTICS "Copy diagnostics"
+#endif
+#ifndef S_ZB_DESCRIBED_ENDPOINT
+#define S_ZB_DESCRIBED_ENDPOINT "Endpoint described by interview."
+#endif
+#ifndef S_ZB_DETAILS
+#define S_ZB_DETAILS "Zigbee details"
+#endif
+#ifndef S_ZB_DOUBLE
+#define S_ZB_DOUBLE "Double"
+#endif
+#ifndef S_ZB_DOUBLE_CLICK
+#define S_ZB_DOUBLE_CLICK "Double click"
+#endif
+#ifndef S_ZB_FINISH
+#define S_ZB_FINISH "Finish"
+#endif
+#ifndef S_ZB_FORGET
+#define S_ZB_FORGET "Forget from list"
+#endif
+#ifndef S_ZB_HOLD
+#define S_ZB_HOLD "Hold"
+#endif
+#ifndef S_ZB_IMPORT
+#define S_ZB_IMPORT "Import profile"
+#endif
+#ifndef S_ZB_INTERVIEW_COUNT
+#define S_ZB_INTERVIEW_COUNT "Interview: %s; locally listed endpoints: %u%s"
+#endif
+#ifndef S_ZB_INTERVIEW_FAILED
+#define S_ZB_INTERVIEW_FAILED "Could not retry Zigbee interview"
+#endif
+#ifndef S_ZB_INTERVIEW_QUEUED
+#define S_ZB_INTERVIEW_QUEUED "Zigbee interview queued"
+#endif
+#ifndef S_ZB_INTERVIEW_RETRY
+#define S_ZB_INTERVIEW_RETRY "Retry interview"
+#endif
+#ifndef S_ZB_LAST_COMMAND
+#define S_ZB_LAST_COMMAND "Last command from this device"
+#endif
+#ifndef S_ZB_LAST_DEVICE
+#define S_ZB_LAST_DEVICE "Last discovered device"
+#endif
+#ifndef S_ZB_LEARN_ACTIONS
+#define S_ZB_LEARN_ACTIONS "Learn actions"
+#endif
+#ifndef S_ZB_LEARN_BUTTONS
+#define S_ZB_LEARN_BUTTONS "Learn buttons"
+#endif
+#ifndef S_ZB_LOCAL_CONTROL
+#define S_ZB_LOCAL_CONTROL "Local control"
+#endif
+#ifndef S_ZB_MAPPING_DIAGNOSTICS
+#define S_ZB_MAPPING_DIAGNOSTICS "Saved mapping diagnostics"
+#endif
+#ifndef S_ZB_MODEL_MATCH
+#define S_ZB_MODEL_MATCH "Manufacturer and model match"
+#endif
+#ifndef S_ZB_MODEL_MISMATCH
+#define S_ZB_MODEL_MISMATCH "Different manufacturer or model"
+#endif
+#ifndef S_ZB_MODEL_PROFILE_FAILED
+#define S_ZB_MODEL_PROFILE_FAILED "Channels configured, but the model profile could not be saved"
+#endif
+#ifndef S_ZB_NETWORK
+#define S_ZB_NETWORK "Zigbee network and pairing"
+#endif
+#ifndef S_ZB_NETWORK_INTERVIEW
+#define S_ZB_NETWORK_INTERVIEW "Network and interview"
+#endif
+#ifndef S_ZB_OBSERVED_ENDPOINT
+#define S_ZB_OBSERVED_ENDPOINT "Endpoint observed in events; descriptor not available locally."
+#endif
+#ifndef S_ZB_OBSERVED_EVENTS
+#define S_ZB_OBSERVED_EVENTS "Observed button events"
+#endif
+#ifndef S_ZB_PAIR
+#define S_ZB_PAIR "Pair new device (180 s)"
+#endif
+#ifndef S_ZB_PAIR_CLOSED
+#define S_ZB_PAIR_CLOSED "Pairing is closed."
+#endif
+#ifndef S_ZB_PAIR_EMPTY
+#define S_ZB_PAIR_EMPTY "No device detected during this pairing window."
+#endif
+#ifndef S_ZB_PAIR_FOUND
+#define S_ZB_PAIR_FOUND "Device detected. Check Last discovered device."
+#endif
+#ifndef S_ZB_PAIR_HELP
+#define S_ZB_PAIR_HELP "Pairing unavailable: Zigbee coordinator is not running. Connect Wi-Fi in normal mode and refresh this page. If the problem persists, check the device log for the coordinator startup error."
+#endif
+#ifndef S_ZB_PAIR_OPEN
+#define S_ZB_PAIR_OPEN "Pairing is open."
+#endif
+#ifndef S_ZB_PAIR_STARTED
+#define S_ZB_PAIR_STARTED "Zigbee pairing open for 180 seconds"
+#endif
+#ifndef S_ZB_PAIR_TROUBLE
+#define S_ZB_PAIR_TROUBLE "Device does not pair?"
+#endif
+#ifndef S_ZB_PAIR_TROUBLE_1
+#define S_ZB_PAIR_TROUBLE_1 "Open pairing, then put the sensor into pairing mode within 180 seconds. "
+#endif
+#ifndef S_ZB_PAIR_TROUBLE_2
+#define S_ZB_PAIR_TROUBLE_2 "Wake battery sensors to check the device list. "
+#endif
+#ifndef S_ZB_PAIR_UNAVAILABLE
+#define S_ZB_PAIR_UNAVAILABLE "Pairing unavailable: Zigbee coordinator is not running"
+#endif
+#ifndef S_ZB_PAIR_WAIT
+#define S_ZB_PAIR_WAIT "Waiting for device..."
+#endif
+#ifndef S_ZB_PRESET_CONFLICT
+#define S_ZB_PRESET_CONFLICT "Received events differ from this preset. Use Learn actions or choose a saved profile."
+#endif
+#ifndef S_ZB_PROFILE_APPLIED
+#define S_ZB_PROFILE_APPLIED "Button profile applied"
+#endif
+#ifndef S_ZB_PROFILE_APPLY_FAILED
+#define S_ZB_PROFILE_APPLY_FAILED "Button profile changed, conflicts with a channel, or could not be applied"
+#endif
+#ifndef S_ZB_PROFILE_COMPARISON
+#define S_ZB_PROFILE_COMPARISON ". Matching events: %u/%u endpoints. Different events: %u."
+#endif
+#ifndef S_ZB_PROFILE_INVALID
+#define S_ZB_PROFILE_INVALID "Invalid button profile or channel configuration"
+#endif
+#ifndef S_ZB_PROFILE_SAVED
+#define S_ZB_PROFILE_SAVED "Learned button profile saved"
+#endif
+#ifndef S_ZB_PROFILE_SAVE_FAILED
+#define S_ZB_PROFILE_SAVE_FAILED "No learned buttons to save or profile storage is full"
+#endif
+#ifndef S_ZB_RAW_DATA
+#define S_ZB_RAW_DATA "Advanced / Raw Zigbee data"
+#endif
+#ifndef S_ZB_RAW_TUYA
+#define S_ZB_RAW_TUYA "Received values (raw Tuya DPs)"
+#endif
+#ifndef S_ZB_RELAY_SOCKET
+#define S_ZB_RELAY_SOCKET "Relay / Socket"
+#endif
+#ifndef S_ZB_RELAY_PRESET_MATCH
+#define S_ZB_RELAY_PRESET_MATCH "Meter setting selected from configured devices of the same model."
+#endif
+#ifndef S_ZB_RELAY_PRESET_CONFLICT
+#define S_ZB_RELAY_PRESET_CONFLICT "Configured devices of the same model use different meter settings. Choose a setting below."
+#endif
+#ifndef S_ZB_SAVED_FOR
+#define S_ZB_SAVED_FOR "Saved profile for "
+#endif
+#ifndef S_ZB_SAVE_ADD
+#define S_ZB_SAVE_ADD "Save and add to SUPLA"
+#endif
+#ifndef S_ZB_SAVE_LOCAL
+#define S_ZB_SAVE_LOCAL "Save local control"
+#endif
+#ifndef S_ZB_SAVE_MODEL_PROFILE
+#define S_ZB_SAVE_MODEL_PROFILE "Save learned buttons as model profile"
+#endif
+#ifndef S_ZB_SINGLE
+#define S_ZB_SINGLE "Single"
+#endif
+#ifndef S_ZB_STEP_CONFIG
+#define S_ZB_STEP_CONFIG "Step 2: Channel configuration"
+#endif
+#ifndef S_ZB_STEP_FUNCTION
+#define S_ZB_STEP_FUNCTION "Step 1: Channel function"
+#endif
+#ifndef S_ZB_STOP_LEARNING
+#define S_ZB_STOP_LEARNING "Stop learning"
+#endif
+#ifndef S_ZB_STOP_PAIR
+#define S_ZB_STOP_PAIR "End pairing"
+#endif
+#ifndef S_ZB_SUGGESTED_FROM
+#define S_ZB_SUGGESTED_FROM "Suggested from configured device: "
+#endif
+#ifndef S_ZB_SUGGESTED_SOURCES
+#define S_ZB_SUGGESTED_SOURCES "Suggested sources"
+#endif
+#ifndef S_ZB_SUPLA_CHANNELS
+#define S_ZB_SUPLA_CHANNELS "SUPLA channels"
+#endif
+#ifndef S_ZB_TIME_LEFT
+#define S_ZB_TIME_LEFT "Time remaining: "
+#endif
+#ifndef S_ZB_TOTAL_UNKNOWN
+#define S_ZB_TOTAL_UNKNOWN "; total endpoint count unknown"
+#endif
+#ifndef S_ZB_UNADDED_DEVICES
+#define S_ZB_UNADDED_DEVICES "Zigbee network devices not added to SUPLA"
+#endif
+#ifndef S_ZB_ZCL_DIAGNOSTICS
+#define S_ZB_ZCL_DIAGNOSTICS "ZCL attribute diagnostics (raw)"
+#endif
+#ifndef S_ZB_ACTION_TRIGGER_SAVED
+#define S_ZB_ACTION_TRIGGER_SAVED "Saved. Restart the gateway to apply the ActionTrigger channel."
+#endif
+#ifndef S_ZB_ADDITIONAL_CHANNEL
+#define S_ZB_ADDITIONAL_CHANNEL "Additional channel (optional)"
+#endif
+#ifndef S_ZB_ADD_RELAY
+#define S_ZB_ADD_RELAY "Add Relay / Socket"
+#endif
+#ifndef S_ZB_ADVANCED_PATTERN
+#define S_ZB_ADVANCED_PATTERN "Advanced / Observed pattern"
+#endif
+#ifndef S_ZB_CHANNEL
+#define S_ZB_CHANNEL "Channel %u"
+#endif
+#ifndef S_ZB_CHANNEL_ADDED
+#define S_ZB_CHANNEL_ADDED "Zigbee device added. Restart required."
+#endif
+#ifndef S_ZB_CHANNEL_ADD_FAILED
+#define S_ZB_CHANNEL_ADD_FAILED "Could not add Zigbee device or no free SUPLA channel"
+#endif
+#ifndef S_ZB_CHANNEL_REMOVED
+#define S_ZB_CHANNEL_REMOVED "Zigbee channel removed. Restart required."
+#endif
+#ifndef S_ZB_CHANNEL_REMOVE_FAILED
+#define S_ZB_CHANNEL_REMOVE_FAILED "Could not remove Zigbee device"
+#endif
+#ifndef S_ZB_COPIED
+#define S_ZB_COPIED "Copied"
+#endif
+#ifndef S_ZB_COPY_FAILED
+#define S_ZB_COPY_FAILED "Copy failed"
+#endif
+#ifndef S_ZB_DEVICE_DETAILS_INTRO
+#define S_ZB_DEVICE_DETAILS_INTRO "Details and profile setup for one device."
+#endif
+#ifndef S_ZB_DEVICE_FORGET_FAILED
+#define S_ZB_DEVICE_FORGET_FAILED "Could not forget Zigbee device"
+#endif
+#ifndef S_ZB_DEVICE_FORGOTTEN
+#define S_ZB_DEVICE_FORGOTTEN "Zigbee device removed from saved list"
+#endif
+#ifndef S_ZB_DOUBLE_PRESS
+#define S_ZB_DOUBLE_PRESS "Double press"
+#endif
+#ifndef S_ZB_MAPPING_SAVE_FAILED
+#define S_ZB_MAPPING_SAVE_FAILED "Invalid mapping or no free SUPLA channel"
+#endif
+#ifndef S_ZB_MEASUREMENTS
+#define S_ZB_MEASUREMENTS "Measurements and sources"
+#endif
+#ifndef S_ZB_PAIR_REQUEST_FAILED
+#define S_ZB_PAIR_REQUEST_FAILED "Pairing request failed"
+#endif
+#ifndef S_ZB_PAIR_TROUBLE_RESET
+#define S_ZB_PAIR_TROUBLE_RESET "If it was joined to another Zigbee network, reset it according to its instructions. "
+#endif
+#ifndef S_ZB_PAIR_TROUBLE_RETRY
+#define S_ZB_PAIR_TROUBLE_RETRY "If the device appears there but has no SUPLA channel, open its details or retry the interview."
+#endif
+#ifndef S_ZB_PRESS_TO_SEND
+#define S_ZB_PRESS_TO_SEND "Press the button to send an action"
+#endif
+#ifndef S_ZB_PROFILE_CHANNEL_SAVED
+#define S_ZB_PROFILE_CHANNEL_SAVED "Zigbee profile saved. Add more devices or restart the gateway."
+#endif
+#ifndef S_ZB_REFRESH_FAILED
+#define S_ZB_REFRESH_FAILED "Automatic refresh failed. Retrying..."
+#endif
+#ifndef S_ZB_REFRESH_STATUS
+#define S_ZB_REFRESH_STATUS "Page data refreshed: "
+#endif
+#ifndef S_ZB_REFRESH_WAIT
+#define S_ZB_REFRESH_WAIT "Page data refresh: waiting..."
+#endif
+#ifndef S_ZB_REMOVE_CONFIRM
+#define S_ZB_REMOVE_CONFIRM "Remove this device?"
+#endif
+#ifndef S_ZB_REMOVE_DEVICE
+#define S_ZB_REMOVE_DEVICE "Remove device"
+#endif
+#ifndef S_ZB_SINGLE_CLICK
+#define S_ZB_SINGLE_CLICK "Single click"
+#endif
+#ifndef S_ZB_SINGLE_PRESS
+#define S_ZB_SINGLE_PRESS "Single press"
+#endif
+#ifndef S_ZB_VERIFY_MAPPING
+#define S_ZB_VERIFY_MAPPING "I verified the mapping for this device"
+#endif
+#ifndef S_ZB_WAIT_REPORT
+#define S_ZB_WAIT_REPORT "Waiting for report"
+#endif
+#ifndef S_ZB_PORTABLE_TITLE
+#define S_ZB_PORTABLE_TITLE "Transfer Zigbee profiles"
+#endif
+#ifndef S_ZB_PORTABLE_HELP
+#define S_ZB_PORTABLE_HELP "Download the profile file and import it on the other gateway, then pair the devices there."
+#endif
+#ifndef S_ZB_PORTABLE_EXPORT
+#define S_ZB_PORTABLE_EXPORT "Export all Zigbee profiles"
+#endif
+#ifndef S_ZB_PORTABLE_IMPORT
+#define S_ZB_PORTABLE_IMPORT "Choose a Zigbee profile file"
+#endif
+#ifndef S_ZB_PORTABLE_DOWNLOAD
+#define S_ZB_PORTABLE_DOWNLOAD "Download zigbee-profiles.json"
+#endif
+#ifndef S_ZB_PORTABLE_FILE_INVALID
+#define S_ZB_PORTABLE_FILE_INVALID "Invalid profile file or size limit exceeded."
+#endif
+#ifndef S_ZB_PORTABLE_EMPTY
+#define S_ZB_PORTABLE_EMPTY "No portable profiles available, or the bundle exceeds the size limit."
+#endif
+#ifndef S_ZB_PORTABLE_IMPORTED
+#define S_ZB_PORTABLE_IMPORTED "Zigbee profiles imported. Restart the gateway to load sensor profiles."
+#endif
+#ifndef S_ZB_PORTABLE_INVALID
+#define S_ZB_PORTABLE_INVALID "Invalid Zigbee profile bundle or storage write failed."
+#endif
+#ifndef S_ZB_ACTIVE
+#define S_ZB_ACTIVE "Active"
+#endif
+#ifndef S_ZB_ACTUAL_STATE
+#define S_ZB_ACTUAL_STATE "The gateway reads the actual On/Off state. Timed switching is not supported."
+#endif
+#ifndef S_ZB_ADD_LIGHT
+#define S_ZB_ADD_LIGHT "Add RGB + CCT"
+#endif
+#ifndef S_ZB_ADD_RECOGNIZED
+#define S_ZB_ADD_RECOGNIZED "Profile recognized. Add this device to SUPLA:"
+#endif
+#ifndef S_ZB_ADD_TRIGGER
+#define S_ZB_ADD_TRIGGER "Add ActionTrigger"
+#endif
+#ifndef S_ZB_ADVANCED
+#define S_ZB_ADVANCED "Advanced"
+#endif
+#ifndef S_ZB_ALREADY_ADDED
+#define S_ZB_ALREADY_ADDED "Already configured in SUPLA."
+#endif
+#ifndef S_ZB_ASSIGNED_TO
+#define S_ZB_ASSIGNED_TO "Assigned to: "
+#endif
+#ifndef S_ZB_ATTRIBUTE_QUEUED
+#define S_ZB_ATTRIBUTE_QUEUED "Attribute read queued. Result is included in Copy diagnostics."
+#endif
+#ifndef S_ZB_BINARY_ACTIVE
+#define S_ZB_BINARY_ACTIVE "Binary source: active"
+#endif
+#ifndef S_ZB_BINARY_FUNCTION_FAILED
+#define S_ZB_BINARY_FUNCTION_FAILED "Could not save VirtualBinary function"
+#endif
+#ifndef S_ZB_BINARY_FUNCTION_SAVED
+#define S_ZB_BINARY_FUNCTION_SAVED "VirtualBinary function saved. Restart Zigbee gateway to apply it."
+#endif
+#ifndef S_ZB_BINARY_INACTIVE
+#define S_ZB_BINARY_INACTIVE "Binary source: inactive"
+#endif
+#ifndef S_ZB_BUILTIN_DEF
+#define S_ZB_BUILTIN_DEF "built-in device definition"
+#endif
+#ifndef S_ZB_BUTTON_PER_CHANNEL
+#define S_ZB_BUTTON_PER_CHANNEL "Each configured physical button gets its own ActionTrigger channel."
+#endif
+#ifndef S_ZB_CANDIDATE_EXPIRED
+#define S_ZB_CANDIDATE_EXPIRED "Candidate expired. Refresh and select an observed command."
+#endif
+#ifndef S_ZB_CHOOSE_LEARN
+#define S_ZB_CHOOSE_LEARN "Choose an action to learn:"
+#endif
+#ifndef S_ZB_CLUSTER_MAP
+#define S_ZB_CLUSTER_MAP "cluster declared, channel mapping required"
+#endif
+#ifndef S_ZB_COMMAND_AGE
+#define S_ZB_COMMAND_AGE "Last received: %lu s ago"
+#endif
+#ifndef S_ZB_COMMAND_COUNT
+#define S_ZB_COMMAND_COUNT "Received: %u time(s)"
+#endif
+#ifndef S_ZB_CONFIRMED_ZCL
+#define S_ZB_CONFIRMED_ZCL "confirmed by ZCL value"
+#endif
+#ifndef S_ZB_CONFIRM_AS
+#define S_ZB_CONFIRM_AS "Confirm as %s"
+#endif
+#ifndef S_ZB_CONFIRM_BELOW
+#define S_ZB_CONFIRM_BELOW "Confirm the received command below."
+#endif
+#ifndef S_ZB_CONFIRM_RAM
+#define S_ZB_CONFIRM_RAM "Confirm assigns in RAM; Save stores changes."
+#endif
+#ifndef S_ZB_DEVICE_ADDED
+#define S_ZB_DEVICE_ADDED "Device added to SUPLA."
+#endif
+#ifndef S_ZB_FAILED
+#define S_ZB_FAILED "Failed"
+#endif
+#ifndef S_ZB_FINGERPRINT
+#define S_ZB_FINGERPRINT "Fingerprint:"
+#endif
+#ifndef S_ZB_FINISH_LEARN
+#define S_ZB_FINISH_LEARN "Finish or stop learning before saving."
+#endif
+#ifndef S_ZB_GENERAL_MEASUREMENT
+#define S_ZB_GENERAL_MEASUREMENT "General-purpose measurement (KPOP)"
+#endif
+#ifndef S_ZB_GUI_PROFILE
+#define S_ZB_GUI_PROFILE "profile configured in GUI"
+#endif
+#ifndef S_ZB_HA_UNAVAILABLE
+#define S_ZB_HA_UNAVAILABLE "HA endpoint unavailable. Retry interview first."
+#endif
+#ifndef S_ZB_INACTIVE
+#define S_ZB_INACTIVE "Inactive"
+#endif
+#ifndef S_ZB_INPUT_CLUSTERS
+#define S_ZB_INPUT_CLUSTERS "Input clusters:"
+#endif
+#ifndef S_ZB_INTERVIEWING
+#define S_ZB_INTERVIEWING "Interviewing"
+#endif
+#ifndef S_ZB_INTERVIEW_AFTER
+#define S_ZB_INTERVIEW_AFTER "Retry interview is available after the device rejoins and its NWK address is known."
+#endif
+#ifndef S_ZB_INTERVIEW_MISSING
+#define S_ZB_INTERVIEW_MISSING "Some interview responses could not be obtained."
+#endif
+#ifndef S_ZB_JOINED
+#define S_ZB_JOINED "Joined"
+#endif
+#ifndef S_ZB_KPOP_FAILED
+#define S_ZB_KPOP_FAILED "Could not save KPOP unit"
+#endif
+#ifndef S_ZB_KPOP_SAVED
+#define S_ZB_KPOP_SAVED "KPOP unit saved. Restart Zigbee gateway to apply it."
+#endif
+#ifndef S_ZB_LAST_TUYA
+#define S_ZB_LAST_TUYA "Last Tuya frame (EF00)"
+#endif
+#ifndef S_ZB_LEARNED
+#define S_ZB_LEARNED "Learned"
+#endif
+#ifndef S_ZB_LEARN_DUPLICATE
+#define S_ZB_LEARN_DUPLICATE "Cannot learn %s. This Zigbee command is already assigned to: Button %u -> %s"
+#endif
+#ifndef S_ZB_LEARN_MISMATCH
+#define S_ZB_LEARN_MISMATCH "Command does not match the selected button/action. Try again."
+#endif
+#ifndef S_ZB_LEARN_TIMEOUT
+#define S_ZB_LEARN_TIMEOUT "Learning timed out. Learned actions have been kept."
+#endif
+#ifndef S_ZB_LEFT
+#define S_ZB_LEFT "Left"
+#endif
+#ifndef S_ZB_LIGHT_CONTROL
+#define S_ZB_LIGHT_CONTROL "RGB + CCT control in SUPLA"
+#endif
+#ifndef S_ZB_LOCAL_FAILED
+#define S_ZB_LOCAL_FAILED "Could not save Zigbee local control"
+#endif
+#ifndef S_ZB_LOCAL_NONE
+#define S_ZB_LOCAL_NONE "No local action"
+#endif
+#ifndef S_ZB_LOCAL_SAVED
+#define S_ZB_LOCAL_SAVED "Zigbee local control saved. Restart required."
+#endif
+#ifndef S_ZB_LOCAL_TARGET
+#define S_ZB_LOCAL_TARGET "Local target:"
+#endif
+#ifndef S_ZB_MAIN_CHANNEL
+#define S_ZB_MAIN_CHANNEL "Main channel: %s"
+#endif
+#ifndef S_ZB_MANUFACTURER
+#define S_ZB_MANUFACTURER "Manufacturer:"
+#endif
+#ifndef S_ZB_MAPPED_WAIT
+#define S_ZB_MAPPED_WAIT "mapped; awaiting valid value"
+#endif
+#ifndef S_ZB_MATCH_MAKER
+#define S_ZB_MATCH_MAKER "Matched by manufacturer and model."
+#endif
+#ifndef S_ZB_MATCH_MAKER_EF00
+#define S_ZB_MATCH_MAKER_EF00 "Matched by manufacturer, model and EF00 cluster."
+#endif
+#ifndef S_ZB_METER
+#define S_ZB_METER "Electricity meter"
+#endif
+#ifndef S_ZB_METER_ALREADY
+#define S_ZB_METER_ALREADY "Additional channel: electricity meter already added."
+#endif
+#ifndef S_ZB_METER_QUEUED
+#define S_ZB_METER_QUEUED "Metering reads queued. Refresh diagnostics after the replies arrive."
+#endif
+#ifndef S_ZB_METER_READ
+#define S_ZB_METER_READ "Read metering diagnostics"
+#endif
+#ifndef S_ZB_METER_UNAVAILABLE
+#define S_ZB_METER_UNAVAILABLE "Metering endpoint unavailable. Retry interview first."
+#endif
+#ifndef S_ZB_MULTIPLE_COMMANDS
+#define S_ZB_MULTIPLE_COMMANDS "Several different commands received. Choose the one to assign."
+#endif
+#ifndef S_ZB_NET_LAST_CMD
+#define S_ZB_NET_LAST_CMD "Network diagnostic: last command from any device"
+#endif
+#ifndef S_ZB_NONE
+#define S_ZB_NONE "None"
+#endif
+#ifndef S_ZB_NOT_ADDED
+#define S_ZB_NOT_ADDED "Not added"
+#endif
+#ifndef S_ZB_NOT_LEARNED
+#define S_ZB_NOT_LEARNED "Not learned"
+#endif
+#ifndef S_ZB_NO_CHANNELS
+#define S_ZB_NO_CHANNELS "No Zigbee devices added to SUPLA."
+#endif
+#ifndef S_ZB_NO_NEW_DEVICE
+#define S_ZB_NO_NEW_DEVICE "No newly discovered device awaiting configuration. Devices already added are listed under SUPLA channels."
+#endif
+#ifndef S_ZB_NO_RESTART
+#define S_ZB_NO_RESTART "No Zigbee restart is pending"
+#endif
+#ifndef S_ZB_NO_UNIT
+#define S_ZB_NO_UNIT "No unit"
+#endif
+#ifndef S_ZB_OUTPUT_CLUSTERS
+#define S_ZB_OUTPUT_CLUSTERS "Output clusters:"
+#endif
+#ifndef S_ZB_PARTIAL
+#define S_ZB_PARTIAL "Partial"
+#endif
+#ifndef S_ZB_PARTIAL_INFO
+#define S_ZB_PARTIAL_INFO "Partial may reflect the local descriptor limit; it does not mean pairing failed. Events from additional endpoints remain available."
+#endif
+#ifndef S_ZB_PAYLOAD
+#define S_ZB_PAYLOAD "Payload"
+#endif
+#ifndef S_ZB_PENDING_SAVE
+#define S_ZB_PENDING_SAVE "Channel pending Save"
+#endif
+#ifndef S_ZB_PERFORM_GESTURE
+#define S_ZB_PERFORM_GESTURE "Perform the gesture. The received command will appear automatically."
+#endif
+#ifndef S_ZB_PERFORM_PRESS
+#define S_ZB_PERFORM_PRESS "Perform %s on Button %u, then refresh this page."
+#endif
+#ifndef S_ZB_POSSIBLE_HUMI
+#define S_ZB_POSSIBLE_HUMI "Possible humidity"
+#endif
+#ifndef S_ZB_POSSIBLE_HUMI_BAT
+#define S_ZB_POSSIBLE_HUMI_BAT "Possible humidity / battery"
+#endif
+#ifndef S_ZB_POSSIBLE_TEMP
+#define S_ZB_POSSIBLE_TEMP "Possible temperature"
+#endif
+#ifndef S_ZB_PREVIEW
+#define S_ZB_PREVIEW "Preview:"
+#endif
+#ifndef S_ZB_READY
+#define S_ZB_READY "Ready"
+#endif
+#ifndef S_ZB_RECOGNIZED
+#define S_ZB_RECOGNIZED "Recognized Zigbee device"
+#endif
+#ifndef S_ZB_REJOINED
+#define S_ZB_REJOINED "Rejoined"
+#endif
+#ifndef S_ZB_REMOVED_REUSE
+#define S_ZB_REMOVED_REUSE "Removed channels remain available for reuse."
+#endif
+#ifndef S_ZB_RESTARTING
+#define S_ZB_RESTARTING "Zigbee gateway restarting."
+#endif
+#ifndef S_ZB_REVIEW_CONFIG
+#define S_ZB_REVIEW_CONFIG "Review the configuration, then Save. Cancel discards unsaved changes."
+#endif
+#ifndef S_ZB_SAVED
+#define S_ZB_SAVED "Saved"
+#endif
+#ifndef S_ZB_SAVED_BEFORE
+#define S_ZB_SAVED_BEFORE "Saved before restart"
+#endif
+#ifndef S_ZB_SAVE_KPOP
+#define S_ZB_SAVE_KPOP "Save KPOP unit"
+#endif
+#ifndef S_ZB_SELECTED_ACTION
+#define S_ZB_SELECTED_ACTION "Selected action:"
+#endif
+#ifndef S_ZB_SELECT_SOURCE
+#define S_ZB_SELECT_SOURCE "Select a source"
+#endif
+#ifndef S_ZB_SELECT_SOURCE_2
+#define S_ZB_SELECT_SOURCE_2 "Select source"
+#endif
+#ifndef S_ZB_SELECT_TARGET
+#define S_ZB_SELECT_TARGET "Select target"
+#endif
+#ifndef S_ZB_STAGED
+#define S_ZB_STAGED "Confirmed (Staged)"
+#endif
+#ifndef S_ZB_STATE_LABEL
+#define S_ZB_STATE_LABEL "State:"
+#endif
+#ifndef S_ZB_STD_OBSERVED
+#define S_ZB_STD_OBSERVED "Standard source observed"
+#endif
+#ifndef S_ZB_STD_RECEIVED
+#define S_ZB_STD_RECEIVED "Standard Zigbee value received."
+#endif
+#ifndef S_ZB_TEMP_HUMI
+#define S_ZB_TEMP_HUMI "Temperature + humidity"
+#endif
+#ifndef S_ZB_TOGGLE
+#define S_ZB_TOGGLE "Toggle"
+#endif
+#ifndef S_ZB_TRIGGER
+#define S_ZB_TRIGGER "Button (ActionTrigger)"
+#endif
+#ifndef S_ZB_TRIGGER_ADDED
+#define S_ZB_TRIGGER_ADDED "ActionTrigger added"
+#endif
+#ifndef S_ZB_TRIGGER_ADDED_SAVED
+#define S_ZB_TRIGGER_ADDED_SAVED "ActionTrigger added &mdash; Saved"
+#endif
+#ifndef S_ZB_TRIGGER_CANDIDATE
+#define S_ZB_TRIGGER_CANDIDATE "Button / ActionTrigger candidate"
+#endif
+#ifndef S_ZB_TRIGGER_CHANNEL
+#define S_ZB_TRIGGER_CHANNEL "ActionTrigger channel"
+#endif
+#ifndef S_ZB_TURN_OFF
+#define S_ZB_TURN_OFF "Turn off"
+#endif
+#ifndef S_ZB_TURN_ON
+#define S_ZB_TURN_ON "Turn on"
+#endif
+#ifndef S_ZB_UNASSIGNED
+#define S_ZB_UNASSIGNED "Not assigned"
+#endif
+#ifndef S_ZB_UNASSIGNED_SHORT
+#define S_ZB_UNASSIGNED_SHORT "Unassigned"
+#endif
+#ifndef S_ZB_UNKNOWN
+#define S_ZB_UNKNOWN "Unknown"
+#endif
+#ifndef S_ZB_UNKNOWN_DEVICE
+#define S_ZB_UNKNOWN_DEVICE "Unknown Zigbee device"
+#endif
+#ifndef S_ZB_UNKNOWN_EVENT
+#define S_ZB_UNKNOWN_EVENT "Unknown event"
+#endif
+#ifndef S_ZB_UNSAVED
+#define S_ZB_UNSAVED "Unsaved changes"
+#endif
+#ifndef S_ZB_VALID_SOURCE
+#define S_ZB_VALID_SOURCE "Select a valid Zigbee source for each main channel"
+#endif
+#ifndef S_ZB_VALID_VALUE
+#define S_ZB_VALID_VALUE "verified by valid value"
+#endif
+#ifndef S_ZB_WAITING
+#define S_ZB_WAITING "Waiting"
+#endif
+#ifndef S_ZB_WAIT_CONFIRM
+#define S_ZB_WAIT_CONFIRM "Awaiting your confirmation."
+#endif
+#ifndef S_ZB_WAIT_ID
+#define S_ZB_WAIT_ID "Waiting for manufacturer and model. Retry interview and refresh."
+#endif
+#ifndef S_ZB_WAIT_ID_WAKE
+#define S_ZB_WAIT_ID_WAKE "Waiting for manufacturer and model. Wake the sensor, retry interview and refresh this page."
+#endif
+#ifndef S_ZB_WAIT_INTERVIEW
+#define S_ZB_WAIT_INTERVIEW "Waiting for interview"
+#endif
+#ifndef S_ZB_WAIT_PRESS
+#define S_ZB_WAIT_PRESS "Waiting for %s press..."
+#endif
+#ifndef S_ZB_WAIT_RESPONSE
+#define S_ZB_WAIT_RESPONSE "waiting for response"
+#endif
+#ifndef S_ZB_WAIT_VALUES
+#define S_ZB_WAIT_VALUES "Waiting for Zigbee values. Wake the sensor and refresh this page."
+#endif
+#ifndef S_ZB_WAIT_ZCL
+#define S_ZB_WAIT_ZCL "cluster declared; awaiting ZCL value"
+#endif
+#ifndef S_ZB_ZCL_DETAILS
+#define S_ZB_ZCL_DETAILS "Zigbee source details"
+#endif
+#ifndef S_ZB_ZCL_INCOMPLETE
+#define S_ZB_ZCL_INCOMPLETE "Incomplete ZCL frame"
+#endif
+#ifndef S_ZB_ADDITIONAL_MEASUREMENT
+#define S_ZB_ADDITIONAL_MEASUREMENT "Additional measurement:"
+#endif
+#ifndef S_ZB_BATTERY_ALTERNATIVE
+#define S_ZB_BATTERY_ALTERNATIVE "Battery remains an alternative."
+#endif
+#ifndef S_ZB_BATTERY_REPORTED
+#define S_ZB_BATTERY_REPORTED "Battery, if reported:"
+#endif
+#ifndef S_ZB_BIN_SOURCE_DP
+#define S_ZB_BIN_SOURCE_DP "VirtualBinary source: DP %u (0 = active, 1 = inactive)"
+#endif
+#ifndef S_ZB_BIN_SOURCE_IAS
+#define S_ZB_BIN_SOURCE_IAS "VirtualBinary source: IAS Zone status (alarm = active)"
+#endif
+#ifndef S_ZB_BIN_SOURCE_OCC
+#define S_ZB_BIN_SOURCE_OCC "VirtualBinary source: standard ZCL Occupancy Sensing"
+#endif
+#ifndef S_ZB_BUILTIN_GESTURES
+#define S_ZB_BUILTIN_GESTURES "Actions: cluster 0x0006, Tuya command 0xFD; 0 = single, 1 = double, 2 = hold."
+#endif
+#ifndef S_ZB_CHANNEL_FUNCTION
+#define S_ZB_CHANNEL_FUNCTION "SUPLA channel function"
+#endif
+#ifndef S_ZB_CHOOSE_REVIEW
+#define S_ZB_CHOOSE_REVIEW "Choose a function, review sources in Configure, then Save."
+#endif
+#ifndef S_ZB_COMMAND_MISSING
+#define S_ZB_COMMAND_MISSING "unavailable (incomplete header)"
+#endif
+#ifndef S_ZB_COMMAND_RECEIVED
+#define S_ZB_COMMAND_RECEIVED "Command received"
+#endif
+#ifndef S_ZB_CONFIRM_SOURCE
+#define S_ZB_CONFIRM_SOURCE "Requires confirmation:</strong> choose a source and verify its meaning before Save."
+#endif
+#ifndef S_ZB_DECLARED_CLUSTER
+#define S_ZB_DECLARED_CLUSTER "Endpoint %u; declared cluster: 0x%04X; source: %s"
+#endif
+#ifndef S_ZB_DISPLAYED_BUTTONS
+#define S_ZB_DISPLAYED_BUTTONS "Displayed buttons"
+#endif
+#ifndef S_ZB_DP_HINT
+#define S_ZB_DP_HINT "Suggested meanings are unverified. Low DP numbers are a priority hint, not proof of a measurement. Ambiguous sources require selection in Configure. Only Save confirms the mapping."
+#endif
+#ifndef S_ZB_EP_BATTERY
+#define S_ZB_EP_BATTERY "Endpoint %u battery: %s"
+#endif
+#ifndef S_ZB_EP_DESCRIPTOR
+#define S_ZB_EP_DESCRIPTOR " (descriptor unavailable)"
+#endif
+#ifndef S_ZB_EP_HUMI
+#define S_ZB_EP_HUMI "Endpoint %u humidity: %s"
+#endif
+#ifndef S_ZB_EP_TEMP
+#define S_ZB_EP_TEMP "Endpoint %u temperature: %s"
+#endif
+#ifndef S_ZB_FORM_UNSAVED
+#define S_ZB_FORM_UNSAVED "Current form selections (unsaved)"
+#endif
+#ifndef S_ZB_HUMI_PREVIEW
+#define S_ZB_HUMI_PREVIEW "verify the source and preview."
+#endif
+#ifndef S_ZB_HUMI_SUGGEST
+#define S_ZB_HUMI_SUGGEST "Humidity: Suggested"
+#endif
+#ifndef S_ZB_IAS_CONFIRM
+#define S_ZB_IAS_CONFIRM "require confirmation in Configure."
+#endif
+#ifndef S_ZB_IAS_RECEIVED
+#define S_ZB_IAS_RECEIVED "IAS Zone status received. Sensor type and open/closed polarity "
+#endif
+#ifndef S_ZB_LIGHT_RANGE
+#define S_ZB_LIGHT_RANGE "White temperature uses the device range when reported; fallback: approximately 2700&ndash;6500 K."
+#endif
+#ifndef S_ZB_LIGHT_SAME_CHANNEL
+#define S_ZB_LIGHT_SAME_CHANNEL "RGB color, brightness and white temperature use the same SUPLA channel as local RGB + CCT lighting."
+#endif
+#ifndef S_ZB_LIGHT_STANDARD
+#define S_ZB_LIGHT_STANDARD "Standard Zigbee On/Off, Level and Color Control."
+#endif
+#ifndef S_ZB_LOCALE_EVERY_3
+#define S_ZB_LOCALE_EVERY_3 " (every 3 s)"
+#endif
+#ifndef S_ZB_LOCAL_ACTION
+#define S_ZB_LOCAL_ACTION "Action:"
+#endif
+#ifndef S_ZB_LOCAL_BINARY_OFF
+#define S_ZB_LOCAL_BINARY_OFF "Binary inactive"
+#endif
+#ifndef S_ZB_LOCAL_BINARY_ON
+#define S_ZB_LOCAL_BINARY_ON "Binary active"
+#endif
+#ifndef S_ZB_LOCAL_RELAY
+#define S_ZB_LOCAL_RELAY "Relay / GPIO %d [%u]"
+#endif
+#ifndef S_ZB_MAP_BAT_BIN
+#define S_ZB_MAP_BAT_BIN "Battery source: %u; binary source: %u; binary function: %u"
+#endif
+#ifndef S_ZB_MAP_EXTRA
+#define S_ZB_MAP_EXTRA "Additional measurement source: %u; divisor: %u; cluster: 0x%04X; attribute: 0x%04X; unit: %u"
+#endif
+#ifndef S_ZB_MAP_ORIGIN
+#define S_ZB_MAP_ORIGIN "Mapping origin: %u; measurement type: %u; required signature: 0x%02X"
+#endif
+#ifndef S_ZB_MAP_TEMP_HUMI
+#define S_ZB_MAP_TEMP_HUMI "Temperature source: %u; divisor: %u<br>Humidity source: %u; divisor: %u"
+#endif
+#ifndef S_ZB_MEASUREMENT
+#define S_ZB_MEASUREMENT "Measurement:"
+#endif
+#ifndef S_ZB_METER_SCALES
+#define S_ZB_METER_SCALES "Device scaling when available; fallback V, mA, W, 0.01 kWh is unverified."
+#endif
+#ifndef S_ZB_METER_VALUES
+#define S_ZB_METER_VALUES "Voltage, current, power and energy. Unverified fallback scales: V, mA, W, 0.01 kWh."
+#endif
+#ifndef S_ZB_NETWORK_CHANNEL
+#define S_ZB_NETWORK_CHANNEL "SUPLA channel %u"
+#endif
+#ifndef S_ZB_NO_EF00
+#define S_ZB_NO_EF00 "No EF00 frame captured for this device yet. This does not prove absence of transmission: capture requires the current discovered IEEE and a resolved source address."
+#endif
+#ifndef S_ZB_PRESENT_SOURCE
+#define S_ZB_PRESENT_SOURCE "%s source: %s; transport: %s; status: %s"
+#endif
+#ifndef S_ZB_PROFILE_ONLY_SAVE
+#define S_ZB_PROFILE_ONLY_SAVE "Only Save stores the mapping."
+#endif
+#ifndef S_ZB_RAW_EXPLAIN
+#define S_ZB_RAW_EXPLAIN "Raw values are unscaled; signed values retain their raw bits. HEX includes string length prefixes; at most 32 bytes per attribute. "
+#endif
+#ifndef S_ZB_RAW_LENGTH
+#define S_ZB_RAW_LENGTH "Raw length: %u bytes; HEX: "
+#endif
+#ifndef S_ZB_RAW_STATUS
+#define S_ZB_RAW_STATUS "Status FF: no valid response captured; FE: SDK send failed; FD: cluster not declared, read skipped; other nonzero: ZCL error."
+#endif
+#ifndef S_ZB_RAW_TRUNCATED
+#define S_ZB_RAW_TRUNCATED "Payload HEX truncated: capture buffer is limited to 256 bytes including ZCL header."
+#endif
+#ifndef S_ZB_RAW_TUYA_MATCH
+#define S_ZB_RAW_TUYA_MATCH "Tuya DP %u / type 0x%02X / raw %ld &mdash; meaning requires confirmation"
+#endif
+#ifndef S_ZB_REJOIN_CHANNEL
+#define S_ZB_REJOIN_CHANNEL "Pairing again does not create another channel."
+#endif
+#ifndef S_ZB_SAVED_CHANNELS
+#define S_ZB_SAVED_CHANNELS "Saved Zigbee channels"
+#endif
+#ifndef S_ZB_SAVE_FUNCTION
+#define S_ZB_SAVE_FUNCTION "Save channel function"
+#endif
+#ifndef S_ZB_SOURCE_HEADING
+#define S_ZB_SOURCE_HEADING "Source:</strong>"
+#endif
+#ifndef S_ZB_SUGGESTED_BINARY
+#define S_ZB_SUGGESTED_BINARY "Suggested: VirtualBinary / binary sensor"
+#endif
+#ifndef S_ZB_SUGGESTED_CHECK
+#define S_ZB_SUGGESTED_CHECK "values require confirmation "
+#endif
+#ifndef S_ZB_SUGGESTED_READINGS
+#define S_ZB_SUGGESTED_READINGS "against the device readings in Configure."
+#endif
+#ifndef S_ZB_TEMP_PREVIEW
+#define S_ZB_TEMP_PREVIEW "check the preview."
+#endif
+#ifndef S_ZB_TEMP_SUGGEST
+#define S_ZB_TEMP_SUGGEST "Temperature: Suggested"
+#endif
+#ifndef S_ZB_TUYA_FRAME_FILTER
+#define S_ZB_TUYA_FRAME_FILTER "Excluded from this device's Received values by source endpoint filter: selected endpoint is %u."
+#endif
+#ifndef S_ZB_TUYA_FRAME_HEADER
+#define S_ZB_TUYA_FRAME_HEADER "Source endpoint: %u; destination endpoint: %u<br>EF00 ZCL frame length: %u bytes; decoded DPs: %u<br>%s"
+#endif
+#ifndef S_ZB_WAITING_COLON
+#define S_ZB_WAITING_COLON "Waiting:"
+#endif
+#ifndef S_ZB_ZCL_COMMAND
+#define S_ZB_ZCL_COMMAND "ZCL command:"
+#endif
+#ifndef S_ZB_ADD_LABEL
+#define S_ZB_ADD_LABEL ">Add %s"
+#endif
+#ifndef S_ZB_BTN_LEARNED_MASK
+#define S_ZB_BTN_LEARNED_MASK "Button %u</strong> &nbsp; Single %s &nbsp; Double %s &nbsp; Hold %s"
+#endif
+#ifndef S_ZB_CHANNEL_BARE
+#define S_ZB_CHANNEL_BARE ">Channel <select"
+#endif
+#ifndef S_ZB_CHANNEL_LABEL
+#define S_ZB_CHANNEL_LABEL "Channel:"
+#endif
+#ifndef S_ZB_DATA_LENGTH
+#define S_ZB_DATA_LENGTH "Payload (%u B%s): %s"
+#endif
+#ifndef S_ZB_DIVIDER_LABEL
+#define S_ZB_DIVIDER_LABEL "'>Divisor"
+#endif
+#ifndef S_ZB_FN_ALARM
+#define S_ZB_FN_ALARM "Alarm armament"
+#endif
+#ifndef S_ZB_FN_DOOR
+#define S_ZB_FN_DOOR "Door opening"
+#endif
+#ifndef S_ZB_FN_FLOOD
+#define S_ZB_FN_FLOOD "Flood"
+#endif
+#ifndef S_ZB_FN_GARAGE
+#define S_ZB_FN_GARAGE "Garage door opening"
+#endif
+#ifndef S_ZB_FN_GATE
+#define S_ZB_FN_GATE "Gate opening"
+#endif
+#ifndef S_ZB_FN_GATEWAY
+#define S_ZB_FN_GATEWAY "Gateway opening"
+#endif
+#ifndef S_ZB_FN_HOTEL
+#define S_ZB_FN_HOTEL "Hotel card"
+#endif
+#ifndef S_ZB_FN_LEVEL
+#define S_ZB_FN_LEVEL "Container level"
+#endif
+#ifndef S_ZB_FN_MAIL
+#define S_ZB_FN_MAIL "Mail"
+#endif
+#ifndef S_ZB_FN_MOTION
+#define S_ZB_FN_MOTION "Motion sensor"
+#endif
+#ifndef S_ZB_FN_NO_LIQUID
+#define S_ZB_FN_NO_LIQUID "No liquid"
+#endif
+#ifndef S_ZB_FN_ROOF_WINDOW
+#define S_ZB_FN_ROOF_WINDOW "Roof window opening"
+#endif
+#ifndef S_ZB_FN_SHUTTER
+#define S_ZB_FN_SHUTTER "Roller shutter opening"
+#endif
+#ifndef S_ZB_FN_WINDOW
+#define S_ZB_FN_WINDOW "Window opening"
+#endif
+#ifndef S_ZB_HINT_IAS
+#define S_ZB_HINT_IAS "IAS Zone command (not proof of a button)"
+#endif
+#ifndef S_ZB_HINT_MOVE
+#define S_ZB_HINT_MOVE "Move (possible hold)"
+#endif
+#ifndef S_ZB_HINT_MULTISTATE
+#define S_ZB_HINT_MULTISTATE "Multistate Input command"
+#endif
+#ifndef S_ZB_HINT_MULTISTATE_ATTR
+#define S_ZB_HINT_MULTISTATE_ATTR "Multistate Input PresentValue (not a wire command)"
+#endif
+#ifndef S_ZB_HINT_SCENE
+#define S_ZB_HINT_SCENE "Scenes command"
+#endif
+#ifndef S_ZB_HINT_STEP
+#define S_ZB_HINT_STEP "Step"
+#endif
+#ifndef S_ZB_HINT_STOP
+#define S_ZB_HINT_STOP "Stop (possible release)"
+#endif
+#ifndef S_ZB_HINT_TUYA
+#define S_ZB_HINT_TUYA "Decoded Tuya DP (not a wire command)"
+#endif
+#ifndef S_ZB_HUM_LABEL
+#define S_ZB_HUM_LABEL "Humidity:"
+#endif
+#ifndef S_ZB_LOW_DP
+#define S_ZB_LOW_DP "Low DP"
+#endif
+#ifndef S_ZB_OCCUPANCY
+#define S_ZB_OCCUPANCY "Occupancy Sensing"
+#endif
+#ifndef S_ZB_RAW_EP
+#define S_ZB_RAW_EP "Endpoint %u, DP %u, datatype 0x%02X, raw %ld"
+#endif
+#ifndef S_ZB_RAW_LABEL
+#define S_ZB_RAW_LABEL " (raw %ld)"
+#endif
+#ifndef S_ZB_REQUIRES_CONFIRM
+#define S_ZB_REQUIRES_CONFIRM " (requires confirmation)"
+#endif
+#ifndef S_ZB_ROLE_DIMMER
+#define S_ZB_ROLE_DIMMER "Dimmer"
+#endif
+#ifndef S_ZB_ROLE_ELECTRIC
+#define S_ZB_ROLE_ELECTRIC "Electrical measurement (attributes and scaling unknown)"
+#endif
+#ifndef S_ZB_ROLE_IAS
+#define S_ZB_ROLE_IAS "Security sensor (zone type unknown)"
+#endif
+#ifndef S_ZB_ROLE_METER
+#define S_ZB_ROLE_METER "Metering (units and scaling unknown)"
+#endif
+#ifndef S_ZB_ROLE_OCCUPANCY
+#define S_ZB_ROLE_OCCUPANCY "Occupancy / motion"
+#endif
+#ifndef S_ZB_ROLE_PRESSURE
+#define S_ZB_ROLE_PRESSURE "Pressure"
+#endif
+#ifndef S_ZB_ROLE_SWITCH
+#define S_ZB_ROLE_SWITCH "Switch"
+#endif
+#ifndef S_ZB_SOURCES_LABEL
+#define S_ZB_SOURCES_LABEL "'>Source"
+#endif
+#ifndef S_ZB_SUGGESTED
+#define S_ZB_SUGGESTED "Suggested"
+#endif
+#ifndef S_ZB_TEMP_LABEL
+#define S_ZB_TEMP_LABEL "Temperature:"
+#endif
+#ifndef S_ZB_TUYA_BAD_APS
+#define S_ZB_TUYA_BAD_APS "Rejected by APS status/profile filter"
+#endif
+#ifndef S_ZB_TUYA_BAD_CMD
+#define S_ZB_TUYA_BAD_CMD "Unsupported command: DP parser accepts only 0x01 and 0x02"
+#endif
+#ifndef S_ZB_TUYA_BAD_DP
+#define S_ZB_TUYA_BAD_DP "Malformed format: incomplete DP header"
+#endif
+#ifndef S_ZB_TUYA_BAD_EP
+#define S_ZB_TUYA_BAD_EP "Rejected by endpoint filter: destination must be 1, source must be nonzero"
+#endif
+#ifndef S_ZB_TUYA_BAD_LENGTH
+#define S_ZB_TUYA_BAD_LENGTH "Malformed format: invalid DP length"
+#endif
+#ifndef S_ZB_TUYA_BAD_REPORT
+#define S_ZB_TUYA_BAD_REPORT "Malformed format: incomplete Tuya report"
+#endif
+#ifndef S_ZB_TUYA_BAD_TYPES
+#define S_ZB_TUYA_BAD_TYPES "No supported DP types/lengths in this report"
+#endif
+#ifndef S_ZB_TUYA_BAD_ZCL
+#define S_ZB_TUYA_BAD_ZCL "Malformed format: incomplete or invalid ZCL header"
+#endif
+#ifndef S_ZB_TUYA_OK
+#define S_ZB_TUYA_OK "Supported DPs decoded successfully"
+#endif
+#ifndef S_ZB_TUYA_STATUS
+#define S_ZB_TUYA_STATUS "Gateway status request (not a DP report)"
+#endif
+#ifndef S_ZB_ZCL_HUM
+#define S_ZB_ZCL_HUM "Relative Humidity"
+#endif
+#ifndef S_ZB_ZCL_IAS
+#define S_ZB_ZCL_IAS "IAS Zone status"
+#endif
+#ifndef S_ZB_ZCL_LIGHT
+#define S_ZB_ZCL_LIGHT "Illuminance Measurement"
+#endif
+#ifndef S_ZB_ZCL_TEMP
+#define S_ZB_ZCL_TEMP "Temperature Measurement"
+#endif
+#ifndef S_ZB_PORTABLE_PREVIEW
+#define S_ZB_PORTABLE_PREVIEW "Show available profiles"
+#endif
+#ifndef S_ZB_PORTABLE_DEVICE
+#define S_ZB_PORTABLE_DEVICE "Device"
+#endif
+#ifndef S_ZB_PORTABLE_MAPPING
+#define S_ZB_PORTABLE_MAPPING "Mapping"
+#endif
+#ifndef S_ZB_PORTABLE_METER_ON
+#define S_ZB_PORTABLE_METER_ON "With electricity meter"
+#endif
+#ifndef S_ZB_PORTABLE_METER_OFF
+#define S_ZB_PORTABLE_METER_OFF "Without electricity meter"
+#endif
+#ifndef S_ZB_PORTABLE_METER_CONFLICT
+#define S_ZB_PORTABLE_METER_CONFLICT "Meter setting requires selection"
+#endif
