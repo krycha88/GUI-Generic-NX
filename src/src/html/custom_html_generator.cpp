@@ -282,6 +282,15 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
       }
 #endif
       switch (channel->getChannelType()) {
+#ifdef SUPLA_IMPULSE_COUNTER
+        case SUPLA_CHANNELTYPE_IMPULSE_COUNTER: {
+          char text[21];
+          SUPLA_WEB_SNPRINTF(text, sizeof(text), "%llu",
+                             static_cast<unsigned long long>(channel->getValueInt64()));
+          sendReadingValue(sender, PSTR(S_FN_IMPULSE_COUNTER), text, PSTR(""));
+          break;
+        }
+#endif
 #if defined(SUPLA_THERMOMETER) || defined(SUPLA_DIRECT_LINKS)
         case SUPLA_CHANNELTYPE_THERMOMETER:
           sendReading(sender, PSTR(S_TEMPERATURE), channel->getValueDouble() <= -273 ? NAN : channel->getValueDouble(), PSTR("\xC2\xB0" "C")); break;
