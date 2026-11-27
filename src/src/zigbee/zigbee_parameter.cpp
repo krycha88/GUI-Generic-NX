@@ -73,7 +73,14 @@ bool tuyaPresetConflicts(const uint8_t ieee[8], uint8_t buttons) {
 }
 #endif
 
-uint8_t learningButtonLimit(uint8_t activeEndpointCount) {
+uint8_t learningButtonLimit(uint8_t activeEndpointCount,
+                            const ZigbeeBridge::DiscoveredDevice &device) {
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if (!activeEndpointCount)
+    activeEndpointCount = tuyaButtonPresetCount(device.manufacturer, device.model);
+#else
+  (void)device;
+#endif
   if (activeEndpointCount < 2) return 0;
   return activeEndpointCount < ZigbeeBridge::kMaxActionTriggerButtons
              ? activeEndpointCount : ZigbeeBridge::kMaxActionTriggerButtons;
@@ -1254,12 +1261,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
   bool keepButtonDevice = false;
 #ifdef SUPLA_ZIGBEE_GENERIC
-  if (hasDiscovered && discovered.addedToSupla && !discovered.recognized) {
-    for (uint8_t i = 0; i < ZigbeeBridge::deviceCount(); ++i) {
-      ZigbeeBridge::DeviceInfo saved = {};
-      if (ZigbeeBridge::getDevice(i, &saved) &&
-          saved.measurementType == ZigbeeBridge::MeasurementType::ActionTrigger &&
-          memcmp(saved.ieee, discovered.ieee, 8) == 0) {
+  if (hasDiscovered && discovered.addedToSupla && !discovered.recognized && !wizardStep) {
+    for (uint8_t i = 0; i < 4; ++i) {
+      ZigbeeBridge::LastCommand event = {};
+      ZigbeeBridge::ButtonConfiguration saved = {};
+      if (ZigbeeBridge::getButtonEvidenceAt(discovered.ieee, i, &event) &&
+          !savedButtonConfiguration(discovered.ieee, event.endpoint, &saved)) {
         keepButtonDevice = true;
         break;
       }
@@ -1361,7 +1368,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 #endif
               learningStatus[0] = 0;
               uint8_t nextButton = learningButton + 1;
-              const uint8_t limit = learningButtonLimit(deviceInterview.activeEndpointCount);
+              const uint8_t limit = learningButtonLimit(deviceInterview.activeEndpointCount, discovered);
               if (learningDiscovery && limit
 #ifdef SUPLA_ZIGBEE_GENERIC
                   && !editingButton && !addingButton
@@ -2952,7 +2959,7 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     }
     ZigbeeInterview::Info interview = {};
     ZigbeeInterview::get(wizardIeee, &interview);
-    const uint8_t limit = learningButtonLimit(interview.activeEndpointCount);
+    const uint8_t limit = learningButtonLimit(interview.activeEndpointCount, wizardDevice);
     if (limit
 #ifdef SUPLA_ZIGBEE_GENERIC
         && !editingButton && !addingButton

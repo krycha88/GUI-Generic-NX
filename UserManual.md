@@ -1923,7 +1923,11 @@ On the Zigbee page, open **Transfer Zigbee profiles** and select **Export all Zi
 
 The JSON format uses `version: 1` and a `profiles` array. Each entry contains `manufacturer`, `model` and `type`. A `relay` entry records `endpoint` and `energyMeter`. A `buttons` entry records endpoint rows and the cluster, command and payload of each gesture. The compact storage format on the gateway is independent of the JSON file.
 
-The repository file `zigbee/profiles/community.json` is an example profile catalog that you can import from the Zigbee page.
+The repository file `zigbee/profiles/community.json` is a profile catalog that
+you can import from the Zigbee page. With `SUPLA_ZIGBEE` enabled, PlatformIO
+regenerates the header in the source tree before compiling. Arduino CLI uses the
+same header. To regenerate it without a PlatformIO build, run
+`python scripts/embed_zigbee_profiles.py zigbee/profiles/community.json src/src/zigbee`.
 
 ### Zigbee sockets (`SUPLA_ZIGBEE`)
 

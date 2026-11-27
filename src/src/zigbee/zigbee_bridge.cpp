@@ -45,6 +45,7 @@
 #include <new>
 #include <memory>
 #include <cJSON.h>
+#include "zigbee_build_profiles.h"
 
 
 bool zb_apsde_data_indication_handler(esp_zb_apsde_data_ind_t frame);
@@ -4358,6 +4359,8 @@ struct PortableItem {
   size_t size;
 };
 
+ConfigBuffer builtinPortableProfiles();
+
 bool nextPortableItem(ConfigBuffer &input, PortableItem &item) {
   uint8_t header[3];
   if (!input.read(header, sizeof(header))) return false;
@@ -4419,14 +4422,35 @@ bool portableCatalogFits(ConfigBuffer input) {
   return true;
 }
 
+bool sameButtonProfileModel(const PortableItem &a, const PortableItem &b) {
+  if (a.tag != kPortableButton || b.tag != kPortableButton || a.size < 4 || b.size < 4 ||
+      memcmp(a.data, b.data, 3) != 0) return false;
+  const size_t length = a.data[1] + a.data[2];
+  return a.size >= 4 + length && b.size >= 4 + length &&
+         memcmp(a.data + 4, b.data + 4, length) == 0;
+}
+
+bool hasButtonProfileModel(ConfigBuffer catalog, const PortableItem &profile) {
+  PortableItem item = {};
+  while (nextPortableItem(catalog, item))
+    if (sameButtonProfileModel(item, profile)) return true;
+  return false;
+}
+
 bool getButtonProfile(uint8_t index, ButtonProfile *profile) {
   size_t size;
   auto data = readPortableProfiles(size);
-  if (!data) return false;
-  ConfigBuffer input{data.get(), size, 1};
+  const ConfigBuffer local{data.get(), size, data ? 1u : 0u};
+  auto input = local;
   PortableItem item = {};
   while (nextPortableItem(input, item)) {
     if (item.tag != kPortableButton) continue;
+    if (index == 0) return decodeButtonProfile(item.data, item.size, profile);
+    --index;
+  }
+  auto builtins = builtinPortableProfiles();
+  while (nextPortableItem(builtins, item)) {
+    if (item.tag != kPortableButton || hasButtonProfileModel(local, item)) continue;
     if (index == 0) return decodeButtonProfile(item.data, item.size, profile);
     --index;
   }
@@ -4440,17 +4464,14 @@ bool saveButtonProfile(const ButtonProfile &profile) {
   if (!catalog || !encoded) return false;
   const size_t length = encodeButtonProfile(profile, encoded.get(), kMaxButtonProfileBytes);
   if (!length) return false;
-  const size_t identityLength = 4 + encoded[1] + encoded[2];
+  const PortableItem replacement{kPortableButton, encoded.get(), length};
   ConfigBuffer input{catalog.get(), size, 1};
   size_t end = 1;
   while (input.available()) {
     const size_t start = input.position;
     PortableItem item = {};
     if (!nextPortableItem(input, item)) return false;
-    const bool sameModel = item.tag == kPortableButton && item.size >= identityLength &&
-        item.data[0] == encoded[0] && item.data[1] == encoded[1] && item.data[2] == encoded[2] &&
-        memcmp(item.data + 4, encoded.get() + 4, identityLength - 4) == 0;
-    if (sameModel) continue;
+    if (sameButtonProfileModel(item, replacement)) continue;
     const size_t bytes = input.position - start;
     if (end != start) memmove(catalog.get() + end, catalog.get() + start, bytes);
     end += bytes;
@@ -4534,11 +4555,8 @@ bool decodePortableRelay(const PortableItem &record, Profile &identity, uint8_t 
   return true;
 }
 
-RelayMeterPreset importedRelayMeter(const char *manufacturer, const char *model, uint8_t endpoint) {
-  size_t size;
-  auto data = readPortableProfiles(size);
-  if (!data) return RelayMeterPreset::Default;
-  ConfigBuffer input{data.get(), size, 1};
+RelayMeterPreset relayMeterFromCatalog(ConfigBuffer input, const char *manufacturer,
+                                       const char *model, uint8_t endpoint) {
   PortableItem item = {};
   RelayMeterPreset result = RelayMeterPreset::Default;
   while (nextPortableItem(input, item)) {
@@ -4556,18 +4574,24 @@ RelayMeterPreset importedRelayMeter(const char *manufacturer, const char *model,
   return result;
 }
 
-void loadPortableSensorProfiles() {
+RelayMeterPreset importedRelayMeter(const char *manufacturer, const char *model, uint8_t endpoint) {
   size_t size;
   auto data = readPortableProfiles(size);
-  if (!data) return;
-  ConfigBuffer input{data.get(), size, 1};
+  const auto local = data ? relayMeterFromCatalog({data.get(), size, 1}, manufacturer, model, endpoint)
+                          : RelayMeterPreset::Default;
+  return local == RelayMeterPreset::Default
+             ? relayMeterFromCatalog(builtinPortableProfiles(), manufacturer, model, endpoint) : local;
+}
+
+void loadSensorProfilesFromCatalog(ConfigBuffer input, ConfigBuffer local = {}) {
+  const auto catalog = input;
   PortableItem item = {};
   while (profileCount < kMaxSensors && nextPortableItem(input, item)) {
     Profile profile = {};
     if (item.tag != kPortableSensor || !readPortableSensor(item, profile) ||
         findStoredProfile(profile.manufacturer, profile.model) >= 0 ||
         ZigbeeDefinitions::suggestedMapping(profile.manufacturer, profile.model)) continue;
-    ConfigBuffer remaining{data.get(), size, 1};
+    auto remaining = catalog;
     PortableItem other = {};
     bool conflicting = false;
     while (nextPortableItem(remaining, other)) {
@@ -4580,8 +4604,23 @@ void loadPortableSensorProfiles() {
         break;
       }
     }
+    auto overrides = local;
+    while (!conflicting && nextPortableItem(overrides, other)) {
+      Profile candidate = {};
+      conflicting = other.tag == kPortableSensor && readPortableSensor(other, candidate) &&
+          strcmp(profile.manufacturer, candidate.manufacturer) == 0 &&
+          strcmp(profile.model, candidate.model) == 0;
+    }
     if (!conflicting) profiles[profileCount++] = profile;
   }
+}
+
+void loadPortableSensorProfiles() {
+  size_t size;
+  auto data = readPortableProfiles(size);
+  const ConfigBuffer local{data.get(), size, data ? 1u : 0u};
+  loadSensorProfilesFromCatalog(local);
+  loadSensorProfilesFromCatalog(builtinPortableProfiles(), local);
 }
 
 bool validatePortableProfiles(uint8_t *data, size_t size) {
@@ -4794,6 +4833,16 @@ bool importPortableProfilesJson(const char *json) {
   ConfigBuffer output{data.get(), kMaxPortableProfileBytes};
   return encodePortableProfilesJson(json, strlen(json), output) &&
          importPortableProfiles(output.data, output.position);
+}
+
+ConfigBuffer builtinPortableProfiles() {
+  static uint8_t data[sizeof(kBuiltinZigbeeProfiles)];
+  static const size_t size = [] {
+    ConfigBuffer output{data, sizeof(data)};
+    return encodePortableProfilesJson(kBuiltinZigbeeProfiles, sizeof(kBuiltinZigbeeProfiles) - 1, output)
+               ? output.position : size_t{0};
+  }();
+  return {data, size, size ? 1u : 0u};
 }
 
 bool hasPortableRecordMapping(const SensorRecord &record) {

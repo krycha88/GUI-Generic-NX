@@ -79,6 +79,58 @@
           }
         }
       ]
+    },
+    {
+      "manufacturer": "_TZE200_a8sdabtg",
+      "model": "TS0601",
+      "type": "temperatureHumidity"
+    },
+    {
+      "manufacturer": "_TZE200_3towulqd",
+      "model": "TS0601",
+      "type": "binary",
+      "binaryDp": 254,
+      "binaryFunction": 1020
+    },
+    {
+      "manufacturer": "_TZ3000_rcuyhwe3",
+      "model": "TS0203",
+      "type": "binary",
+      "binaryDp": 254,
+      "binaryFunction": 1020
+    },
+    {
+      "manufacturer": "_TZ3000_yihvt3gp",
+      "model": "TS0203",
+      "type": "binary",
+      "binaryDp": 254,
+      "binaryFunction": 230
+    },
+    {
+      "manufacturer": "_TZ3000_uw3dadam",
+      "model": "TS0202",
+      "type": "binary",
+      "binaryDp": 254,
+      "binaryFunction": 1010
+    },
+    {
+      "manufacturer": "HOBEIAN",
+      "model": "ZG-222Z",
+      "type": "binary",
+      "binaryDp": 254,
+      "binaryFunction": 1000
+    },
+    {
+      "manufacturer": "SONOFF",
+      "model": "SNZB-02LD",
+      "type": "temperature"
+    },
+    {
+      "manufacturer": "_TZ3000_2putqrmw",
+      "model": "TS011F",
+      "type": "relay",
+      "endpoint": 1,
+      "energyMeter": true
     }
   ]
 }
