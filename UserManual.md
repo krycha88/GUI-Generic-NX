@@ -1589,9 +1589,8 @@ Parameters page shows the updated outputs.
 
 ## I/O expanders
 
-With `SUPLA_HVAC` and at least one of
-`SUPLA_PCF8574` / `SUPLA_MCP23017`, **HVAC thermostat output** is available
-in the pin function list on the I/O Expanders page, beside Relay and Button.
+With `SUPLA_HVAC`, **HVAC thermostat output** is available in the pin
+function list on the I/O Expanders page.
 Select it for a free expander pin to create a thermostat. A pin has one function;
 changing an existing input/output function replaces it. The existing inversion
 setting selects output polarity (default Active HIGH, inverted Active LOW).
@@ -1600,7 +1599,7 @@ channel and produces a SUPLA error log; reconnect it and restart to restore HVAC
 Digital relay and roller shutter outputs use the same startup availability
 check and remain disabled when their expander is missing. Configuration can
 be saved while hardware is disconnected; availability is checked at startup.
-PCA9685 PWM pins are excluded. Local HVAC GPIO assignment remains on the main
+PCA9685 thermostat outputs operate in digital ON/OFF mode. Local HVAC GPIO assignment remains on the main
 GPIO page. Both sources share the limit of 2 thermostats on ESP8266 / 4 on ESP32.
 Each thermostat currently has one control output. Expander HVAC uses the
 existing compact `ioExpanders` blob and is included in backup/restore.
@@ -1618,8 +1617,8 @@ DOWN functions are also available. Assign one UP and one DOWN output to the
 same non-zero group to create a roller shutter. The outputs may be located on
 different expanders. Saving the page restarts the device.
 
-With `SUPLA_PCA9685`, select Relay for a digital ON/OFF output and choose
-the active level required by the external relay module. With `SUPLA_RGBW`,
+With `SUPLA_PCA9685`, relay and roller shutter outputs use digital ON/OFF
+control. Choose the active level required by the external relay module. With `SUPLA_RGBW`,
 you can also select Red, Green, Blue, Warm white or Cold white. All outputs
 of one light use the same non-zero group. A single output creates a Dimmer,
 two white outputs create CCT, and a full Red/Green/Blue set creates RGB.

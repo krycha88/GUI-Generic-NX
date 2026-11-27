@@ -335,7 +335,9 @@ bool isFunctionEnabled(PinFunction function) {
 
 bool isFunctionAllowed(DeviceType device, PinFunction function) {
   if (!isFunctionEnabled(function)) return false;
-  if (device == DEVICE_PCA9685) return function == PIN_RELAY || isPwmFunction(function);
+  if (device == DEVICE_PCA9685)
+    return function == PIN_RELAY || function == PIN_HVAC ||
+           isRollerFunction(function) || isPwmFunction(function);
   return !isPwmFunction(function);
 }
 
@@ -371,7 +373,7 @@ bool isAddressAllowed(DeviceType type, uint8_t address) {
 }
 
 bool validate() {
-#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
+#ifdef SUPLA_HVAC
   uint8_t totalHvacs = hvacCount();
   for (uint8_t i = 0; i < config.channelCount; ++i)
     if (config.channels[i].type == CHANNEL_HVAC) ++totalHvacs;
@@ -568,7 +570,7 @@ const char *configuredDeviceName(uint8_t address, uint8_t bus) {
   return nullptr;
 }
 
-#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
+#ifdef SUPLA_HVAC
 uint8_t hvacCount() {
   uint8_t count = 0;
   for (uint8_t i = 0; i < pinCount; ++i)

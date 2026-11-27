@@ -87,7 +87,7 @@ bool importJson(const char *json);
 bool sendJson(Supla::WebSender *sender, bool embedded = false);
 bool isJsonRestartPending();
 const char *configuredDeviceName(uint8_t address, uint8_t bus = 0);
-#if defined(SUPLA_HVAC) && defined(SUPLA_DIGITAL_IO_EXPANDER)
+#ifdef SUPLA_HVAC
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);

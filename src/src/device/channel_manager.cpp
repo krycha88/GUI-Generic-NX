@@ -1200,7 +1200,7 @@ void ChannelManager::initRollers() {
 
 #ifdef SUPLA_HVAC
 void ChannelManager::initHvacs() {
-#ifdef SUPLA_DIGITAL_IO_EXPANDER
+#ifdef SUPLA_IO_EXPANDER
   for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
     const auto *pin = Supla::IoExpander::getPinConfig(i);
     if (!pin) break;

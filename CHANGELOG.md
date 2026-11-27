@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.27.2
+
+<!-- codex-changelog: 029486e021b93d9a22563031d354a99fda3af9ff..fc5468172da738cbd84fe5b6f79e19453195b40d -->
+<!-- Zmiany z zakresu Git opisano w NX26.11.27.1. Ten wpis obejmuje lokalną obsługę HVAC i rolet na PCA9685 oraz zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- PCA9685 obsługuje wyjścia termostatów i rolet w trybie włącz/wyłącz, odpowiednio z `SUPLA_HVAC` i `SUPLA_ROLLERSHUTTER`.
+
 ## NX26.11.27.1
 
 <!-- codex-changelog: 91c621a8adca7b0e9f743b367e54b6359e9ab07a..029486e021b93d9a22563031d354a99fda3af9ff -->
