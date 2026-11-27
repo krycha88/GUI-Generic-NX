@@ -2313,7 +2313,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     sendNetworkDetails(network, false, 0);
   }
   if (hasUnassigned) Supla::sendFlash(sender, PSTR("</details></div>"));
-  Supla::sendFlash(sender, PSTR("<div class=\"box\"><h3>" S_ZB_SUPLA_CHANNELS "</h3>"));
+  Supla::sendFlash(sender, PSTR("<div class='box'><details>"
+                                "<summary style='cursor:pointer'><h3 style='display:inline'>"
+                                S_ZB_SUPLA_CHANNELS "</h3></summary>"));
   if (!ZigbeeBridge::deviceCount()) {
     Supla::sendFlash(sender, PSTR("<p>" S_ZB_NO_CHANNELS "</p>"));
   }
@@ -2470,7 +2472,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   }
   if (!ZigbeeBridge::restartRequired())
     Supla::sendFlash(sender, PSTR("<p>" S_ZB_REMOVED_REUSE "</p>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("</details></div>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
   Supla::sendFlash(sender, PSTR("<div class='box'>"));
   sender->send(portableExportRequested || portablePreviewRequested
@@ -2485,10 +2487,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     const bool preview = portablePreviewRequested;
     portableExportRequested = portablePreviewRequested = false;
     std::unique_ptr<uint8_t[]> data(new (std::nothrow) uint8_t[ZigbeeBridge::kMaxPortableProfileBytes]);
-    const size_t size = data ? ZigbeeBridge::exportPortableProfiles(data.get(),
-                                                  ZigbeeBridge::kMaxPortableProfileBytes) : 0;
+    const auto buildCatalog = preview ? ZigbeeBridge::previewPortableProfiles
+                                      : ZigbeeBridge::exportPortableProfiles;
+    const size_t size = data ? buildCatalog(data.get(), ZigbeeBridge::kMaxPortableProfileBytes) : 0;
     if (size > 1 && preview) {
-      sender->send("<table style='width:100%;text-align:left;overflow-wrap:anywhere'>"
+      sender->send("<details open><summary>" S_ZB_PORTABLE_AVAILABLE "</summary>"
+                   "<table style='width:100%;text-align:left;overflow-wrap:anywhere'>"
                    "<thead><tr><th scope='col'>" S_ZB_PORTABLE_DEVICE "</th>"
                    "<th scope='col'>" S_ZB_PORTABLE_MAPPING "</th></tr></thead><tbody>");
       const bool shown = ZigbeeBridge::visitPortableProfiles(data.get(), size,
@@ -2561,6 +2565,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           }, sender);
       sender->send("</tbody></table>");
       if (!shown) sender->send("<p>" S_ZB_PORTABLE_INVALID "</p>");
+      sender->send("</details>");
     } else if (size > 1) {
       sender->send("<p><a id='zbProfileDownload' download='zigbee-profiles.json' "
                    "href='data:application/json;charset=utf-8,");

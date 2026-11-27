@@ -4942,6 +4942,31 @@ size_t exportPortableProfiles(uint8_t *data, size_t capacity) {
   return portableCatalogFits(output) ? output.position : 0;
 }
 
+size_t previewPortableProfiles(uint8_t *data, size_t capacity) {
+  const size_t size = exportPortableProfiles(data, capacity);
+  if (!size) return 0;
+  const ConfigBuffer local{data, size, 1};
+  ConfigBuffer output{data, capacity, size};
+  auto builtins = builtinPortableProfiles();
+  PortableItem item = {};
+  while (nextPortableItem(builtins, item)) {
+    if (item.tag == kPortableButton) {
+      if (hasButtonProfileModel(local, item)) continue;
+    } else if (item.tag == kPortableRelay) {
+      Profile identity = {};
+      uint8_t endpoint = 0;
+      RelayMeterPreset preset = RelayMeterPreset::Default;
+      if (!decodePortableRelay(item, identity, endpoint, preset) ||
+          relayMeterFromCatalog(local, identity.manufacturer, identity.model, endpoint) !=
+              RelayMeterPreset::Default) continue;
+    } else {
+      continue;
+    }
+    if (!appendPortableItem(output, item.tag, item.data, item.size)) return 0;
+  }
+  return output.position;
+}
+
 bool visitPortableProfiles(uint8_t *data, size_t size,
                            void (*visit)(const PortableProfileView &, void *), void *context) {
   if (!data || !visit || !size || size > kMaxPortableProfileBytes || data[0] != kPortableVersion)

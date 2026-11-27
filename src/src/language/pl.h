@@ -1234,6 +1234,7 @@
 #define S_ZB_ZCL_LIGHT "Pomiar natężenia oświetlenia"
 #define S_ZB_ZCL_TEMP "Pomiar temperatury"
 #define S_ZB_PORTABLE_PREVIEW "Pokaż dostępne profile"
+#define S_ZB_PORTABLE_AVAILABLE "Dostępne profile"
 #define S_ZB_PORTABLE_DEVICE "Urządzenie"
 #define S_ZB_PORTABLE_MAPPING "Mapowanie"
 #define S_ZB_PORTABLE_METER_ON "Z licznikiem energii"

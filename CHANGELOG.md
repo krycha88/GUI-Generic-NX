@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.11.27.1
+
+<!-- codex-changelog: 91c621a8adca7b0e9f743b367e54b6359e9ab07a..029486e021b93d9a22563031d354a99fda3af9ff -->
+<!-- Zmiany do 094f01370b1cd1472b55d019832ecfd865e5901f opisano w NX26.11.26.4. Wpis obejmuje także lokalne zmiany katalogu i widoku Zigbee. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Do firmware’u dołączono katalog 33 profili Zigbee, w tym piloty Tuya, czujniki i gniazdka z pomiarem energii.
+- Dodanie lub edycja nauczonych przycisków automatycznie zapisuje profil modelu.
+
+### Poprawki
+
+- Gdy odpytywanie pilota jeszcze trwa, kreator korzysta z liczby przycisków zapisanej w gotowym profilu.
+- Uporządkowano podgląd Zigbee, pokazując wbudowane profile i zwijając listę kanałów SUPLA.
+
 ## NX26.11.26.4
 
 <!-- codex-changelog: 3d68fbff0aead84753c7e9577f0843d05a096b47..91c621a8adca7b0e9f743b367e54b6359e9ab07a -->

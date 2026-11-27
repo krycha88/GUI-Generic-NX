@@ -171,6 +171,7 @@ bool getButtonProfile(uint8_t index, ButtonProfile *profile);
 bool saveButtonProfile(const ButtonProfile &profile);
 constexpr size_t kMaxPortableProfileBytes = 8192;
 size_t exportPortableProfiles(uint8_t *data, size_t capacity);
+size_t previewPortableProfiles(uint8_t *data, size_t capacity);
 bool importPortableProfiles(uint8_t *data, size_t size);
 bool importPortableProfilesJson(const char *json);
 constexpr size_t kMaxPortableProfileJsonBytes = 32768;

@@ -3483,6 +3483,9 @@
 #ifndef S_ZB_PORTABLE_PREVIEW
 #define S_ZB_PORTABLE_PREVIEW "Show available profiles"
 #endif
+#ifndef S_ZB_PORTABLE_AVAILABLE
+#define S_ZB_PORTABLE_AVAILABLE "Available profiles"
+#endif
 #ifndef S_ZB_PORTABLE_DEVICE
 #define S_ZB_PORTABLE_DEVICE "Device"
 #endif
