@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.27.3
+
+<!-- codex-changelog: fc5468172da738cbd84fe5b6f79e19453195b40d..37796d07e451756370f381cb40c7a462d8260f89 -->
+<!-- Zmiany PCA9685 opisano w NX26.11.27.2. Wpis obejmuje poprawkę licznika impulsów i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Strona główna wyświetla liczbę zliczonych impulsów dla kanału licznika impulsów.
+
 ## NX26.11.27.2
 
 <!-- codex-changelog: 029486e021b93d9a22563031d354a99fda3af9ff..fc5468172da738cbd84fe5b6f79e19453195b40d -->
