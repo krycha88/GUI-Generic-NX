@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.28.1
+
+<!-- codex-changelog: 37796d07e451756370f381cb40c7a462d8260f89..8e9a373510518319166460d9fe147059ef23d5a6 -->
+<!-- Zakres Git obejmuje metadane poprzedniego wydania. Nowy wpis opisuje lokalną poprawkę Zigbee i zmianę BUILD_VERSION. Bez kompilacji i testu na urządzeniu. -->
+
+### Poprawki
+
+- Poprawiono rozpoznawanie gestów podczas uczenia przycisków Zigbee.
+
 ## NX26.11.27.3
 
 <!-- codex-changelog: fc5468172da738cbd84fe5b6f79e19453195b40d..37796d07e451756370f381cb40c7a462d8260f89 -->

@@ -1760,27 +1760,6 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
     return;
   }
   ZigbeeCapabilities::Measurement measurement = {};
-#ifdef SUPLA_ZIGBEE_GENERIC
-  if (frame.cluster_id == 0x0012 && attribute == 0x0055 &&
-      (datatype == 0x21 || datatype == 0x23) &&
-      bits != (datatype == 0x21 ? 0xFFFFUL : 0xFFFFFFFFUL)) {
-    ZigbeeBridge::LastCommand event = {};
-    memcpy(event.ieee, ieee, 8);
-    event.nwk = frame.src_short_addr;
-    event.endpoint = frame.src_endpoint;
-    event.cluster = frame.cluster_id;
-    event.command = 0xFE;
-    event.payloadLength = event.capturedLength = 7;
-    event.payload[0] = attribute;
-    event.payload[1] = attribute >> 8;
-    event.payload[2] = datatype;
-    for (uint8_t i = 0; i < 4; ++i) event.payload[3 + i] = bits >> (8 * i);
-    if (genericButtonDevice(ieee)) {
-      observeGenericCommand(event);
-      dispatchLearnedCommand(event);
-    }
-  }
-#endif
   if (signedValue || bits <= 0x7FFFFFFFUL)
     receiveKpopZcl(ieee, frame.src_endpoint, frame.cluster_id, attribute,
                    datatype, static_cast<int32_t>(bits));
@@ -1819,12 +1798,47 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
 }
 
 #ifdef SUPLA_ZIGBEE_GENERIC
+void receiveButtonAttribute(const esp_zb_apsde_data_ind_t &frame, const uint8_t ieee[8],
+                            uint16_t attribute, uint8_t datatype, uint32_t bits) {
+  const bool multistateButton = frame.cluster_id == 0x0012 && attribute == 0x0055 &&
+      (datatype == 0x21 || datatype == 0x23) &&
+      bits != (datatype == 0x21 ? 0xFFFFUL : 0xFFFFFFFFUL);
+  const bool onOffButton = frame.cluster_id == 0x0006 &&
+      ((attribute == 0x0000 && datatype == 0x10 && bits == 1) ||
+       (attribute == 0x8000 && (datatype == 0x20 || datatype == 0x21 || datatype == 0x23) &&
+        bits >= 1 && bits <= 4));
+  if ((multistateButton || onOffButton) && genericButtonDevice(ieee)) {
+    ZigbeeBridge::LastCommand event = {};
+    memcpy(event.ieee, ieee, 8);
+    event.nwk = frame.src_short_addr;
+    event.endpoint = frame.src_endpoint;
+    event.cluster = frame.cluster_id;
+    event.command = 0xFE;
+    event.payloadLength = event.capturedLength = 7;
+    event.payload[0] = attribute;
+    event.payload[1] = attribute >> 8;
+    event.payload[2] = datatype;
+    for (uint8_t i = 0; i < 4; ++i) event.payload[3 + i] = bits >> (8 * i);
+    if (frame.asdu[0] & 0x04) {
+      event.payload[7] = frame.asdu[1];
+      event.payload[8] = frame.asdu[2];
+      event.payloadLength = event.capturedLength = 9;
+    }
+    observeGenericCommand(event);
+    dispatchLearnedCommand(event);
+  }
+}
+
 void receiveGenericAttributes(const esp_zb_apsde_data_ind_t &frame,
                               const uint8_t ieee[8]) {
   const uint8_t *data = frame.asdu;
-  if ((data[0] & 0x0C) != 0) return;
-  const uint8_t command = data[2];
-  uint16_t offset = 3;
+  const bool manufacturerSpecific = data[0] & 0x04;
+  uint16_t offset = manufacturerSpecific ? 5 : 3;
+  if (frame.asdu_length < offset) return;
+  const uint8_t command = data[offset - 1];
+  const bool buttonReport = command == 0x0A &&
+      (frame.cluster_id == 0x0006 || frame.cluster_id == 0x0012);
+  if ((data[0] & 0x0C) && !buttonReport) return;
   for (; offset < frame.asdu_length;) {
     if (frame.asdu_length - offset < 2) return;
     const uint16_t attribute = data[offset] |
@@ -1861,12 +1875,20 @@ void receiveGenericAttributes(const esp_zb_apsde_data_ind_t &frame,
     const uint16_t size = esp_zb_zcl_get_attribute_size(
         datatype, reinterpret_cast<uint8_t *>(&prefix));
     if (size == 0xFFFF || size > remaining) return;
-    if (datatype == 0x18 || datatype == 0x20 || datatype == 0x28 ||
+    if ((frame.cluster_id == 0x0006 && attribute == 0x0000 && datatype == 0x10) ||
+        datatype == 0x18 || datatype == 0x20 || datatype == 0x28 ||
         datatype == 0x21 || datatype == 0x29 ||
         datatype == 0x23 || datatype == 0x2B) {
       if (!size || size > sizeof(uint32_t)) return;
-      receiveStandardAttribute(frame, attribute, datatype, data + offset,
-                               static_cast<uint8_t>(size), ieee);
+      if (buttonReport) {
+        uint32_t bits = 0;
+        for (uint16_t i = 0; i < size; ++i)
+          bits |= static_cast<uint32_t>(data[offset + i]) << (8 * i);
+        receiveButtonAttribute(frame, ieee, attribute, datatype, bits);
+      }
+      if (!manufacturerSpecific)
+        receiveStandardAttribute(frame, attribute, datatype, data + offset,
+                                 static_cast<uint8_t>(size), ieee);
     }
     offset += size;
   }
@@ -1878,6 +1900,16 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
       !frame.src_endpoint || !frame.asdu || frame.asdu_length < 3)
     return;
   const uint8_t *data = frame.asdu;
+#ifdef SUPLA_ZIGBEE_GENERIC
+  if ((data[0] & 0x07) == 0x04 &&
+      (frame.cluster_id == 0x0006 || frame.cluster_id == 0x0012) &&
+      frame.asdu_length >= 5 && data[4] == 0x0A) {
+    uint8_t ieee[8] = {};
+    if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) == ESP_OK)
+      receiveGenericAttributes(frame, ieee);
+    return;
+  }
+#endif
   if ((data[0] & 0x07) != 0) return;
   const uint8_t command = data[2];
   if (command != 0x0A && command != 0x01) return;
