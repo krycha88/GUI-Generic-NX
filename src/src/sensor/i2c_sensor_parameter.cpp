@@ -12,11 +12,19 @@
 // ======================================================================
 #ifdef SUPLA_I2C_SENSOR_UI
 #include <Wire.h>
+#ifdef SUPLA_TMP102
+#include "TMP102.h"
+#endif
 #ifdef SUPLA_SHT3X
 #include "SHT3x.h"
 #endif
 
 const I2CSensorDesc i2cSensorList[] = {
+#ifdef SUPLA_TMP102
+    {I2C_SENSOR_TMP102, 0x48, "TMP102 (0x48-0x4B)", BASE_TEMP, BASE_NONE,
+     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ Supla::Sensor::TMP102::detect,
+     /* lastAddress */ 0x4B},
+#endif
 #ifdef SUPLA_LM75
     {I2C_SENSOR_LM75, 0x48, "LM75 (0x48-0x4F)", BASE_TEMP, BASE_NONE,
      /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ nullptr, /* lastAddress */ 0x4F},

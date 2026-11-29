@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.11.25.1"
+version: "26.11.29"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -269,6 +269,13 @@ SPI:
       name: DHT22 sensor
       desc: Device settings->1Wire. It enables the operation of DHT22 sensors.
 I2C:
+  SUPLA_TMP102:
+    name: TMP102 — temperatura
+    desc: 'Pomiar temperatury przez TMP102 pod adresem 0x48–0x4B. Przypisz I2C SDA i I2C SCL, włącz TMP102 w I2C Sensors, zapisz i uruchom urządzenie ponownie.'
+    defOn: false
+    en:
+      name: TMP102 temperature sensor
+      desc: 'Temperature measurement with TMP102 at an address from 0x48 to 0x4B. Assign I2C SDA and I2C SCL, enable TMP102 in I2C Sensors, save and restart.'
   SUPLA_LM75:
     name: LM75 — temperatura
     desc: Jeden czujnik LM75, LM75B lub LM75C na I2C pod adresem 0x48-0x4F, rozdzielczość 0,5°C. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz LM75 w I2C Sensors, zapisz i uruchom ponownie. Detekcja przez ACK nie potwierdza modelu.

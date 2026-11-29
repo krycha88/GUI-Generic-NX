@@ -47,7 +47,7 @@
 #endif
 
 #if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
-    defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_LM75) || defined(SUPLA_ZIGBEE) || defined(SUPLA_CALCULATED_SENSORS)
+    defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_LM75) || defined(SUPLA_TMP102) || defined(SUPLA_ZIGBEE) || defined(SUPLA_CALCULATED_SENSORS)
 #define SUPLA_THERMOMETER
 #endif
 
@@ -59,7 +59,7 @@
 #define SUPLA_PRESSURE_SENSOR
 #endif
 
-#if defined(SUPLA_LM75) || defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_I2C_THERM_HYGRO) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_VL53L0X)
+#if defined(SUPLA_LM75) || defined(SUPLA_TMP102) || defined(SUPLA_BMP180) || defined(SUPLA_BMP280) || defined(SUPLA_I2C_THERM_HYGRO) || defined(SUPLA_BH1750) || defined(SUPLA_OLED) || defined(SUPLA_INA219) || defined(SUPLA_VL53L0X)
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
@@ -256,6 +256,7 @@ enum I2CSensorType : uint8_t
   I2C_SENSOR_SHT3X,
   I2C_SENSOR_LM75,
   I2C_SENSOR_SHT4X,
+  I2C_SENSOR_TMP102,
 };
 
 // ===================== STRUKTURY =====================

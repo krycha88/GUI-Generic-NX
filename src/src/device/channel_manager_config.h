@@ -65,6 +65,10 @@ inline void attachRollerButton(Supla::Control::RollerShutter *roller,
 #include "../sensor/LM75.h"
 #endif
 
+#ifdef SUPLA_TMP102
+#include "../sensor/TMP102.h"
+#endif
+
 #ifdef SUPLA_SHT4X
 #include "../sensor/SHT4x.h"
 #endif

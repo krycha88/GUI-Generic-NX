@@ -37,17 +37,42 @@ namespace {
 #ifdef SUPLA_I2C_SENSOR_UI
 const char *i2cTemplateName(I2CSensorType type) {
   switch (type) {
+#ifdef SUPLA_LM75
     case I2C_SENSOR_LM75: return "LM75";
+#endif
+#ifdef SUPLA_TMP102
+    case I2C_SENSOR_TMP102: return "TMP102";
+#endif
+#ifdef SUPLA_VL53L0X
     case I2C_SENSOR_VL53L0X: return "VL53L0X";
+#endif
+#ifdef SUPLA_BMP280
     case I2C_SENSOR_BMP280: return "BMP280";
+#endif
+#ifdef SUPLA_BMP180
     case I2C_SENSOR_BMP180: return "BMP180";
+#endif
+#ifdef SUPLA_BME280
     case I2C_SENSOR_BME280: return "BME280";
+#endif
+#ifdef SUPLA_SHT4X
     case I2C_SENSOR_SHT4X: return "SHT4X";
+#endif
+#ifdef SUPLA_SHT3X
     case I2C_SENSOR_SHT3X: return "SHT3X";
+#endif
+#ifdef SUPLA_AHT10
     case I2C_SENSOR_AHT10: return "AHT10";
+#endif
+#ifdef SUPLA_BH1750
     case I2C_SENSOR_BH1750: return "BH1750";
+#endif
+#ifdef SUPLA_INA219
     case I2C_SENSOR_INA219: return "INA219";
+#endif
+#ifdef SUPLA_OLED
     case I2C_OLED: return "OLED";
+#endif
     default: return nullptr;
   }
 }

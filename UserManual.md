@@ -219,6 +219,17 @@ power (VA), and power factor as a percentage. The LCD has symbols for kWh/W
 and V/A. Other readings use digits alone. When additional readings are available,
 the LCD advances to the next screen every 10 seconds.
 
+## TMP102 temperature sensor
+
+Enable `SUPLA_TMP102`, assign **I2C SDA** and **I2C SCL** for I2C 1, and enable
+**TMP102** in **I2C Sensors**. Save and restart. Connect ADD0 to GND, VDD, SDA
+or SCL to select 0x48, 0x49, 0x4A or 0x4B, respectively.
+Detection checks the configuration register for
+TMP102-compatible values. The chip has no unique model ID. Read errors report
+temperature as unavailable and the next scheduled read retries on the same
+bus and address. Restart after moving a sensor to a different bus or address.
+NX templates use `TMP102` in `I2C_SENSORS`.
+
 ## MB85RC64TA FRAM
 
 Enable `SUPLA_MB85RC64TA` in **EEPROM / FRAM**, assign **I2C SDA** and
