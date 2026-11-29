@@ -7,6 +7,7 @@
 
 #ifdef SUPLA_I2C
 #include "../device/channel_manager.h"
+#include "../device/mb85rc64ta.h"
 #ifdef SUPLA_DS1307
 #include "../device/ds1307_clock.h"
 #endif
@@ -144,6 +145,7 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
     return true;
   }
   uint8_t result;
+  bool fram = false;
   {
     Supla::AutoLock lock(SuplaDevice.getTimerAccessMutex());
 #ifdef SUPLA_SECOND_I2C
@@ -154,6 +156,8 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
 #endif
     wire->beginTransmission(static_cast<uint8_t>(address));
     result = wire->endTransmission();
+    if (result == 0 && address >= 0x50 && address <= 0x57)
+      fram = isMb85rc64ta(*wire, address);
   }
   if (result != 0 && result != 2) {
     char error[80];
@@ -189,6 +193,8 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
     }
   }
 #endif
+  if (!name && fram) name = "FRAM 64 kbit (MB85RC64TA)";
+  if (!name && address == 0x70) name = "PCA9685 LED All Call (?)";
   char text[96];
   snprintf(text, sizeof(text), "0x%02X — %s", address, name ? name : S_UNKNOWN);
   sender.tag("div").body(text);

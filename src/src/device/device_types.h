@@ -67,7 +67,7 @@
 #define SUPLA_GPIO_CONFIG_LINKS
 #endif
 
-#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER) || defined(SUPLA_ADE7953) || defined(SUPLA_DS1307)
+#if defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_IO_EXPANDER) || defined(SUPLA_ADE7953) || defined(SUPLA_DS1307) || defined(SUPLA_MB85RC64TA)
 #define SUPLA_I2C
 #endif
 

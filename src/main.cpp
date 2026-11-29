@@ -41,6 +41,9 @@
 #include <supla/device/status_led.h>
 #include <supla/storage/littlefs_config.h>
 #include "src/device/meter_state_eeprom.h"
+#ifdef SUPLA_MB85RC64TA
+#include "src/device/mb85rc64ta.h"
+#endif
 #include "src/html/device_info.h"
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
@@ -255,6 +258,9 @@ void setup() {
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
+#ifdef SUPLA_MB85RC64TA
+  if (cm.sdaPin >= 0 && cm.sclPin >= 0) Mb85rc64ta::select(Wire);
+#endif
 #ifdef SUPLA_ZIGBEE
   ZigbeeBridge::begin();
 #endif

@@ -219,6 +219,16 @@ power (VA), and power factor as a percentage. The LCD has symbols for kWh/W
 and V/A. Other readings use digits alone. When additional readings are available,
 the LCD advances to the next screen every 10 seconds.
 
+## MB85RC64TA FRAM
+
+Enable `SUPLA_MB85RC64TA` in **EEPROM / FRAM**, assign **I2C SDA** and
+**I2C SCL** for I2C 1 in **GPIO Parameters**, and restart. Power the chip
+from 3.3 V and connect WP to GND. A2–A0 select the address (0x50–0x57).
+The first chip with a matching device ID provides 8 KiB for runtime state,
+saved on a five-second interval. Without a matching chip at startup, the
+device uses its internal EEPROM. Each medium keeps its own state, so only
+the selected medium supplies state at boot. Configuration stays in LittleFS.
+
 ## DS1307 real-time clock
 
 Enable `SUPLA_DS1307` in the builder's **RTC clocks** section. Assign **I2C SDA**

@@ -342,6 +342,14 @@ I2C:
     en:
       name: OLED SSD1306, SH1106 display
       desc: Device settings->I2C. It enables the operation of an OLED SSD1306, SH1106 display.
+EEPROM:
+  SUPLA_MB85RC64TA:
+    name: FRAM MB85RC64TA
+    desc: 'Zapis stanu urządzenia w FRAM 8 KiB. Przypisz I2C SDA i I2C SCL na magistrali I2C 1. Układ jest wykrywany po ID pod adresem 0x50–0x57.'
+    defOn: false
+    en:
+      name: MB85RC64TA FRAM
+      desc: 'Stores device state in 8 KiB FRAM. Assign I2C SDA and I2C SCL on I2C bus 1. The chip is detected by its ID at addresses 0x50–0x57.'
 RTC:
   SUPLA_DS1307:
     name: DS1307 — zegar RTC
@@ -591,6 +599,9 @@ SECTIONS:
   RTC:
     pl: Zegary RTC
     en: RTC clocks
+  EEPROM:
+    pl: Pamięci EEPROM / FRAM
+    en: EEPROM / FRAM
   ANALOG:
     pl: Pomiar analogowy
     en: Analog measurement
