@@ -1649,58 +1649,6 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       if (!wizardStep && discovered.manufacturer[0] && discovered.model[0])
         Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"
                                       "<button name='zbAction' value='configure'>" S_ZB_CONFIGURE "</button></form>"));
-      if (hasTuya) {
-      Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_RAW_TUYA "</summary>"));
-      if (!discovered.valueCount)
-        Supla::sendFlash(sender, PSTR("<p>" S_ZB_WAIT_VALUES "</p>"));
-      for (uint8_t i = 0; i < discovered.valueCount; ++i) {
-        char value[80] = {};
-        snprintf(value, sizeof(value), "<p>DP %u &nbsp; %ld</p>",
-                 discovered.values[i].dp,
-                 static_cast<long>(discovered.values[i].value));
-        sender->send(value);
-      }
-      Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_LAST_TUYA "</summary>"));
-      const auto &diagnostic = discovered.tuyaDiagnostic;
-      if (diagnostic.result) {
-        char line[240] = {};
-        const uint8_t headerSize = diagnostic.capturedLength &&
-                                          (diagnostic.frame[0] & 0x04) ? 5 : 3;
-        snprintf(line, sizeof(line),
-                 "<p>" S_ZB_TUYA_FRAME_HEADER "</p>",
-                 diagnostic.sourceEndpoint, diagnostic.destinationEndpoint,
-                 diagnostic.length, diagnostic.decodedCount, diagnostic.result);
-        sender->send(line);
-        if (diagnostic.sourceEndpoint != discovered.endpoint) {
-          snprintf(line, sizeof(line),
-                   "<p>" S_ZB_TUYA_FRAME_FILTER "</p>",
-                   discovered.endpoint);
-          sender->send(line);
-        }
-        if (diagnostic.capturedLength >= headerSize) {
-          snprintf(line, sizeof(line), "<p>" S_ZB_ZCL_COMMAND " 0x%02X</p>",
-                   diagnostic.frame[headerSize - 1]);
-          sender->send(line);
-        } else {
-          Supla::sendFlash(sender, PSTR("<p>" S_ZB_ZCL_COMMAND " " S_ZB_COMMAND_MISSING "</p>"));
-        }
-        const uint16_t payloadOffset = diagnostic.length >= headerSize ? headerSize : 0;
-        snprintf(line, sizeof(line), "<p>%s length: %u bytes; HEX: <code>",
-                 payloadOffset ? S_ZB_PAYLOAD : S_ZB_ZCL_INCOMPLETE,
-                 diagnostic.length - payloadOffset);
-        sender->send(line);
-        for (uint16_t i = payloadOffset; i < diagnostic.capturedLength; ++i) {
-          snprintf(line, sizeof(line), "%02X ", diagnostic.frame[i]);
-          sender->send(line);
-        }
-        Supla::sendFlash(sender, PSTR("</code></p>"));
-        if (diagnostic.capturedLength != diagnostic.length)
-          Supla::sendFlash(sender, PSTR("<p>" S_ZB_RAW_TRUNCATED "</p>"));
-      } else {
-        Supla::sendFlash(sender, PSTR("<p>" S_ZB_NO_EF00 "</p>"));
-      }
-      Supla::sendFlash(sender, PSTR("</details></details>"));
-      }
       if (wizardStep && memcmp(wizardIeee, discovered.ieee, 8) != 0)
         wizardStep = 0;
       if (!discovered.manufacturer[0] || !discovered.model[0]) {
@@ -2140,13 +2088,58 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     }
 #endif
     Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_RAW_DATA "</summary>"));
-    for (uint8_t i = 0; i < discovered.valueCount; ++i) {
-      char value[100] = {};
-      snprintf(value, sizeof(value), "<p>" S_ZB_RAW_EP "</p>",
-               discovered.endpoint, discovered.values[i].dp,
-               discovered.values[i].datatype,
-               static_cast<long>(discovered.values[i].value));
-      sender->send(value);
+    if (hasTuya) {
+      Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_RAW_TUYA "</summary>"));
+      if (!discovered.valueCount)
+        Supla::sendFlash(sender, PSTR("<p>" S_ZB_WAIT_VALUES "</p>"));
+      for (uint8_t i = 0; i < discovered.valueCount; ++i) {
+        char value[100] = {};
+        snprintf(value, sizeof(value), "<p>" S_ZB_RAW_EP "</p>",
+                 discovered.endpoint, discovered.values[i].dp,
+                 discovered.values[i].datatype,
+                 static_cast<long>(discovered.values[i].value));
+        sender->send(value);
+      }
+      Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_LAST_TUYA "</summary>"));
+      const auto &diagnostic = discovered.tuyaDiagnostic;
+      if (diagnostic.result) {
+        char line[240] = {};
+        const uint8_t headerSize = diagnostic.capturedLength &&
+                                          (diagnostic.frame[0] & 0x04) ? 5 : 3;
+        snprintf(line, sizeof(line),
+                 "<p>" S_ZB_TUYA_FRAME_HEADER "</p>",
+                 diagnostic.sourceEndpoint, diagnostic.destinationEndpoint,
+                 diagnostic.length, diagnostic.decodedCount, diagnostic.result);
+        sender->send(line);
+        if (diagnostic.sourceEndpoint != discovered.endpoint) {
+          snprintf(line, sizeof(line),
+                   "<p>" S_ZB_TUYA_FRAME_FILTER "</p>",
+                   discovered.endpoint);
+          sender->send(line);
+        }
+        if (diagnostic.capturedLength >= headerSize) {
+          snprintf(line, sizeof(line), "<p>" S_ZB_ZCL_COMMAND " 0x%02X</p>",
+                   diagnostic.frame[headerSize - 1]);
+          sender->send(line);
+        } else {
+          Supla::sendFlash(sender, PSTR("<p>" S_ZB_ZCL_COMMAND " " S_ZB_COMMAND_MISSING "</p>"));
+        }
+        const uint16_t payloadOffset = diagnostic.length >= headerSize ? headerSize : 0;
+        snprintf(line, sizeof(line), "<p>%s length: %u bytes; HEX: <code>",
+                 payloadOffset ? S_ZB_PAYLOAD : S_ZB_ZCL_INCOMPLETE,
+                 diagnostic.length - payloadOffset);
+        sender->send(line);
+        for (uint16_t i = payloadOffset; i < diagnostic.capturedLength; ++i) {
+          snprintf(line, sizeof(line), "%02X ", diagnostic.frame[i]);
+          sender->send(line);
+        }
+        Supla::sendFlash(sender, PSTR("</code></p>"));
+        if (diagnostic.capturedLength != diagnostic.length)
+          Supla::sendFlash(sender, PSTR("<p>" S_ZB_RAW_TRUNCATED "</p>"));
+      } else {
+        Supla::sendFlash(sender, PSTR("<p>" S_ZB_NO_EF00 "</p>"));
+      }
+      Supla::sendFlash(sender, PSTR("</details></details>"));
     }
     ZigbeeBridge::LastCommand command = {};
     if (ZigbeeBridge::getDeviceLastCommand(discovered.ieee, &command)) {
