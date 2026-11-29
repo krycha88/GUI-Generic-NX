@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.29.1
+
+<!-- codex-changelog: 8e9a373510518319166460d9fe147059ef23d5a6..ad111e1ca23c413761ed17aa419705b02bf5dffa -->
+<!-- Poprawkę uczenia gestów opisano w poprzednim wydaniu. Ten wpis obejmuje lokalne zmiany Zigbee i BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Przy dodawaniu czujnika Zigbee IAS Zone można utworzyć osobny kanał SUPLA dla sygnału sabotażu.
+
 ## NX26.11.28.1
 
 <!-- codex-changelog: 37796d07e451756370f381cb40c7a462d8260f89..8e9a373510518319166460d9fe147059ef23d5a6 -->

@@ -436,6 +436,7 @@ const char *measurementName(ZigbeeBridge::MeasurementType type) {
     case ZigbeeBridge::MeasurementType::TemperatureHumidity: return S_ZB_TEMP_HUMI;
     case ZigbeeBridge::MeasurementType::Humidity: return S_HUMIDITY;
     case ZigbeeBridge::MeasurementType::VirtualBinary: return "VirtualBinary";
+    case ZigbeeBridge::MeasurementType::IasTamper: return "Tamper";
     case ZigbeeBridge::MeasurementType::ActionTrigger: return S_ZB_TRIGGER;
     case ZigbeeBridge::MeasurementType::Relay: return S_ZB_RELAY_SOCKET;
     case ZigbeeBridge::MeasurementType::ElectricityMeter: return S_ZB_METER;
@@ -536,6 +537,8 @@ void sendSource(Supla::WebSender *sender, SourceSlot slot,
 #endif
              name, value.cluster, value.attribute, static_cast<long>(value.value));
     sender->send(line);
+    if (slot == BinarySource && value.cluster == 0x0500)
+      Supla::sendFlash(sender, PSTR("<option value='Z05000002T'>" S_ZB_ZCL_IAS " + " S_ZB_TAMPER "</option>"));
   }
   Supla::sendFlash(sender, PSTR("</select></label>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -2079,9 +2082,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         Supla::sendFlash(sender, PSTR("<p>" S_ZB_DEVICE_ADDED "</p>"));
       } else {
         Supla::sendFlash(sender, PSTR("<p>" S_ZB_ADD_RECOGNIZED "</p>"));
+        Supla::sendFlash(sender, PSTR("<form method='post' action='/zigbee'>"));
+        if (discovered.iasBinaryProfile)
+          Supla::sendFlash(sender, PSTR("<label><input type='checkbox' name='zbAddTamper' value='1'> " S_ZB_TAMPER "</label>"));
         char action[150] = {};
         snprintf(action, sizeof(action),
-                 "<form method='post' action='/zigbee'><button name='zbAction' value='add:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>" S_ZB_ADD_TO_SUPLA "</button></form>",
+                 "<button name='zbAction' value='add:%02X%02X%02X%02X%02X%02X%02X%02X:%02X'>" S_ZB_ADD_TO_SUPLA "</button></form>",
                  discovered.ieee[7], discovered.ieee[6], discovered.ieee[5], discovered.ieee[4],
                  discovered.ieee[3], discovered.ieee[2], discovered.ieee[1], discovered.ieee[0],
                  discovered.endpoint);
@@ -2353,7 +2359,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           snprintf(values[value], sizeof(values[value]), "-- %s", units[value]);
       snprintf(lastValue, sizeof(lastValue), "%s / %s / %s / %s", values[0], values[1], values[2], values[3]);
     }
-    else if (device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary &&
+    else if ((device.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary ||
+              device.measurementType == ZigbeeBridge::MeasurementType::IasTamper) &&
              device.hasBinary)
       snprintf(lastValue, sizeof(lastValue), "%s",
                device.binary ? S_ZB_ACTIVE : S_ZB_INACTIVE);
@@ -2612,6 +2619,10 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 
 bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   if (!key || !value) return false;
+  if (strcmp(key, "zbAddTamper") == 0) {
+    addTamperRequested = strcmp(value, "1") == 0;
+    return true;
+  }
   if (strcmp(key, "zbRelayMeter") == 0) {
     relayMeter = strcmp(value, "1") == 0;
     return true;
@@ -2638,6 +2649,10 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
   }
   if (strncmp(key, "source", 6) == 0 && key[6] >= '0' && key[6] <= '3' &&
       !key[7]) {
+    if (key[6] - '0' == BinarySource) {
+      binaryTamper = strcmp(value, "Z05000002T") == 0;
+      if (binaryTamper) value = "Z05000002";
+    }
     sources[key[6] - '0'] = parseSourceSelection(value);
     return true;
   }
@@ -3213,7 +3228,7 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
     addRequested = true;
   }
   if (addRequested) {
-    if (ZigbeeBridge::addDiscovered(ieee, endpoint, selectedType))
+    if (ZigbeeBridge::addDiscovered(ieee, endpoint, selectedType, addTamperRequested))
       WebMessage::success(S_ZB_CHANNEL_ADDED);
     else
       WebMessage::error(S_ZB_CHANNEL_ADD_FAILED);
@@ -3228,6 +3243,7 @@ bool ZigbeeParameter::handleResponse(const char *key, const char *value) {
 }
 
 void ZigbeeParameter::onProcessingEnd() {
+  addTamperRequested = false;
 #ifdef SUPLA_ZIGBEE_GENERIC
   if (tuyaPresetApply) {
     tuyaPresetApply = false;
@@ -3376,7 +3392,8 @@ void ZigbeeParameter::onProcessingEnd() {
                                                humidity, batteryDp, binaryDp,
                                                kpop, kpopCluster,
                                                kpopAttribute,
-                                               kpopUnit, binaryFunction))) {
+                                               kpopUnit, binaryFunction,
+                                               measurementType == ZigbeeBridge::MeasurementType::VirtualBinary && binaryTamper))) {
     wizardStep = 0;
     learningButton = 0xFF;
 #ifdef SUPLA_ZIGBEE_GENERIC

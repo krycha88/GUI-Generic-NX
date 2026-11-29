@@ -3273,6 +3273,9 @@
 #ifndef S_ZB_SAVED_CHANNELS
 #define S_ZB_SAVED_CHANNELS "Saved Zigbee channels"
 #endif
+#ifndef S_ZB_TAMPER
+#define S_ZB_TAMPER "Tamper"
+#endif
 #ifndef S_ZB_SAVE_FUNCTION
 #define S_ZB_SAVE_FUNCTION "Save channel function"
 #endif

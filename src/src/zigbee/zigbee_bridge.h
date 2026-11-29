@@ -22,6 +22,7 @@ enum class MeasurementType : uint8_t {
   Relay = 7,
   ElectricityMeter = 8,
   Lighting = 9,
+  IasTamper = 10,
 };
 struct Source {
   uint8_t dp;
@@ -114,6 +115,7 @@ struct DiscoveredDevice {
   RawZcl zclValues[8];
   uint8_t zclValueCount;
   bool recognized;
+  bool iasBinaryProfile;
   bool addedToSupla;
   float temperature;
   float humidity;
@@ -245,12 +247,12 @@ bool configureDiscovered(MeasurementType type, Source temperature,
                          uint16_t kpopCluster = 0,
                          uint16_t kpopAttribute = 0,
                          uint8_t kpopUnit = 0,
-                         uint16_t binaryFunction = 0);
+                         uint16_t binaryFunction = 0, bool tamper = false);
 bool setBinaryFunction(const uint8_t ieee[8], uint8_t endpoint,
                        uint16_t function);
 bool setKpopUnit(const uint8_t ieee[8], uint8_t endpoint, uint8_t unit);
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
-                   MeasurementType selectedType = MeasurementType::TemperatureHumidity);
+                   MeasurementType selectedType = MeasurementType::TemperatureHumidity, bool tamper = false);
 bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
                       const LocalBinding bindings[3]);
 bool isReady();

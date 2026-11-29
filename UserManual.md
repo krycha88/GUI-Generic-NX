@@ -1141,6 +1141,12 @@ endpoints, command, payload HEX and diagnostic result from **Last Tuya frame (EF
 Decoded DP values above the frame are the latest values collected across reports.
 Diagnostics use RAM only, are cleared when discovery switches to another device
 or after reboot, and require no additional compile-time flag beyond `SUPLA_ZIGBEE`.
+
+When configuring a binary sensor, select the IAS Zone source with **Tamper**
+to add both channels together. For a recognized IAS binary profile, select
+**Tamper** before choosing **Add to SUPLA**. After restart, the additional binary
+channel reports bit 2 of IAS Zone Status from the same endpoint.
+
 With `SUPLA_ZIGBEE_GENERIC`, unknown devices also show **Observed command patterns**.
 Up to four candidate fingerprints are retained for the active learning session,
 with endpoint, cluster, command, payload and a saturating occurrence count. On/Off and Level

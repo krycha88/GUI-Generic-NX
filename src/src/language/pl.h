@@ -1164,6 +1164,7 @@
 #define S_ZB_RAW_TUYA_MATCH "Tuya DP %u / typ 0x%02X / wartość surowa %ld &mdash; znaczenie wymaga potwierdzenia"
 #define S_ZB_REJOIN_CHANNEL "Ponowne parowanie nie tworzy dodatkowego kanału."
 #define S_ZB_SAVED_CHANNELS "Zapisane kanały Zigbee"
+#define S_ZB_TAMPER "Sabotaż"
 #define S_ZB_SAVE_FUNCTION "Zapisz funkcję kanału"
 #define S_ZB_SOURCE_HEADING "Źródło:</strong>"
 #define S_ZB_SUGGESTED_BINARY "Sugerowane: VirtualBinary / czujnik binarny"

@@ -139,6 +139,9 @@ struct Profile {
 };
 constexpr uint8_t kStandardProfile = 0xFF;
 constexpr uint8_t kIasZoneSource = 0xFE;
+constexpr uint16_t kIasAlarmMask = 0x0003;
+constexpr uint16_t kIasTamperMask = 0x0004;
+static_assert((kIasAlarmMask & kIasTamperMask) == 0, "IAS alarm and tamper bits must be independent");
 struct PendingReading {
   uint8_t ieee[8];
   uint8_t endpoint;
@@ -152,6 +155,8 @@ struct PendingReading {
   bool hasKpop;
   uint8_t batteryLevel;
   bool hasBattery;
+  bool hasIasStatus;
+  bool tamper;
   bool occupied;
 };
 SensorRecord records[kMaxSensors] = {};
@@ -892,7 +897,19 @@ bool validChannelForType(uint8_t channel,
           || type == ZigbeeBridge::MeasurementType::Relay
           || type == ZigbeeBridge::MeasurementType::ElectricityMeter
           || type == ZigbeeBridge::MeasurementType::Lighting
+          || type == ZigbeeBridge::MeasurementType::IasTamper
          );
+}
+
+bool supportsIasTamper(const SensorRecord &record, const Profile *storedProfiles,
+                       uint8_t storedProfileCount) {
+  if (record.measurementType != ZigbeeBridge::MeasurementType::VirtualBinary)
+    return false;
+  const Profile *profile = record.profileId < storedProfileCount
+      ? &storedProfiles[record.profileId] : nullptr;
+  const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
+  if (!profile && !definition) return false;
+  return (profile ? profile->binaryDp : definition->binaryDp) == kIasZoneSource;
 }
 
 constexpr bool recordMatchesProfile(ZigbeeBridge::MeasurementType recordType,
@@ -930,7 +947,8 @@ uint8_t freeChannel(ZigbeeBridge::MeasurementType type,
     return findLowestFreeSuplaChannel(BASE_RELAY);
   if (type == ZigbeeBridge::MeasurementType::ActionTrigger)
     return findLowestFreeSuplaChannel(BASE_BUTTON);
-  if (type == ZigbeeBridge::MeasurementType::VirtualBinary)
+  if (type == ZigbeeBridge::MeasurementType::VirtualBinary ||
+      type == ZigbeeBridge::MeasurementType::IasTamper)
     return findFreeSensorChannel(BASE_BINARY_SENSOR, 1, excluded, secondExcluded);
   if (type == ZigbeeBridge::MeasurementType::Kpop)
     return findFreeSensorChannel(BASE_KPOP, 1, excluded, secondExcluded);
@@ -1174,6 +1192,21 @@ bool loadConfig() {
     }
     for (uint8_t i = 0; valid && i < recordCount; ++i) {
       const SensorRecord &record = records[i];
+      if (record.measurementType == ZigbeeBridge::MeasurementType::IasTamper) {
+        bool hasParent = false;
+        for (uint8_t j = 0; j < recordCount; ++j) {
+          const SensorRecord &parent = records[j];
+          if (parent.profileId == record.profileId &&
+              parent.endpoint == record.endpoint &&
+              memcmp(parent.ieee, record.ieee, 8) == 0 &&
+              supportsIasTamper(parent, profiles, profileCount)) {
+            hasParent = true;
+            break;
+          }
+        }
+        valid = hasParent;
+        continue;
+      }
       if (record.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
         const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
         const bool profileValid = record.profileId < profileCount
@@ -1554,6 +1587,10 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
                       const uint8_t ieee[8], uint8_t sourceDp = 0,
                       uint16_t sourceCluster = 0,
                       uint16_t sourceAttribute = 0) {
+  const bool hasIasStatus = isBinary && sourceCluster == 0x0500 &&
+                            sourceAttribute == 0x0002;
+  const uint16_t zoneStatus = hasIasStatus ? static_cast<uint16_t>(value) : 0;
+  if (hasIasStatus) value = (zoneStatus & kIasAlarmMask) ? 0 : 1;
   if (!endpoint || !ieee || !std::isfinite(value) ||
       (isBinary && (value < 0 || value > 1))) return;
   bool binaryChanged = false;
@@ -1617,6 +1654,10 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
     if (isBinary) {
       pending[slot].binary = binaryActive;
       pending[slot].hasBinary = true;
+      if (hasIasStatus) {
+        pending[slot].hasIasStatus = true;
+        pending[slot].tamper = (zoneStatus & kIasTamperMask) != 0;
+      }
     } else {
       pending[slot].kpop = value;
       pending[slot].hasKpop = true;
@@ -1771,7 +1812,7 @@ void receiveStandardAttribute(const esp_zb_apsde_data_ind_t &frame,
   }
   if (frame.cluster_id == 0x0500 && attribute == 0x0002 && datatype == 0x19 &&
       valueLength == 2) {
-    queueMeasurement(bits & 0x0003 ? 0 : 1, true, frame.src_endpoint, ieee,
+    queueMeasurement(bits, true, frame.src_endpoint, ieee,
                      0, frame.cluster_id, attribute);
     return;
   }
@@ -2529,17 +2570,13 @@ bool apsHandler(esp_zb_apsde_data_ind_t frame) {
       memcpy(command.payload, frame.asdu + headerSize, command.capturedLength);
       const bool addressResolved =
           esp_zb_ieee_address_by_short(frame.src_short_addr, command.ieee) == ESP_OK;
-#ifdef SUPLA_ZIGBEE_GENERIC
       if (addressResolved && command.cluster == 0x0500 && command.command == 0x00 &&
           (frame.asdu[0] & 0x08) && command.capturedLength >= 6) {
         const uint16_t zoneStatus = command.payload[0] |
                                    (static_cast<uint16_t>(command.payload[1]) << 8);
-        queueMeasurement((zoneStatus & 0x0003) ? 0 : 1, true,
-                         command.endpoint, command.ieee, 0, 0x0500, 0x0002);
+        queueMeasurement(zoneStatus, true, command.endpoint, command.ieee,
+                         0, 0x0500, 0x0002);
       }
-#else
-      (void)addressResolved;
-#endif
       portENTER_CRITICAL(&readingsLock);
       command.serial = lastCommand.serial + 1;
       lastCommand = command;
@@ -2774,15 +2811,19 @@ void begin() {
       auto &sensor = hygrometers[i];
       sensor = new Supla::Sensor::VirtualHygroMeter;
       suplaChannel = sensor->getChannel();
-    } else if (record.measurementType == MeasurementType::VirtualBinary) {
+    } else if (record.measurementType == MeasurementType::VirtualBinary ||
+               record.measurementType == MeasurementType::IasTamper) {
       auto &binarySensor = binarySensors[i];
       binarySensor = new Supla::Sensor::VirtualBinary(true);
       suplaChannel = binarySensor->getChannel();
       binaryInitialReads[i] = {};
       binaryValueReceived[i] = false;
-      suplaChannel->setDefaultFunction(record.profileId < profileCount
+      suplaChannel->setDefaultFunction(record.measurementType == MeasurementType::VirtualBinary &&
+                                               record.profileId < profileCount
           ? profiles[record.profileId].binaryFunction
           : SUPLA_CHANNELFNC_BINARY_SENSOR);
+      if (record.measurementType == MeasurementType::IasTamper)
+        suplaChannel->setStateOffline();
     } else if (record.measurementType == MeasurementType::Kpop) {
       auto &measurement = kpopSensors[i];
       measurement = new Supla::Sensor::GeneralPurposeMeasurement;
@@ -3404,7 +3445,8 @@ void loop() {
     const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
     const uint8_t source = record.profileId < profileCount ? profiles[record.profileId].binaryDp
                               : definition ? definition->binaryDp : 0;
-    if (source != kIasZoneSource) continue;
+    if (record.measurementType == MeasurementType::IasTamper ||
+        source != kIasZoneSource) continue;
     uint16_t nwk = 0xFFFF;
     for (uint8_t j = 0; j < ZigbeeInterview::deviceCount(); ++j) {
       ZigbeeInterview::NetworkDevice device = {};
@@ -3504,12 +3546,21 @@ void loop() {
         memcmp(record.ieee, reading.ieee, sizeof(record.ieee)) != 0)
       continue;
     Supla::Channel *channel = nullptr;
-    if (record.measurementType == MeasurementType::VirtualBinary) {
+    if (record.measurementType == MeasurementType::VirtualBinary ||
+        record.measurementType == MeasurementType::IasTamper) {
+      const bool tamper = record.measurementType == MeasurementType::IasTamper;
       auto binarySensor = binarySensors[index];
       if (binarySensor) channel = binarySensor->getChannel();
-      if (binarySensor && reading.hasBinary) {
-        const bool changed = !binaryValueReceived[index] || binarySensor->getValue() != reading.binary;
-        if (reading.binary) binarySensor->set(); else binarySensor->clear();
+      if (binarySensor && (tamper ? reading.hasIasStatus : reading.hasBinary)) {
+        const bool active = tamper ? reading.tamper : reading.binary;
+        if (tamper) {
+          portENTER_CRITICAL(&readingsLock);
+          latest[index].binary = active;
+          latest[index].hasBinary = true;
+          portEXIT_CRITICAL(&readingsLock);
+        }
+        const bool changed = !binaryValueReceived[index] || binarySensor->getValue() != active;
+        if (active) binarySensor->set(); else binarySensor->clear();
         binaryValueReceived[index] = true;
         if (changed) Supla::Storage::ScheduleSave(5000);
         binarySensor->iterateAlways();
@@ -3695,6 +3746,20 @@ bool getDiscoveredDevice(DiscoveredDevice *info) {
   portEXIT_CRITICAL(&readingsLock);
   if (present) {
     info->addedToSupla = findRecord(info->ieee, info->endpoint) >= 0;
+    info->iasBinaryProfile = false;
+    if (info->recognized && !info->addedToSupla) {
+      const int profile = findStoredProfile(info->manufacturer, info->model);
+      if (profile >= 0) {
+        info->iasBinaryProfile = profiles[profile].measurementType == MeasurementType::VirtualBinary &&
+                                 profiles[profile].binaryDp == kIasZoneSource;
+      } else {
+        ZigbeeInterview::Info interview = {};
+        const auto *definition = ZigbeeInterview::get(info->ieee, &interview)
+            ? ZigbeeDefinitions::find(interview) : nullptr;
+        info->iasBinaryProfile = definition && definition->measurementType == MeasurementType::VirtualBinary &&
+                                 definition->binaryDp == kIasZoneSource;
+      }
+    }
     if (info->addedToSupla) {
 #ifdef SUPLA_ZIGBEE_GENERIC
       const auto &record = records[findRecord(info->ieee, info->endpoint)];
@@ -4237,7 +4302,7 @@ bool configureButtons(const uint8_t ieee[8], uint8_t endpoint,
 }
 
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
-                   MeasurementType selectedType) {
+                   MeasurementType selectedType, bool tamper) {
   if (!ieee || !endpoint || !isReady() || recordCount >= kMaxSensors ||
       findRecord(ieee, endpoint) >= 0)
     return false;
@@ -4285,11 +4350,18 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
     hasKpop = kpop.dp;
   }
   const bool separateKpop = type != MeasurementType::Kpop && hasKpop;
-  if (recordCount + 1 + separateKpop > kMaxSensors)
+  if (tamper && (type != MeasurementType::VirtualBinary ||
+                 (profileId < profileCount ? profiles[profileId].binaryDp :
+                  definition ? definition->binaryDp : 0) != kIasZoneSource)) return false;
+  if (recordCount + 1 + separateKpop + tamper > kMaxSensors)
     return false;
   const uint8_t kpopChannel = separateKpop
       ? freeChannel(MeasurementType::Kpop, channel) : 0xFF;
   if (separateKpop && kpopChannel == 0xFF) return false;
+  const uint8_t tamperChannel = tamper
+      ? freeChannel(MeasurementType::IasTamper, channel, kpopChannel) : 0xFF;
+  if (tamper && (tamperChannel == 0xFF || tamperChannel == channel || tamperChannel == kpopChannel))
+    return false;
   portENTER_CRITICAL(&readingsLock);
   SensorRecord &record = records[recordCount];
   record = {};
@@ -4300,6 +4372,13 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
   record.profileId = profileId;
   record.measurementType = type;
   ++recordCount;
+  if (tamper) {
+    auto &extra = records[recordCount];
+    extra = record;
+    extra.channel = tamperChannel;
+    extra.measurementType = MeasurementType::IasTamper;
+    latest[recordCount++] = {};
+  }
   if (separateKpop) {
     SensorRecord &kpopRecord = records[recordCount];
     kpopRecord = {};
@@ -4314,7 +4393,7 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
   portEXIT_CRITICAL(&readingsLock);
   if (!saveConfig()) {
     portENTER_CRITICAL(&readingsLock);
-    recordCount -= 1 + separateKpop;
+    recordCount -= 1 + separateKpop + tamper;
     portEXIT_CRITICAL(&readingsLock);
     return false;
   }
@@ -5150,7 +5229,7 @@ bool configureDiscovered(MeasurementType type, Source temperature,
                          Source humidity, uint8_t batteryDp,
                          uint8_t binaryDp, Source kpop,
                          uint16_t kpopCluster, uint16_t kpopAttribute,
-                         uint8_t kpopUnit, uint16_t binaryFunction) {
+                         uint8_t kpopUnit, uint16_t binaryFunction, bool tamper) {
   if (!isReady() || recordCount >= kMaxSensors ||
       type < MeasurementType::Temperature || type > MeasurementType::Kpop) {
     SUPLA_LOG_WARNING("Zigbee profile rejected: ready=%u records=%u/%u type=%u",
@@ -5283,11 +5362,17 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   }
   const bool separateKpop = type != MeasurementType::Kpop &&
                             (kpop.dp || kpopCluster);
-  if (recordCount + 1 + separateKpop > kMaxSensors)
+  if (tamper && (type != MeasurementType::VirtualBinary || binaryDp != kIasZoneSource))
+    return false;
+  if (recordCount + 1 + separateKpop + tamper > kMaxSensors)
     return false;
   const uint8_t kpopChannel = separateKpop
       ? freeChannel(MeasurementType::Kpop, channel) : 0xFF;
   if (separateKpop && kpopChannel == 0xFF) return false;
+  const uint8_t tamperChannel = tamper
+      ? freeChannel(MeasurementType::IasTamper, channel, kpopChannel) : 0xFF;
+  if (tamper && (tamperChannel == 0xFF || tamperChannel == channel || tamperChannel == kpopChannel))
+    return false;
   const uint8_t profileId = existingProfile >= 0 ? existingProfile : profileCount;
   const Profile oldProfile = profiles[profileId];
   portENTER_CRITICAL(&readingsLock);
@@ -5315,6 +5400,13 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   record.measurementType = type;
   if (existingProfile < 0) ++profileCount;
   ++recordCount;
+  if (tamper) {
+    auto &extra = records[recordCount];
+    extra = record;
+    extra.channel = tamperChannel;
+    extra.measurementType = MeasurementType::IasTamper;
+    latest[recordCount++] = {};
+  }
   if (separateKpop) {
     SensorRecord &kpopRecord = records[recordCount];
     kpopRecord = {};
@@ -5331,7 +5423,7 @@ bool configureDiscovered(MeasurementType type, Source temperature,
     portENTER_CRITICAL(&readingsLock);
     if (existingProfile < 0) --profileCount;
     profiles[profileId] = oldProfile;
-    recordCount -= 1 + separateKpop;
+    recordCount -= 1 + separateKpop + tamper;
     portEXIT_CRITICAL(&readingsLock);
     SUPLA_LOG_WARNING("Zigbee profile rejected: configuration save failed");
     return false;
@@ -5482,7 +5574,8 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
       } else if (record.measurementType == MeasurementType::Humidity) {
         auto sensor = hygrometers[i];
         if (sensor) sensor->setValue(HUMIDITY_NOT_AVAILABLE);
-      } else if (record.measurementType == MeasurementType::VirtualBinary) {
+      } else if (record.measurementType == MeasurementType::VirtualBinary ||
+                 record.measurementType == MeasurementType::IasTamper) {
         auto binarySensor = binarySensors[i];
         if (binarySensor) binarySensor->clear();
       } else {
