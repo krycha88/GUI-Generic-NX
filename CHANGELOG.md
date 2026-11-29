@@ -1,5 +1,16 @@
 # Lista zmian
 
+## NX26.11.29.2
+
+<!-- codex-changelog: ad111e1ca23c413761ed17aa419705b02bf5dffa..87b7f5ff4f3aed745f64e9f1ee7d57b46e0fc1c7 -->
+<!-- Kanał sabotażu Zigbee opisano w NX26.11.29.1. Uwzględniono lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano pomiar temperatury czujnikiem TMP102 pod adresami `0x48–0x4B`.
+- Dodano zapis stanu urządzenia w pamięci FRAM MB85RC64TA.
+- Skaner I²C rozpoznaje MB85RC64TA.
+
 ## NX26.11.29.1
 
 <!-- codex-changelog: 8e9a373510518319166460d9fe147059ef23d5a6..ad111e1ca23c413761ed17aa419705b02bf5dffa -->
