@@ -50,7 +50,6 @@ class ZigbeeParameter : public Supla::CustomHtmlElement {
   uint16_t kpopAttribute = 0;
   uint8_t kpopUnit = 0;
   bool addTamperRequested = false;
-  bool binaryTamper = false;
   uint16_t binaryFunction = 0;
   uint8_t batteryDp = 0;
   uint8_t binaryDp = 0;

@@ -2700,6 +2700,15 @@
 #ifndef S_ZB_REFRESH_STATUS
 #define S_ZB_REFRESH_STATUS "Page data refreshed: "
 #endif
+#ifndef S_ZB_REFRESH_READING
+#define S_ZB_REFRESH_READING "Refresh readings"
+#endif
+#ifndef S_ZB_READING_REFRESHED
+#define S_ZB_READING_REFRESHED "Readings refreshed."
+#endif
+#ifndef S_ZB_READING_REFRESH_ERROR
+#define S_ZB_READING_REFRESH_ERROR "Could not refresh the readings."
+#endif
 #ifndef S_ZB_REFRESH_WAIT
 #define S_ZB_REFRESH_WAIT "Page data refresh: waiting..."
 #endif
@@ -2774,6 +2783,9 @@
 #endif
 #ifndef S_ZB_ATTRIBUTE_QUEUED
 #define S_ZB_ATTRIBUTE_QUEUED "Attribute read queued. Result is included in Copy diagnostics."
+#endif
+#ifndef S_ZB_SOURCES_RECEIVED
+#define S_ZB_SOURCES_RECEIVED "Detected sources with readings"
 #endif
 #ifndef S_ZB_BINARY_ACTIVE
 #define S_ZB_BINARY_ACTIVE "Binary source: active"
@@ -3272,6 +3284,9 @@
 #endif
 #ifndef S_ZB_SAVED_CHANNELS
 #define S_ZB_SAVED_CHANNELS "Saved Zigbee channels"
+#endif
+#ifndef S_ZB_ADD_TAMPER_CHANNEL
+#define S_ZB_ADD_TAMPER_CHANNEL "Add tamper channel"
 #endif
 #ifndef S_ZB_TAMPER
 #define S_ZB_TAMPER "Tamper"

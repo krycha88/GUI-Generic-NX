@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.11.29.3
+
+<!-- codex-changelog: 87b7f5ff4f3aed745f64e9f1ee7d57b46e0fc1c7..9a70e4abcadd0312d1abf8cb3ec5aeb5a9ea2f8e -->
+<!-- Uwzględniono lokalne zmiany Zigbee i BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Ulepszenia
+
+- Ulepszono konfigurację urządzeń Zigbee i obsługę sabotażu.
+
 ## NX26.11.29.2
 
 <!-- codex-changelog: ad111e1ca23c413761ed17aa419705b02bf5dffa..87b7f5ff4f3aed745f64e9f1ee7d57b46e0fc1c7 -->

@@ -141,6 +141,10 @@ constexpr uint8_t kStandardProfile = 0xFF;
 constexpr uint8_t kIasZoneSource = 0xFE;
 constexpr uint16_t kIasAlarmMask = 0x0003;
 constexpr uint16_t kIasTamperMask = 0x0004;
+constexpr uint16_t kCoolkitTamperCluster = 0xFC11;
+constexpr uint16_t kCoolkitTamperAttribute = 0x2000;
+constexpr uint16_t kCoolkitManufacturer = 0x1286;
+
 static_assert((kIasAlarmMask & kIasTamperMask) == 0, "IAS alarm and tamper bits must be independent");
 struct PendingReading {
   uint8_t ieee[8];
@@ -161,6 +165,7 @@ struct PendingReading {
 };
 SensorRecord records[kMaxSensors] = {};
 struct LatestReading {
+  bool hasExternalTamper;
   float temperature;
   float humidity;
   bool hasTemperature;
@@ -1587,6 +1592,9 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
                       const uint8_t ieee[8], uint8_t sourceDp = 0,
                       uint16_t sourceCluster = 0,
                       uint16_t sourceAttribute = 0) {
+  const bool externalTamper = isBinary && sourceCluster == kCoolkitTamperCluster &&
+                              sourceAttribute == kCoolkitTamperAttribute;
+  bool useIasTamper = false;
   const bool hasIasStatus = isBinary && sourceCluster == 0x0500 &&
                             sourceAttribute == 0x0002;
   const uint16_t zoneStatus = hasIasStatus ? static_cast<uint16_t>(value) : 0;
@@ -1603,9 +1611,14 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
         records[i].measurementType == (isBinary
             ? ZigbeeBridge::MeasurementType::VirtualBinary
             : ZigbeeBridge::MeasurementType::Kpop) &&
-        acceptsMeasurementSource(records[i], records[i].measurementType,
-                                 sourceDp, sourceCluster, sourceAttribute)) {
+        (externalTamper || acceptsMeasurementSource(records[i], records[i].measurementType,
+                                 sourceDp, sourceCluster, sourceAttribute))) {
       accepted = true;
+      if (externalTamper) {
+        latest[i].hasExternalTamper = true;
+        break;
+      }
+      useIasTamper = hasIasStatus && !latest[i].hasExternalTamper;
       if (isBinary) {
         binaryActive = (value == 0) !=
             (sourceCluster == 0x0500 && binarySensors[i] &&
@@ -1621,7 +1634,10 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
     }
   if (discoveryPresent && discovered.endpoint == endpoint &&
       memcmp(discovered.ieee, ieee, 8) == 0) {
-    if (isBinary) {
+    if (externalTamper) {
+      discovered.hasExternalTamper = true;
+      discovered.externalTamper = value != 0;
+    } else if (isBinary) {
       discovered.binary = value == 0;
       discovered.hasBinary = true;
     } else {
@@ -1651,10 +1667,13 @@ void queueMeasurement(double value, bool isBinary, uint8_t endpoint,
         break;
       }
   if (slot >= 0) {
-    if (isBinary) {
+    if (externalTamper) {
+      pending[slot].hasIasStatus = true;
+      pending[slot].tamper = value != 0;
+    } else if (isBinary) {
       pending[slot].binary = binaryActive;
       pending[slot].hasBinary = true;
-      if (hasIasStatus) {
+      if (useIasTamper) {
         pending[slot].hasIasStatus = true;
         pending[slot].tamper = (zoneStatus & kIasTamperMask) != 0;
       }
@@ -1951,6 +1970,32 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
     return;
   }
 #endif
+  if (frame.cluster_id == kCoolkitTamperCluster && (data[0] & 0x03) == 0) {
+    uint8_t ieee[8] = {};
+    if (esp_zb_ieee_address_by_short(frame.src_short_addr, ieee) == ESP_OK) {
+      const bool manufacturerSpecific = data[0] & 0x04;
+      const uint8_t headerSize = manufacturerSpecific ? 5 : 3;
+      if (frame.asdu_length < headerSize ||
+          (manufacturerSpecific && (data[1] | data[2] << 8) != kCoolkitManufacturer)) return;
+      const uint8_t command = data[headerSize - 1];
+      if (command != 0x0A && command != 0x01) return;
+      for (uint16_t offset = headerSize; offset + 2 <= frame.asdu_length;) {
+        const uint16_t attribute = data[offset] | data[offset + 1] << 8;
+        offset += 2;
+        if (command == 0x01) {
+          if (offset >= frame.asdu_length) break;
+          if (data[offset++]) continue;
+        }
+        if (offset >= frame.asdu_length) break;
+        const uint8_t datatype = data[offset++];
+        if (datatype != 0x20 || offset >= frame.asdu_length) break;
+        const uint8_t value = data[offset++];
+        if (attribute == kCoolkitTamperAttribute && value <= 1)
+          queueMeasurement(value, true, frame.src_endpoint, ieee, 0, frame.cluster_id, attribute);
+      }
+      return;
+    }
+  }
   if ((data[0] & 0x07) != 0) return;
   const uint8_t command = data[2];
   if (command != 0x0A && command != 0x01) return;
@@ -3746,20 +3791,6 @@ bool getDiscoveredDevice(DiscoveredDevice *info) {
   portEXIT_CRITICAL(&readingsLock);
   if (present) {
     info->addedToSupla = findRecord(info->ieee, info->endpoint) >= 0;
-    info->iasBinaryProfile = false;
-    if (info->recognized && !info->addedToSupla) {
-      const int profile = findStoredProfile(info->manufacturer, info->model);
-      if (profile >= 0) {
-        info->iasBinaryProfile = profiles[profile].measurementType == MeasurementType::VirtualBinary &&
-                                 profiles[profile].binaryDp == kIasZoneSource;
-      } else {
-        ZigbeeInterview::Info interview = {};
-        const auto *definition = ZigbeeInterview::get(info->ieee, &interview)
-            ? ZigbeeDefinitions::find(interview) : nullptr;
-        info->iasBinaryProfile = definition && definition->measurementType == MeasurementType::VirtualBinary &&
-                                 definition->binaryDp == kIasZoneSource;
-      }
-    }
     if (info->addedToSupla) {
 #ifdef SUPLA_ZIGBEE_GENERIC
       const auto &record = records[findRecord(info->ieee, info->endpoint)];
@@ -5238,9 +5269,8 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   }
   DiscoveredDevice device = {};
   if (!getDiscoveredDevice(&device) || !device.manufacturer[0] ||
-      !device.model[0] || device.recognized ||
-      findStoredProfile(device.manufacturer, device.model) >= 0) {
-    SUPLA_LOG_WARNING("Zigbee profile rejected: device identity unavailable or profile already recognized (%s / %s)",
+      !device.model[0] || device.addedToSupla) {
+    SUPLA_LOG_WARNING("Zigbee profile rejected: device identity unavailable or device already added (%s / %s)",
                       device.manufacturer, device.model);
     return false;
   }

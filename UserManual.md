@@ -1163,10 +1163,10 @@ Decoded DP values above the frame are the latest values collected across reports
 Diagnostics use RAM only, are cleared when discovery switches to another device
 or after reboot, and require no additional compile-time flag beyond `SUPLA_ZIGBEE`.
 
-When configuring a binary sensor, select the IAS Zone source with **Tamper**
-to add both channels together. For a recognized IAS binary profile, select
-**Tamper** before choosing **Add to SUPLA**. After restart, the additional binary
-channel reports bit 2 of IAS Zone Status from the same endpoint.
+When configuring a binary sensor, select the IAS Zone source, then enable **Add tamper channel**
+under **Additional channel (optional)**. KPOP can be selected independently. For a recognized IAS binary profile, choose
+**Configure manually** to enable the tamper channel. After restart, the additional binary
+channel reports bit 2 of IAS Zone Status from the same endpoint. Devices that report tamper separately through ZCL attribute FC11/2000 use that reading once received.
 
 With `SUPLA_ZIGBEE_GENERIC`, unknown devices also show **Observed command patterns**.
 Up to four candidate fingerprints are retained for the active learning session,

@@ -115,7 +115,8 @@ struct DiscoveredDevice {
   RawZcl zclValues[8];
   uint8_t zclValueCount;
   bool recognized;
-  bool iasBinaryProfile;
+  bool hasExternalTamper;
+  bool externalTamper;
   bool addedToSupla;
   float temperature;
   float humidity;
