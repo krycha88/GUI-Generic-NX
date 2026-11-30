@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.11.30.1
+
+<!-- codex-changelog: 9a70e4abcadd0312d1abf8cb3ec5aeb5a9ea2f8e..353e0418c8c3d551f04bc4302a61192e5f2b9c96 -->
+<!-- Zakres obejmuje zapisane poprawki i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Przytrzymanie przycisku dimmera na GPIO zmienia jasność od poziomu ustawionego w aplikacji.
+- ESP32 z dwoma kontrolerami I2C obsługuje drugą magistralę również bez włączonej obsługi ekspanderów.
+- Tryb konfiguracji wysyła angielskie komunikaty wymagane przez kreator SUPLA Android.
+- Wyrównano wskazania termostatu w układzie dwóch kafelków i poprawiono proporcje widoku pełnoekranowego na TFT ST7796.
+- Uporządkowano konfigurację urządzeń Zigbee i dodano obsługę osobnego sygnału sabotażu w zgodnych czujnikach.
+
 ## NX26.11.29.3
 
 <!-- codex-changelog: 87b7f5ff4f3aed745f64e9f1ee7d57b46e0fc1c7..9a70e4abcadd0312d1abf8cb3ec5aeb5a9ea2f8e -->
