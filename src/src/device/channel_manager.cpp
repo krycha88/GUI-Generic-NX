@@ -1050,7 +1050,9 @@ void ChannelManager::initLeds() {
     OutputProtection::registerOutput(ledConfig.suplaChannel, lighting);
 #endif
     ledConfig.pwmCount = 1;
-    ledConfig.ctrlType = Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW;
+    ledConfig.ctrlType = completeRgb
+        ? Supla::Control::LightingPwmBase::BUTTON_FOR_RGBW
+        : Supla::Control::LightingPwmBase::BUTTON_FOR_W;
   }
 }
 #endif

@@ -83,7 +83,7 @@
 #ifdef ARDUINO_ARCH_ESP32
 #include <soc/soc_caps.h>
 #include <esp_idf_version.h>
-#if defined(SUPLA_IO_EXPANDER)
+#if defined(SUPLA_I2C)
 #if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 4, 0)
 #if SOC_I2C_NUM > 1
 #define SUPLA_SECOND_I2C

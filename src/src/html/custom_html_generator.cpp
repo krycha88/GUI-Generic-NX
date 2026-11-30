@@ -11,6 +11,7 @@
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
+#include <SuplaDevice.h>
 #include <supla/channels/channel.h>
 #include <math.h>
 #include <cstring>
@@ -411,6 +412,10 @@ void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, boo
 }
 
 void CustomHtmlGenerator::sendDataSaved(Supla::WebSender *sender) {
+  if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE) {
+    HtmlGenerator::sendDataSaved(sender);
+    return;
+  }
   Supla::sendFlash(sender, PSTR("<div id=\"msg\">" S_DATA_SAVED "</div>"));
 }
 

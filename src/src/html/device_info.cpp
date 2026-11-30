@@ -17,12 +17,13 @@ namespace Supla {
 namespace Html {
 
 void CustomDeviceInfo::send(Supla::WebSender *sender) {
+  const bool configMode = SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE;
   sender->tag("h1").body(Supla::RegisterDevice::getName());
 
   auto span = sender->tag("span");
   span.close();
   if (sdc && sdc->prepareLastStateLog()) {
-    Supla::sendFlash(sender, PSTR(S_LAST_STATE ": "));
+    Supla::sendFlash(sender, configMode ? PSTR("LAST STATE: ") : PSTR(S_LAST_STATE ": "));
 
     bool firstElemenet = true;
     while (char *lastState = sdc->getLastStateLog()) {
@@ -36,7 +37,7 @@ void CustomDeviceInfo::send(Supla::WebSender *sender) {
   }
 
   sender->voidTag("br").finish();
-  Supla::sendFlash(sender, PSTR(S_FIRMWARE ": "));
+  Supla::sendFlash(sender, configMode ? PSTR("Firmware: ") : PSTR(S_FIRMWARE ": "));
   sender->send(Supla::RegisterDevice::getSoftVer());
   sender->voidTag("br").finish();
   sender->send("GUID: ");

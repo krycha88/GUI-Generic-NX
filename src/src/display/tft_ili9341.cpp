@@ -893,11 +893,12 @@ TftIli9341::ThermostatGeometry TftIli9341::thermostatGeometry(uint8_t tile, bool
       (compact ? tileFooterHeight(tile) : thermostatMenuEnabled() ? 40 : 12);
   const int16_t contentTop = tileTop + (compact ? 12 : 17 + titleHeight);
   const int16_t maxRadius = compact ? (tft->width() / 2 - 24) / 2 :
-      landscape ? (tft->width() * 3 / 5 - 24) / 2 : (tft->width() - 40) / 2;
+      landscape ? (oledConfig.type == TFT_ST7796_4_0 ? 116 : (tft->width() * 3 / 5 - 24) / 2) :
+      (tft->width() - 40) / 2;
   const bool landscapeTouch = !compact && landscape && touchReady && touchEnabled();
   const int16_t availableRadius = (toolbarY - contentTop - (compact || landscapeTouch ? 8 : landscape ? 24 : 62)) * 100 / 164;
   const int16_t radius = maxRadius < availableRadius ? maxRadius : availableRadius;
-  const int16_t cx = compact ? radius + 20 : landscape ? radius + 18 : tft->width() / 2;
+  const int16_t cx = compact ? tft->width() / 4 : landscape ? radius + 18 : tft->width() / 2;
   const int16_t cy = compact ? contentTop + (toolbarY - contentTop + radius * 35 / 100) / 2 :
       contentTop + radius - (landscapeTouch ? 2 : 0);
   return {toolbarY, radius, cx, cy};
@@ -1685,7 +1686,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const int16_t thickness = compact ? 5 : radius >= 80 ? 10 : 8;
       const int16_t currentAreaLeft = cx + radius + 14;
       const int16_t currentAreaWidth = tft->width() - currentAreaLeft - 16;
-      const int16_t targetCenter = compact || landscape ? (currentAreaLeft + tft->width() - 16) / 2 + (compact ? 10 : 0) : 76;
+      const int16_t targetCenter = compact ? tft->width() * 3 / 4 + 10 :
+          landscape ? (currentAreaLeft + tft->width() - 16) / 2 : 76;
       const auto channel = screen.hvac->getChannel();
       const bool heating = channel && channel->isHvacFlagHeating();
       const bool cooling = channel && channel->isHvacFlagCooling();
@@ -1904,10 +1906,16 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->setCursor(numberLeft + w + unitTextOffset, unitY); tft->print("C");
         const int16_t targetY = compact ? cy - 13 : landscape ? cy - 9 : toolbarY - 27;
         const int16_t targetWidth = compact ? currentAreaWidth - 22 : landscape ? currentAreaWidth : 90;
-        tft->fillRect(compact ? currentAreaLeft : targetCenter - targetWidth / 2, targetY - 16,
-                      compact ? currentAreaWidth : targetWidth, 32, tileBackground);
-        tft->setFont(compact || landscape ? &FreeSans18pt7b : &FreeSans12pt7b);
+        const bool largeReading = !compact && landscape && oledConfig.type == TFT_ST7796_4_0;
+        const int16_t targetHeight = largeReading ? 40 : 32;
+        tft->fillRect(compact ? currentAreaLeft : targetCenter - targetWidth / 2, targetY - targetHeight / 2,
+                      compact ? currentAreaWidth : targetWidth, targetHeight, tileBackground);
+        tft->setFont(largeReading ? &FreeSans24pt7b : compact || landscape ? &FreeSans18pt7b : &FreeSans12pt7b);
         tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
+        if (largeReading && w + unitWidth > targetWidth) {
+          tft->setFont(&FreeSans18pt7b);
+          tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
+        }
         if (w + unitWidth > targetWidth) {
           tft->setFont(&FreeSans12pt7b);
           tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);

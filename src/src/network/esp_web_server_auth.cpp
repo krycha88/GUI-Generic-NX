@@ -126,7 +126,9 @@ void EspWebServerAuth::postHandlerAuth() {
     if (srv->hasArg("rbt") && ::stringToUInt(srv->arg("rbt").c_str()) != 0 &&
         srv->hasArg("sid") && srv->hasArg("wpw") &&
         srv->hasArg("svr") && srv->hasArg("eml")) {
-      srv->send(200, "text/html", "<div id=\"msg\">" S_DATA_SAVED "</div>");
+      srv->send(200, "text/html", SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE
+                                   ? "<div id=\"msg\">Data saved</div>"
+                                   : "<div id=\"msg\">" S_DATA_SAVED "</div>");
       return;
     }
     instance->getServerPtr()->sendHeader("Location", "/", true);
