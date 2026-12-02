@@ -1977,8 +1977,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         if (measurementType != ZigbeeBridge::MeasurementType::Kpop)
           Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_ADDITIONAL_CHANNEL "</summary>"));
         if (measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
-          sender->send("<label hidden><input id='zbManualTamper' type='checkbox' name='zbAddTamper' value='1' disabled> "
-                       S_ZB_ADD_TAMPER_CHANNEL "<br><small>" S_ZB_TAMPER " (");
+          sender->send("<label hidden><input id='zbManualTamper' type='checkbox' name='zbAddTamper' value='1' disabled");
+          if (discovered.hasExternalTamper) sender->send(" checked");
+          sender->send("> " S_ZB_ADD_TAMPER_CHANNEL "<br><small>" S_ZB_TAMPER " (");
           if (discovered.hasExternalTamper)
             sender->send(discovered.externalTamper ? "ZCL FC11/2000): <strong>" S_ZB_ACTIVE "</strong>"
                                                   : "ZCL FC11/2000): <strong>" S_ZB_INACTIVE "</strong>");
@@ -2020,13 +2021,15 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                       "<script>function zbSourcePreview(i){"
                                       "var s=document.getElementById('source'+i),p=document.getElementById('preview'+i);"
                                       "if(!s||!p)return;var source=s.value,f=document.getElementById('format'+i);"
+                                      "var raw=Number(s.options[s.selectedIndex].getAttribute('data-raw'));"
                                       "if(i===3){var t=document.getElementById('zbManualTamper');"
-                                      "if(t){t.disabled=t.parentElement.hidden=source!=='Z05000002';if(t.disabled)t.checked=false;}}"
+                                      "if(t){t.disabled=t.parentElement.hidden=source!=='Z05000002';"
+                                      "t.checked=!t.disabled&&(t.defaultChecked||(raw&4)!==0);"
+                                      "if(t.checked)t.closest('details').open=true;}}"
                                       "if(i===2){var e=document.getElementById('kpopExtras');"
                                       "if(e)e.style.display=source==='N'?'none':'';}"
                                       "if(f)f.style.display=source.charAt(0)==='Z'&&(i!==2||source==='Z04000000')?'none':'';"
                                       "if(source==='N'){p.textContent='" S_ZB_SELECT_SOURCE "';return;}"
-                                      "var raw=Number(s.options[s.selectedIndex].getAttribute('data-raw'));"
                                       "if(i===3&&source==='Z05000002'){var t=document.getElementById('zbIasTamperValue');"
                                       "if(t)t.textContent=(raw&4)?'" S_ZB_ACTIVE "':'" S_ZB_INACTIVE "';}"
                                       "if(i===3){p.textContent=raw+' -> '+"
