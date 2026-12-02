@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.12.02.2
+
+<!-- codex-changelog: c0e65a1120692136ea0c3a9f793aec2d5151f1c0..27de9e7a4a1903cf82e03842ab2afc8b77cd224f -->
+<!-- Zakres obejmuje zapisane zmiany i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Dodano gotowy szablon Shelly 1PM Gen3 z licznikiem BL0942 na 9600 baud.
+
+### Poprawki
+
+- Kreator Zigbee domyślnie zaznacza dodatkowy kanał po wykryciu sabotażu, gdy źródłem binarnym jest IAS Zone Status.
+
 ## NX26.12.02.1
 
 <!-- codex-changelog: 353e0418c8c3d551f04bc4302a61192e5f2b9c96..c0e65a1120692136ea0c3a9f793aec2d5151f1c0 -->
