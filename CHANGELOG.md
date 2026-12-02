@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.02.1
+
+<!-- codex-changelog: 353e0418c8c3d551f04bc4302a61192e5f2b9c96..e08c80a79a650e6aa8bf22dac85a0fcb24d25cbb -->
+<!-- Uwzględniono lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- DS18B20 zachowuje ostatni pomiar przy chwilowych błędach komunikacji i przechodzi w stan niedostępny po czterech kolejnych błędach odczytu.
+- Wejście w tryb konfiguracji przyciskiem GPIO lub drabinki rezystorowej respektuje ustawiony gest przytrzymania przez 5 sekund.
+
 ## NX26.11.30.1
 
 <!-- codex-changelog: 9a70e4abcadd0312d1abf8cb3ec5aeb5a9ea2f8e..353e0418c8c3d551f04bc4302a61192e5f2b9c96 -->
