@@ -2,13 +2,15 @@
 
 ## NX26.12.02.1
 
-<!-- codex-changelog: 353e0418c8c3d551f04bc4302a61192e5f2b9c96..e08c80a79a650e6aa8bf22dac85a0fcb24d25cbb -->
-<!-- Uwzględniono lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+<!-- codex-changelog: 353e0418c8c3d551f04bc4302a61192e5f2b9c96..c0e65a1120692136ea0c3a9f793aec2d5151f1c0 -->
+<!-- Wpis uzupełniono bez zmiany BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
 
 ### Poprawki
 
 - DS18B20 zachowuje ostatni pomiar przy chwilowych błędach komunikacji i przechodzi w stan niedostępny po czterech kolejnych błędach odczytu.
 - Wejście w tryb konfiguracji przyciskiem GPIO lub drabinki rezystorowej respektuje ustawiony gest przytrzymania przez 5 sekund.
+- Funkcje GPIO pozwalają wybrać wariant BL0942 RX, w tym 9600 baud dla Shelly.
+- Status Direct Link na ESP32 pokazuje kod błędu TLS i wyróżnia brak pamięci podczas negocjacji.
 
 ## NX26.11.30.1
 
