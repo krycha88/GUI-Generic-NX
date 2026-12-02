@@ -303,7 +303,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 #ifdef SUPLA_BL0942
     {gpioFunctionsBl0942Tx, CHANNEL_BL0942_TX, BASE_NONE, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
-    {gpioFunctionsBl0942Rx, CHANNEL_BL0942_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
+    {gpioFunctionsBl0942Rx, CHANNEL_BL0942_RX, BASE_ELECTRICITY_METER, true, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
 #endif
 #ifdef SUPLA_ADE7953
     {gpioFunctionsAde7953Irq, CHANNEL_ADE7953_IRQ, BASE_ELECTRICITY_METER, true, false},

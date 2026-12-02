@@ -29,6 +29,7 @@
 #else
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
+#include <mbedtls/ssl.h>
 #endif
 
 namespace DirectLinks {
@@ -142,6 +143,9 @@ struct Runtime {
   Type type = Disabled;
   const char *status = S_DISABLED;
   bool succeeded = false;
+#ifdef ARDUINO_ARCH_ESP32
+  int tlsError = 0;
+#endif
 };
 
 static Runtime slots[SlotCount];
@@ -193,6 +197,9 @@ void Manager::begin(uint8_t slot) {
   active = slot;
   Runtime &r = slots[slot];
   r.lastAttempt = millis();
+#ifdef ARDUINO_ARCH_ESP32
+  r.tlsError = 0;
+#endif
   SUPLA_LOG_INFO("DirectLinks[%u]: start type=%u heap=%lu", slot + 1,
                  static_cast<unsigned>(r.type), static_cast<unsigned long>(ESP.getFreeHeap()));
   load(slot, settings);
@@ -236,12 +243,27 @@ void Manager::begin(uint8_t slot) {
   }
   client->setTimeout(5000);
   SUPLA_LOG_INFO("DirectLinks[%u]: connecting", slot + 1);
+#ifdef ARDUINO_ARCH_ESP32
+  const uint32_t maxBlockBeforeConnect = secure ? ESP.getMaxAllocHeap() : 0;
+#endif
   int connected = 0;
   connected = client->connect(address.host, address.port);
   if (!connected) {
 #ifdef ARDUINO_ARCH_ESP8266
     if (secure) SUPLA_LOG_WARNING("DirectLinks[%u]: BearSSL error=%d", slot + 1,
                                   secure->getLastSSLError());
+#elif defined(ARDUINO_ARCH_ESP32)
+    if (secure) {
+      char errorText[96];
+      r.tlsError = secure->lastError(errorText, sizeof(errorText));
+      SUPLA_LOG_WARNING("DirectLinks[%u]: HTTPS connect failed: %d (%s), maxBlockBefore=%lu",
+                        slot + 1, r.tlsError, errorText,
+                        static_cast<unsigned long>(maxBlockBeforeConnect));
+      if (r.tlsError == MBEDTLS_ERR_SSL_ALLOC_FAILED) {
+        finish(S_DL_NO_RAM_TLS);
+        return;
+      }
+    }
 #endif
     finish(S_DL_CONN_ERROR); return;
   }
@@ -540,6 +562,12 @@ void Page::sendCustom(Supla::WebSender *sender) {
     }, "form-field right-checkbox");
     Supla::sendFlash(sender, PSTR("<p>" S_STATUS ": "));
     sender->send(restartRequired ? S_RESTART_REQUIRED_SHORT : slots[i].status);
+#ifdef ARDUINO_ARCH_ESP32
+    if (!restartRequired && slots[i].tlsError) {
+      SUPLA_WEB_SNPRINTF(label, sizeof(label), " (%d)", slots[i].tlsError);
+      sender->send(label);
+    }
+#endif
     if (slots[i].succeeded) {
       SUPLA_WEB_SNPRINTF(label, sizeof(label), S_DL_LAST_OK_FMT,
                static_cast<unsigned long>((millis() - slots[i].lastSuccess) / 1000));

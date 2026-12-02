@@ -2101,7 +2101,8 @@ flag disabled.
 
 Tasmota template RX IDs are 8160..8167 on ESP32 and 7520..7527 on ESP8266;
 TX uses the shared Tasmota TX ID 3200, resolved from the template RX type.
-Import/export preserves the RX variant in the existing ChannelConfig group:
+Set the RX variant in the numeric field next to **BL0942 RX** in GPIO Functions.
+Import/export preserves this value in the existing ChannelConfig group:
 1..4 select 4800/9600/19200/38400 baud and absolute power; 5..8 select the same
 baud rates with signed power. For example, Shelly RX ID 8161 selects 9600 baud.
 Only positive power contributes to imported energy.
