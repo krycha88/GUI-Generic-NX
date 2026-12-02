@@ -75,6 +75,7 @@ void configureConfigGesture(Supla::Control::Button *button) {
   if (button->isCentral())
     return;
   if (cfg && cfg->getUInt8("cfg_hold", &hold) && hold == 1) {
+    button->dontUseOnLoadConfig();
     button->setHoldTime(5000);
     button->addAction(Supla::ENTER_CONFIG_MODE, &SuplaDevice, Supla::ON_HOLD, true);
     button->repeatOnHoldEvery(0);
@@ -584,7 +585,7 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
 
 #ifdef SUPLA_DS18B20
 void ChannelManager::processDs18(const ChannelConfig &c) {
-  auto handler = new Supla::Sensor::MultiDsHandler(&SuplaDevice, c.gpio);
+  auto handler = new NxMultiDsHandler(&SuplaDevice, c.gpio);
   handler->setChannelNumberOffset(c.suplaChannelNumber);
   handler->setMaxDeviceCount(MULTI_DS_MAX_DEVICES_COUNT);
 }

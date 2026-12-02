@@ -45,7 +45,7 @@ inline void attachRollerButton(Supla::Control::RollerShutter *roller,
 #endif
 
 #ifdef SUPLA_DS18B20
-#include <supla/sensor/multi_ds_handler.h>
+#include "../sensor/multi_ds_handler.h"
 #endif
 
 #ifdef SUPLA_HVAC
