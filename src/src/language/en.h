@@ -2327,6 +2327,15 @@
 #define S_TFT_TILE_LIMIT "Maximum 32 assigned tiles, including hidden pages."
 #endif
 
+#ifndef S_TFT_BINARY_ICON
+#define S_TFT_BINARY_ICON "Binary channel icon"
+#define S_TFT_BINARY_ICON_CONTACT "Contact (default)"
+#define S_TFT_BINARY_ICON_DOOR "Door"
+#define S_TFT_BINARY_ICON_WINDOW "Window"
+#define S_TFT_BINARY_ICON_BELL "Bell"
+#define S_TFT_BINARY_ICON_MAILBOX "Mailbox"
+#endif
+
 #ifndef S_MENU
 #define S_MENU "Menu"
 #endif

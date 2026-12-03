@@ -159,6 +159,69 @@ void drawMeasurementIcon(Adafruit_SPITFT* tft, bool humidity, int16_t x, int16_t
   }
 }
 
+enum BinaryIcon : uint8_t { ContactIcon, DoorIcon, WindowIcon, BellIcon, MailboxIcon };
+
+void drawBinaryIcon(Adafruit_SPITFT* tft, uint8_t icon, int16_t x, int16_t y,
+                    int16_t radius, uint16_t color, uint16_t background, bool active) {
+  const int16_t half = radius / 2;
+  const int16_t pen = (radius + 1) / 5;
+  switch (icon) {
+    case DoorIcon: {
+      const int16_t side = radius - pen;
+      tft->fillRect(x - side, y - radius, 2 * side + 1, 2 * radius + 1, color);
+      tft->fillRect(x - side + pen, y - radius + pen, 2 * (side - pen) + 1,
+                    2 * (radius - pen) + 1, background);
+      if (active) {
+        const int16_t hinge = x - side + pen;
+        tft->fillTriangle(hinge, y - radius + pen, x, y - half, hinge, y + radius - pen, color);
+        tft->fillTriangle(x, y - half, x, y + half, hinge, y + radius - pen, color);
+      } else {
+        tft->fillRect(x + 1, y, half, pen, color);
+      }
+      break;
+    }
+    case WindowIcon: {
+      const int16_t top = y - radius + pen;
+      const int16_t height = 2 * (radius - pen) + 1;
+      tft->fillRect(x - radius, top, 2 * radius + 1, height, color);
+      const int16_t pane = active ? half : radius - pen - 1;
+      tft->fillRect(x - radius + pen, top + pen, pane, height - 2 * pen, background);
+      tft->fillRect(x + radius - pen - pane + 1, top + pen, pane, height - 2 * pen, background);
+      if (active)
+        tft->fillRect(x - 1, top, 3, height, background);
+      tft->drawFastHLine(x - radius, top + height, 2 * radius + 1, color);
+      break;
+    }
+    case BellIcon: {
+      const int16_t dome = radius - 2 * pen;
+      tft->fillCircle(x, y - 1, dome, color);
+      tft->fillCircle(x, y - 1, dome - pen, background);
+      tft->fillRect(x - dome, y - 1, 2 * dome + 1, half + 1, color);
+      tft->fillRect(x - dome + pen, y - 1, 2 * (dome - pen) + 1, half + 1, background);
+      tft->fillRoundRect(x - dome - pen, y + half, 2 * (dome + pen) + 1, pen, 1, color);
+      tft->fillRect(x - 1, y + half + pen + 1, 3, pen, color);
+      if (active) {
+        tft->drawLine(x - radius, y - 2, x - radius + pen, y - half - pen, color);
+        tft->drawLine(x + radius, y - 2, x + radius - pen, y - half - pen, color);
+      }
+      break;
+    }
+    case MailboxIcon: {
+      const int16_t top = active ? y - half + 1 : y - radius + pen;
+      if (active) {
+        tft->fillRect(x - half - 1, y - radius, 2 * half + 3, top - y + radius + pen, color);
+        tft->drawLine(x - half, y - radius + 1, x, top - 1, background);
+        tft->drawLine(x, top - 1, x + half, y - radius + 1, background);
+      }
+      tft->fillRoundRect(x - radius, top, 2 * radius + 1, y + radius - top, pen, color);
+      tft->fillRect(x - radius + pen, top + pen, 2 * (radius - pen) + 1,
+                    y + radius - top - 2 * pen, background);
+      tft->fillRect(x - half - 1, top + 2 * pen, 2 * half + 3, pen, color);
+      break;
+    }
+  }
+}
+
 struct __attribute__((packed)) TftConfigBlob {
   uint8_t versionAndLayout = 1;
   uint8_t rotation = 0;
@@ -281,8 +344,12 @@ int validatePages(const uint8_t* data, uint16_t size, uint8_t version) {
     pos += 2;
     for (uint8_t slot = 0; slot < tiles; ++slot) {
       if (!(mask & (1U << slot))) continue;
-      if (pos + 3 > size || ++sources > TFT_MAX_FRAMES ||
-          !validSource(data[pos], data[pos + 1] | (uint16_t(data[pos + 2]) << 8))) return -1;
+      if (pos + 3 > size || ++sources > TFT_MAX_FRAMES) return -1;
+      const uint8_t kind = data[pos] & 31;
+      const uint8_t icon = data[pos] >> 5;
+      if (!validSource(kind, data[pos + 1] | (uint16_t(data[pos + 2]) << 8)) ||
+          icon > MailboxIcon ||
+          (icon && (version != 3 || (kind & 15) != uint8_t(DisplayKind::Binary)))) return -1;
       pos += 3;
     }
   }
@@ -579,9 +646,10 @@ void TftIli9341::preparePage() {
         customScreens[slot] = {};
         customScreens[slot].screenIndex = 255;
         if (!(mask & (1U << slot))) continue;
-        const uint32_t source = (uint32_t(pageData[pos]) << 16) | pageData[pos + 1] |
+        const uint32_t source = (uint32_t(pageData[pos] & 31) << 16) | pageData[pos + 1] |
                                 (uint32_t(pageData[pos + 2]) << 8);
         resolveSource(source, customScreens[slot]);
+        customScreens[slot].binaryIcon = pageData[pos] >> 5;
         customScreens[slot].screenIndex = sourceIndex++;
         pos += 3;
       }
@@ -960,7 +1028,8 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active, bool stacked) {
                          icon == 1 || icon == 6 ? ILI9341_ORANGE :
                          icon == 2 ? 0x349F : icon == 4 ? 0xA55F : icon == 5 ? ILI9341_YELLOW : kAccent;
   const bool compact = tilesPerPage == 4 && stacked;
-  const uint32_t key = (uint32_t(icon) << 16) | color | (compact ? 0x1000000UL : 0);
+  const uint32_t key = (uint32_t(icon) << 16) | color | (compact ? 0x1000000UL : 0) |
+                       (uint32_t(screen.binaryIcon) << 25);
   const bool repositioned = iconValid[row] && ((iconKeys[row] ^ key) & 0x1000000UL);
   if (iconValid[row] && iconKeys[row] == key)
     return;
@@ -990,6 +1059,15 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active, bool stacked) {
     const float stateScale = tilesPerPage == 2 && (icon == 7 || icon == 8) ? 2 : tilesPerPage == 4 ? 1.5f : 1;
     const float symbolScale = tilesPerPage == 2 ? 2 : tilesPerPage == 4 ? 1.5f : 1;
     const int16_t stateY = y + 20;
+    if (icon == 8 && screen.binaryIcon) {
+      const int16_t iconRadius = portrait ? 23 : compact ? 17 : radius;
+      const int16_t centerY = portrait
+          ? clockBarHeight + (row / columns) * (viewHeight() / rows) + 32 : stateY;
+      const int16_t diameter = 2 * iconRadius + 1;
+      tft->fillRect(x - iconRadius, centerY - iconRadius, diameter, diameter, background);
+      drawBinaryIcon(tft, screen.binaryIcon, x, centerY, iconRadius, color, background, active);
+      return;
+    }
     if (compact)
       tft->fillRect(x - 34, clockBarHeight + (row / columns) * (viewHeight() / rows) + 8,
                      68, portrait ? 46 : 36, background);
@@ -1363,7 +1441,8 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
             measuredName < nameWidth ? measuredName : nameWidth);
 
   const uint32_t iconKey = (uint32_t(screen->kind) << 16) | iconColor |
-                           (uint32_t(on) << 24) | (uint32_t(heating) << 25) | (uint32_t(cooling) << 26);
+                           (uint32_t(on) << 24) | (uint32_t(heating) << 25) | (uint32_t(cooling) << 26) |
+                           (uint32_t(screen->binaryIcon) << 27);
   if (iconValid[row] && iconKeys[row] == iconKey) return;
   tft->fillRect(0, top, 28, rowHeight, background);
   const int16_t x = 13, y = top + rowHeight / 2;
@@ -1381,6 +1460,11 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
       tft->fillCircle(x + (on ? 5 : -5), y, 3, on ? ILI9341_WHITE : iconColor);
       break;
     case DisplayKind::Binary:
+      if (screen->binaryIcon) {
+        const int16_t iconRadius = rowHeight >= 27 ? 12 : (rowHeight - 3) / 2;
+        drawBinaryIcon(tft, screen->binaryIcon, x, y, iconRadius, iconColor, background, on);
+        break;
+      }
       tft->drawFastHLine(x - 10, y, 5, iconColor);
       tft->drawFastHLine(x + 5, y, 5, iconColor);
       tft->drawCircle(x - 4, y, 2, iconColor);
@@ -3417,6 +3501,9 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
   sender->tag("p").body(S_TFT_PAGES_HINT);
   if (!pagesEnabled)
     sender->tag("p").body(S_TFT_LEGACY_HINT);
+  sender->send("<style>#tft_pages_editor .form-field{border-top:0}"
+               "#tft_pages_editor .tft-tiles>div+div>.form-field:first-child{"
+               "border-top:1px solid #00d150}</style>");
   sender->tag("template").attr("id", "tft_sources").body([&]() {
     sender->send("<div><div><label>" S_SOURCE "</label>");
     sender->selectInput(nullptr, nullptr, [&]() {
@@ -3442,7 +3529,16 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
       }
     });
     sender->send("</div><div><label>" S_NAME "</label>"
-                 "<input type=\"text\" maxlength=\"48\"></div></div>");
+                 "<input type=\"text\" maxlength=\"48\"></div>"
+                 "<div class='tft-binary-icon' hidden><label>" S_TFT_BINARY_ICON "</label>");
+    sender->selectInput(nullptr, nullptr, [&]() {
+      sender->selectOption(ContactIcon, S_TFT_BINARY_ICON_CONTACT, true);
+      sender->selectOption(DoorIcon, S_TFT_BINARY_ICON_DOOR, false);
+      sender->selectOption(WindowIcon, S_TFT_BINARY_ICON_WINDOW, false);
+      sender->selectOption(BellIcon, S_TFT_BINARY_ICON_BELL, false);
+      sender->selectOption(MailboxIcon, S_TFT_BINARY_ICON_MAILBOX, false);
+    });
+    sender->send("</div></div>");
   });
   sender->tag("template").attr("id", "tft_page_template").body([&]() {
     sender->send(R"HTML(<div class="button-settings" style="margin:0 -10px;padding:0 10px"><h4></h4>
@@ -3466,12 +3562,15 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
     page.attr("data-layout", layout).attr("data-show", header & 32 ? "0" : "1").close();
     for (uint8_t slot = 0; slot < pageTiles(header); ++slot) {
       if (!(mask & (1U << slot))) continue;
-      const uint32_t source = (uint32_t(pageData[pos]) << 16) | pageData[pos + 1] | (uint32_t(pageData[pos + 2]) << 8);
+      const uint32_t source = (uint32_t(pageData[pos] & 31) << 16) | pageData[pos + 1] | (uint32_t(pageData[pos + 2]) << 8);
+      const uint8_t icon = pageData[pos] >> 5;
       pos += 3;
-      char slotText[4], sourceText[12];
+      char slotText[4], sourceText[12], iconText[4];
       snprintf(slotText, sizeof(slotText), "%u", slot);
       snprintf(sourceText, sizeof(sourceText), "%lu", static_cast<unsigned long>(source));
+      snprintf(iconText, sizeof(iconText), "%u", icon);
       sender->tag("span").attr("data-slot", slotText).attr("data-source", sourceText)
+          .attr("data-icon", iconText)
           .attr("data-name", screenName(sourceIndex++)).body("");
     }
     page.end();
@@ -3487,6 +3586,7 @@ const clone=id=>document.getElementById(id).content.firstElementChild.cloneNode(
 const addButton=document.getElementById('tft_page_add'),counter=document.getElementById('tft_pages_count');
 let dirty=false,fieldId=0;
 const pages=()=>[...root.children];
+const isBinary=source=>source.value!='-1'&&((Number(source.value)>>>16)&15)===10;
 const refresh=()=>{
   let count=0;
   pages().forEach((page,index)=>{
@@ -3496,6 +3596,8 @@ const refresh=()=>{
       tile.box.hidden=slot>=+page.layout.value;
       if(!tile.box.hidden&&tile.source.value!='-1')count++;
       tile.name.disabled=tile.source.value=='-1';
+      tile.icon.disabled=!isBinary(tile.source);
+      tile.icon.parentElement.style.display=tile.icon.disabled?'none':'';
     });
     page.querySelector('[data-action="up"]').disabled=index===0;
     page.querySelector('[data-action="down"]').disabled=index===root.children.length-1;
@@ -3511,13 +3613,14 @@ const add=(layout=1,show=true,saved=[])=>{
   page.visible=page.querySelector('.tft-visibility');page.visible.value=show?1:0;page.tiles=[];
   for(let slot=0;slot<8;slot++){
     const box=clone('tft_sources'),source=box.querySelector('select'),name=box.querySelector('input');
+    const icon=box.querySelector('.tft-binary-icon select');icon.parentElement.hidden=false;
     const old=saved.find(tile=>+tile.slot===slot);
     if(old){
-      source.value=old.source;name.value=old.name;
+      source.value=old.source;name.value=old.name;icon.value=old.icon;
       if(source.value!==old.source)source.add(new Option(')JS" S_UNAVAILABLE R"JS(',old.source,true,true));
     }
     box.querySelectorAll('label').forEach(label=>label.textContent=')JS" S_TILE R"JS( '+(slot+1)+' - '+label.textContent);
-    page.querySelector('.tft-tiles').append(box);page.tiles.push({box,source,name});
+    page.querySelector('.tft-tiles').append(box);page.tiles.push({box,source,name,icon});
   }
   page.querySelectorAll('label').forEach(label=>{
     label.parentElement.className='form-field button-settings-field';
@@ -3552,7 +3655,8 @@ input.form.addEventListener('submit',event=>{
     bytes.push(id|(+page.visible.value?0:32)|({1:0,2:64,4:128,8:192}[+page.layout.value]),mask);
     tiles.forEach(tile=>{
       if(tile.source.value=='-1')return;
-      const source=+tile.source.value;bytes.push((source>>>16)&31,source&255,(source>>>8)&255);
+      const source=+tile.source.value,icon=isBinary(tile.source)?+tile.icon.value:0;
+      bytes.push(((source>>>16)&31)|(icon<<5),source&255,(source>>>8)&255);
       const name=encoder.encode([...tile.name.value].slice(0,24).join(''));
       if(name.length)names.push(index,name.length,...name,0);index++;
     });

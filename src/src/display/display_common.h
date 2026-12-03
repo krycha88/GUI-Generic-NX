@@ -77,6 +77,9 @@ static_assert(sizeof(OledConfigBlob) == 264, "Unexpected OledConfigBlob size");
 
 struct oledStruct {
   DisplayKind kind = DisplayKind::General;
+#ifdef SUPLA_TFT_ILI9341
+  uint8_t binaryIcon = 0;
+#endif
   Supla::Channel* channel;
 #ifdef SUPLA_HVAC
   Supla::Control::HvacBase* hvac = nullptr;

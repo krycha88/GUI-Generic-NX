@@ -572,6 +572,12 @@ configured source occupies one row. The limits remain 32 pages and 32 assigned
 sources in total, including hidden pages. The existing one-, two- and four-tile
 layouts remain available.
 
+For a binary source in **TFT Pages**, select a tile icon: **Contact** (default),
+**Door**, **Window**, **Bell**, or **Mailbox**. The setting applies to tiles and eight-row
+lists. It is stored in unused bits of the existing source record in
+`/supla/tftConfig`, so it adds no keys or bytes and older configurations keep
+the default icon. Older firmware cannot read pages saved with a custom icon.
+
 With `SUPLA_HVAC`, TFT General includes **Room thermostat - Menu** (hidden by
 default). It shows the bottom icon bar on a single-tile thermostat screen and
 applies after saving without a restart. The icons are visual; control uses the

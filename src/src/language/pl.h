@@ -840,6 +840,13 @@
 
 #define S_TFT_TILE_LIMIT "Maksymalnie 32 przypisane kafelki, także ukryte."
 
+#define S_TFT_BINARY_ICON "Ikona kanału binarnego"
+#define S_TFT_BINARY_ICON_CONTACT "Styk (domyślna)"
+#define S_TFT_BINARY_ICON_DOOR "Drzwi"
+#define S_TFT_BINARY_ICON_WINDOW "Okno"
+#define S_TFT_BINARY_ICON_BELL "Dzwonek"
+#define S_TFT_BINARY_ICON_MAILBOX "Skrzynka pocztowa"
+
 #define S_MENU "Menu"
 
 #define S_EXIT "Wyjście"
