@@ -1951,6 +1951,8 @@ If the battery percentage is missing, press a button to wake the remote. The gat
 
 ### Transfer Zigbee profiles (`SUPLA_ZIGBEE`)
 
+An IAS Zone binary profile can include `"addTamper": 1` to add a separate tamper channel when applying the profile. The profile export carries this choice. In the manual wizard, the profile preselects the option when IAS Zone Status is selected.
+
 On the Zigbee page, open **Transfer Zigbee profiles** and select **Export all Zigbee profiles**. Save `zigbee-profiles.json`, select that file in the same section on the destination gateway, and select **Import profile**. Restart the destination to load the imported sensor profiles, then pair the devices there. The bundle includes learned button mappings, sensor profiles and socket meter settings. Existing local model configurations take priority when the destination already has a matching profile. Zigbee network credentials, device addresses, SUPLA channel numbers and local channel-to-channel actions stay on their original gateway. The bundle limit is 8 KiB of compact profile data and 32 KiB of JSON text.
 
 The JSON format uses `version: 1` and a `profiles` array. Each entry contains `manufacturer`, `model` and `type`. A `relay` entry records `endpoint` and `energyMeter`. A `buttons` entry records endpoint rows and the cluster, command and payload of each gesture. The compact storage format on the gateway is independent of the JSON file.

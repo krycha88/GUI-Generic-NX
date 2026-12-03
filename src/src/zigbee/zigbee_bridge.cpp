@@ -138,6 +138,7 @@ struct Profile {
   uint8_t batteryDp;
   uint8_t binaryDp;
   uint16_t binaryFunction;
+  uint8_t addTamper;
   ZigbeeBridge::Source kpop;
   uint16_t kpopCluster;
   uint16_t kpopAttribute;
@@ -972,11 +973,11 @@ bool loadConfig() {
   auto *cfg = Supla::Storage::ConfigInstance();
   if (!cfg) return false;
   const int blobSize = cfg->getBlobSize(kZigbeeConfigKey);
-  if (blobSize < 4 || blobSize > static_cast<int>(kMaxConfigSize)) return false;
   if (blobSize < 0) {
     configInitiallyMissing = true;
     return true;
   }
+  if (blobSize < 4 || blobSize > static_cast<int>(kMaxConfigSize)) return false;
   uint8_t *data = new (std::nothrow) uint8_t[blobSize];
   if (!data) return false;
   if (!cfg->getBlob(kZigbeeConfigKey, reinterpret_cast<char *>(data), blobSize)) {
@@ -1050,7 +1051,6 @@ bool loadConfig() {
       }
       records[recordCount++] = record;
     }
-    for (uint8_t i = 0; valid && i < header[2]; ++i) {
     if (valid && header[0] != kStorageVersion) {
       bool usedIds[UINT8_MAX + 1] = {};
       uint16_t nextId = UINT8_MAX;
@@ -1073,6 +1073,7 @@ bool loadConfig() {
         --nextId;
       }
     }
+    for (uint8_t i = 0; valid && i < header[2]; ++i) {
       uint8_t sizes[2] = {};
       valid = file.read(&sizes[0], 1) == 1 && sizes[0] <= 32;
       if (!valid) break;
@@ -1127,7 +1128,8 @@ bool loadConfig() {
         uint8_t extension[3] = {};
         valid = file.read(extension, sizeof(extension)) == sizeof(extension);
         if (!valid) break;
-        if (extension[1] == kBinaryProfileTag && extension[2] == 3 &&
+        if (extension[1] == kBinaryProfileTag &&
+                   (extension[2] == 3 || extension[2] == 4) &&
                    extension[0] < profileCount &&
                    profiles[extension[0]].binaryDp == 0) {
           valid = file.read(&profiles[extension[0]].binaryDp, 1) == 1;
@@ -1137,6 +1139,11 @@ bool loadConfig() {
             if (valid)
               profiles[extension[0]].binaryFunction =
                   function[0] | (static_cast<uint16_t>(function[1]) << 8);
+          }
+          if (valid && extension[2] == 4) {
+            auto &profile = profiles[extension[0]];
+            valid = file.read(&profile.addTamper, 1) == 1 &&
+                    profile.addTamper == 1 && profile.binaryDp == kIasZoneSource;
           }
         } else if (extension[1] == kKpopProfileTag &&
                    (extension[2] == 3 || extension[2] == 6) &&
@@ -1249,6 +1256,8 @@ bool loadConfig() {
           }
         }
         valid = hasParent;
+        if (valid && record.profileId < profileCount)
+          profiles[record.profileId].addTamper = 1;
         continue;
       }
       if (record.measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
@@ -1310,6 +1319,7 @@ bool loadConfig() {
   memcpy(activeProfiles, profiles, sizeof(activeProfiles));
   memcpy(activeButtonSignatures, buttonSignatures,
          sizeof(activeButtonSignatures));
+  configNeedsMigration = header[0] != kStorageVersion;
   activeRecordCount = recordCount;
   activeProfileCount = profileCount;
   memset(latest, 0, sizeof(latest));
@@ -1319,7 +1329,6 @@ bool loadConfig() {
   delete[] data;
   return true;
 }
-  configNeedsMigration = header[0] != kStorageVersion;
 
 bool saveConfig() {
   auto *cfg = Supla::Storage::ConfigInstance();
@@ -1429,10 +1438,12 @@ bool saveConfig() {
           !profiles[i].binaryDp)
         continue;
       const uint8_t extension[] = {
-          i, kBinaryProfileTag, 3, profiles[i].binaryDp,
+          i, kBinaryProfileTag, static_cast<uint8_t>(3 + profiles[i].addTamper),
+          profiles[i].binaryDp,
           static_cast<uint8_t>(profiles[i].binaryFunction),
           static_cast<uint8_t>(profiles[i].binaryFunction >> 8)};
       valid = file.write(extension, sizeof(extension)) == sizeof(extension);
+      if (valid && profiles[i].addTamper) valid = file.write(1) == 1;
     }
     for (uint8_t i = 0; valid && i < profileCount; ++i) {
       if (!profiles[i].kpop.dp && !profiles[i].kpopCluster) continue;
@@ -3875,6 +3886,8 @@ bool getDiscoveredDevice(DiscoveredDevice *info) {
   if (present) *info = discovered;
   portEXIT_CRITICAL(&readingsLock);
   if (present) {
+    const int profileId = findStoredProfile(info->manufacturer, info->model);
+    info->profileAddsTamper = profileId >= 0 && profiles[profileId].addTamper;
     info->addedToSupla = findRecord(info->ieee, info->endpoint) >= 0;
     if (info->addedToSupla) {
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -4432,6 +4445,7 @@ bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
       selectedType == MeasurementType::TemperatureHumidity) {
     profileId = storedProfile;
     type = profiles[profileId].measurementType;
+    tamper = tamper || profiles[profileId].addTamper;
   } else if (definition &&
              selectedType == MeasurementType::TemperatureHumidity) {
     profileId = ZigbeeDefinitions::profileId(*definition);
@@ -4729,7 +4743,12 @@ bool writePortableIdentity(ConfigBuffer &item, const char *manufacturer, const c
 bool readPortableSensor(const PortableItem &record, Profile &profile) {
   ConfigBuffer item{record.data, record.size};
   uint8_t f[16];
-  if (!readPortableIdentity(item, profile) || !item.read(f, sizeof(f)) || item.available())
+  if (!readPortableIdentity(item, profile) || !item.read(f, sizeof(f)))
+    return false;
+  profile.addTamper = 0;
+  if (item.available() &&
+      (item.read(&profile.addTamper, 1) != 1 || profile.addTamper != 1 ||
+       f[6] != kIasZoneSource || item.available()))
     return false;
   profile.measurementType = static_cast<MeasurementType>(f[0]);
   profile.temperature = {f[1], f[2]};
@@ -4903,7 +4922,7 @@ const char *portableProfileType(MeasurementType type) {
 }
 
 bool appendPortableSensor(ConfigBuffer &output, const Profile &profile) {
-  uint8_t data[2 + 64 + 16];
+  uint8_t data[2 + 64 + 16 + 1];
   ConfigBuffer item{data, sizeof(data)};
   const auto &p = profile;
   const uint8_t fields[] = {static_cast<uint8_t>(p.measurementType), p.temperature.dp,
@@ -4914,6 +4933,7 @@ bool appendPortableSensor(ConfigBuffer &output, const Profile &profile) {
       static_cast<uint8_t>(p.kpopAttribute >> 8), p.kpopUnit};
   return writePortableIdentity(item, p.manufacturer, p.model) &&
          item.write(fields, sizeof(fields)) == sizeof(fields) &&
+         (!p.addTamper || item.write(1) == 1) &&
          appendPortableItem(output, kPortableSensor, item.data, item.position);
 }
 
@@ -5043,6 +5063,9 @@ bool encodePortableProfilesJson(const char *json, size_t length, ConfigBuffer &o
                !readJsonField(entry, "batteryDp", p.batteryDp, 255) ||
                !readJsonField(entry, "binaryDp", p.binaryDp, 255) ||
                !readJsonField(entry, "binaryFunction", p.binaryFunction, 65535) ||
+               !readJsonField(entry, "addTamper", p.addTamper, 1) ||
+               (p.addTamper && (type != MeasurementType::VirtualBinary ||
+                                p.binaryDp != kIasZoneSource)) ||
                !readJsonField(entry, "measurementDp", p.kpop.dp, 255) ||
                !readJsonField(entry, "measurementDivisor", p.kpop.divisor, 100) ||
                !readJsonField(entry, "measurementCluster", p.kpopCluster, 65535) ||
@@ -5148,9 +5171,16 @@ size_t exportPortableProfiles(uint8_t *data, size_t capacity) {
   if (imported) {
     ConfigBuffer input{imported.get(), importedSize, 1};
     PortableItem item = {};
-    while (nextPortableItem(input, item))
+    while (nextPortableItem(input, item)) {
+      if (item.tag == kPortableSensor) {
+        Profile profile = {};
+        if (readPortableSensor(item, profile) &&
+            findStoredProfile(profile.manufacturer, profile.model) >= 0)
+          continue;
+      }
       if ((item.tag == kPortableButton || item.tag == kPortableRelay || item.tag == kPortableSensor) &&
           !appendPortableItem(output, item.tag, item.data, item.size)) return 0;
+    }
   }
   for (uint8_t i = 0; i < profileCount; ++i)
     if (!appendPortableSensor(output, profiles[i])) return 0;
@@ -5227,6 +5257,7 @@ bool visitPortableProfiles(uint8_t *data, size_t size,
         view.batteryDp = profile.batteryDp;
         view.binaryDp = profile.binaryDp;
         view.binaryFunction = profile.binaryFunction;
+        view.addTamper = profile.addTamper;
         view.kpopUnit = profile.kpopUnit;
       } else {
         return false;
@@ -5501,6 +5532,7 @@ bool configureDiscovered(MeasurementType type, Source temperature,
   profile.batteryDp = batteryDp;
   profile.binaryDp = binaryDp;
   profile.binaryFunction = binaryFunction;
+  profile.addTamper = tamper;
   profile.kpop = kpop;
   profile.kpopCluster = kpopCluster;
   profile.kpopAttribute = kpopAttribute;
@@ -5633,7 +5665,6 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   const int index = findRecord(ieee, sourceEndpoint);
   if (index < 0) return false;
   constexpr bool endpointOnly = false;
-#endif
   if (!retainRemovedProfiles(ieee, endpointOnly)) {
     SUPLA_LOG_WARNING("Could not retain Zigbee profile before removing its channels");
     return false;
@@ -5673,6 +5704,7 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     if (memcmp(previous[i].ieee, ieee, 8) == 0
 #ifdef SUPLA_ZIGBEE_GENERIC
         && (!endpointOnly || previous[i].endpoint == sourceEndpoint)
+#endif
         ) {
       if (relays[i]) relays[i]->deactivate();
       if (lights[i]) lights[i]->deactivate();

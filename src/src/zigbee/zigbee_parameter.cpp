@@ -218,6 +218,7 @@ bool sendJsonProfiles(Supla::WebSender *sender, uint8_t *data, size_t size) {
           optional("batteryDp", profile.batteryDp);
           optional("binaryDp", profile.binaryDp);
           optional("binaryFunction", profile.binaryFunction);
+          optional("addTamper", profile.addTamper);
           optional("measurementDp", profile.kpop.dp);
           optional("measurementDivisor", profile.kpop.divisor);
           optional("measurementCluster", profile.kpopCluster);
@@ -1978,7 +1979,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
           Supla::sendFlash(sender, PSTR("<details><summary>" S_ZB_ADDITIONAL_CHANNEL "</summary>"));
         if (measurementType == ZigbeeBridge::MeasurementType::VirtualBinary) {
           sender->send("<label hidden><input id='zbManualTamper' type='checkbox' name='zbAddTamper' value='1' disabled");
-          if (discovered.hasExternalTamper) sender->send(" checked");
+          if (discovered.hasExternalTamper || discovered.profileAddsTamper)
+            sender->send(" checked");
           sender->send("> " S_ZB_ADD_TAMPER_CHANNEL "<br><small>" S_ZB_TAMPER " (");
           if (discovered.hasExternalTamper)
             sender->send(discovered.externalTamper ? "ZCL FC11/2000): <strong>" S_ZB_ACTIVE "</strong>"
@@ -2344,10 +2346,10 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 ".zigbee-device>summary>.zigbee-ieee{display:block;font-size:.9em;margin:4px 0 0 16px}"
                                 ".zigbee-channel{padding:10px 0}"
                                 ".zigbee-channel+.zigbee-channel{border-top:1px solid #ddd}"
-                                ".zigbee-channel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}"
-                                ".zigbee-channel form{display:inline;margin:0;flex:0 0 auto}"
                                 ".zigbee-channel:has(+details){padding-bottom:0}"
                                 ".zigbee-channel>details+details,.zigbee-channel+details{margin-top:4px}"
+                                ".zigbee-channel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}"
+                                ".zigbee-channel form{display:inline;margin:0;flex:0 0 auto}"
                                 ".zigbee-device button.zigbee-remove,.zigbee-channel button.zigbee-remove{display:inline-flex;align-items:center;justify-content:center;"
                                 "width:28px!important;min-width:28px!important;height:28px;padding:0!important;margin:0;line-height:1}"
                                 ".zigbee-channel-reading{margin:4px 0}"

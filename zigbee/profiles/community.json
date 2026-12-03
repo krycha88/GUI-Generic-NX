@@ -1483,6 +1483,62 @@
       "manufacturer": "eWeLink",
       "model": "TH01",
       "type": "temperatureHumidity"
+    },
+    {
+      "manufacturer": "eWeLink",
+      "model": "SNZB-01P",
+      "type": "buttons",
+      "buttons": [
+        {
+          "endpoint": 1,
+          "click": {
+            "cluster": 6,
+            "command": 2,
+            "payload": ""
+          }
+        }
+      ]
+    },
+    {
+      "manufacturer": "LUMI",
+      "model": "lumi.remote.b1acn01??????",
+      "type": "buttons",
+      "buttons": [
+        {
+          "endpoint": 1,
+          "click": {
+            "cluster": 18,
+            "command": 254,
+            "payload": "55002101000000"
+          },
+          "doubleClick": {
+            "cluster": 18,
+            "command": 254,
+            "payload": "55002102000000"
+          },
+          "hold": {
+            "cluster": 18,
+            "command": 254,
+            "payload": "55002100000000"
+          }
+        }
+      ]
+    },
+    {
+      "manufacturer": "_TZE200_qxyh4r7g",
+      "model": "TS0601",
+      "type": "binary",
+      "batteryDp": 4,
+      "binaryDp": 1,
+      "binaryFunction": 1010
+    },
+    {
+      "manufacturer": "eWeLink",
+      "model": "SNZB-04P",
+      "type": "binary",
+      "binaryDp": 254,
+      "binaryFunction": 100,
+      "addTamper": 1
     }
   ]
 }

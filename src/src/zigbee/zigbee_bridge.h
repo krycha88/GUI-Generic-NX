@@ -117,6 +117,7 @@ struct DiscoveredDevice {
   bool recognized;
   bool hasExternalTamper;
   bool externalTamper;
+  bool profileAddsTamper;
   bool addedToSupla;
   float temperature;
   float humidity;
@@ -235,6 +236,7 @@ struct PortableProfileView {
   uint8_t binaryDp;
   uint16_t binaryFunction;
   uint8_t kpopUnit;
+  uint8_t addTamper;
 };
 const char *portableProfileType(MeasurementType type);
 bool visitPortableProfiles(uint8_t *data, size_t size,
