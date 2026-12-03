@@ -5632,10 +5632,6 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
   if (!ieee) return false;
   const int index = findRecord(ieee, sourceEndpoint);
   if (index < 0) return false;
-#ifdef SUPLA_ZIGBEE_GENERIC
-  const bool endpointOnly = records[index].measurementType == MeasurementType::ActionTrigger &&
-                            records[index].profileId == kStandardProfile;
-#else
   constexpr bool endpointOnly = false;
 #endif
   if (!retainRemovedProfiles(ieee, endpointOnly)) {
@@ -5677,7 +5673,6 @@ bool removeDevice(const uint8_t ieee[8], uint8_t sourceEndpoint) {
     if (memcmp(previous[i].ieee, ieee, 8) == 0
 #ifdef SUPLA_ZIGBEE_GENERIC
         && (!endpointOnly || previous[i].endpoint == sourceEndpoint)
-#endif
         ) {
       if (relays[i]) relays[i]->deactivate();
       if (lights[i]) lights[i]->deactivate();

@@ -2346,7 +2346,9 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 ".zigbee-channel+.zigbee-channel{border-top:1px solid #ddd}"
                                 ".zigbee-channel-head{display:flex;align-items:center;justify-content:space-between;gap:8px}"
                                 ".zigbee-channel form{display:inline;margin:0;flex:0 0 auto}"
-                                ".zigbee-channel button.zigbee-remove{display:inline-flex;align-items:center;justify-content:center;"
+                                ".zigbee-channel:has(+details){padding-bottom:0}"
+                                ".zigbee-channel>details+details,.zigbee-channel+details{margin-top:4px}"
+                                ".zigbee-device button.zigbee-remove,.zigbee-channel button.zigbee-remove{display:inline-flex;align-items:center;justify-content:center;"
                                 "width:28px!important;min-width:28px!important;height:28px;padding:0!important;margin:0;line-height:1}"
                                 ".zigbee-channel-reading{margin:4px 0}"
                                 ".zigbee-device .zigbee-refresh-reading{"
@@ -2402,17 +2404,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     char row[512] = {};
     snprintf(row, sizeof(row),
              "<div class='zigbee-channel'><div class='zigbee-channel-head'>"
-             "<strong>" S_ZB_CHANNEL "</strong>"
-             "<form method='post' action='/zigbee'>"
-             "<button class='zigbee-remove' type='submit' name='zbAction' "
-             "value='remove:%02X%02X%02X%02X%02X%02X%02X%02X:%02X' "
-             "title='" S_ZB_REMOVE_DEVICE "' aria-label='" S_ZB_REMOVE_DEVICE "' "
-             "onclick=\"return confirm('" S_ZB_REMOVE_CONFIRM "')\">&times;</button>"
-             "</form></div>",
-             device.channel,
-             device.ieee[7], device.ieee[6], device.ieee[5], device.ieee[4],
-             device.ieee[3], device.ieee[2], device.ieee[1], device.ieee[0],
-             device.endpoint);
+             "<strong>" S_ZB_CHANNEL "</strong></div>", device.channel);
     sender->send(row);
     snprintf(row, sizeof(row),
              "<div>%s &middot; endpoint %u</div>"
@@ -2526,7 +2518,18 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       snprintf(ieeeLabel, sizeof(ieeeLabel), ", %u", channel.channel);
       sender->send(ieeeLabel);
     }
-    sender->send("</span></summary>");
+    char removeForm[512];
+    snprintf(removeForm, sizeof(removeForm),
+             "</span></summary><form class='zigbee-remove-form' method='post' action='/zigbee'>"
+             "<button class='zigbee-remove' type='submit' name='zbAction' "
+             "value='remove:%02X%02X%02X%02X%02X%02X%02X%02X:%02X' "
+             "title='" S_ZB_REMOVE_DEVICE "' aria-label='" S_ZB_REMOVE_DEVICE "' "
+             "onclick=\"return confirm('" S_ZB_REMOVE_CONFIRM "')\">&times;</button>"
+             "</form>",
+             first.ieee[7], first.ieee[6], first.ieee[5], first.ieee[4],
+             first.ieee[3], first.ieee[2], first.ieee[1], first.ieee[0],
+             first.endpoint);
+    sender->send(removeForm);
     Supla::sendFlash(sender, PSTR("<button class='zigbee-refresh-reading' type='button' onclick='zbRefreshReading(this)'>"
                                   S_ZB_REFRESH_READING "</button><small class='zigbee-refresh-status' role='status'></small>"));
 
