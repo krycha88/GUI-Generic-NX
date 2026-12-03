@@ -81,7 +81,9 @@ class BasicClientEndpoint : public ZigbeeEP {
   void zbReadBasicCluster(const esp_zb_zcl_attribute_t *attribute) override;
 };
 BasicClientEndpoint basicClientEndpoint;
-constexpr uint8_t kStorageVersion = 14;
+constexpr uint8_t kStorageVersion = 17;
+constexpr uint8_t kSubDeviceStorageVersion = 15;
+constexpr uint8_t kLegacyStorageVersion = 14;
 constexpr uint8_t kBaseRecordSize = 12;
 constexpr uint8_t kBinaryProfileTag = 2;
 constexpr uint8_t kLocalBindingTag = 3;
@@ -89,6 +91,9 @@ constexpr uint8_t kButtonSignatureTag = 4;
 constexpr uint8_t kKpopProfileTag = 5;
 constexpr uint8_t kMaxSensors = 16;
 bool assignmentsLoaded = false;
+bool configWritable = false;
+bool configInitiallyMissing = false;
+bool configNeedsMigration = false;
 constexpr uint8_t kNetworkQueueSize = 16;
 constexpr uint8_t kEventQueueSize = 8;
 constexpr uint16_t kDeviceAnnounceCluster = 0x0013;
@@ -120,8 +125,9 @@ struct SensorRecord {
   uint8_t profileId;
   ZigbeeBridge::MeasurementType measurementType;
   ZigbeeBridge::LocalBinding localBindings[3];
+  uint8_t subDeviceId;
 };
-static_assert(sizeof(SensorRecord) == 18,
+static_assert(sizeof(SensorRecord) == 19,
               "Invalid Zigbee sensor record size");
 struct Profile {
   char manufacturer[33];
@@ -967,6 +973,10 @@ bool loadConfig() {
   if (!cfg) return false;
   const int blobSize = cfg->getBlobSize(kZigbeeConfigKey);
   if (blobSize < 4 || blobSize > static_cast<int>(kMaxConfigSize)) return false;
+  if (blobSize < 0) {
+    configInitiallyMissing = true;
+    return true;
+  }
   uint8_t *data = new (std::nothrow) uint8_t[blobSize];
   if (!data) return false;
   if (!cfg->getBlob(kZigbeeConfigKey, reinterpret_cast<char *>(data), blobSize)) {
@@ -976,14 +986,20 @@ bool loadConfig() {
   ConfigBuffer file{data, static_cast<size_t>(blobSize)};
   uint8_t header[4] = {};
   const bool headerRead = file.read(header, sizeof(header)) == sizeof(header);
-  if (headerRead && header[0] != kStorageVersion) {
+  if (headerRead && header[0] != kStorageVersion &&
+      header[0] != 16 && header[0] != kSubDeviceStorageVersion &&
+      header[0] != kLegacyStorageVersion) {
     delete[] data;
     recordCount = profileCount = 0;
     memset(buttonSignatures, 0, sizeof(buttonSignatures));
     ZigbeeInterview::clear();
     return false;
   }
-  bool valid = headerRead && header[0] == kStorageVersion &&
+  const bool legacyFormat = headerRead && header[0] == kLegacyStorageVersion;
+  const bool validVersion = headerRead &&
+      (header[0] == kStorageVersion || header[0] == 16 ||
+       header[0] == kSubDeviceStorageVersion || legacyFormat);
+  bool valid = validVersion &&
                header[1] <= kMaxSensors &&
                header[2] <= kMaxSensors &&
                header[3] <= ZigbeeInterview::kMaxDevices;
@@ -1016,8 +1032,9 @@ bool loadConfig() {
   if (valid) {
     for (uint8_t i = 0; valid && i < header[1]; ++i) {
       SensorRecord record = {};
-      const uint8_t recordSize = kBaseRecordSize;
-      valid = file.read(reinterpret_cast<uint8_t *>(&record), recordSize) == recordSize;
+      valid = file.read(reinterpret_cast<uint8_t *>(&record), kBaseRecordSize) == kBaseRecordSize;
+      if (valid && !legacyFormat)
+        valid = file.read(&record.subDeviceId, 1) == 1;
       bool duplicateChannel = false;
       for (uint8_t j = 0; j < recordCount; ++j)
         duplicateChannel |= records[j].channel == record.channel;
@@ -1034,6 +1051,28 @@ bool loadConfig() {
       records[recordCount++] = record;
     }
     for (uint8_t i = 0; valid && i < header[2]; ++i) {
+    if (valid && header[0] != kStorageVersion) {
+      bool usedIds[UINT8_MAX + 1] = {};
+      uint16_t nextId = UINT8_MAX;
+      for (uint8_t i = 0; i < recordCount; ++i) {
+        bool sameDevice = false;
+        for (uint8_t j = 0; j < i; ++j) {
+          if (memcmp(records[i].ieee, records[j].ieee, 8) == 0) {
+            records[i].subDeviceId = records[j].subDeviceId;
+            sameDevice = true;
+            break;
+          }
+        }
+        if (sameDevice) continue;
+        while (nextId > 0 &&
+               (usedIds[nextId] || !isZigbeeSubdeviceIdAvailable(nextId)))
+          --nextId;
+        if (!nextId) { valid = false; break; }
+        records[i].subDeviceId = nextId;
+        usedIds[nextId] = true;
+        --nextId;
+      }
+    }
       uint8_t sizes[2] = {};
       valid = file.read(&sizes[0], 1) == 1 && sizes[0] <= 32;
       if (!valid) break;
@@ -1280,10 +1319,46 @@ bool loadConfig() {
   delete[] data;
   return true;
 }
+  configNeedsMigration = header[0] != kStorageVersion;
 
 bool saveConfig() {
   auto *cfg = Supla::Storage::ConfigInstance();
-  if (!cfg) return false;
+  if (!cfg || !configWritable) return false;
+  if (configInitiallyMissing && cfg->getBlobSize(kZigbeeConfigKey) >= 0) {
+    configWritable = false;
+    SUPLA_LOG_ERROR("Zigbee config appeared after startup; restart to load it");
+    return false;
+  }
+  bool usedSubDeviceIds[UINT8_MAX + 1] = {};
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    if (records[i].subDeviceId) {
+      for (uint8_t j = 0; j < i; ++j) {
+        if (records[j].subDeviceId == records[i].subDeviceId &&
+            memcmp(records[j].ieee, records[i].ieee, 8) != 0) return false;
+      }
+      usedSubDeviceIds[records[i].subDeviceId] = true;
+    }
+  }
+  uint16_t nextSubDeviceId = UINT8_MAX;
+  for (uint8_t i = 0; i < recordCount; ++i) {
+    if (records[i].subDeviceId) continue;
+    for (uint8_t j = 0; j < i; ++j) {
+      if (memcmp(records[i].ieee, records[j].ieee, 8) == 0) {
+        records[i].subDeviceId = records[j].subDeviceId;
+        break;
+      }
+    }
+    if (records[i].subDeviceId) continue;
+    while (nextSubDeviceId > 0 &&
+           (usedSubDeviceIds[nextSubDeviceId] ||
+            !isZigbeeSubdeviceIdAvailable(nextSubDeviceId))) {
+      --nextSubDeviceId;
+    }
+    if (nextSubDeviceId == 0) return false;
+    records[i].subDeviceId = nextSubDeviceId;
+    usedSubDeviceIds[nextSubDeviceId] = true;
+    --nextSubDeviceId;
+  }
   uint8_t *data = new (std::nothrow) uint8_t[kMaxConfigSize];
   if (!data) return false;
   ConfigBuffer file{data, kMaxConfigSize};
@@ -1295,7 +1370,8 @@ bool saveConfig() {
     valid = file.write(header, sizeof(header)) == sizeof(header);
     for (uint8_t i = 0; valid && i < recordCount; ++i)
       valid = file.write(reinterpret_cast<const uint8_t *>(&records[i]),
-                         kBaseRecordSize) == kBaseRecordSize;
+                         kBaseRecordSize) == kBaseRecordSize &&
+              file.write(records[i].subDeviceId) == 1;
     for (uint8_t i = 0; valid && i < profileCount; ++i) {
       const auto &profile = profiles[i];
       const uint8_t manufacturerSize = strlen(profile.manufacturer);
@@ -1415,8 +1491,9 @@ bool saveConfig() {
     valid = readback != nullptr;
     if (valid) {
       valid = cfg->setBlob(kZigbeeConfigKey,
-                           reinterpret_cast<const char *>(data), file.position) &&
-              cfg->getBlobSize(kZigbeeConfigKey) ==
+                           reinterpret_cast<const char *>(data), file.position);
+      if (valid) configInitiallyMissing = false;
+      valid = valid && cfg->getBlobSize(kZigbeeConfigKey) ==
                   static_cast<int>(file.position) &&
               cfg->getBlob(kZigbeeConfigKey,
                            reinterpret_cast<char *>(readback), file.position) &&
@@ -2811,7 +2888,13 @@ bool getMeteringDiagnostic(const uint8_t ieee[8], uint8_t endpoint,
 void loadAssignments() {
   if (!assignmentsLoaded) {
     assignmentsLoaded = true;
-    loadConfig();
+    configWritable = loadConfig();
+    if (configWritable && configNeedsMigration) {
+      if (saveConfig()) configNeedsMigration = false;
+      else SUPLA_LOG_ERROR("Zigbee config migration save failed");
+    }
+    if (!configWritable)
+      SUPLA_LOG_ERROR("Zigbee config load failed; saving disabled until restart");
     loadPortableSensorProfiles();
   }
 }
@@ -2823,10 +2906,7 @@ bool isChannelAssigned(uint8_t channel) {
 
 void begin() {
   loadAssignments();
-  const bool groupZigbee = isZigbeeSubdeviceIdAvailable();
-  if (!groupZigbee) {
-    SUPLA_LOG_WARNING("Zigbee subdevice disabled: ID unavailable");
-  }
+  static ZigbeeSubdevice *zigbeeSubdevices[kMaxSensors] = {};
   for (uint8_t i = 0; i < kMaxSensors; ++i) localActionSlots[i] = i;
   for (uint8_t i = 0; i < recordCount; ++i) {
     const SensorRecord &record = records[i];
@@ -2895,9 +2975,14 @@ void begin() {
     climateStartup[i] = 0;
     if (thermometers[i] || hygrometers[i] || sensors[i]) suplaChannel->setStateOffline();
     suplaChannel->setChannelNumber(channel);
-    if (groupZigbee) {
-      suplaChannel->setSubDeviceId(ZIGBEE_SUBDEVICE_ID);
-      static ZigbeeSubdevice zigbeeSubdevice;
+    if (isZigbeeSubdeviceIdAvailable(record.subDeviceId)) {
+      suplaChannel->setSubDeviceId(record.subDeviceId);
+      if (!zigbeeSubdevices[i])
+        zigbeeSubdevices[i] =
+            new ZigbeeSubdevice(record.subDeviceId, record.ieee);
+    } else {
+      SUPLA_LOG_WARNING("Zigbee subdevice ID %u unavailable",
+                        record.subDeviceId);
     }
     const auto *definition = ZigbeeDefinitions::byProfileId(record.profileId);
     const uint8_t batteryDp = record.profileId < profileCount
