@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.12.03.1
+
+<!-- codex-changelog: 27de9e7a4a1903cf82e03842ab2afc8b77cd224f..1de88e1b218f28cd71ff2b13f89e41cafaf09b5d -->
+<!-- Zakres obejmuje zapisane zmiany i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Na ekranie TFT można wybrać ikonę kafelka kanału binarnego, a kolejne kafelki w konfiguracji oddziela linia (`SUPLA_TFT_ILI9341`).
+- Dodano cztery profile Zigbee, w tym SNZB-04P z domyślnym kanałem sabotażu. Eksport i import profili przenoszą wybór tego kanału (`SUPLA_ZIGBEE`).
+
+### Poprawki
+
+- Kanały Zigbee o wspólnym adresie IEEE trafiają do jednej grupy w SUPLA. Firmware migruje zapisane mapowania, a panel pozwala usunąć wszystkie kanały urządzenia jednym przyciskiem (`SUPLA_ZIGBEE`).
+
 ## NX26.12.02.2
 
 <!-- codex-changelog: c0e65a1120692136ea0c3a9f793aec2d5151f1c0..27de9e7a4a1903cf82e03842ab2afc8b77cd224f -->
