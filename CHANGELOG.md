@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.04.2
+
+<!-- codex-changelog: ebc73c64f87d5370832d72e320c9cf286a962e1f..0219a87a325eb5ecf046be8d9b3f356741c655d5 -->
+<!-- Zakres obejmuje zmianę ustawień ST7796 i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- W ustawieniach wyświetlacza ST7796 można włączyć odwrócenie kolorów (`SUPLA_TFT_ILI9341`).
+
 ## NX26.12.04.1
 
 <!-- codex-changelog: 1de88e1b218f28cd71ff2b13f89e41cafaf09b5d..ebc73c64f87d5370832d72e320c9cf286a962e1f -->
