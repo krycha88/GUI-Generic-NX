@@ -6,6 +6,7 @@
 #include "settings_views.h"
 #include "settings_fields.h"
 #include "web_message.h"
+#include "../device/wake_on_lan.h"
 #include "../network/flash_web.h"
 #include "../language/language.h"
 #include <SuplaDevice.h>
@@ -127,12 +128,15 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
   if (kind == SettingsPageKind::Additional) {
     Supla::sendFlash(sender, PSTR("<h3>" S_ADDITIONAL_SETTINGS "</h3>"));
   }
-  const bool suplaOnHome = kind == SettingsPageKind::General && includes(kind, protocol, nullptr);
-  for (int group = 0; group < (suplaOnHome ? 2 : 1); ++group) {
+  auto separateElement = kind == SettingsPageKind::General && includes(kind, protocol, nullptr) ? protocol : nullptr;
+#ifdef SUPLA_WAKE_ON_LAN
+  if (kind == SettingsPageKind::Additional) separateElement = WakeOnLan::settingsElement();
+#endif
+  for (int group = 0; group < (separateElement ? 2 : 1); ++group) {
     size_t index = 0;
     for (auto element = Supla::HtmlElement::begin(); element; element = element->next(), ++index) {
       if (!includes(kind, element, selected)) continue;
-      if (suplaOnHome && ((element == protocol) != (group == 1))) continue;
+      if (separateElement && ((element == separateElement) != (group == 1))) continue;
       SettingsFields fields(sender);
       renderElement(kind, element, &fields);
       if (fields.controls) {

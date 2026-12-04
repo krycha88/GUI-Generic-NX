@@ -278,6 +278,10 @@ struct __attribute__((packed)) I2CSensorConfig {
   bool enabled;
   uint8_t suplaChannelNumber;
   uint8_t pressureChannelNumber;
+#ifdef SUPLA_TMP102
+  uint8_t getTmp102Location() const { return pressureChannelNumber; }
+  void setTmp102Location(uint8_t location) { pressureChannelNumber = location; }
+#endif
 };
 
 struct GpioFunction {

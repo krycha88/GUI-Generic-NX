@@ -9,7 +9,7 @@
 #include <supla/log_wrapper.h>
 
 bool loadChannels();
-void saveChannels();
+bool saveChannels();
 void cleanupChannelsAndI2C();
 int32_t cfgGetInt32(const char *key, int32_t def = 0, int32_t minVal = 0, int32_t maxVal = 0);
 uint32_t cfgGetUInt32(const char *key, uint32_t def = 0, uint32_t minVal = 0, uint32_t maxVal = 0);

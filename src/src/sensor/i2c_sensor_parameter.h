@@ -32,8 +32,13 @@ struct I2CSensorLocation {
   uint8_t bus;
   uint8_t address;
 };
-I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc);
+I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc,
+                                 I2CSensorLocation target = {},
+                                 bool remember = true);
 I2CSensorLocation getI2CSensorLocation(I2CSensorType type);
+#ifdef SUPLA_TMP102
+I2CSensorLocation configuredI2CSensorLocation(const I2CSensorConfig &sensor);
+#endif
 
 // ======================================================================
 //   KLASA HTML PARAMETER (BEZ ZMIAN W INTERFEJSIE)
@@ -51,11 +56,17 @@ class I2CSensorParameter : public Supla::CustomHtmlElement {
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
-#ifdef SUPLA_VL53L0X
+#if defined(SUPLA_VL53L0X) || defined(SUPLA_TMP102)
   void onProcessingEnd() override;
 
  private:
+#endif
+#ifdef SUPLA_VL53L0X
   int8_t pendingVlEnabled = -1;
+#endif
+#ifdef SUPLA_TMP102
+  int16_t pendingTmp102 = -1;
+  bool scanTmp102 = false;
 #endif
 };
 

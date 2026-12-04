@@ -41,6 +41,9 @@
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
+#ifdef SUPLA_WAKE_ON_LAN
+#include "wake_on_lan.h"
+#endif
 #include "resistor_ladder_input.h"
 #ifdef SUPLA_BUTTON
 #include <supla/storage/config.h>
@@ -145,6 +148,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
 #endif
 #ifdef SUPLA_CALCULATED_SENSORS
   CalculatedSensors::load();
+#endif
+#ifdef SUPLA_WAKE_ON_LAN
+  WakeOnLan::load();
 #endif
   (void)channels;
   for (uint8_t i = 0; i < count; i++) {
@@ -823,6 +829,9 @@ void ChannelManager::initializeAll() {
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::initialize();
 #endif
+#ifdef SUPLA_WAKE_ON_LAN
+  WakeOnLan::initialize();
+#endif
 #ifdef SUPLA_ULTRASONIC
   Ultrasonic::begin();
 #endif
@@ -1342,6 +1351,22 @@ void ChannelManager::initI2C() {
 
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
     if (desc->type == I2C_OLED && TftIli9341::isSupported(oledConfig.type)) continue;
+#endif
+#ifdef SUPLA_TMP102
+    const auto target = configuredI2CSensorLocation(cfg);
+    if (target.bus) {
+      TwoWire *bus = nullptr;
+      if (getChannelGpio(CHANNEL_I2C_SDA, target.bus) != 255 &&
+          getChannelGpio(CHANNEL_I2C_SCL, target.bus) != 255) {
+        if (target.bus == 1) bus = &Wire;
+#ifdef SUPLA_SECOND_I2C
+        if (target.bus == 2) bus = &Wire1;
+#endif
+      }
+      auto *sensor = new Supla::Sensor::TMP102(target.address, bus);
+      sensor->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
+      continue;
+    }
 #endif
     I2CSensorLocation location = detectI2CSensor(*desc);
     if (!location.bus) {

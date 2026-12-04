@@ -19,11 +19,16 @@
 #include "SHT3x.h"
 #endif
 
+#ifdef SUPLA_TMP102
+static constexpr I2CSensorDesc kTmp102Sensor = {
+    I2C_SENSOR_TMP102, 0x48, "TMP102 (0x48-0x4B)", BASE_TEMP, BASE_NONE,
+    /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ Supla::Sensor::TMP102::detect,
+    /* lastAddress */ 0x4B};
+#endif
+
 const I2CSensorDesc i2cSensorList[] = {
 #ifdef SUPLA_TMP102
-    {I2C_SENSOR_TMP102, 0x48, "TMP102 (0x48-0x4B)", BASE_TEMP, BASE_NONE,
-     /* alternateAddress */ 0, /* chipIdD0 */ 0, /* detect */ Supla::Sensor::TMP102::detect,
-     /* lastAddress */ 0x4B},
+    kTmp102Sensor,
 #endif
 #ifdef SUPLA_LM75
     {I2C_SENSOR_LM75, 0x48, "LM75 (0x48-0x4F)", BASE_TEMP, BASE_NONE,
@@ -91,7 +96,8 @@ I2CSensorLocation getI2CSensorLocation(I2CSensorType type) {
   return {0, 0};
 }
 
-I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
+I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc,
+                                 I2CSensorLocation target, bool remember) {
   I2CSensorLocation location = {0, 0};
 #ifdef SUPLA_SECOND_I2C
   const uint8_t busCount = 2;
@@ -99,6 +105,7 @@ I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
   const uint8_t busCount = 1;
 #endif
   for (uint8_t bus = 1; bus <= busCount && !location.bus; ++bus) {
+    if (target.bus && target.bus != bus) continue;
     if (getChannelGpio(CHANNEL_I2C_SDA, bus) == 255 ||
         getChannelGpio(CHANNEL_I2C_SCL, bus) == 255) continue;
     TwoWire *wire = &Wire;
@@ -111,6 +118,7 @@ I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
     for (uint16_t i = 0; i < addressCount; ++i) {
       const uint8_t address = desc.lastAddress >= desc.address ?
           desc.address + i : addresses[i];
+      if (target.address && target.address != address) continue;
       if (!address) continue;
       wire->beginTransmission(address);
       if (wire->endTransmission() != 0) continue;
@@ -125,10 +133,82 @@ I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc) {
       break;
     }
   }
-  for (uint8_t i = 0; i < i2cSensorListCount; ++i)
-    if (i2cSensorList[i].type == desc.type) sensorLocations[i] = location;
+  if (remember)
+    for (uint8_t i = 0; i < i2cSensorListCount; ++i)
+      if (i2cSensorList[i].type == desc.type) sensorLocations[i] = location;
   return location;
 }
+
+#ifdef SUPLA_TMP102
+constexpr uint16_t kTmp102EnabledBit = 1u << 9;
+constexpr uint8_t kTmp102LocationBase = 0x80;
+#ifdef SUPLA_SECOND_I2C
+constexpr uint8_t kTmp102LocationCount = 8;
+#else
+constexpr uint8_t kTmp102LocationCount = 4;
+#endif
+
+static I2CSensorLocation tmp102Location(uint8_t slot) {
+  return {static_cast<uint8_t>(1 + slot / 4),
+          static_cast<uint8_t>(0x48 + slot % 4)};
+}
+
+I2CSensorLocation configuredI2CSensorLocation(const I2CSensorConfig &sensor) {
+  const uint8_t code = sensor.getTmp102Location();
+  if (sensor.type != I2C_SENSOR_TMP102 || code < kTmp102LocationBase ||
+      code >= kTmp102LocationBase + 8) return {};
+  return tmp102Location(code - kTmp102LocationBase);
+}
+
+static bool saveTmp102Locations(uint16_t selected) {
+  constexpr uint8_t automaticSlot = 8;
+  constexpr uint16_t automatic = 1u << automaticSlot;
+  constexpr uint16_t fixed = (1u << kTmp102LocationCount) - 1;
+  if (selected > fixed && selected != automatic) return false;
+
+  I2CSensorConfig previous[MAX_I2C_SENSORS];
+  memcpy(previous, config.i2cSensors, sizeof(previous));
+  const auto legacy = getI2CSensorLocation(I2C_SENSOR_TMP102);
+  const uint8_t legacySlot = legacy.bus && selected != automatic
+      ? (legacy.bus - 1) * 4 + legacy.address - 0x48 : automaticSlot;
+  for (auto &sensor : config.i2cSensors) {
+    if (sensor.type != I2C_SENSOR_TMP102) continue;
+    const uint8_t slot = configuredI2CSensorLocation(sensor).bus
+        ? sensor.getTmp102Location() - kTmp102LocationBase : legacySlot;
+    if (sensor.enabled && (selected & (1u << slot))) {
+      if (slot != automaticSlot) sensor.setTmp102Location(kTmp102LocationBase + slot);
+      selected &= ~(1u << slot);
+    } else {
+      sensor = {};
+    }
+  }
+
+  selected &= fixed;
+  auto *entry = config.i2cSensors;
+  const auto *end = entry + MAX_I2C_SENSORS;
+  for (uint8_t slot = 0; selected && slot < kTmp102LocationCount; ++slot) {
+    const uint16_t bit = 1u << slot;
+    if (!(selected & bit)) continue;
+    while (entry != end && entry->enabled) ++entry;
+    if (entry == end || !detectI2CSensor(kTmp102Sensor, tmp102Location(slot), false).bus) break;
+    const uint8_t channel = findFreeSensorChannel(kTmp102Sensor.base);
+    if (channel == 0xFF) break;
+    *entry++ = {I2C_SENSOR_TMP102, true, channel,
+              static_cast<uint8_t>(kTmp102LocationBase + slot)};
+    selected &= ~bit;
+  }
+
+  if (!selected) {
+    if (memcmp(previous, config.i2cSensors, sizeof(previous)) == 0) return true;
+    if (saveChannels()) {
+      WebMessage::requireRestart();
+      return true;
+    }
+  }
+  memcpy(config.i2cSensors, previous, sizeof(previous));
+  return false;
+}
+#endif
 
 // ======================================================================
 //   KOD HTML — DYNAMICZNIE TWORZONY NA PODSTAWIE LISTY
@@ -142,8 +222,8 @@ I2CSensorParameter::I2CSensorParameter() : Supla::CustomHtmlElement("/i2c-sensor
 
 bool I2CSensorParameter::isTypeEnabledInConfig(I2CSensorType t) {
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
-    if (config.i2cSensors[i].type == t)
-      return config.i2cSensors[i].enabled;
+    if (config.i2cSensors[i].type == t && config.i2cSensors[i].enabled)
+      return true;
   }
   return false;
 }
@@ -162,6 +242,71 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
     const auto &d = i2cSensorList[idx];
     auto section = sender->tag("div");
     section.attr("class", "i2c-sensor").close();
+
+#ifdef SUPLA_TMP102
+    if (d.type == I2C_SENSOR_TMP102) {
+      const bool enabled = scanTmp102 || isTypeEnabledInConfig(d.type);
+      scanTmp102 = false;
+      char enabledValue[4];
+      snprintf(enabledValue, sizeof(enabledValue), "%u", unsigned(kTmp102EnabledBit));
+      sender->formField([&]() {
+        sender->voidTag("input").attr("type", "hidden")
+            .attr("name", "tmp102").attr("value", "0").finish();
+        sender->labelFor("tmp102_enabled", d.label);
+        sender->tag("label").body([&]() {
+          sender->tag("span").attr("class", "switch").body([&]() {
+            sender->checkboxInput("tmp102", "tmp102_enabled", enabled, enabledValue);
+            sender->tag("span").attr("class", "slider").body("");
+          });
+        });
+      }, "form-field right-checkbox");
+      if (!enabled) {
+        section.end();
+        return;
+      }
+      const auto legacy = getI2CSensorLocation(d.type);
+      bool hasEntries = false;
+      for (uint8_t slot = 0; slot <= 8; ++slot) {
+        const bool automatic = slot == 8;
+        const auto target = tmp102Location(slot);
+        const I2CSensorConfig *saved = nullptr;
+        for (const auto &sensor : config.i2cSensors) {
+          if (sensor.type != d.type || !sensor.enabled) continue;
+          if (configuredI2CSensorLocation(sensor).bus ? sensor.getTmp102Location() == kTmp102LocationBase + slot :
+              automatic ? !legacy.bus : legacy.bus == target.bus && legacy.address == target.address) {
+            saved = &sensor;
+            break;
+          }
+        }
+        const bool detected = slot < kTmp102LocationCount &&
+                              detectI2CSensor(d, target, false).bus;
+        if (!detected && !saved) continue;
+        hasEntries = true;
+        char label[80], value[5], id[12];
+        if (automatic)
+          snprintf(label, sizeof(label), "TMP102 [%u] - %s", saved->suplaChannelNumber, S_UNAVAILABLE);
+        else if (saved)
+          snprintf(label, sizeof(label), "I2C %u - 0x%02X [%u]%s", target.bus, target.address,
+                   saved->suplaChannelNumber, detected ? "" : " - " S_UNAVAILABLE);
+        else
+          snprintf(label, sizeof(label), "I2C %u - 0x%02X", target.bus, target.address);
+        snprintf(value, sizeof(value), "%u", 1u << slot);
+        snprintf(id, sizeof(id), "tmp102_%u", slot);
+        sender->formField([&]() {
+          sender->labelFor(id, label);
+          sender->tag("label").body([&]() {
+            sender->tag("span").attr("class", "switch").body([&]() {
+              sender->checkboxInput("tmp102", id, saved != nullptr, value);
+              sender->tag("span").attr("class", "slider").body("");
+            });
+          });
+        }, "form-field right-checkbox");
+      }
+      if (!hasEntries) sender->tag("p").body(S_NO_DEVICES);
+      section.end();
+      return;
+    }
+#endif
 
     char name[24];
     snprintf(name, sizeof(name), "i2c_%u", idx);
@@ -299,6 +444,17 @@ void I2CSensorParameter::sendCustom(Supla::WebSender *sender) {
 }
 
 bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
+#ifdef SUPLA_TMP102
+  if (strcmp(key, "tmp102") == 0) {
+    char *end = nullptr;
+    const long mask = strtol(value, &end, 10);
+    if (end == value || *end || mask < 0 || mask > kTmp102EnabledBit ||
+        (mask && (mask & (mask - 1)))) return false;
+    if (pendingTmp102 < 0) pendingTmp102 = 0;
+    pendingTmp102 |= mask;
+    return true;
+  }
+#endif
 #ifdef SUPLA_BME280
   if (strcmp(key, "bme_alt") == 0) {
     auto cfg = Supla::Storage::ConfigInstance();
@@ -364,8 +520,19 @@ bool I2CSensorParameter::handleResponse(const char *key, const char *value) {
   return setSensorEnabled(type, atoi(value) != 0);
 }
 
-#ifdef SUPLA_VL53L0X
+#if defined(SUPLA_VL53L0X) || defined(SUPLA_TMP102)
 void I2CSensorParameter::onProcessingEnd() {
+#ifdef SUPLA_TMP102
+  if (pendingTmp102 >= 0) {
+    scanTmp102 = pendingTmp102 & kTmp102EnabledBit;
+    const uint16_t selected = scanTmp102 ? pendingTmp102 & ~kTmp102EnabledBit : 0;
+    pendingTmp102 = -1;
+    if ((selected || isTypeEnabledInConfig(I2C_SENSOR_TMP102)) &&
+        !saveTmp102Locations(selected))
+      WebMessage::error(PSTR(S_SAVE_FAILED));
+  }
+#endif
+#ifdef SUPLA_VL53L0X
   if (pendingVlEnabled < 0) return;
   const bool enabled = pendingVlEnabled;
   pendingVlEnabled = -1;
@@ -373,6 +540,7 @@ void I2CSensorParameter::onProcessingEnd() {
     WebMessage::error(PSTR(S_VL_SAVE_FAILED));
   else
     WebMessage::success(PSTR(S_VL_SAVED));
+#endif
 }
 #endif
 

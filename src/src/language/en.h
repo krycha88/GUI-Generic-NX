@@ -2064,6 +2064,19 @@
 #define S_EJ_PASTE_HINT "Paste this JSON into Template Import."
 #endif
 
+#ifndef S_WOL_DEFAULT_CAPTION
+#define S_WOL_DEFAULT_CAPTION "Wake computer"
+#endif
+#ifndef S_WOL_MAC
+#define S_WOL_MAC "Computer MAC address"
+#endif
+#ifndef S_WOL_HINT
+#define S_WOL_HINT "Enter a MAC address such as 00:11:22:33:44:55. Leave it empty to disable Wake-on-LAN."
+#endif
+#ifndef S_WOL_SAVE_FAILED
+#define S_WOL_SAVE_FAILED "Could not save Wake-on-LAN. Check the MAC address, name (up to 23 bytes) and available SUPLA channels."
+#endif
+
 // Virtual relays
 #ifndef S_VR_TITLE
 #define S_VR_TITLE "Virtual Relays"

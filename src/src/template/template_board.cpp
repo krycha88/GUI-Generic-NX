@@ -787,6 +787,9 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
     const auto &sensor = config.i2cSensors[i];
     if (sensor.type == I2C_SENSOR_NONE) continue;
+#ifdef SUPLA_TMP102
+    if (configuredI2CSensorLocation(sensor).bus) { unsupported = true; continue; }
+#endif
     const I2CSensorDesc *desc = nullptr;
     for (uint8_t j = 0; j < i2cSensorListCount; ++j)
       if (i2cSensorList[j].type == sensor.type) desc = &i2cSensorList[j];

@@ -9,6 +9,9 @@
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
+#ifdef SUPLA_WAKE_ON_LAN
+#include "wake_on_lan.h"
+#endif
 #include "../sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_CALCULATED_SENSORS
 #include "../sensor/calculated_sensors.h"
@@ -356,6 +359,9 @@ static bool isLocalSuplaChannelConfiguredImpl(uint8_t channelNumber,
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(channelNumber)) return true;
 #endif
+#ifdef SUPLA_WAKE_ON_LAN
+  if (WakeOnLan::isChannelUsed(channelNumber)) return true;
+#endif
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
     if (&channel == excluded) continue;
@@ -635,6 +641,10 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
 #endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(candidate))
+    return findLowestFreeSuplaChannel(base);
+#endif
+#ifdef SUPLA_WAKE_ON_LAN
+  if (WakeOnLan::isChannelUsed(candidate))
     return findLowestFreeSuplaChannel(base);
 #endif
 

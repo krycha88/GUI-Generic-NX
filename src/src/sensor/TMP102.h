@@ -19,6 +19,7 @@ class TMP102 : public Thermometer {
   }
 
   double getValue() override {
+    if (!wire) return TEMPERATURE_NOT_AVAILABLE;
     const int config = readRegister(wire, address, 0x01);
     if (!isConfiguration(config) || (config & 0x0100))
       return TEMPERATURE_NOT_AVAILABLE;

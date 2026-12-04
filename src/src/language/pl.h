@@ -739,6 +739,11 @@
 #define S_EJ_CURRENT                    "Bieżący JSON ekspanderów"
 #define S_EJ_PASTE_HINT                 "Wklej ten JSON w Import szablonu."
 
+#define S_WOL_DEFAULT_CAPTION "Obudź komputer"
+#define S_WOL_MAC "Adres MAC komputera"
+#define S_WOL_HINT "Wpisz adres MAC w formacie 00:11:22:33:44:55. Puste pole wyłącza Wake-on-LAN."
+#define S_WOL_SAVE_FAILED "Nie można zapisać Wake-on-LAN. Sprawdź adres MAC, nazwę (do 23 bajtów) i wolne kanały SUPLA."
+
 // Virtual relays
 #define S_VR_TITLE                      "Przekaźniki wirtualne"
 #define S_VR_UNAVAILABLE                "Konfiguracja przekaźników wirtualnych niedostępna: nieprawidłowe dane, konflikt kanałów lub za mało RAM."

@@ -221,14 +221,20 @@ the LCD advances to the next screen every 10 seconds.
 
 ## TMP102 temperature sensor
 
-Enable `SUPLA_TMP102`, assign **I2C SDA** and **I2C SCL** for I2C 1, and enable
-**TMP102** in **I2C Sensors**. Save and restart. Connect ADD0 to GND, VDD, SDA
-or SCL to select 0x48, 0x49, 0x4A or 0x4B, respectively.
+Enable `SUPLA_TMP102` and assign **I2C SDA** and **I2C SCL**. Connect ADD0 to
+GND, VDD, SDA or SCL to select 0x48, 0x49, 0x4A or 0x4B, respectively.
+In **I2C Sensors**, enable **TMP102** and save to discover available sensors.
+Select the addresses you want to add, save again and restart.
+You can use up to four addresses per bus and use the same
+address on I2C 1 and I2C 2 when `SUPLA_SECOND_I2C` is enabled. Each confirmed
+bus and address keeps its own SUPLA channel when the sensor is disconnected.
 Detection checks the configuration register for
 TMP102-compatible values. The chip has no unique model ID. Read errors report
 temperature as unavailable and the next scheduled read retries on the same
-bus and address. Restart after moving a sensor to a different bus or address.
-NX templates use `TMP102` in `I2C_SENSORS`.
+bus and address. Update the selection after moving a sensor to a different
+bus or address. Full configuration backup preserves these assignments.
+NX templates support the existing single automatically detected `TMP102`
+entry in `I2C_SENSORS`.
 
 ## MB85RC64TA FRAM
 
@@ -1573,6 +1579,19 @@ Local motion/central inputs, output protection, thermostat control and explicit
 Cloud commands continue to control outputs. Restore retains SUPLA's countdown
 and impulse-function safety behavior; forced OFF/ON does not resume a saved
 countdown. Roller shutter motors and thermostat outputs are excluded.
+
+### Wake-on-LAN (`SUPLA_WAKE_ON_LAN`)
+
+In **Additional → Wake-on-LAN**, enter one computer's MAC address and
+an optional channel name (up to 23 UTF-8 bytes). Save and restart. SUPLA
+registers a Power Switch with the configured initial name or **Wake computer**
+by default. Turning it on sends one UDP magic packet to port 9 on the gateway's
+local IPv4 subnet, then returns the switch to Off. Waking requires support
+and configuration on the target computer. Clear the MAC address to disable
+the channel.
+
+The versioned `wol` setting uses 8–31 bytes in `/supla-dev.cfg` and is
+included in full backups. Clearing the MAC address removes the setting.
 
 ## Output protection
 

@@ -62,14 +62,12 @@ bool loadChannels() {
   return loaded;
 }
 
-void saveChannels() {
+bool saveChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return;
-
-  cfg->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(ConfigData));
-
+  if (!cfg || !cfg->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(ConfigData)))
+    return false;
   cfg->saveWithDelay(5000);
+  return true;
 }
 
 void cleanupChannelsAndI2C() {
