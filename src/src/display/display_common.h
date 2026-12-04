@@ -58,6 +58,9 @@ enum _OLED
 
 constexpr uint8_t OLED_OVERVIEW = 0x01;
 constexpr uint8_t OLED_BUS_2 = 0x02;
+#ifdef SUPLA_TFT_ILI9341
+constexpr uint8_t ST7796_INVERT_COLORS = 0x04;
+#endif
 constexpr size_t OLED_TEXT_SIZE = 32;
 
 namespace {
@@ -146,6 +149,9 @@ class OledParameter : public Supla::CustomHtmlElement, public Supla::Element {
   void loadOLEDConfig();
   void saveOLEDConfig();
   void initOledConfig();
+
+ private:
+  bool storeOLEDConfig();
 };
 }  // namespace Html
 }  // namespace Supla

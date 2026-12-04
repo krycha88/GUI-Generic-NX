@@ -714,7 +714,8 @@ void TftIli9341::onInit() {
     auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
     display->init(320, 480, 0, 0, ST7796S_BGR);
     display->setSPISpeed(20000000);
-    display->invertDisplay(true);
+    // Adafruit_ST7796S sends INVON for false and INVOFF for true.
+    display->invertDisplay(!(oledConfig.channelView & ST7796_INVERT_COLORS));
     tft = display;
   } else if (oledConfig.type == TFT_ST7789_2_8) {
     auto display = new CydST7789(&SPI, pins[2], pins[3], pins[4]);
@@ -3398,6 +3399,16 @@ document.getElementById('tft_touch_diagnostics').replaceWith(data);
 void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto spi = sender->tag("fieldset");
   spi.attr("id", "tft_spi").attr("style", "border:0;padding:0;margin:0").close();
+  auto colors = sender->tag("fieldset");
+  colors.attr("id", "st7796_colors").attr("style", "border:0;padding:0;margin:0").close();
+  labeledFieldP(sender, "st7796_invert_colors", PSTR(S_TFT_INVERT_COLORS), [&]() {
+    sender->selectInput("st7796_invert_colors", "st7796_invert_colors", [&]() {
+      const bool inverted = oledConfig.channelView & ST7796_INVERT_COLORS;
+      selectOptionP(sender, 0, PSTR(S_NO), !inverted);
+      selectOptionP(sender, 1, PSTR(S_YES), inverted);
+    });
+  });
+  colors.end();
   int8_t configuredPins[6];
   if (readTftPins(configuredPins) && configuredPins[5] >= 0) {
     labeledFieldP(sender, "tft_idle_brightness", PSTR(S_TFT_IDLE_BRIGHTNESS), [&]() {
@@ -3490,7 +3501,9 @@ number.addEventListener('change',update);normal.addEventListener('input',update)
   spi.end();
   sender->tag("script").body([&]() {
     sender->send(R"JS((()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');
-const u=()=>{s.hidden=t.value!='4'&&t.value!='5'&&t.value!='6';s.disabled=s.hidden};t.addEventListener('change',u);u()})())JS");
+const c=document.getElementById('st7796_colors');
+const u=()=>{s.hidden=t.value!='4'&&t.value!='5'&&t.value!='6';s.disabled=s.hidden;
+c.hidden=t.value!='5';c.disabled=c.hidden};t.addEventListener('change',u);u()})())JS");
   });
 }
 

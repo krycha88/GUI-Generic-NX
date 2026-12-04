@@ -763,6 +763,7 @@
 #define S_DISPLAY_TYPE                  "Typ wyświetlacza"
 #define S_BACKLIGHT_TIME                "Czas podświetlenia (s)"
 #define S_TFT_IDLE_BRIGHTNESS           "Jasność po bezczynności [%]"
+#define S_TFT_INVERT_COLORS             "Odwrócenie kolorów"
 #define S_TFT_BRIGHTNESS                "Jasność [%]"
 #define S_TFT_IDLE_HINT                 "0% wyłącza podświetlenie; większa wartość przygasza ekran."
 #define S_TFT_SCREEN_NUMBER             "Pokazuj numer ekranu"

@@ -509,6 +509,8 @@ Select **TFT ST7796 — SPI** for a 4-inch 320×480 ST7796/ST7796S SPI
 module, save and restart. The existing `SUPLA_TFT_ILI9341` flag enables all three
 controllers. GPIO Parameters, screen layouts, thermostat, brightness and touch
 settings are shared; ST7796 uses the full 320×480 area (480×320 in landscape).
+**Invert colors** is available for ST7796 modules. It defaults to **No**.
+Save and restart to apply the selected mode.
 Touch support remains XPT2046 over SPI; capacitive I2C touch controllers and
 parallel display modules are not supported by this option. The SPI driver uses
 BGR color order and 20 MHz. Module-specific colors, orientation and touch

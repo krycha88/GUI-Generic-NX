@@ -2128,6 +2128,9 @@
 #ifndef S_TFT_IDLE_BRIGHTNESS
 #define S_TFT_IDLE_BRIGHTNESS "Idle brightness [%]"
 #endif
+#ifndef S_TFT_INVERT_COLORS
+#define S_TFT_INVERT_COLORS "Invert colors"
+#endif
 #ifndef S_TFT_BRIGHTNESS
 #define S_TFT_BRIGHTNESS "Brightness [%]"
 #endif

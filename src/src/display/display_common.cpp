@@ -518,6 +518,16 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 #endif
 
 #ifdef SUPLA_TFT_ILI9341
+  if (strcmp(key, "st7796_invert_colors") == 0) {
+    if (oledConfig.type != TFT_ST7796_4_0 ||
+        (strcmp(value, "0") != 0 && strcmp(value, "1") != 0)) return false;
+    const uint8_t previous = oledConfig.channelView;
+    oledConfig.channelView = (previous & ~ST7796_INVERT_COLORS) |
+                             (value[0] == '1' ? ST7796_INVERT_COLORS : 0);
+    if (oledConfig.channelView == previous || storeOLEDConfig()) return true;
+    oledConfig.channelView = previous;
+    return false;
+  }
   if (strcmp(key, "tft_rotation") == 0 || strcmp(key, "tft_layout") == 0 || strcmp(key, "tft_clock") == 0 ||
       strcmp(key, "tft_touch_cs") == 0 || strcmp(key, "tft_touch_irq") == 0 ||
       strcmp(key, "tft_touch") == 0 || strcmp(key, "tft_touch_swipe") == 0 ||
@@ -613,9 +623,13 @@ bool OledParameter::handleResponse(const char* key, const char* value) {
 }
 
 void OledParameter::saveOLEDConfig() {
+  storeOLEDConfig();
+}
+
+bool OledParameter::storeOLEDConfig() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
-    return;
+    return false;
 
   OledConfigBlob blob{};
   blob.type = oledConfig.type;
@@ -632,6 +646,10 @@ void OledParameter::saveOLEDConfig() {
   OledConfigBlob previous{};
   const bool hadConfig = cfg->getBlob(kOledConfigKey, reinterpret_cast<char*>(&previous), sizeof(previous));
   bool restartRequired = !hadConfig || previous.type != blob.type;
+#ifdef SUPLA_TFT_ILI9341
+  restartRequired |= blob.type == TFT_ST7796_4_0 &&
+      ((previous.channelView ^ blob.channelView) & ST7796_INVERT_COLORS);
+#endif
 #ifdef SUPLA_OLED
   const bool oledSelected = blob.type >= OLED_SSD1306_0_96 && blob.type <= OLED_SSD1306_0_66;
   const bool oledWasSelected = hadConfig && previous.type >= OLED_SSD1306_0_96 && previous.type <= OLED_SSD1306_0_66;
@@ -640,10 +658,11 @@ void OledParameter::saveOLEDConfig() {
        previous.hiddenScreens != blob.hiddenScreens || previous.channelView != blob.channelView);
 #endif
   if (!cfg->setBlob(kOledConfigKey, reinterpret_cast<const char*>(&blob), sizeof(blob)))
-    return;
+    return false;
 
   cfg->saveWithDelay(500);
   if (restartRequired) WebMessage::requireRestart();
+  return true;
 }
 
 void OledParameter::loadOLEDConfig() {
@@ -668,6 +687,9 @@ void OledParameter::loadOLEDConfig() {
   oledConfig.screenTime = blob.screenTime;
   oledConfig.hiddenScreens = blob.hiddenScreens;
   oledConfig.channelView = blob.channelView & (OLED_OVERVIEW | OLED_BUS_2);
+#ifdef SUPLA_TFT_ILI9341
+  oledConfig.channelView |= blob.channelView & ST7796_INVERT_COLORS;
+#endif
 
   for (uint8_t i = 0; i < OLED_MAX_FRAMES; i++) {
     strlcpy(oledConfig.text[i], blob.text[i], sizeof(oledConfig.text[i]));
