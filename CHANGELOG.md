@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.04.1
+
+<!-- codex-changelog: 1de88e1b218f28cd71ff2b13f89e41cafaf09b5d..ebc73c64f87d5370832d72e320c9cf286a962e1f -->
+<!-- Zakres obejmuje zapisane zmiany funkcjonalne i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- W sekcji Dodatkowe można skonfigurować przełącznik SUPLA do wybudzania komputera przez Wake-on-LAN (`SUPLA_WAKE_ON_LAN`).
+- W ustawieniach I2C można wybrać do czterech czujników TMP102 na każdej magistrali, z osobnym kanałem SUPLA dla każdego czujnika (`SUPLA_TMP102`).
+
 ## NX26.12.03.1
 
 <!-- codex-changelog: 27de9e7a4a1903cf82e03842ab2afc8b77cd224f..1de88e1b218f28cd71ff2b13f89e41cafaf09b5d -->
