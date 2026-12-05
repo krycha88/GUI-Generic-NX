@@ -17,20 +17,39 @@ namespace DeviceUtils {
 // --- WiFi Stability ---
 void setupWiFiStability() {
 #ifdef ARDUINO_ARCH_ESP8266
-  WiFi.setSleepMode(WIFI_NONE_SLEEP);
-  WiFi.setPhyMode(WIFI_PHY_MODE_11G);
+#ifndef SUPLA_DISABLE_LOGS
+  static WiFiEventHandler disconnectedHandler = WiFi.onStationModeDisconnected(
+      [](const WiFiEventStationModeDisconnected &info) {
+        SUPLA_LOG_WARNING("WiFi disconnected, reason: %u",
+                          static_cast<unsigned>(info.reason));
+      });
+#endif
+  if (!WiFi.setSleepMode(WIFI_NONE_SLEEP)) {
+    SUPLA_LOG_WARNING("WiFi: failed to disable power saving");
+  }
+  if (!WiFi.setPhyMode(WIFI_PHY_MODE_11G)) {
+    SUPLA_LOG_WARNING("WiFi: failed to set PHY mode");
+  }
   WiFi.setOutputPower(20.5);
   WiFi.setAutoConnect(true);
+  WiFi.setAutoReconnect(true);
   WiFi.persistent(false);
 #endif
 
 #ifdef ARDUINO_ARCH_ESP32
-#ifdef SUPLA_ZIGBEE
   WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
     SUPLA_LOG_WARNING("WiFi disconnected, reason: %u",
                       static_cast<unsigned>(info.wifi_sta_disconnected.reason));
   }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
-#else
+#ifndef SUPLA_ZIGBEE
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t) {
+    if (!WiFi.setSleep(false)) {
+      SUPLA_LOG_WARNING("WiFi: failed to disable power saving");
+    }
+    if (!WiFi.setTxPower(WIFI_POWER_19_5dBm)) {
+      SUPLA_LOG_WARNING("WiFi: failed to set TX power");
+    }
+  }, ARDUINO_EVENT_WIFI_STA_START);
   WiFi.setSleep(false);
   WiFi.setTxPower(WIFI_POWER_19_5dBm);
   WiFi.setAutoReconnect(true);

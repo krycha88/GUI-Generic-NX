@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.05.1
+
+<!-- codex-changelog: 0219a87a325eb5ecf046be8d9b3f356741c655d5..e9f8adc21e8f7b9ed1542e48adcd6543abe36b1d -->
+<!-- Zakres obejmuje lokalne poprawki w device_utils.cpp i zmianę BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Poprawki
+
+- Usprawniono ponowne łączenie Wi-Fi na ESP8266 i przywracanie parametrów radiowych na ESP32 bez Zigbee oraz rozszerzono diagnostykę połączeń obu platform.
+
 ## NX26.12.04.2
 
 <!-- codex-changelog: ebc73c64f87d5370832d72e320c9cf286a962e1f..0219a87a325eb5ecf046be8d9b3f356741c655d5 -->
