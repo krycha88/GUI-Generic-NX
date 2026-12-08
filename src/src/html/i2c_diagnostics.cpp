@@ -12,6 +12,9 @@
 #include "../device/ds1307_clock.h"
 #endif
 #include "../io_expander/io_expander.h"
+#ifdef SUPLA_TMP102
+#include "../sensor/TMP102.h"
+#endif
 #include <SuplaDevice.h>
 #include <Wire.h>
 #include <supla/auto_lock.h>
@@ -146,6 +149,9 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
   }
   uint8_t result;
   bool fram = false;
+#ifdef SUPLA_TMP102
+  bool tmp102 = false;
+#endif
   {
     Supla::AutoLock lock(SuplaDevice.getTimerAccessMutex());
 #ifdef SUPLA_SECOND_I2C
@@ -158,6 +164,10 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
     result = wire->endTransmission();
     if (result == 0 && address >= 0x50 && address <= 0x57)
       fram = isMb85rc64ta(*wire, address);
+#ifdef SUPLA_TMP102
+    if (result == 0 && address >= 0x48 && address <= 0x4B)
+      tmp102 = Supla::Sensor::TMP102::detect(wire, address);
+#endif
   }
   if (result != 0 && result != 2) {
     char error[80];
@@ -183,6 +193,9 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
 #ifdef SUPLA_I2C_SENSOR_UI
   for (uint8_t i = 0; !name && i < MAX_I2C_SENSORS; ++i) {
     if (!config.i2cSensors[i].enabled) continue;
+#ifdef SUPLA_TMP102
+    if (config.i2cSensors[i].type == I2C_SENSOR_TMP102) continue;
+#endif
     const auto location = getI2CSensorLocation(config.i2cSensors[i].type);
     if (location.bus != bus + 1 || location.address != address) continue;
     for (uint8_t j = 0; j < i2cSensorListCount; ++j) {
@@ -192,6 +205,9 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
       }
     }
   }
+#endif
+#ifdef SUPLA_TMP102
+  if (!name && tmp102) name = "TMP102";
 #endif
   if (!name && fram) name = "FRAM 64 kbit (MB85RC64TA)";
   if (!name && address == 0x70) name = "PCA9685 LED All Call (?)";
