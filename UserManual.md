@@ -1584,16 +1584,17 @@ countdown. Roller shutter motors and thermostat outputs are excluded.
 
 ### Wake-on-LAN (`SUPLA_WAKE_ON_LAN`)
 
-In **Additional → Wake-on-LAN**, enter one computer's MAC address and
-an optional channel name (up to 23 UTF-8 bytes). Save and restart. SUPLA
-registers a Power Switch with the configured initial name or **Wake computer**
-by default. Turning it on sends one UDP magic packet to port 9 on the gateway's
-local IPv4 subnet, then returns the switch to Off. Waking requires support
-and configuration on the target computer. Clear the MAC address to disable
-the channel.
+In **Additional → Wake-on-LAN**, enter the MAC addresses of up to eight
+computers and optional channel names (up to 23 UTF-8 bytes each). Save and restart.
+SUPLA registers a separate gateway lock (wicket gate) channel for each computer.
+Activating it sends a UDP magic packet to port 9 on the local IPv4 network and
+ends the activation after two seconds. Waking requires support and configuration
+on the target computer. Clear a MAC address to remove the corresponding channel.
+Existing single-computer configurations must be entered again.
 
-The versioned `wol` setting uses 8–31 bytes in `/supla-dev.cfg` and is
-included in full backups. Clearing the MAC address removes the setting.
+The versioned `wol` setting in `/supla-dev.cfg` stores only configured computers
+and uses 1 byte plus 8–31 bytes per computer (up to 249 bytes). It is included
+in full backups. Clearing all MAC addresses removes the setting.
 
 ## Output protection
 
