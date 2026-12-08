@@ -17,7 +17,7 @@
 #include <supla/network/html/button_hold_time_parameters.h>
 #include "src/html/config_gesture_settings.h"
 #endif
-#include <supla/network/esp_wifi.h>
+#include "src/network/device_wifi.h"
 #include "src/network/lan_config.h"
 #if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_RMII)
 #error "Select only one LAN module"
@@ -103,7 +103,7 @@
 #include "src/network/improv_serial.h"
 #endif
 
-Supla::ESPWifi wifi;
+DeviceWifi wifi;
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
 Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST, SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO, SUPLA_LAN_MOSI);
 #elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
