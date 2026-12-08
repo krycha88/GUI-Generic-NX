@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.12.08.1
+
+<!-- codex-changelog: e9f8adc21e8f7b9ed1542e48adcd6543abe36b1d..22be822efa87859e90b2455c16424915d5cc5289 -->
+<!-- Zakres obejmuje cztery nowe commity tematyczne i lokalną zmianę BUILD_VERSION. Wcześniejsze poprawki Wi-Fi opisano w NX26.12.05.1. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Wake-on-LAN obsługuje do ośmiu komputerów z osobnymi kanałami furtki i ponawia wysyłkę po błędzie rozgłoszenia UDP na ESP32. Poprzedni wpis komputera wymaga ponownego wprowadzenia.
+
+### Poprawki
+
+- ESP8266 pomija automatyczny skan Wi-Fi przy wejściu w tryb konfiguracji i obsługuje skan na żądanie przez Improv.
+- Skaner I2C rozpoznaje czujniki TMP102 pod adresami od `0x48` do `0x4B`.
+- Po restarcie bramka Zigbee ponawia odczyt stanu sabotażu do czasu uzyskania raportu z czujnika.
+
 ## NX26.12.05.1
 
 <!-- codex-changelog: 0219a87a325eb5ecf046be8d9b3f356741c655d5..e9f8adc21e8f7b9ed1542e48adcd6543abe36b1d -->
