@@ -590,10 +590,14 @@ void ChannelManager::processRoller(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_DS18B20
+NxMultiDsHandler *NxMultiDsHandler::head = nullptr;
+
 void ChannelManager::processDs18(const ChannelConfig &c) {
-  auto handler = new NxMultiDsHandler(&SuplaDevice, c.gpio);
-  handler->setChannelNumberOffset(c.suplaChannelNumber);
-  handler->setMaxDeviceCount(MULTI_DS_MAX_DEVICES_COUNT);
+  if (!isSuplaChannelRangeAvailable(c.suplaChannelNumber, MULTI_DS_MAX_DEVICES_COUNT, &c)) {
+    SUPLA_LOG_WARNING("DS18B20 GPIO %d: channel conflict", c.gpio);
+    return;
+  }
+  new NxMultiDsHandler(&SuplaDevice, c.gpio, c.suplaChannelNumber);
 }
 #endif
 

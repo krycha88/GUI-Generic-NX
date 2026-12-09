@@ -5,36 +5,156 @@
 
 #include <cstring>
 #include <supla/sensor/multi_ds_handler.h>
+#include <supla/storage/config_tags.h>
+#include <supla/protocol/supla_srpc.h>
+#include <supla/time.h>
 
 class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
  public:
-  using MultiDsHandler::MultiDsHandler;
+  NxMultiDsHandler(SuplaDeviceClass *sdc, uint8_t pin, uint8_t offset)
+      : MultiDsHandler(sdc, pin), channelOffset(offset) {
+    setChannelNumberOffset(offset);
+    next = head;
+    head = this;
+  }
+
+  void onLoadConfig(SuplaDeviceClass *) override {
+    if (this != head) return;
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (!cfg) return;
+    for (int id = 1; id <= UINT8_MAX; ++id) {
+      char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+      Supla::Config::generateKey(key, id, Supla::ConfigTag::DsSensorConfig);
+      Supla::Sensor::DsSensorConfig stored = {};
+      if (!cfg->getBlob(key, reinterpret_cast<char *>(&stored), sizeof(stored))) continue;
+      for (auto *bus = head; bus; bus = bus->next) {
+        if (stored.channelNumber >= bus->channelOffset &&
+            stored.channelNumber < bus->channelOffset + MULTI_DS_MAX_DEVICES_COUNT) {
+          bus->addDevice(stored.address, stored.channelNumber, id);
+          break;
+        }
+      }
+    }
+  }
+
+  void onInit() override {
+    dallasTemperature.setOneWire(&oneWire);
+    dallasTemperature.begin();
+    dallasTemperature.setWaitForConversion(false);
+    sdc->addChannelConflictResolver(this);
+    if (this != head) return;
+    sdc->addFlags(SUPLA_DEVICE_FLAG_CALCFG_SUBDEVICE_PAIRING);
+    sdc->addFlags(SUPLA_DEVICE_FLAG_BLOCK_ADDING_CHANNELS_AFTER_DELETION);
+    sdc->setSubdevicePairingHandler(head);
+  }
+
+  bool startPairing(Supla::Protocol::SuplaSrpc *srpc,
+                    TCalCfg_SubdevicePairingResult *result) override {
+    if (!head->next) return MultiDsHandler::startPairing(srpc, result);
+    if (result) {
+      result->MaximumDurationSec = MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC;
+      result->PairingResult = pairing ? SUPLA_CALCFG_PAIRINGRESULT_ONGOING :
+                                       SUPLA_CALCFG_PAIRINGRESULT_PROCEDURE_STARTED;
+      if (pairing) result->ElapsedTimeSec = (millis() - pairingStart) / 1000;
+    }
+    if (pairing) return false;
+    pairing = srpc;
+    pairingStart = millis();
+    lastScan = pairingStart - 1000;
+    notifySubdevicePairingStarted(MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC);
+    return true;
+  }
+
+  void iterateAlways() override {
+    if (pairing && millis() - lastScan >= 1000) {
+      lastScan = millis();
+      uint8_t address[8] = {};
+      const int status = pairNextSensor(address);
+      if (status != SUPLA_CALCFG_PAIRINGRESULT_NO_NEW_DEVICE_FOUND ||
+          lastScan - pairingStart >= MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC * 1000) {
+        finishPairing(status, address);
+        if (status == SUPLA_CALCFG_PAIRINGRESULT_SUCCESS)
+          sdc->scheduleProtocolsRestart(1500);
+      }
+    }
+    MultiDsHandler::iterateAlways();
+  }
 
   double getTemperature(const uint8_t *address) override {
     const double value = MultiDsHandler::getTemperature(address);
-    for (uint8_t i = 0; i < MULTI_DS_MAX_DEVICES_COUNT; ++i) {
-      if (!sensors[i] || std::memcmp(sensors[i]->getAddress(), address, 8) != 0)
-        continue;
-
-      auto &failure = failures[i];
-      if (value != DEVICE_DISCONNECTED_C) {
-        failure.count = 0;
-        break;
-      }
-      if (std::memcmp(failure.address, address, sizeof(failure.address)) != 0) {
-        std::memcpy(failure.address, address, sizeof(failure.address));
-        failure.count = 0;
-      }
-      if (failure.count < 3) {
-        ++failure.count;
-        return TEMPERATURE_NOT_AVAILABLE;
-      }
-      break;
+    const int slot = sensorSlot(address);
+    if (slot < 0) return value;
+    auto &failure = failures[slot];
+    if (value != DEVICE_DISCONNECTED_C) {
+      failure.count = 0;
+      return value;
+    }
+    if (std::memcmp(failure.address, address, sizeof(failure.address)) != 0) {
+      std::memcpy(failure.address, address, sizeof(failure.address));
+      failure.count = 0;
+    }
+    if (failure.count < 3) {
+      ++failure.count;
+      return TEMPERATURE_NOT_AVAILABLE;
     }
     return value;
   }
 
  private:
+  static NxMultiDsHandler *head;
+
+  static int pairNextSensor(uint8_t *address) {
+    int status = SUPLA_CALCFG_PAIRINGRESULT_NO_NEW_DEVICE_FOUND;
+    for (auto *bus = head; bus; bus = bus->next) {
+      const int count = bus->refreshSensorsCount();
+      for (int i = 0; i < count; ++i) {
+        if (!bus->getSensorAddress(address, i) || isPaired(address)) continue;
+        if (bus->addDevice(address)) return SUPLA_CALCFG_PAIRINGRESULT_SUCCESS;
+        status = SUPLA_CALCFG_PAIRINGRESULT_RESOURCES_LIMIT_EXCEEDED;
+      }
+    }
+    return status;
+  }
+
+  int sensorSlot(const uint8_t *address) const {
+    for (int i = 0; i < MULTI_DS_MAX_DEVICES_COUNT; ++i) {
+      if (sensors[i] && std::memcmp(sensors[i]->getAddress(), address, 8) == 0)
+        return i;
+    }
+    return -1;
+  }
+
+  static bool isPaired(const uint8_t *address) {
+    for (auto *bus = head; bus; bus = bus->next) {
+      if (bus->sensorSlot(address) >= 0) return true;
+    }
+    return false;
+  }
+
+  void finishPairing(int status, const uint8_t *address) {
+    TCalCfg_SubdevicePairingResult result = {};
+    result.MaximumDurationSec = MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC;
+    result.ElapsedTimeSec = (millis() - pairingStart) / 1000;
+    result.PairingResult = status;
+    if (status == SUPLA_CALCFG_PAIRINGRESULT_SUCCESS) {
+      snprintf(result.Name, sizeof(result.Name), "DS %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X",
+               address[0], address[1], address[2], address[3],
+               address[4], address[5], address[6], address[7]);
+      result.NameSize = strlen(result.Name) + 1;
+    }
+    notifySubdevicePairingFinished(result);
+    pairing->sendPendingCalCfgResult(-1, SUPLA_CALCFG_RESULT_TRUE, -1,
+                                    sizeof(result), &result);
+    pairing->clearPendingCalCfgResult(-1);
+    pairing = nullptr;
+  }
+
+  uint8_t channelOffset;
+  NxMultiDsHandler *next = nullptr;
+  Supla::Protocol::SuplaSrpc *pairing = nullptr;
+  uint32_t pairingStart = 0;
+  uint32_t lastScan = 0;
+
   struct Failure {
     uint8_t address[8];
     uint8_t count;

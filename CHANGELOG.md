@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.09.1
+
+<!-- codex-changelog: 22be822efa87859e90b2455c16424915d5cc5289..b115a9fbe0accaae6951a2a240d0369ad014deff -->
+<!-- Uwzględniono także lokalną poprawkę DS18B20 i zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Parowanie DS18B20 wyszukuje czujniki na wszystkich skonfigurowanych pinach GPIO, a po restarcie odczyty są wznawiane na właściwych magistralach.
+
 ## NX26.12.08.1
 
 <!-- codex-changelog: e9f8adc21e8f7b9ed1542e48adcd6543abe36b1d..22be822efa87859e90b2455c16424915d5cc5289 -->
