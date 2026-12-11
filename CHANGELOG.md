@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.11.1
+
+<!-- codex-changelog: b115a9fbe0accaae6951a2a240d0369ad014deff..d2e0c8bfba1f0c302410f1a1cc2f5c787c6e852a -->
+<!-- Poprawkę DS18B20 z tego zakresu opisano już w NX26.12.09.1. Uwzględniono lokalną poprawkę Zigbee i zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Po restarcie bramki Zigbee kanał sabotażu odzyskuje dostępność po nawiązaniu kontaktu z czujnikiem, a odczyt jego aktualnego stanu jest ponawiany z automatycznym rozpoznawaniem obsługi IAS Zone i atrybutu producenta.
+
 ## NX26.12.09.1
 
 <!-- codex-changelog: 22be822efa87859e90b2455c16424915d5cc5289..b115a9fbe0accaae6951a2a240d0369ad014deff -->

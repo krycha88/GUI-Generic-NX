@@ -193,6 +193,7 @@ struct BinaryInitialRead {
   uint32_t sentAt;
   uint8_t attempts, sequence;
   bool apsPending;
+  bool coolkitUnsupported;
 };
 BinaryInitialRead binaryInitialReads[kMaxSensors] = {};
 constexpr uint8_t kBinaryInitialReadAttempts = 3;
@@ -2066,13 +2067,32 @@ void receiveStandardZcl(const esp_zb_apsde_data_ind_t &frame) {
       if (frame.asdu_length < headerSize ||
           (manufacturerSpecific && (data[1] | data[2] << 8) != kCoolkitManufacturer)) return;
       const uint8_t command = data[headerSize - 1];
+      auto handleUnsupportedRead = [&](uint8_t status) {
+        if (status != 0x82 && status != 0x84 && status != 0x86 && status != 0xC3)
+          return;
+        portENTER_CRITICAL(&readingsLock);
+        const int index = findRecord(ieee, frame.src_endpoint,
+                                     ZigbeeBridge::MeasurementType::IasTamper);
+        if (index >= 0 && binaryInitialReads[index].attempts &&
+            binaryInitialReads[index].sequence == data[headerSize - 2])
+          binaryInitialReads[index].coolkitUnsupported = true;
+        portEXIT_CRITICAL(&readingsLock);
+      };
+      if (command == 0x0B && frame.asdu_length >= headerSize + 2) {
+        if (data[headerSize] == 0x00) handleUnsupportedRead(data[headerSize + 1]);
+        return;
+      }
       if (command != 0x0A && command != 0x01) return;
       for (uint16_t offset = headerSize; offset + 2 <= frame.asdu_length;) {
         const uint16_t attribute = data[offset] | data[offset + 1] << 8;
         offset += 2;
         if (command == 0x01) {
           if (offset >= frame.asdu_length) break;
-          if (data[offset++]) continue;
+          const uint8_t status = data[offset++];
+          if (status) {
+            if (attribute == kCoolkitTamperAttribute) handleUnsupportedRead(status);
+            continue;
+          }
         }
         if (offset >= frame.asdu_length) break;
         const uint8_t datatype = data[offset++];
@@ -2585,14 +2605,19 @@ void apsConfirmHandler(esp_zb_apsde_data_confirm_t confirm) {
   }
   const uint8_t headerSize = confirm.asdu && confirm.asdu_length && (confirm.asdu[0] & 0x04) ? 5 : 3;
   const bool hasHeader = confirm.asdu && confirm.asdu_length >= headerSize;
-  if (hasHeader && confirm.asdu_length == 5 && confirm.asdu[0] == 0x00 &&
-      confirm.asdu[2] == 0x00 && confirm.asdu[3] == 0x02 && confirm.asdu[4] == 0x00) {
+  if (hasHeader && confirm.asdu_length == headerSize + 2 &&
+      confirm.asdu[headerSize - 1] == 0x00 &&
+      ((confirm.asdu[0] == 0x00 && confirm.asdu[3] == 0x02 && confirm.asdu[4] == 0x00) ||
+       (confirm.asdu[0] == 0x04 && confirm.asdu[1] == (kCoolkitManufacturer & 0xFF) &&
+        confirm.asdu[2] == (kCoolkitManufacturer >> 8) &&
+        confirm.asdu[5] == (kCoolkitTamperAttribute & 0xFF) &&
+        confirm.asdu[6] == (kCoolkitTamperAttribute >> 8)))) {
     uint8_t ieee[8] = {};
     if (esp_zb_ieee_address_by_short(confirm.dst_addr.addr_short, ieee) == ESP_OK) {
       portENTER_CRITICAL(&readingsLock);
       for (uint8_t i = 0; i < recordCount; ++i) {
         auto &read = binaryInitialReads[i];
-        if (binarySensors[i] && read.apsPending && read.sequence == confirm.asdu[1] &&
+        if (binarySensors[i] && read.apsPending && read.sequence == confirm.asdu[headerSize - 2] &&
             records[i].endpoint == confirm.dst_endpoint && memcmp(records[i].ieee, ieee, 8) == 0) {
           read.apsPending = false;
         }
@@ -3507,17 +3532,16 @@ void loop() {
     if (!ZigbeeInterview::getNetworkDevice(i, &device) ||
         !ZigbeeInterview::get(device.ieee, &info)) continue;
     const uint8_t powerSource = info.powerSource & 0x7F;
-    if (info.hasPowerSource && powerSource == 3) continue;
+    const bool batteryPowered = info.hasPowerSource && powerSource == 3;
     bool alwaysPowered = info.hasPowerSource &&
                          (powerSource == 1 || powerSource == 2 ||
                           powerSource == 5 || powerSource == 6);
     for (uint8_t j = 0; j < recordCount; ++j)
-      if (memcmp(records[j].ieee, device.ieee, 8) == 0 &&
+      if (!batteryPowered && memcmp(records[j].ieee, device.ieee, 8) == 0 &&
           (records[j].measurementType == MeasurementType::Relay ||
            records[j].measurementType == MeasurementType::Lighting))
         alwaysPowered = true;
-    if (!alwaysPowered) continue;
-    const bool online = (!device.transmissionFailed ||
+    const bool online = (!alwaysPowered || !device.transmissionFailed ||
                          millis() - device.lastSeen < kDeviceOfflineTimeoutMs ||
                          millis() - device.transmissionFailedAt < kZclReadTimeoutMs) && device.nwk != 0xFFFF &&
                         device.state != ZigbeeInterview::NetworkState::Saved &&
@@ -3525,7 +3549,9 @@ void loop() {
     for (uint8_t j = 0; j < recordCount; ++j)
       if (memcmp(records[j].ieee, device.ieee, 8) == 0)
         if (auto *channel = Supla::Channel::GetByChannelNumber(records[j].channel)) {
-          if (binarySensors[j] && !binaryValueReceived[j]) continue;
+          const bool tamper = records[j].measurementType == MeasurementType::IasTamper;
+          if (tamper ? !binarySensors[j] : !alwaysPowered) continue;
+          if (!tamper && binarySensors[j] && !binaryValueReceived[j]) continue;
           const uint8_t required = sensors[j] ? 3 : thermometers[j] ? 1 : hygrometers[j] ? 2 : 0;
           if ((climateStartup[j] & required) != required) continue;
           if (online) channel->setStateOnline();
@@ -3574,20 +3600,24 @@ void loop() {
   }
 
   for (uint8_t i = 0; i < recordCount; ++i) {
-    if (!binarySensors[i] || binaryValueReceived[i]) continue;
+    if (!binarySensors[i]) continue;
     const auto &record = records[i];
-    const bool waitingForTamper = record.measurementType == MeasurementType::IasTamper;
-    if (!waitingForTamper) {
-      if (!supportsIasTamper(record, profiles, profileCount)) continue;
-      const int tamper = findRecord(record.ieee, record.endpoint, MeasurementType::IasTamper);
-      if (tamper >= 0 && !binaryValueReceived[tamper]) continue;
-    }
+    const bool readCoolkit = record.measurementType == MeasurementType::IasTamper;
+    if (!readCoolkit && (binaryValueReceived[i] ||
+        !supportsIasTamper(record, profiles, profileCount))) continue;
+    const int related = findRecord(record.ieee, record.endpoint,
+        readCoolkit ? MeasurementType::VirtualBinary : MeasurementType::IasTamper);
+    const bool waitingForTamper = readCoolkit ||
+        (related >= 0 && !binaryValueReceived[related]);
     portENTER_CRITICAL(&readingsLock);
     auto &initialRead = binaryInitialReads[i];
+    const bool needRead = !readCoolkit ||
+        (related >= 0 && !initialRead.coolkitUnsupported &&
+         (!binaryValueReceived[i] || !latest[related].hasExternalTamper));
     const bool slowRetry = initialRead.attempts >= kBinaryInitialReadAttempts;
     const uint32_t interval = kBinaryInitialReadRetryMs *
         (slowRetry ? 15 : initialRead.apsPending ? 2 : 1);
-    const bool ready = (!slowRetry || waitingForTamper) &&
+    const bool ready = needRead && (!slowRetry || waitingForTamper) &&
         (!initialRead.sentAt || millis() - initialRead.sentAt >= interval);
     portEXIT_CRITICAL(&readingsLock);
     if (!ready) continue;
@@ -3615,6 +3645,10 @@ void loop() {
     }
     static uint8_t sequence = 0;
     uint8_t read[] = {0x00, sequence++, 0x00, 0x02, 0x00};
+    uint8_t tamperRead[] = {0x04, static_cast<uint8_t>(kCoolkitManufacturer),
+                           static_cast<uint8_t>(kCoolkitManufacturer >> 8),
+                           read[1], 0x00, static_cast<uint8_t>(kCoolkitTamperAttribute),
+                           static_cast<uint8_t>(kCoolkitTamperAttribute >> 8)};
     portENTER_CRITICAL(&readingsLock);
     if (!slowRetry) ++initialRead.attempts;
     initialRead.sequence = read[1];
@@ -3622,17 +3656,20 @@ void loop() {
     initialRead.apsPending = true;
     const uint8_t attempt = initialRead.attempts;
     portEXIT_CRITICAL(&readingsLock);
-    const bool sent = sendZclLocked(nwk, record.endpoint, 0x0500, read, sizeof(read));
+    const bool sent = readCoolkit
+        ? sendZclLocked(nwk, record.endpoint, kCoolkitTamperCluster, tamperRead, sizeof(tamperRead))
+        : sendZclLocked(nwk, record.endpoint, 0x0500, read, sizeof(read));
     if (!sent) {
       portENTER_CRITICAL(&readingsLock);
       initialRead.apsPending = false;
       portEXIT_CRITICAL(&readingsLock);
     }
     esp_zb_lock_release();
-    SUPLA_LOG_INFO("Zigbee initial IAS status Read: IEEE=%02X%02X%02X%02X%02X%02X%02X%02X NWK=0x%04X EP=%u seq=%u attempt=%u/%u SDK=%s",
+    SUPLA_LOG_INFO("Zigbee initial binary status Read: IEEE=%02X%02X%02X%02X%02X%02X%02X%02X NWK=0x%04X EP=%u cluster=0x%04X seq=%u attempt=%u/%u SDK=%s",
                    record.ieee[7], record.ieee[6], record.ieee[5], record.ieee[4],
                    record.ieee[3], record.ieee[2], record.ieee[1], record.ieee[0],
-                   nwk, record.endpoint, read[1], attempt, kBinaryInitialReadAttempts,
+                    nwk, record.endpoint, readCoolkit ? kCoolkitTamperCluster : 0x0500,
+                    read[1], attempt, kBinaryInitialReadAttempts,
                    sent ? "accepted" : "failed");
     break;
   }
