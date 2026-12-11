@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include <cstdio>
 #include <cstring>
 #include <supla/sensor/multi_ds_handler.h>
 #include <supla/storage/config_tags.h>
@@ -12,7 +13,7 @@
 class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
  public:
   NxMultiDsHandler(SuplaDeviceClass *sdc, uint8_t pin, uint8_t offset)
-      : MultiDsHandler(sdc, pin), channelOffset(offset) {
+      : MultiDsHandler(sdc, pin), channelOffset(offset), gpio(pin) {
     setChannelNumberOffset(offset);
     next = head;
     head = this;
@@ -48,6 +49,31 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
     sdc->setSubdevicePairingHandler(head);
   }
 
+  void onRegistered(Supla::Protocol::SuplaSrpc *srpc) override {
+    MultiDsHandler::onRegistered(srpc);
+    detailsSrpc = srpc;
+  }
+
+  bool iterateConnected() override {
+    if (!detailsSrpc) return true;
+    for (auto *sensor : sensors) {
+      if (!sensor || sensor->getDetailsSend()) continue;
+      TDS_SubdeviceDetails details = {};
+      details.SubDeviceId = sensor->getChannel()->getSubDeviceId();
+      snprintf(details.Name, sizeof(details.Name), "DS18B20 GPIO%u",
+               static_cast<unsigned>(gpio));
+      const auto *address = sensor->getAddress();
+      snprintf(details.SerialNumber, sizeof(details.SerialNumber),
+               "%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X",
+               address[0], address[1], address[2], address[3],
+               address[4], address[5], address[6], address[7]);
+      detailsSrpc->sendSubdeviceDetails(&details);
+      sensor->setDetailsSend(true);
+      return false;
+    }
+    return true;
+  }
+
   bool startPairing(Supla::Protocol::SuplaSrpc *srpc,
                     TCalCfg_SubdevicePairingResult *result) override {
     if (!head->next) return MultiDsHandler::startPairing(srpc, result);
@@ -67,9 +93,10 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
 
   void iterateAlways() override {
     if (pairing && millis() - lastScan >= 1000) {
+      const bool firstScan = lastScan == pairingStart - 1000;
       lastScan = millis();
       uint8_t address[8] = {};
-      const int status = pairNextSensor(address);
+      const int status = pairNextSensor(address, firstScan);
       if (status != SUPLA_CALCFG_PAIRINGRESULT_NO_NEW_DEVICE_FOUND ||
           lastScan - pairingStart >= MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC * 1000) {
         finishPairing(status, address);
@@ -103,13 +130,19 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
  private:
   static NxMultiDsHandler *head;
 
-  static int pairNextSensor(uint8_t *address) {
+  static int pairNextSensor(uint8_t *address, bool firstScan) {
     int status = SUPLA_CALCFG_PAIRINGRESULT_NO_NEW_DEVICE_FOUND;
     for (auto *bus = head; bus; bus = bus->next) {
       const int count = bus->refreshSensorsCount();
+      if (firstScan) {
+        SUPLA_LOG_INFO("MultiDS: pairing bus channel %u, detected devices: %d",
+                       static_cast<unsigned>(bus->channelOffset), count);
+      }
       for (int i = 0; i < count; ++i) {
         if (!bus->getSensorAddress(address, i) || isPaired(address)) continue;
         if (bus->addDevice(address)) return SUPLA_CALCFG_PAIRINGRESULT_SUCCESS;
+        SUPLA_LOG_WARNING("MultiDS: cannot add sensor on bus channel %u",
+                          static_cast<unsigned>(bus->channelOffset));
         status = SUPLA_CALCFG_PAIRINGRESULT_RESOURCES_LIMIT_EXCEEDED;
       }
     }
@@ -150,6 +183,8 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
   }
 
   uint8_t channelOffset;
+  uint8_t gpio;
+  Supla::Protocol::SuplaSrpc *detailsSrpc = nullptr;
   NxMultiDsHandler *next = nullptr;
   Supla::Protocol::SuplaSrpc *pairing = nullptr;
   uint32_t pairingStart = 0;

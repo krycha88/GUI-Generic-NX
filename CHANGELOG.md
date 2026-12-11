@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.11.4
+
+<!-- codex-changelog: 9bb458f4d5fca1c8c531051f9dafcbb3e131ef74..3c42dcd3a8f266a4655d73b616c03422dafbe85a -->
+<!-- Zmiany TLS z tego zakresu opisano w NX26.12.11.3. Uwzględniono lokalne zmiany DS18B20 i BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Nazwa czujnika DS18B20 wysyłana do SUPLA Cloud zawiera numer GPIO jego magistrali 1-Wire.
+- Podczas parowania DS18B20 na wielu magistralach log pokazuje liczbę wykrytych urządzeń i wskazuje magistralę, na której nie udało się dodać czujnika.
+
 ## NX26.12.11.3
 
 <!-- codex-changelog: 96daadc3b73d887872cb55011cef8897f4be689a..9bb458f4d5fca1c8c531051f9dafcbb3e131ef74 -->
