@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.11.3
+
+<!-- codex-changelog: 96daadc3b73d887872cb55011cef8897f4be689a..9bb458f4d5fca1c8c531051f9dafcbb3e131ef74 -->
+<!-- Uwzględniono lokalne zmiany alokatora mbedTLS, profilu S3 w builderze, wycofanie wyboru CA i zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32-S3 z Arduino Core 3.x i aktywną PSRAM mbedTLS kieruje duże alokacje najpierw do PSRAM.
+- Linki bezpośrednie HTTPS na ESP32-S2 i ESP32-C3 ponownie korzystają z obu zaufanych certyfikatów CA w jednej próbie połączenia.
+
 ## NX26.12.11.2
 
 <!-- codex-changelog: d2e0c8bfba1f0c302410f1a1cc2f5c787c6e852a..96daadc3b73d887872cb55011cef8897f4be689a -->

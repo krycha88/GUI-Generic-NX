@@ -65,7 +65,8 @@ BOARDS:
   esp32c5: {}
   esp32c6: {}
   esp32s2: {}
-  esp32s3: {}
+  esp32s3:
+    fqbn: "esp32:esp32:esp32s3:PSRAM=opi"
 PARTITIONS:
   min_spiffs_4mb_no_ota:
     name: No OTA 4MB (3.75MB APP/128KB SPIFFS)

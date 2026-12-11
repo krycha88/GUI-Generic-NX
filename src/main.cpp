@@ -99,6 +99,23 @@
 #include "src/display/display_common.h"
 #endif
 #include "src/network/esp_web_server_auth.h"
+#if defined(CONFIG_IDF_TARGET_ESP32S3) && (defined(BOARD_HAS_PSRAM) || defined(CONFIG_SPIRAM))
+#include <esp_arduino_version.h>
+#include <esp_heap_caps.h>
+#include <mbedtls/platform.h>
+#if ESP_ARDUINO_VERSION_MAJOR == 3 && defined(MBEDTLS_PLATFORM_MEMORY) && !defined(CONFIG_MBEDTLS_CUSTOM_MEM_ALLOC) && \
+    !defined(MBEDTLS_PLATFORM_CALLOC_MACRO) && !defined(MBEDTLS_PLATFORM_FREE_MACRO)
+#define SUPLA_TLS_PSRAM_ALLOCATOR
+static void *tlsCalloc(size_t count, size_t size) {
+  if (size && count > SIZE_MAX / size) return nullptr;
+  if (count * size >= 4096) {
+    void *block = heap_caps_calloc(count, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (block) return block;
+  }
+  return heap_caps_calloc(count, size, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+}
+#endif
+#endif
 #ifdef SUPLA_IMPROV_SERIAL
 #include "src/network/improv_serial.h"
 #endif
@@ -135,6 +152,11 @@ DeviceUtils::ImprovSerial improvSerial;
 #endif
 
 void setup() {
+#ifdef SUPLA_TLS_PSRAM_ALLOCATOR
+  if (heap_caps_get_total_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT) > 0) {
+    mbedtls_platform_set_calloc_free(tlsCalloc, heap_caps_free);
+  }
+#endif
 #if !defined(SUPLA_RF433) || !defined(ARDUINO_ARCH_ESP8266)
   Serial.begin(115200);
 #endif
