@@ -30,6 +30,9 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <mbedtls/ssl.h>
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+#include <mbedtls/x509.h>
+#endif
 #endif
 
 namespace DirectLinks {
@@ -143,6 +146,9 @@ struct Runtime {
   Type type = Disabled;
   const char *status = S_DISABLED;
   bool succeeded = false;
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+  bool preferCertum = false;
+#endif
 #ifdef ARDUINO_ARCH_ESP32
   int tlsError = 0;
 #endif
@@ -166,7 +172,7 @@ class Manager : public Supla::Element {
   }
 
  private:
-  enum State : uint8_t { Idle, Send, Headers, Body, ChunkSize, ChunkData, ChunkCR, ChunkLF, Trailers };
+  enum State : uint8_t { Idle, Send, Headers, Body, ChunkSize, ChunkData, ChunkCR, ChunkLF, Trailers, RetryCA };
   State state = Idle;
   WiFiClient plain;
 #ifdef ARDUINO_ARCH_ESP8266
@@ -196,6 +202,11 @@ static Manager *manager = nullptr;
 void Manager::begin(uint8_t slot) {
   active = slot;
   Runtime &r = slots[slot];
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+  const bool retryCA = state == RetryCA;
+  const bool useCertum = r.preferCertum != retryCA;
+  state = Idle;
+#endif
   r.lastAttempt = millis();
 #ifdef ARDUINO_ARCH_ESP32
   r.tlsError = 0;
@@ -236,7 +247,11 @@ void Manager::begin(uint8_t slot) {
     if (time(nullptr) < 1700000000) { finish(S_DL_WAIT_TIME); return; }
     if (!secure) secure = new WiFiClientSecure;
     if (!secure) { finish(S_DL_NO_RAM_HTTPS); return; }
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+    secure->setCACert(useCertum ? directLinksCertumCA : directLinksCA);
+#else
     secure->setCACert(directLinksCA);
+#endif
     secure->setHandshakeTimeout(5);
 #endif
     client = secure;
@@ -259,6 +274,13 @@ void Manager::begin(uint8_t slot) {
       SUPLA_LOG_WARNING("DirectLinks[%u]: HTTPS connect failed: %d (%s), maxBlockBefore=%lu",
                         slot + 1, r.tlsError, errorText,
                         static_cast<unsigned long>(maxBlockBeforeConnect));
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+      if (!retryCA && r.tlsError == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) {
+        stop();
+        state = RetryCA;
+        return;
+      }
+#endif
       if (r.tlsError == MBEDTLS_ERR_SSL_ALLOC_FAILED) {
         finish(S_DL_NO_RAM_TLS);
         return;
@@ -268,6 +290,9 @@ void Manager::begin(uint8_t slot) {
     finish(S_DL_CONN_ERROR); return;
   }
   SUPLA_LOG_INFO("DirectLinks[%u]: connected, sending GET", slot + 1);
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+  if (address.tls) r.preferCertum = useCertum;
+#endif
   int n = snprintf(buffer, sizeof(buffer),
                    "GET %s HTTP/1.1\r\nHost: %s:%u\r\nAccept: application/json\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n",
                    address.path, address.host, address.port);
@@ -429,6 +454,12 @@ void Manager::iterateAlways() {
     if (state != Idle) finish(S_DL_NO_NETWORK);
     return;
   }
+#ifdef SUPLA_DIRECT_LINKS_SINGLE_CA
+  if (state == RetryCA) {
+    begin(active);
+    return;
+  }
+#endif
   if (state == Idle) {
     for (uint8_t n = 0; n < SlotCount; n++) {
       uint8_t i = (nextSlot + n) % SlotCount;

@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.11.2
+
+<!-- codex-changelog: d2e0c8bfba1f0c302410f1a1cc2f5c787c6e852a..96daadc3b73d887872cb55011cef8897f4be689a -->
+<!-- Poprawkę Zigbee z tego zakresu opisano w NX26.12.11.1. Uwzględniono lokalną zmianę obsługi HTTPS i BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32-S2 i ESP32-C3 linki bezpośrednie HTTPS używają ostatniego skutecznego certyfikatu CA dla danego linku, a po błędzie weryfikacji ponawiają połączenie z drugim CA.
+
 ## NX26.12.11.1
 
 <!-- codex-changelog: b115a9fbe0accaae6951a2a240d0369ad014deff..d2e0c8bfba1f0c302410f1a1cc2f5c787c6e852a -->
