@@ -12,14 +12,11 @@ namespace Html {
 enum class SettingsSaveResult { Saved, InvalidForm, Rejected };
 
 enum class SettingsPageKind {
-  General, Wifi, Supla,
+  General, Connectivity,
 #ifdef SUPLA_MQTT
   Mqtt,
 #endif
-  Additional, Hvac, Gpio,
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  Ethernet,
-#endif
+  Hvac, Gpio,
 };
 
 class SettingsPage : public CustomHtmlElement {

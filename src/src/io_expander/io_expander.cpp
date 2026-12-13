@@ -1169,12 +1169,16 @@ void Parameter::send(Supla::WebSender *sender) {
 }
 
 void Parameter::sendCustom(Supla::WebSender *sender) {
+  Supla::sendPageTabs(sender, {
+      {"devices", PSTR(S_TAB_DEVICES)},
+      {"pins", deviceCount ? PSTR(S_TAB_PINS) : nullptr},
+      {"buttons", hasButtons() ? PSTR(S_TAB_BUTTONS) : nullptr}});
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/expanders")
       .attr("id", "expander-config")
       .attrStatic("data-limit-error", PSTR(S_EXP_ERR_TOO_MANY_CHANGES)).close();
   auto devicesBox = sender->tag("div");
-  devicesBox.attr("class", "box").close();
+  devicesBox.attr("class", "box").attr("data-nx-page", "devices").close();
   sender->tag("h3").body(flashText(sender, PSTR(S_EXP_DEVICES)));
   sender->tag("p").body(flashText(sender, PSTR(S_EXP_CONFIGURE_I2C)));
   for (uint8_t slot = 0; slot < MAX_DEVICES; ++slot) {
@@ -1287,16 +1291,17 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       "var row=target.closest('.expander-pin'),group=row&&row.querySelector('input[type=number]');"
       "if(group){group.disabled=target.value==='0';if(group.disabled)group.value='';}"
 #ifdef SUPLA_ROLLERSHUTTER
-      "var button=row&&row.querySelector('select[name^=xb][name$=\"_f\"]');"
+      "var button=expanderForm.elements['xb'+target.name.slice(2)];"
       "var role=target.options[target.selectedIndex].dataset.button;"
       "if(button&&role!==undefined)button.value=role;"
 #endif
       "}"
 #ifdef SUPLA_ROLLERSHUTTER
       "if(target.name.startsWith('xb')&&target.name.endsWith('_f')){"
-      "var row=target.closest('.expander-pin'),functionSelect=row.querySelector('select[name^=ep][name$=\"_f\"]');"
+      "var functionSelect=expanderForm.elements['ep'+target.name.slice(2)];"
+      "if(!functionSelect)return;"
       "var option=functionSelect.querySelector('option[data-button=\"'+target.value+'\"]')||functionSelect.querySelector('option[data-button=\"0\"]');"
-      "if(option)functionSelect.value=option.value;}"
+      "if(option)functionSelect.value=option.value;target=functionSelect;}"
 #endif
       "if(!/_(f|g)$/.test(target.name))return;"
       "var globalSort=document.getElementById('expander-sort-group');"
@@ -1307,6 +1312,7 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       "if(localSort&&localSort.checked)sortExpanderDevice(localSort);"
       "});"
       "</script>"));
+  Supla::sendFlash(sender, PSTR("<div data-nx-page='pins' hidden>"));
   sender->tag("label").body([&]() {
     sender->voidTag("input").attr("type", "checkbox").attr("checked", "checked")
         .attr("onchange", "this.form.classList.toggle('hide-used',!this.checked)");
@@ -1427,9 +1433,6 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
           sender->checkboxInput(key, key, pinCfg->flags & FLAG_INVERTED, "1");
         });
       }
-      if (pinCfg && pinCfg->function == PIN_BUTTON) {
-        sendButtonPinParameters(sender, *pinCfg);
-      }
       if (pinCfg && getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
         snprintf(key, sizeof(key), "ep%u_%u_s", slot, pin);
         const auto mode = OutputStartup::get(pinCfg->suplaChannel);
@@ -1444,6 +1447,12 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
       pinBox.end();
     }
     pinsBox.end();
+  }
+  Supla::sendFlash(sender, PSTR("</div>"));
+  if (hasButtons()) {
+    Supla::sendFlash(sender, PSTR("<div data-nx-page='buttons' hidden>"));
+    sendButtonParameters(sender);
+    Supla::sendFlash(sender, PSTR("</div>"));
   }
   sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
   form.end();

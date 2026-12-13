@@ -342,11 +342,12 @@ void OledParameter::send(Supla::WebSender* sender) {
 }
 
 void OledParameter::sendCustom(Supla::WebSender* sender) {
+  Supla::sendPageTabs(sender, {{"general", PSTR(S_GENERAL)}, {"screens", PSTR(S_SCREENS)}});
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/oled").close();
 
   auto general = sender->tag("div");
-  general.attr("class", "box").close();
+  general.attr("class", "box").attr("data-nx-page", "general").close();
   sender->tag("h3").body(S_DISPLAY " / " S_GENERAL);
 
   labeledFieldP(sender, "oled_type", PSTR(S_DISPLAY_TYPE), [&]() {
@@ -423,7 +424,7 @@ void OledParameter::sendCustom(Supla::WebSender* sender) {
   general.end();
 
   auto screens = sender->tag("div");
-  screens.attr("class", "box").close();
+  screens.attr("class", "box").attr("data-nx-page", "screens").close();
 #ifdef SUPLA_OLED
   if (oledConfig.type >= OLED_SSD1306_0_96 && oledConfig.type <= OLED_SSD1306_0_66) {
     sender->tag("h3").body(S_DISPLAY " / " S_SCREENS);

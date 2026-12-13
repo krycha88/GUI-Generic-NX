@@ -40,14 +40,8 @@ class CustomHtmlElement : public HtmlElement {
   }
 
  private:
-  static constexpr uint8_t MAX_ELEMENTS = 6
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-      + 1
-#endif
+  static constexpr uint8_t MAX_ELEMENTS = 5
 #ifdef SUPLA_MQTT
-      + 1
-#endif
-#ifdef SUPLA_IO_PARAMETERS
       + 1
 #endif
 #ifdef SUPLA_RF433

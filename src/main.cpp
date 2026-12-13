@@ -12,11 +12,6 @@
 
 #include <supla/network/esp_web_server.h>
 #include <supla/network/html/wifi_parameters.h>
-#ifdef SUPLA_BUTTON
-#include <supla/network/html/button_multiclick_parameters.h>
-#include <supla/network/html/button_hold_time_parameters.h>
-#include "src/html/config_gesture_settings.h"
-#endif
 #include "src/network/device_wifi.h"
 #include "src/network/lan_config.h"
 #if defined(SUPLA_LAN_W5500) && defined(SUPLA_LAN_RMII)
@@ -87,7 +82,6 @@
 #include <supla/protocol/arduino_mqtt.h>
 #endif
 #include "src/html/settings_views.h"
-#include "src/html/local_web_server_parameter.h"
 #ifdef SUPLA_I2C_SENSOR_UI
 #include "src/sensor/i2c_sensor_parameter.h"
 #endif
@@ -181,14 +175,8 @@ void setup() {
   using Supla::Html::SettingsPageKind;
   auto *wifiSettings = new Supla::Html::SettingsWifiParameters;
   auto *protocolSettings = new Supla::Html::SettingsProtocolParameters;
-  auto *deviceNameSettings = new Supla::Html::DeviceNameParameter;
   auto *gpioSettings = new Supla::Html::DeviceParameter;
-  new Supla::Html::SettingsPage("/wifi", SettingsPageKind::Wifi, wifiSettings, deviceNameSettings);
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  auto *ethernetSettings = new Supla::Html::SettingsEthernetParameters;
-  new Supla::Html::SettingsPage("/ethernet", SettingsPageKind::Ethernet, ethernetSettings);
-#endif
-  new Supla::Html::SettingsPage("/supla", SettingsPageKind::Supla, protocolSettings);
+  new Supla::Html::SettingsPage("/connectivity", SettingsPageKind::Connectivity, wifiSettings, protocolSettings);
 #ifdef SUPLA_MQTT
   new Supla::Html::MqttSettingsPage(protocolSettings);
 #ifdef ARDUINO_ARCH_ESP32
@@ -197,24 +185,14 @@ void setup() {
   new Supla::Protocol::ArduinoMqtt(&SuplaDevice);
 #endif
 #endif
-  new Supla::Html::SettingsPage("/additional", SettingsPageKind::Additional);
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
-#ifdef SUPLA_IO_PARAMETERS
   new Supla::Html::IoParameter;
-#endif
 #ifdef SUPLA_ADC
   new Adc::Parameter;
 #endif
 #ifdef SUPLA_HVAC
   new Supla::Html::SettingsPage("/hvac", SettingsPageKind::Hvac);
 #endif
-#ifdef SUPLA_BUTTON
-  new Supla::Html::SettingsButtonMulticlickParameters;
-  new Supla::Html::SettingsButtonHoldTimeParameters;
-  new Supla::Html::ConfigGestureSettings;
-#endif
-  new Supla::Html::SettingsStatusLedParameters;
-  new Supla::Html::SettingsLocalWebServerParameter;
 
 
 

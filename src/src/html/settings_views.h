@@ -8,6 +8,7 @@
 #include <supla/network/html/protocol_parameters.h>
 #include <supla/network/html/status_led_parameters.h>
 #if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#define SUPLA_ETHERNET_SETTINGS
 #include <supla/network/html/ethernet_parameters.h>
 #ifdef SUPLA_LAN_RMII
 #include "../network/lan_rmii.h"
@@ -31,7 +32,7 @@ class SettingsWifiParameters : public WifiParameters {
 };
 void sendWifiNetworkAddress(Supla::WebSender* sender);
 
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#ifdef SUPLA_ETHERNET_SETTINGS
 #ifdef SUPLA_LAN_RMII
 class SettingsEthernetParameters : public LanEthernetParameters {
 #else

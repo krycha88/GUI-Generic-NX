@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "settings_views.h"
-#if defined(ARDUINO_ARCH_ESP32) && \
-    (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#ifdef SUPLA_ETHERNET_SETTINGS
 #include "../network/flash_web.h"
 #include "../language/language.h"
 #include <supla/network/network.h>

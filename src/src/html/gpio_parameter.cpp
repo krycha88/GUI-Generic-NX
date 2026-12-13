@@ -4,13 +4,18 @@
 #include "gpio_parameter.h"
 #include "../language/language.h"
 #include "../network/flash_web.h"
+#include <supla/network/esp_web_server.h>
+#include <supla/storage/config.h>
+#include <supla/storage/config_tags.h>
+#include <supla/storage/storage.h>
+#include <supla/tools.h>
 
 #ifdef SUPLA_IO_PARAMETERS
 
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/output_startup.h"
-#if defined(SUPLA_VIRTUAL_RELAY) || defined(SUPLA_IMPULSE_COUNTER)
+#if defined(SUPLA_VIRTUAL_RELAY) || defined(SUPLA_IMPULSE_COUNTER) || defined(SUPLA_BUTTON)
 #include "web_message.h"
 #endif
 #ifdef SUPLA_VIRTUAL_RELAY
@@ -22,10 +27,12 @@
 #ifdef SUPLA_BUTTON
 #include "button_parameter.h"
 #endif
+#endif
 
 namespace Supla {
 namespace Html {
 
+#ifdef SUPLA_IO_PARAMETERS
 static bool hasPullupSetting(::ChannelType type) {
 #ifdef SUPLA_IMPULSE_COUNTER
   if (type == CHANNEL_IMPULSE_COUNTER) return true;
@@ -64,6 +71,8 @@ static const char *electricalTypeName(::ChannelType type) {
   }
 }
 
+#endif
+
 IoParameter::IoParameter() : Supla::CustomHtmlElement("/io-parameters", HTML_SECTION_BUTTON_AFTER) {
 }
 
@@ -72,6 +81,7 @@ void IoParameter::send(Supla::WebSender *sender) {
       .attr("onclick", "location.href='/io-parameters'").body(flashText(sender, PSTR(S_IO_PARAMETERS)));
 }
 
+#ifdef SUPLA_IO_PARAMETERS
 static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expectedType) {
   bool hasType = false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
@@ -142,10 +152,21 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
   }
   box.end();
 }
+#endif
 
 void IoParameter::sendCustom(Supla::WebSender *sender) {
+#ifdef SUPLA_IO_PARAMETERS
+  Supla::sendPageTabs(sender, {
+      {"groups", PSTR(S_TAB_GROUPS)},
+#ifdef SUPLA_BUTTON
+      {"buttons", PSTR(S_TAB_BUTTONS)},
+#endif
+      {"additional", PSTR(S_ADDITIONAL)}});
+#endif
   auto form = sender->tag("form");
   form.attr("method", "POST").attr("action", "/io-parameters").close();
+  sender->sendCsrfField();
+#ifdef SUPLA_IO_PARAMETERS
   sendFlash(sender, PSTR(
       "<style>.button-settings h4+.form-field,.gpio-settings h4+.form-field{border-top:0}"
       ".io-groups{display:flex;flex-direction:column}"
@@ -177,9 +198,20 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::send(sender);
 #endif
-
-  sender->tag("button").attr("type", "submit").body("Save");
+#ifdef SUPLA_BUTTON
+  sendFlash(sender, PSTR("<div class='box' data-nx-page='buttons'>"));
+  multiclick.send(sender);
+  holdTime.send(sender);
+  gesture.send(sender);
+  sendFlash(sender, PSTR("</div>"));
+#endif
+#endif
+  sendFlash(sender, PSTR("<div class='box' data-nx-page='additional'>"));
+  statusLed.send(sender);
+  sendFlash(sender, PSTR("</div>"));
+  sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
   form.end();
+#ifdef SUPLA_IO_PARAMETERS
   sendFlash(sender, PSTR("<script>(function(){"
       "var p=new URLSearchParams(location.search),g=p.get('gpio'),c=p.get('channel');"
       "var f=document.querySelector('form[action=\"/io-parameters\"]');"
@@ -204,12 +236,33 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
       "var b=t&&t.closest('[id^=io-group-]');"
       "if(b){var a=r&&r.closest('[id^=io-group-]');"
       "v.querySelectorAll(':scope>.box').forEach(function(n){"
+      "n.removeAttribute('data-nx-page');"
       "if(n!==b&&n!==a)n.style.display='none';});"
       "b.scrollIntoView();}"
+      "else for(const n of v.children)if(!n.dataset.nxPage)n.dataset.nxPage=n.id.startsWith('io-group-')&&n.id!=='io-group-0'?'groups':'additional';"
       "})();</script>"));
+#endif
+}
+
+bool IoParameter::handlePost(Supla::EspWebServer *server) {
+  auto *request = server->getServerPtr();
+  if (server->isCsrfTokenValid(request->arg("csrf").c_str())) return false;
+  request->send(403, "text/plain", "Invalid CSRF token");
+  return true;
 }
 
 bool IoParameter::handleResponse(const char *key, const char *value) {
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return false;
+  if (!strcmp(key, "led")) {
+    if (value[0] < '0' || value[0] > '2' || value[1]) return false;
+    int8_t previous = 0;
+    cfg->getInt8(Supla::ConfigTag::StatusLedCfgTag, &previous);
+    if (previous != value[0] - '0' && statusLed.handleResponse(key, value))
+      cfg->saveWithDelay(500);
+    return true;
+  }
+#ifdef SUPLA_IO_PARAMETERS
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::handle(key, value)) return true;
 #endif
@@ -218,6 +271,22 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
   if (OutputProtection::handle(key, value)) return true;
 #endif
 #ifdef SUPLA_BUTTON
+  if (gesture.handleResponse(key, value)) return true;
+  const bool click = !strcmp(key, Supla::ConfigTag::BtnMulticlickTag);
+  if (click || !strcmp(key, Supla::ConfigTag::BtnHoldTag)) {
+    uint32_t previous = click ? 300 : 700;
+    cfg->getUInt32(key, &previous);
+    const int32_t requested = floatStringToInt(value, 3);
+    if (requested < 200 || requested > 10000 || static_cast<uint32_t>(requested) == previous) return true;
+    if (click) multiclick.handleResponse(key, value);
+    else holdTime.handleResponse(key, value);
+    uint32_t current;
+    if (cfg->getUInt32(key, &current) && current != previous) {
+      cfg->saveWithDelay(500);
+      WebMessage::requireRestart();
+    }
+    return true;
+  }
   if (ButtonParameter::handleResponse(key, value))
     return true;
 #endif
@@ -249,12 +318,13 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
     return true;
   }
   return true;
-#else
-  return false;
 #endif
+#endif
+  return false;
 }
 
 void IoParameter::onProcessingEnd() {
+#ifdef SUPLA_IO_PARAMETERS
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::save();
 #endif
@@ -264,9 +334,8 @@ void IoParameter::onProcessingEnd() {
 #ifdef SUPLA_BUTTON
   ButtonParameter::onProcessingEnd();
 #endif
+#endif
 }
 
 }  // namespace Html
 }  // namespace Supla
-
-#endif  // SUPLA_IO_PARAMETERS

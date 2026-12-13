@@ -11,6 +11,7 @@
 #include "../io_expander/io_expander.h"
 #endif
 #include "../network/custom_html_element.h"
+#include "../network/flash_web.h"
 #include "../language/language.h"
 #ifdef SUPLA_ZIGBEE
 #include "../zigbee/zigbee_bridge.h"
@@ -576,7 +577,7 @@ void sendNotification(const PushNotification &notification, uint32_t now) {
 
 class Page : public Supla::CustomHtmlElement {
  public:
-  Page() : CustomHtmlElement("/lua") {}
+  Page() : CustomHtmlElement("/lua", Supla::HTML_SECTION_BUTTON_AFTER) {}
 
   MenuGroup getMenuGroup() const override { return MenuGroup::Integrations; }
 
@@ -592,14 +593,10 @@ class Page : public Supla::CustomHtmlElement {
         ".lua-card #lua-status{overflow-wrap:anywhere;margin-bottom:8px}"
         ".lua-channel span{color:#465950;font-size:13px}"
         "#lua-status p:first-child{font-size:16px;font-weight:bold}"
-        "#lua-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:5px}"
-        "#lua-tabs button{flex:1;margin:0;font-size:14px;background:white;border:0}"
-        "#lua-tabs button[aria-pressed=true]{background:#102e21;color:white}"
         "#lua-summary button{margin:0;min-height:34px;padding:4px}"
-        ".lua-card[data-lua-page] p{margin-bottom:12px}"
+        ".lua-card[data-nx-page] p{margin-bottom:12px}"
         ".lua-card [value=delete]{color:#a32222;background:white;border-color:#e7bcbc}"
         ".lua-card details a{display:block;color:#17553c}"
-        "[data-lua-page][hidden]{display:none!important}"
         ".lua-card pre,.lua-card code{white-space:pre-wrap;overflow-wrap:anywhere}"
         ".lua-card pre,.lua-channel code{background:#f1f5f3;padding:8px;border-radius:6px}"
         ".lua-card .form-field{display:block;padding:12px 0;margin:0;border-color:#d6e1db}"
@@ -630,13 +627,10 @@ class Page : public Supla::CustomHtmlElement {
         ".lua-channel[open]{padding-bottom:12px}"
         ".lua-channel .lua-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));margin-top:10px}"
         "</style>");
-    sender->tag("div").attr("id", "lua-tabs").attr("class", "box lua-card").body([&]() {
-      const char *tabs[] = {S_LUA_SCRIPT, S_LUA_CHANNEL_TAB, S_LUA_SIMULATION, S_LUA_HELP};
-      for (int i = 0; i < 4; ++i)
-        sender->tag("button").attr("type", "button").attr("data-tab", i)
-            .attr("onclick", "nxLuaTab(this.dataset.tab)").body(tabs[i]);
-    });
-    sender->tag("div").attr("id", "lua-summary").attr("class", "box lua-card").attr("data-lua-page", "012").body([&]() {
+    Supla::sendPageTabs(sender, {
+        {"script", PSTR(S_LUA_SCRIPT)}, {"channels", PSTR(S_LUA_CHANNEL_TAB)},
+        {"simulation", PSTR(S_LUA_SIMULATION)}, {"help", PSTR(S_LUA_HELP)}});
+    sender->tag("div").attr("id", "lua-summary").attr("class", "box lua-card").attr("data-nx-page", "script channels simulation").body([&]() {
       sender->tag("div").attr("id", "lua-status").attr("aria-live", "polite")
           .body([&]() { sendStatus(sender); });
       sender->tag("button").attr("type", "button").attr("onclick", "nxLuaRefresh()")
@@ -644,13 +638,10 @@ class Page : public Supla::CustomHtmlElement {
     });
     sender->send(
         "<script>"
-        "function nxLuaTab(id){"
-        "id=String(id);"
-        "for(const b of document.querySelectorAll('#lua-tabs button'))b.setAttribute('aria-pressed',b.dataset.tab===id);"
-        "for(const p of document.querySelectorAll('[data-lua-page]'))p.hidden=!p.dataset.luaPage.includes(id);"
-        "for(const f of ['nxsamples','nxadvance'])document.getElementById(f).disabled=id!=='2'}"
-        "function nxLuaEdit(){nxLuaTab(0);const e=document.getElementById('nxsource');"
-        "e.focus();e.scrollTop=0;document.getElementById('lua-tabs').scrollIntoView()}"
+        "document.addEventListener('nx-tab',function(e){"
+        "for(const f of ['nxsamples','nxadvance'])document.getElementById(f).disabled=e.detail!=='simulation'});"
+        "function nxLuaEdit(){nxShowTab('script');const e=document.getElementById('nxsource');"
+        "e.focus();e.scrollTop=0;document.getElementById('nx-tabs').scrollIntoView()}"
         "function nxLuaFilter(){"
         "const q=document.getElementById('lua-search').value.trim().toLowerCase();"
         "const rows=document.querySelectorAll('#lua-channels details');let n=0;"
@@ -779,7 +770,7 @@ class Page : public Supla::CustomHtmlElement {
         "}"
         "</script>");
     sendEditor(sender);
-    sender->tag("div").attr("class", "box lua-card").attr("data-lua-page", "1").body([&]() {
+    sender->tag("div").attr("class", "box lua-card").attr("data-nx-page", "channels").body([&]() {
       sender->tag("h3").body(S_LUA_CHANNELS);
       sender->voidTag("input").attr("type", "search").attr("id", "lua-search")
           .attr("placeholder", S_LUA_SEARCH).attr("aria-label", S_LUA_SEARCH)
@@ -789,13 +780,13 @@ class Page : public Supla::CustomHtmlElement {
           .attr("onclick", "nxLuaCopyAll(this)").body(S_LUA_COPY_ALL);
       sender->tag("div").attr("id", "lua-channels").body([&]() { sendChannels(sender); });
     });
-    sender->tag("div").attr("class", "box lua-card").attr("data-lua-page", "3").body([&]() {
+    sender->tag("div").attr("class", "box lua-card").attr("data-nx-page", "help").body([&]() {
       sender->tag("p").body(S_LUA_GUIDE);
       sender->tag("p").body(S_LUA_START);
       sender->tag("p").body(S_LUA_HINT);
       sendLimits(sender);
     });
-    sender->send("<script>nxLuaTab(0);nxLuaFilter()</script>");
+    sender->send("<script>nxLuaFilter()</script>");
   }
 
   void sendLimits(Supla::WebSender *sender) {
@@ -832,10 +823,10 @@ class Page : public Supla::CustomHtmlElement {
     auto source = readSource(previous ? PreviousPath : SourcePath, length, &autostart);
     if (!source && !previous) source = readSource(PreviousPath, length, &autostart);
     sender->tag("form").attr("method", "post").attr("action", getUrl())
-        .attr("class", "box lua-card").attr("data-lua-page", "02")
+        .attr("class", "box lua-card").attr("data-nx-page", "script simulation")
         .attr("onsubmit", "return nxLuaSubmit(event)").body([&]() {
       sender->sendCsrfField();
-      sender->tag("div").attr("class", "form-field").attr("data-lua-page", "0").body([&]() {
+      sender->tag("div").attr("class", "form-field").attr("data-nx-page", "script").body([&]() {
         sender->tag("label").attr("for", "nxsource").body(S_LUA_SOURCE);
         sender->tag("textarea").attr("name", "source").attr("id", "nxsource")
             .attr("spellcheck", "false").attr("placeholder", S_LUA_PLACEHOLDER)
@@ -854,7 +845,7 @@ class Page : public Supla::CustomHtmlElement {
           button(sender, "run", S_LUA_RUN);
         });
       });
-      sender->tag("div").attr("class", "form-field").attr("data-lua-page", "2").body([&]() {
+      sender->tag("div").attr("class", "form-field").attr("data-nx-page", "simulation").body([&]() {
         sender->tag("p").body(S_LUA_SIM_HELP);
         sender->tag("label").attr("for", "nxsamples").body(S_LUA_DATA_HELP);
         sender->tag("textarea").attr("name", "samples").attr("id", "nxsamples")
@@ -868,7 +859,7 @@ class Page : public Supla::CustomHtmlElement {
       });
     });
     sender->tag("form").attr("method", "post").attr("action", getUrl())
-        .attr("class", "box lua-card").attr("data-lua-page", "0")
+        .attr("class", "box lua-card").attr("data-nx-page", "script")
         .attr("onsubmit", "return event.submitter && event.submitter.value==='stop'?nxLuaSubmit(event):true").body([&]() {
       sender->sendCsrfField();
       button(sender, "stop", S_LUA_STOP);

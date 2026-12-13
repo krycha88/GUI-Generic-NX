@@ -286,10 +286,9 @@ with electrical settings on that page: relay, LED, status LED, binary sensor,
 HVAC output and roller shutter motor, according to enabled firmware features.
 Save GPIO changes before following a link. No configuration storage is added.
 
-The home page uses an always-visible menu with four visual groups:
-Connectivity (Wi-Fi, Supla and optional Ethernet),
-Hardware (GPIO, I/O, Additional Settings, I2C Sensors, HVAC, OLED and optional I/O Expanders),
-Integrations (optional MQTT and Zigbee), and System (Tools, Change Password, Restart and Logout).
+The home page groups the menu into Hardware (GPIO, I/O,
+I2C Sensors, HVAC, OLED and optional I/O Expanders), Integrations (optional
+MQTT and Zigbee), and System (Connectivity, Tools, Change Password, Restart and Logout).
 Only existing feature entries are displayed. The menu uses two columns on
 desktop and one on phones; groups never collapse during navigation.
 Existing forms, URLs, POST actions and configuration names are preserved.
@@ -310,7 +309,7 @@ not supported by the ESP32 Arduino core; the device reports it in LAST STATE
 and does not connect.
 
 On ESP8266 only one protocol runs at a time: enabling MQTT on `/mqtt` disables
-SUPLA and enabling SUPLA on `/supla` disables MQTT. QoS 2 is sent as QoS 1.
+SUPLA and enabling SUPLA on `/connectivity` disables MQTT. QoS 2 is sent as QoS 1.
 MQTT adds about 39 kB of flash and 6 kB of RAM on ESP8266.
 TLS needs about 16 kB of free memory; with many other options enabled there may
 not be enough, and LAST STATE then shows "MQTT: not enough memory for TLS".
@@ -351,11 +350,13 @@ controller type (SSD1306/SH1106) still needs to be selected manually.
 Detection uses RAM only (two bytes per supported list entry), adds no
 persistent keys or serialized configuration and does not reserve unused slots.
 
-Project-owned settings views are the default configuration interface:
-`/wifi`, `/supla`, `/mqtt`, `/additional`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
-ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_RMII` also provide `/ethernet`.
+Open **System → Connectivity** (`/connectivity`) for Wi-Fi and SUPLA.
+ESP32 builds with `SUPLA_LAN_W5500` or `SUPLA_LAN_RMII` also show an Ethernet tab.
+One SAVE button applies the settings on all connectivity tabs.
+The **Network services** tab controls the local web server and optional Wake-on-LAN.
+Other settings pages include `/mqtt`, `/io-parameters`, `/gpio`, and `/hvac` (with `SUPLA_HVAC`).
 Each settings form has one SAVE button and saves only its own controls.
-Saving General, Wi-Fi, SUPLA, MQTT, Additional or Ethernet settings shows a
+Saving General, Connectivity or MQTT settings shows a
 shared restart notice with a **Restart now** button. These pages request a
 restart on every successful save, including unchanged values. GPIO changes
 also request a restart instead of automatically restarting the device.
@@ -385,10 +386,10 @@ not exported. This uses `SUPLA_DIRECT_LINKS` and the existing settings format.
 Distance sensor pages conservatively request a restart on each successful form
 save, including saves that only change a correction applied at runtime.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that
-thermostat. Device name belongs to Wi-Fi Settings; GPIO Functions has its own
-page at `/gpio`. Ethernet configuration has its own page and isolated save at
-`/ethernet`. Additional Settings contains the existing
-form components except HVAC. Existing configuration keys, files and formats
+thermostat. The Wi-Fi tab includes the device name. GPIO Functions has its own
+page at `/gpio`. In **I/O Parameters**, **Additional** controls the status LED.
+With `SUPLA_BUTTON`, **Buttons** groups the multiclick interval, hold time and
+configuration mode gesture. Existing configuration keys, files and formats
 are unchanged; no persistent settings are added.
 
 The views are in `src/src/html/settings_*.cpp`. They reuse library configuration
@@ -1584,7 +1585,7 @@ countdown. Roller shutter motors and thermostat outputs are excluded.
 
 ### Wake-on-LAN (`SUPLA_WAKE_ON_LAN`)
 
-In **Additional → Wake-on-LAN**, enter the MAC addresses of up to eight
+In **Connectivity → Network services → Wake-on-LAN**, enter the MAC addresses of up to eight
 computers and optional channel names (up to 23 UTF-8 bytes each). Save and restart.
 SUPLA registers a separate gateway lock (wicket gate) channel for each computer.
 Activating it sends a UDP magic packet to port 9 on the local IPv4 network and
@@ -2188,7 +2189,7 @@ may require a sensor power cycle to restore 0x29.
 
 # Configuration button gesture (SUPLA_BUTTON)
 
-In Additional Settings, select 10 clicks (default) or a 5-second hold to enter
+In **I/O Parameters → Buttons**, select 10 clicks (default) or a 5-second hold to enter
 configuration mode, then save and restart. This applies to buttons with config
 mode enabled, except OLED panel buttons. OLED panel buttons, including resistor
 ladder buttons, retain their navigation gestures and enter configuration mode

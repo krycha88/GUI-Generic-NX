@@ -1714,6 +1714,33 @@
 #ifndef S_EXAMPLE
 #define S_EXAMPLE "Example"
 #endif
+#ifndef S_TAB_GROUPS
+#define S_TAB_GROUPS "Device groups"
+#endif
+#ifndef S_TAB_DEVICES
+#define S_TAB_DEVICES "Devices"
+#endif
+#ifndef S_TAB_PINS
+#define S_TAB_PINS "Pins"
+#endif
+#ifndef S_TAB_NETWORK_SERVICES
+#define S_TAB_NETWORK_SERVICES "Network services"
+#endif
+#ifndef S_TAB_BUTTONS
+#define S_TAB_BUTTONS "Buttons"
+#endif
+#ifndef S_TAB_PROFILES
+#define S_TAB_PROFILES "Profiles"
+#endif
+#ifndef S_TAB_DIAGNOSTICS
+#define S_TAB_DIAGNOSTICS "Diagnostics"
+#endif
+#ifndef S_TPL_IMPORT_TAB
+#define S_TPL_IMPORT_TAB "Import JSON"
+#endif
+#ifndef S_TPL_EXPORT_TAB
+#define S_TPL_EXPORT_TAB "Export JSON"
+#endif
 #ifndef S_TPL_CURRENT
 #define S_TPL_CURRENT "Current Template"
 #endif
@@ -1728,6 +1755,9 @@
 #endif
 
 // Backup, authentication, Ethernet hardware
+#ifndef S_BACKUP_TAB
+#define S_BACKUP_TAB "Backup"
+#endif
 #ifndef S_BACKUP_RESTORE
 #define S_BACKUP_RESTORE "Backup / Restore"
 #endif

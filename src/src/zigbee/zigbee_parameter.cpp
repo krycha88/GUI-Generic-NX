@@ -1218,7 +1218,14 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       }
     }
   };
-  Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
+  Supla::sendPageTabs(sender, {
+      {"network", PSTR(S_NETWORK)}, {"devices", PSTR(S_TAB_DEVICES)},
+      {"channels", PSTR(S_ZB_SUPLA_CHANNELS)},
+#ifdef SUPLA_ZIGBEE_GENERIC
+      {"profiles", PSTR(S_TAB_PROFILES)},
+#endif
+  });
+  Supla::sendFlash(sender, PSTR("<div class=\"box\" data-nx-page='network'>"));
   Supla::sendFlash(sender, PSTR("<h3>" S_ZB_NETWORK "</h3>"));
   if (!ZigbeeBridge::isReady()) {
     Supla::sendFlash(sender, PSTR("<p>" S_ZB_PAIR_HELP "</p>"));
@@ -1247,8 +1254,6 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 S_ZB_PAIR_TROUBLE_2
                                 S_ZB_PAIR_TROUBLE_RETRY "</p>"
                                 "</details></div>"));
-  Supla::sendFlash(sender, PSTR("<div class=\"box\" id='zbDiagnostics'><h3>" S_ZB_LAST_DEVICE "</h3>"
-                                "<p>" S_ZB_DEVICE_DETAILS_INTRO "</p>"));
   ZigbeeBridge::DiscoveredDevice discovered = {};
   bool hasDiscovered = ZigbeeBridge::getDiscoveredDevice(&discovered);
   bool keepButtonDevice = false;
@@ -1278,7 +1283,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     hasDiscovered = true;
   }
 #endif
+  Supla::sendFlash(sender, PSTR("<div id='zbDiagnostics'>"));
+  Supla::sendFlash(sender, hasDiscovered ? PSTR("<div class='box' data-nx-page='devices network'>")
+                                        : PSTR("<div class='box' data-nx-page='devices'>"));
+  Supla::sendFlash(sender, PSTR("<div data-nx-page='devices'><h3>" S_ZB_LAST_DEVICE "</h3>"
+                                "<p>" S_ZB_DEVICE_DETAILS_INTRO "</p></div>"));
   if (hasDiscovered) {
+    Supla::sendFlash(sender, PSTR("<h3 data-nx-page='network'>" S_TAB_DIAGNOSTICS "</h3>"));
     if (wizardStep && memcmp(wizardIeee, discovered.ieee, sizeof(wizardIeee)) != 0)
       discovered = wizardDevice;
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -1461,6 +1472,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
     }
     if (hasSavedChannel)
       Supla::sendFlash(sender, PSTR(S_ZB_REJOIN_CHANNEL "</p>"));
+    Supla::sendFlash(sender, PSTR("<div data-nx-page='devices'>"));
     bool cancelInForm = false;
     if (!discovered.recognized || wizardStep) {
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -2074,6 +2086,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       if (discovered.invalidBattery)
         Supla::sendFlash(sender, PSTR("<p>" S_ZB_BATTERY_INVALID "</p>"));
     }
+    Supla::sendFlash(sender, PSTR("</div><div data-nx-page='network'>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
     const uint8_t sourceCapabilities[] = {ZigbeeCapabilities::Temperature,
                                           ZigbeeCapabilities::Humidity,
@@ -2188,12 +2201,13 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         break;
       }
     }
+    Supla::sendFlash(sender, PSTR("</div>"));
   } else {
     Supla::sendFlash(sender, PSTR("<p>" S_ZB_NO_NEW_DEVICE "</p>"));
   }
-  Supla::sendFlash(sender, PSTR("</div>"));
+  Supla::sendFlash(sender, PSTR("</div></div>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
-  Supla::sendFlash(sender, PSTR("<button type='button' onclick='zbCopyDiagnostics(this)'>" S_ZB_COPY_DIAGNOSTICS "</button>"
+  Supla::sendFlash(sender, PSTR("<button data-nx-page='network' type='button' onclick='zbCopyDiagnostics(this)'>" S_ZB_COPY_DIAGNOSTICS "</button>"
                                 "<script>function zbCopyDiagnostics(button,root){"
                                 "root=root||document.getElementById('zbDiagnostics');var buttons=[];root.querySelectorAll('button').forEach(function(b){"
                                 "if(b.getClientRects().length&&getComputedStyle(b).visibility!=='hidden')buttons.push(b.textContent.trim());});"
@@ -2206,6 +2220,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
                                 "fields.forEach(function(value){var line=document.createElement('p');line.textContent=value;copy.appendChild(line);});}"
                                 "if(root.id==='zbDiagnostics'){var saved=document.createElement('h3');saved.textContent='" S_ZB_SAVED_CHANNELS "';copy.appendChild(saved);document.querySelectorAll('.zigbee-channel').forEach(function(c){copy.appendChild(c.cloneNode(true));});}"
                                 "copy.removeAttribute('id');"
+                                "copy.querySelectorAll('[data-nx-page]').forEach(function(e){e.hidden=false;});"
                                 "copy.querySelectorAll('script,style,form,button').forEach(function(e){e.remove();});"
                                 "copy.querySelectorAll('details').forEach(function(e){e.open=true;});"
                                 "copy.querySelectorAll('h1,h2,h3,h4,summary,.zigbee-channel-head strong').forEach(function(e){e.textContent='[ '+e.textContent.trim()+' ]';});"
@@ -2230,7 +2245,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
 #endif
   if (ZigbeeBridge::isReady())
     Supla::sendFlash(sender, PSTR(
-        "<p id='zbRefreshStatus'>" S_ZB_REFRESH_WAIT "</p><script>(function(){\n"
+        "<p id='zbRefreshStatus' data-nx-page='network devices'>" S_ZB_REFRESH_WAIT "</p><script>(function(){\n"
         "var stopped=false,timer,ticker,controller,posting=false;\n"
         "var context=document.getElementById('zbViewContext');\n"
         "var step=context?context.getAttribute('data-step'):'0';\n"
@@ -2251,6 +2266,7 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         "ticker=setInterval(function(){var e=document.getElementById('zbPairingSeconds');if(e)e.textContent=Math.max(0,Math.ceil((deadline-Date.now())/1000));},1000);\n"
         "function swap(current,next,sameDevice){\n"
         "if(current.contains(document.activeElement)||current.querySelector('[data-dirty]'))return false;\n"
+        "nxSyncPanels(next,document.getElementById('nx-tabs').dataset.active);\n"
         "function key(d,i){var s=d.querySelector('summary'),c=d.querySelector('code');return (s?s.textContent:'')+'/'+(c?c.textContent:i);}\n"
         "var open=[];if(sameDevice)current.querySelectorAll('details').forEach(function(d,i){if(d.open)open.push(key(d,i));});\n"
         "if(current.innerHTML===next.innerHTML)return true;\n"
@@ -2312,12 +2328,12 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
         memcmp(network.ieee, discovered.ieee, sizeof(discovered.ieee)) == 0)
       continue;
     if (!hasUnassigned)
-      Supla::sendFlash(sender, PSTR("<div class=\"box\"><details><summary>" S_ZB_UNADDED_DEVICES "</summary>"));
+      Supla::sendFlash(sender, PSTR("<div class=\"box\" data-nx-page='devices'><details><summary>" S_ZB_UNADDED_DEVICES "</summary>"));
     hasUnassigned = true;
     sendNetworkDetails(network, false, 0);
   }
   if (hasUnassigned) Supla::sendFlash(sender, PSTR("</details></div>"));
-  Supla::sendFlash(sender, PSTR("<div class='box'><h3>" S_ZB_SUPLA_CHANNELS "</h3>"));
+  Supla::sendFlash(sender, PSTR("<div class='box' data-nx-page='channels'><h3>" S_ZB_SUPLA_CHANNELS "</h3>"));
   if (!ZigbeeBridge::deviceCount()) {
     Supla::sendFlash(sender, PSTR("<p>" S_ZB_NO_CHANNELS "</p>"));
   }
@@ -2563,13 +2579,14 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("</div>"));
 #ifdef SUPLA_ZIGBEE_GENERIC
   Supla::sendFlash(sender, PSTR(
-      "<div class='box'><details open>"
+      "<div class='box' data-nx-page='profiles'><details open>"
       "<summary style='cursor:pointer'><h3 style='display:inline'>" S_ZB_PORTABLE_TITLE "</h3></summary>"
       "<p>" S_ZB_PORTABLE_HELP "</p>"
       "<form method='post' action='/zigbee'>"
       "<button name='zbAction' value='previewProfiles'>" S_ZB_PORTABLE_PREVIEW "</button>"
       "<button name='zbAction' value='exportProfiles'>" S_ZB_PORTABLE_EXPORT "</button></form>"));
   if (portableExportRequested || portablePreviewRequested) {
+    Supla::sendFlash(sender, PSTR("<script>document.getElementById('nx-tabs').dataset.initial='profiles'</script>"));
     const bool preview = portablePreviewRequested;
     portableExportRequested = portablePreviewRequested = false;
     std::unique_ptr<uint8_t[]> data(new (std::nothrow) uint8_t[ZigbeeBridge::kMaxPortableProfileBytes]);
@@ -2694,6 +2711,8 @@ void ZigbeeParameter::sendCustom(Supla::WebSender *sender) {
       "form.elements.importPortableProfiles.value=text;form.submit();};"
       "reader.readAsText(file);return false;}</script></details></div>"));
 #endif
+  if (wizardStep)
+    Supla::sendFlash(sender, PSTR("<script>document.getElementById('nx-tabs').dataset.initial='devices'</script>"));
 }
 
 bool ZigbeeParameter::handleResponse(const char *key, const char *value) {

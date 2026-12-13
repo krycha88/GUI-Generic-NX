@@ -417,7 +417,7 @@ When a configuration page contains logically different groups of settings:
 - split the page into separate sections/tabs;
 - keep a single Save button for the entire page whenever possible;
 - do not create separate save workflows unless the data is stored independently;
-- follow the same UX pattern used by Button Parameters.
+- use the Lua Scripts tab layout for pages with multiple tasks.
 
 Examples:
 
@@ -455,11 +455,18 @@ unless technically required.
 Rules:
 
 1. Separate configuration by user intent, not by storage structure.
-2. Use section headers or tabs when a page exceeds one responsibility.
+2. Use tabs for distinct tasks and section headers for related settings within a tab.
 3. Keep the number of Save buttons to a minimum.
 4. Reuse existing grouped-page patterns already present in the project.
 5. New configuration features should be placed in the most appropriate existing section before creating a new page.
-6. Consistency with Button Parameters UI takes precedence over ad-hoc layouts.
+6. Use `Supla::sendPageTabs()` from `src/src/network/flash_web.h` once per
+   tabbed page, as in Lua Scripts and Tools. Mark panels with `data-nx-page`
+   and separate multiple tab IDs with spaces. Keep styles and switching
+   logic in the shared helper. Default to the first available tab and
+   preserve form values without submitting or reloading the page.
+7. Guard each optional tab and its panel with the same feature flag.
+   Keep independent actions such as JSON import, JSON export, backup and
+   firmware update in separate tabs with their own controls.
 
 ## Logging Policy
 

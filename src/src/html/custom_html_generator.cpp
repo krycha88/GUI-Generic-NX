@@ -96,23 +96,12 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "#settings-menu .wide-link{display:flex;align-items:center;justify-content:center;padding:12px}"
       "@media(max-width:600px){#settings-menu .menu-items{grid-template-columns:1fr}}"
       "</style><nav id='settings-menu' aria-label='" S_MENU_CONFIGURATION "'>"
-      "<section class='box menu-group' aria-labelledby='heading-connectivity'><h3 id='heading-connectivity'>" S_MENU_CONNECTIVITY "</h3><div class='menu-items'>"));
-  sendMenuLink(sender, "/wifi", PSTR(S_WIFI_SETTINGS));
-  sendMenuLink(sender, "/supla", PSTR(S_SUPLA_SETTINGS));
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  sendMenuLink(sender, "/ethernet", PSTR(S_ETHERNET_SETTINGS));
-#endif
-  CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Connectivity);
-  Supla::sendFlash(sender, PSTR("</div></section>"
       "<section class='box menu-group' aria-labelledby='heading-hardware'><h3 id='heading-hardware'>" S_MENU_HARDWARE "</h3><div class='menu-items'>"));
   sendMenuLink(sender, "/gpio", PSTR(S_GPIO_FUNCTIONS));
-#ifdef SUPLA_IO_PARAMETERS
   sendMenuLink(sender, "/io-parameters", PSTR(S_IO_PARAMETERS));
-#endif
 #ifdef SUPLA_ADC
   sendMenuLink(sender, "/adc", PSTR("ADC Pin"));
 #endif
-  sendMenuLink(sender, "/additional", PSTR(S_ADDITIONAL));
 #ifdef SUPLA_I2C_SENSOR_UI
   sendMenuLink(sender, "/i2c-sensors", PSTR(S_I2C_SENSORS));
 #endif
@@ -158,6 +147,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #endif
   Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-system'><h3 id='heading-system'>" S_MENU_SYSTEM "</h3><div class='menu-items'>"));
+  sendMenuLink(sender, "/connectivity", PSTR(S_MENU_CONNECTIVITY));
   sendMenuLink(sender, "/tools", PSTR(S_TOOLS));
   sendMenuLink(sender, "/setup", PSTR(S_CHANGE_PASSWORD));
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::System);

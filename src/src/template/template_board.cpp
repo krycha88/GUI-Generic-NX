@@ -26,6 +26,8 @@
 #include "../io_expander/io_expander.h"
 
 #include <Arduino.h>
+#include <memory>
+#include <new>
 #include <SuplaDevice.h>
 #include <supla/log_wrapper.h>
 
@@ -78,13 +80,25 @@ const char *i2cTemplateName(I2CSensorType type) {
 }
 #endif
 
+const char *templateValue(const char *board, const char *key) {
+  const size_t length = strlen(key);
+  for (const char *field = strstr(board, key); field; field = strstr(field + length, key)) {
+    const char *colon = field + length;
+    colon += strspn(colon, " \t\r\n");
+    if (*colon == ':') {
+      const char *value = colon + 1;
+      return value + strspn(value, " \t\r\n");
+    }
+  }
+  return nullptr;
+}
+
 bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
                      uint8_t &count, bool &present) {
-  const char *cursor = strstr(board, "\"I2C_SENSORS\"");
+  const char *cursor = templateValue(board, "\"I2C_SENSORS\"");
   present = cursor != nullptr;
   count = 0;
   if (!present) return true;
-  cursor += 13;
   const auto consume = [&cursor](char token) {
     cursor += strspn(cursor, " \t\r\n");
     if (*cursor != token) return false;
@@ -105,7 +119,7 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
 #else
   (void)sensors;
 #endif
-  if (!consume(':') || !consume('[')) return false;
+  if (!consume('[')) return false;
   cursor += strspn(cursor, " \t\r\n");
   if (*cursor == ']') return true;
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -159,12 +173,10 @@ const char *const templateButtonFunctionCodes[] = {
 
 bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
                         uint8_t &count) {
-  const char *cursor = strstr(board, "\"BUTTONS\"");
+  const char *cursor = templateValue(board, "\"BUTTONS\"");
   count = 0;
   if (!cursor) return true;
-  cursor = strchr(cursor + 9, '[');
-  if (!cursor) return false;
-  ++cursor;
+  if (*cursor++ != '[') return false;
   while (count < MAX_CHANNELS) {
     cursor += strspn(cursor, " \t\r\n");
     if (*cursor == ']') return true;
@@ -193,16 +205,6 @@ bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
 }
 #endif
 
-bool containsExpanderField(const char *board) {
-  if (!board) return false;
-  for (const char *field = strstr(board, "\"EXPANDERS\""); field;
-       field = strstr(field + 11, "\"EXPANDERS\"")) {
-    const char *value = field + 11;
-    value += strspn(value, " \t\r\n");
-    if (*value == ':') return true;
-  }
-  return false;
-}
 #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_ESP32C3_DEV)
 constexpr uint8_t kGpioSlots = 22;
 #elif defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ARDUINO_ESP32C5_DEV)
@@ -236,32 +238,32 @@ void sendTemplateName(Supla::WebSender *sender) {
   sender->send("\",\"GPIO\":[");
 }
 
-void importTemplateName(const char *board) {
-  const char *name = strstr(board, "\"NAME\":\"");
-  if (!name)
-    return;
-
-  name += 8;
-  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
-  size_t length = 0;
-  while (*name && *name != '"') {
-    if (length >= sizeof(deviceName) - 1)
-      return;
-    if (*name == '\\' && name[1]) {
-      ++name;
-      switch (*name) {
-        case 'n': deviceName[length++] = '\n'; break;
-        case 'r': deviceName[length++] = '\r'; break;
-        case 't': deviceName[length++] = '\t'; break;
-        default: deviceName[length++] = *name; break;
-      }
-      ++name;
-      continue;
+bool readTemplateString(const char *&cursor, size_t capacity, char *out = nullptr,
+                        bool allowWhitespaceEscapes = false) {
+  cursor += strspn(cursor, " \t\r\n");
+  if (*cursor++ != '"') return false;
+  for (; *cursor && *cursor != '"'; ++cursor) {
+    if (--capacity == 0 || static_cast<unsigned char>(*cursor) < 32) return false;
+    char ch = *cursor;
+    if (ch == '\\') {
+      ch = *++cursor;
+      if (allowWhitespaceEscapes && ch == 'n') ch = '\n';
+      else if (allowWhitespaceEscapes && ch == 'r') ch = '\r';
+      else if (allowWhitespaceEscapes && ch == 't') ch = '\t';
+      else if (ch != '"' && ch != '\\' && ch != '/') return false;
     }
-    deviceName[length++] = *name++;
+    if (out) *out++ = ch;
   }
+  if (*cursor != '"') return false;
+  if (out) *out = 0;
+  ++cursor;
+  return true;
+}
 
-  if (*name != '"' || length == 0)
+void importTemplateName(const char *board) {
+  const char *name = templateValue(board, "\"NAME\"");
+  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
+  if (!name || !readTemplateString(name, sizeof(deviceName), deviceName, true) || !deviceName[0])
     return;
 
   auto cfg = Supla::Storage::ConfigInstance();
@@ -270,6 +272,121 @@ void importTemplateName(const char *board) {
     cfg->saveWithDelay(1000);
   }
 }
+
+struct TemplateConnection {
+  const char *ssid = nullptr;
+  const char *password = nullptr;
+  const char *server = nullptr;
+  const char *email = nullptr;
+
+  bool read(const char *board, char *filtered);
+  bool readSection(const char *&cursor, bool wifi);
+  bool save() const;
+};
+
+bool TemplateConnection::read(const char *board, char *filtered) {
+  bool wifiSeen = false, suplaSeen = false;
+  int depth = 0;
+  const char *start = board;
+  char *out = filtered;
+  for (const char *p = board; *p;) {
+    if (*p != '"') {
+      if (*p == '{' || *p == '[') ++depth;
+      if (*p == '}' || *p == ']') --depth;
+      ++p;
+      continue;
+    }
+    const char *key = p++;
+    for (; *p && *p != '"'; ++p)
+      if (*p == '\\' && p[1]) ++p;
+    if (!*p) return false;
+    ++p;
+    if (depth != 1) continue;
+    const bool wifi = !strncmp(key, "\"WIFI\"", 6);
+    if (!wifi && strncmp(key, "\"SUPLA\"", 7)) continue;
+    p += strspn(p, " \t\r\n");
+    if (*p != ':') continue;
+    ++p;
+    bool &seen = wifi ? wifiSeen : suplaSeen;
+    if (seen || !readSection(p, wifi)) return false;
+    seen = true;
+    p += strspn(p, " \t\r\n");
+    if (*p != ',' && *p != '}') return false;
+    if (out) {
+      memcpy(out, start, key - start);
+      out += key - start;
+      if (*p == ',') {
+        ++p;
+      } else {
+        for (; out > filtered && strchr(" \t\r\n", out[-1]); --out) {}
+        if (out > filtered && out[-1] == ',') --out;
+      }
+      start = p;
+    }
+  }
+  if (out) memcpy(out, start, strlen(start) + 1);
+  return true;
+}
+
+bool TemplateConnection::readSection(const char *&cursor, bool wifi) {
+  auto take = [&](char ch) {
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor != ch) return false;
+    ++cursor;
+    return true;
+  };
+  auto readField = [&](const char *&field, size_t capacity) {
+    if (field) return false;
+    field = cursor;
+    return readTemplateString(cursor, capacity);
+  };
+  if (!take('{')) return false;
+  if (take('}')) return true;
+  for (;;) {
+    char key[9];
+    if (!readTemplateString(cursor, sizeof(key), key) || !take(':')) return false;
+    bool valid;
+    if (wifi && !strcmp(key, "SSID")) valid = readField(ssid, MAX_SSID_SIZE);
+    else if (wifi && !strcmp(key, "PASSWORD")) valid = readField(password, MAX_WIFI_PASSWORD_SIZE);
+    else if (!wifi && !strcmp(key, "SERVER")) valid = readField(server, SUPLA_SERVER_NAME_MAXSIZE);
+    else if (!wifi && !strcmp(key, "EMAIL")) valid = readField(email, SUPLA_EMAIL_MAXSIZE);
+    else return false;
+    if (!valid) return false;
+    if (take('}')) return true;
+    if (!take(',')) return false;
+  }
+}
+
+bool TemplateConnection::save() const {
+  if (!ssid && !password && !server && !email) return true;
+  auto cfg = Supla::Storage::ConfigInstance();
+  bool changed = false;
+  auto update = [&](const char *cursor, bool (Supla::Config::*get)(char *),
+                    bool (Supla::Config::*set)(const char *)) {
+    if (!cursor) return true;
+    char value[SUPLA_EMAIL_MAXSIZE];
+    char current[SUPLA_EMAIL_MAXSIZE] = {};
+    if (!readTemplateString(cursor, sizeof(value), value)) return false;
+    if (!value[0] || ((cfg->*get)(current) && !strcmp(value, current))) return true;
+    if (!(cfg->*set)(value)) return false;
+    changed = true;
+    return true;
+  };
+  if (!cfg ||
+      !update(ssid, &Config::getWiFiSSID, &Config::setWiFiSSID) ||
+      !update(password, &Config::getWiFiPassword, &Config::setWiFiPassword) ||
+      !update(server, &Config::getSuplaServer, &Config::setSuplaServer) ||
+      !update(email, &Config::getEmail, &Config::setEmail)) {
+    WebMessage::error(PSTR(S_SAVE_FAILED));
+    return false;
+  }
+  if (changed) {
+    cfg->saveWithDelay(1000);
+    WebMessage::requireRestart();
+  }
+  return true;
+}
+
 }  // namespace
 
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
@@ -1003,6 +1120,25 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 #endif
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+  TemplateConnection connection;
+  const bool expanders = templateValue(board, "\"EXPANDERS\"") != nullptr;
+  std::unique_ptr<char[]> filtered;
+  if (templateValue(board, "\"WIFI\"") || templateValue(board, "\"SUPLA\"")) {
+#ifdef SUPLA_IO_EXPANDER
+    if (expanders) {
+      filtered.reset(new (std::nothrow) char[strlen(board) + 1]);
+      if (!filtered) {
+        WebMessage::error(PSTR(S_EJ_MEMORY));
+        return;
+      }
+    }
+#endif
+    if (!connection.read(board, filtered.get())) {
+      WebMessage::error(PSTR(S_TPL_INVALID_JSON));
+      return;
+    }
+    if (filtered) board = filtered.get();
+  }
 #ifdef SUPLA_BUTTON
   TemplateButtonConfig importedButtons[MAX_CHANNELS] = {};
   uint8_t importedButtonCount = 0;
@@ -1015,7 +1151,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   uint8_t importedCount = 0;
   bool i2cPresent = false;
   if (!parseI2cSensors(board, importedSensors, importedCount, i2cPresent) ||
-      (i2cPresent && containsExpanderField(board))) {
+      (i2cPresent && expanders)) {
     WebMessage::error("Invalid or unsupported I2C_SENSORS settings");
     return;
   }
@@ -1053,23 +1189,23 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
-  if (containsExpanderField(board)) {
+  if (expanders) {
 #ifdef SUPLA_IO_EXPANDER
-    Supla::IoExpander::importJson(board);
+    if (Supla::IoExpander::importJson(board)) connection.save();
 #else
     WebMessage::error(PSTR(S_TPL_NO_EXPANDERS));
 #endif
     return;
   }
   // -------- FIND GPIO ARRAY --------
-  const char *gpioStart = strstr(board, "\"GPIO\":[");
-  if (!gpioStart) {
+  const char *gpioStart = templateValue(board, "\"GPIO\"");
+  if (!gpioStart || *gpioStart != '[') {
     SUPLA_LOG_WARNING("[TPL] GPIO array not found");
     WebMessage::info("No supported functions found");
     return;
   }
 
-  gpioStart += 8;  // skip '"GPIO":['
+  ++gpioStart;
   const char *gpioEnd = strchr(gpioStart, ']');
   if (!gpioEnd) {
     WebMessage::error(PSTR(S_TPL_BAD_GPIO));
@@ -1089,15 +1225,8 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   uint8_t btnAdcCount = 0;
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   uint16_t btnAdcValues[MAX_LADDER_BUTTONS] = {};
-  const char *btnAdc = strstr(board, "\"BTNADC\"");
+  const char *btnAdc = templateValue(board, "\"BTNADC\"");
   if (btnAdc) {
-    btnAdc += 8;
-    btnAdc += strspn(btnAdc, " \t\r\n");
-    if (*btnAdc++ != ':') {
-      WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
-      return;
-    }
-    btnAdc += strspn(btnAdc, " \t\r\n");
     if (*btnAdc++ != '[') {
       WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
       return;
@@ -1525,8 +1654,12 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
+  if (!saveChannels()) {
+    WebMessage::error(PSTR(S_SAVE_FAILED));
+    return;
+  }
+  if (!connection.save()) return;
   importTemplateName(board);
-  saveChannels();
   if (restartRequired) WebMessage::requireRestart();
 
   // -------- UI MESSAGE --------
@@ -1713,7 +1846,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools' onsubmit='"
+  Supla::sendFlash(sender, PSTR("<form data-nx-page='import' method='POST' action='/tools' onsubmit='"
       "try{var t=this.elements.applyTemplateToChannels;t.value=JSON.stringify(JSON.parse(t.value));}"
       "catch(e){alert(\"" S_TPL_INVALID_JSON ": \"+e.message);return false;}'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
@@ -1741,16 +1874,37 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "placeholder='" S_EXAMPLE ": {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 #endif
 
-  Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("<h3>" S_TPL_CURRENT "</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
+  Supla::sendFlash(sender, PSTR("</textarea><button type='submit'>" S_TPL_APPLY "</button></div></form>"));
+  Supla::sendFlash(sender, PSTR("<div class='box' data-nx-page='export' hidden><h3>" S_TPL_CURRENT "</h3>"));
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg) {
+    char value[SUPLA_EMAIL_MAXSIZE] = {};
+    Supla::sendFlash(sender, PSTR("<label>"));
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "tplWifi")
+        .attr("data-ssid", cfg->getWiFiSSID(value) ? value : "").finish();
+    Supla::sendFlash(sender, PSTR(" " S_WIFI_SETTINGS "</label><label>"));
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "tplSupla")
+        .attr("data-server", cfg->getSuplaServer(value) ? value : "")
+        .attr("data-email", cfg->getEmail(value) ? value : "").finish();
+    Supla::sendFlash(sender, PSTR(" " S_SUPLA_SETTINGS "</label>"));
+  }
+  Supla::sendFlash(sender, PSTR("<textarea id='tplCurrent' rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
   const bool unsupported = sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
+  if (cfg) {
+    Supla::sendFlash(sender, PSTR("<script>(function(){"
+        "var w=document.getElementById('tplWifi'),s=document.getElementById('tplSupla'),"
+        "t=document.getElementById('tplCurrent');"
+        "w.onchange=s.onchange=function(){var j=JSON.parse(t.defaultValue);"
+        "if(w.checked)j.WIFI={SSID:w.dataset.ssid,PASSWORD:''};"
+        "if(s.checked)j.SUPLA={SERVER:s.dataset.server,EMAIL:s.dataset.email};"
+        "t.value=JSON.stringify(j);};})();</script>"));
+  }
   if (unsupported) {
     sender->tag("div").attr("class", "info")
         .body(flashText(sender, PSTR(S_TPL_UNSUPPORTED)));
   }
-  Supla::sendFlash(sender, PSTR("<button type='submit'>" S_TPL_APPLY "</button></div></form>"));
-
+  Supla::sendFlash(sender, PSTR("</div>"));
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)
