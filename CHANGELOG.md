@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.13.2
+
+<!-- codex-changelog: dde16d863a9e163385a80f18444185f122767bcb..43dfe5e525a35d032fd06092addee614e03aaa5c -->
+<!-- Funkcje Lua z tego zakresu opisano w NX26.12.13.1. Uwzględniono lokalną zmianę nazw plików Lua, odwołań do nich i BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Źródła Lua mają teraz rozszerzenie `.h`, aby generator Arduino dołączał je do projektu ESP32 z opcją `SUPLA_LUA`.
+
 ## NX26.12.13.1
 
 <!-- codex-changelog: 3c42dcd3a8f266a4655d73b616c03422dafbe85a..dde16d863a9e163385a80f18444185f122767bcb -->
