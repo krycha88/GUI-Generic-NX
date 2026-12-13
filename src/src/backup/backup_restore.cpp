@@ -14,6 +14,9 @@
 #include "../html/web_message.h"
 #include "../network/flash_web.h"
 #include "../io_expander/io_expander.h"
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+#include "../lua/lua_device.h"
+#endif
 
 #include <LittleFS.h>
 #include <SuplaDevice.h>
@@ -240,6 +243,9 @@ bool BackupRestore::restoreArchive(const char *path) {
     archive.close();
     return false;
   }
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+  NxLua::stop();
+#endif
   bool result = true;
 #ifdef SUPLA_RF433
   bool rfFileSeen = false;
@@ -315,6 +321,10 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
 #ifdef SUPLA_ZIGBEE
                     sendExistingArchiveFile(nativeServer, "/supla/zbPortable") &&
+#endif
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+                    sendExistingArchiveFile(nativeServer, NxLua::SourcePath) &&
+                    sendExistingArchiveFile(nativeServer, NxLua::PreviousPath) &&
 #endif
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");

@@ -145,23 +145,6 @@ CONTROL:
     en:
       name: Virtual relays
       desc: 'I/O Parameters: configure the number of virtual relays without GPIO and startup state OFF/ON/Restore. Supports SUPLA Cloud control and optional local control and conditions. Requires SUPLA_RELAY. Configuration changes require a restart; adding or removing channels may affect Restore.'
-  SUPLA_OUTPUT_PROTECTION:
-    name: Podstawowa ochrona wyjść
-    desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'
-    defOn: false
-    new: true
-    depOn: [SUPLA_OUTPUT_CONDITIONS]
-    en:
-      name: Basic output protection
-      desc: 'I/O Parameters: turns an output off above a temperature, phase 1 current or phase 1 active power threshold. An invalid reading also turns it off. A relay reports the overcurrent cutoff flag when its current threshold is exceeded. This does not block turning the output on again.'
-  SUPLA_OUTPUT_CONDITIONS:
-    name: Zaawansowane reguły wyjść
-    desc: 'Dodaje wspólny formularz reguł wyjść. Źródłem może być pomiar, przekaźnik GPIO, wejście binarne GPIO lub przycisk. Akcja może mieć opóźnienie i opcjonalny warunek drugiego pomiaru. Wymaga podstawowej ochrony wyjść.'
-    defOn: false
-    new: true
-    en:
-      name: Advanced output conditions
-      desc: 'Adds one form for output rules. Sources include measurements, relay or binary-input GPIO states, and buttons. An action may have a delay and an optional second measurement condition. Requires Basic output protection.'
   SUPLA_BUTTON:
     name: Przyciski
     desc: Ustawienia urządzenia->Przyciski. Umożliwia obsługę przycisków wraz z innymi funkcjonalnościami.
@@ -185,6 +168,35 @@ CONTROL:
     en:
       name: Limit switches
       desc: Device settings->Limit switches. Enables the operation of limit switches.
+OUTPUT_AUTOMATION:
+  SUPLA_OUTPUT_PROTECTION:
+    name: Podstawowa ochrona wyjść
+    desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'
+    defOn: false
+    new: true
+    depOn: [SUPLA_OUTPUT_CONDITIONS]
+    en:
+      name: Basic output protection
+      desc: 'I/O Parameters: turns an output off above a temperature, phase 1 current or phase 1 active power threshold. An invalid reading also turns it off. A relay reports the overcurrent cutoff flag when its current threshold is exceeded. This does not block turning the output on again.'
+  SUPLA_OUTPUT_CONDITIONS:
+    name: Zaawansowane reguły wyjść
+    desc: 'Dodaje wspólny formularz reguł wyjść. Źródłem może być pomiar, przekaźnik GPIO, wejście binarne GPIO lub przycisk. Akcja może mieć opóźnienie i opcjonalny warunek drugiego pomiaru. Wymaga podstawowej ochrony wyjść.'
+    defOn: false
+    new: true
+    en:
+      name: Advanced output conditions
+      desc: 'Adds one form for output rules. Sources include measurements, relay or binary-input GPIO states, and buttons. An action may have a delay and an optional second measurement condition. Requires Basic output protection.'
+  SUPLA_LUA:
+    name: Skrypty Lua
+    desc: Lokalny edytor, symulacja i automatyzacje przekaźników GPIO. Decyzje ochronne dostępne w symulacji.
+    defOn: false
+    new: true
+    test: true
+    soc:
+      only: [esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3]
+    en:
+      name: Lua scripts
+      desc: Local editor, simulation and GPIO relay automation. Protection decisions are available in simulation.
 EXPANDERS:
   SUPLA_PCA9535:
     name: XL9535 / PCA9535
@@ -598,6 +610,9 @@ SECTIONS:
   CONTROL:
     pl: Sterowanie
     en: Control
+  OUTPUT_AUTOMATION:
+    pl: Automatyzacja i ochrona wyjść
+    en: Automation and output protection
   1WIRE:
     pl: 1Wire
     en: 1Wire

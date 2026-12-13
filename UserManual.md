@@ -1596,6 +1596,88 @@ The versioned `wol` setting in `/supla-dev.cfg` stores only configured computers
 and uses 1 byte plus 8–31 bytes per computer (up to 249 bytes). It is included
 in full backups. Clearing all MAC addresses removes the setting.
 
+## Lokalne skrypty Lua
+
+W builderze dla ESP32, S2, S3, C3, C5 lub C6 zaznacz **Skrypty Lua**.
+W PlatformIO odkomentuj `-D SUPLA_LUA` w sekcji
+`[common_esp32_flags]`. Do sterowania przekaźnikami GPIO potrzebna jest
+także flaga `SUPLA_RELAY`. Po uruchomieniu urządzenia otwórz **Integracje →
+Skrypty Lua**.
+
+W zakładce **Skrypt** znajdziesz edytor z ostatnio zapisanym kodem.
+W zakładce **Pomoc** znajdziesz instrukcję i limity urządzenia.
+
+1. W zakładce **Kanały** wyszukaj kanał po dokładnym numerze (np. `#2`),
+   nazwie, źródle (np. `Zigbee` lub `Ekspander`) albo polu (np. `state`).
+   **Kopiuj kanały i przykłady dla ChatGPT** kopiuje także kanały ukryte przez filtr.
+   Lista zawiera nazwy, pola, uprawnienia i powiązania, bez bieżących pomiarów.
+   Tekst zawiera też zasady pisania skryptów, przykłady symulacji i dziewięć
+   przykładów Lua w komentarzach. Wklej go do ChatGPT i opisz, co ma robić skrypt.
+   W jednym skrypcie użyj najwyżej 8 powiązań z tej listy.
+   Aby użyć pojedynczego kanału, rozwiń wiersz i wybierz **Wstaw do edytora** lub **Kopiuj
+   odwołanie**. Wstawianie dodaje `nx.bind` na początku skryptu. Dopasuj nazwę
+   aliasu do skryptu. Czwarty argument `true` daje skryptowi prawo wysłania
+   polecenia do wskazanego przekaźnika GPIO lub ekspandera. Na ekspanderach
+   Lua obsługuje przekaźniki (`state`, odczyt i sterowanie) oraz wejścia
+   binarne (`open`, tylko odczyt). Token zależy od urządzenia i
+   konfiguracji kanałów. Po przeniesieniu skryptu sprawdź każde powiązanie.
+   Przy włączonym `SUPLA_ZIGBEE` Lua odczytuje również zarejestrowane kanały
+   Zigbee temperatury, wilgotności, czujników binarnych, przekaźników i liczników
+   energii. Po wymianie urządzenia Zigbee skopiuj nowe powiązanie. Pole `state`
+   to stan przekaźnika (`true` oznacza włączony, `false` wyłączony).
+   Brak odczytu oznaczono jako `nil`. **Odśwież wynik** aktualizuje też pomiary.
+2. Wklej skrypt i wybierz **Sprawdź**. Użyj przycisku **Odśwież wynik**,
+   żeby zobaczyć rezultat i zachować tekst w edytorze.
+   Opcjonalna zakładka **Symulacja** pozwala przetestować kod bez sterowania
+   urządzeniami i wysyłania powiadomień. Każdy wiersz ma format
+   `alias pole faza wartość`. Wpisz `0` dla pól bez fazy lub `1`–`3` dla
+   pomiarów prądu, napięcia i mocy czynnej. Możesz podać `nil`, `true` lub
+   `false`. Czas drugiego odczytu pozwala sprawdzić timery z tym samym
+   zestawem danych.
+3. Opcja **Uruchamiaj automatycznie po restarcie urządzenia** jest domyślnie
+   zaznaczona, również dla skryptów zapisanych przed dodaniem tej opcji.
+   **Zapisz i uruchom** zapisuje kod i ustawienie autostartu dla danej wersji.
+   **Zatrzymaj** zatrzymuje bieżące wykonanie i pozostawia ustawienie bez zmian.
+   Aby wyłączyć autostart, odznacz opcję i wybierz **Zapisz i uruchom**.
+   Kopia zapasowa zawiera ustawienie każdej wersji. Po restarcie urządzenie
+   sprawdza powiązania i uruchamia tylko bieżącą wersję z włączonym autostartem.
+   Aby wrócić do wcześniejszego źródła, otwórz
+   poprzednią wersję, sprawdź powiązania i wybierz **Zapisz i uruchom**.
+
+W [przykładzie A](examples/lua/a-current.lua) użyj danych `licznik current 1
+10.01`. W [przykładzie B](examples/lua/b-combined.lua) wpisz `licznik power 1
+1801`, `sonda temperature 0 69` i `kontakt open 0 true` w osobnych
+wierszach. Oba przykłady pokazują decyzje ochronne wyłącznie w symulacji.
+W [przykładzie C](examples/lua/c-delay.lua) wpisz `nawilzacz state 0 true`
+i `wilgotnosc humidity 0 56` oraz ustaw drugi odczyt na 20 000 ms.
+Przed uruchomieniem C na urządzeniu zastąp pierwsze trzy wiersze wiązaniami
+skopiowanymi z jego listy kanałów.
+
+Skrypty narzucające decyzje `nx.protect` są odrzucane przy próbie uruchomienia
+na sprzęcie. Do ochrony sprzętu nadal służą istniejące mechanizmy NX i
+zabezpieczenia elektryczne. Aby wycofać funkcję, zatrzymaj skrypt, zachowaj
+kopię ustawień i wyłącz `SUPLA_LUA` przy następnej kompilacji.
+
+### Powiadomienia SUPLA z Lua
+
+Użyj `nx.notify(tytuł, treść)` w funkcji `nx.on_start`, `nx.on` lub
+`nx.after`. Powiadomienie jest przypisane do urządzenia w SUPLA Cloud.
+Dźwiękiem zarządza serwer. Przykład wysyła powiadomienie po uruchomieniu
+skryptu.
+
+```lua
+nx.on_start(function()
+  nx.notify("GUI Generic NX", "Skrypt automatyzacji został uruchomiony.")
+end)
+```
+
+Tytuł może mieć 1–100 bajtów, a treść 1–255 bajtów. W UTF-8 polskie znaki
+zajmują więcej niż jeden bajt. Wynik `true` oznacza przyjęcie do kolejki,
+a `false` zajęte miejsce w bieżącej porcji wykonania. Wynik próby wysłania
+jest widoczny na stronie Lua. Urządzenie wykonuje maksymalnie jedną próbę
+na minutę. Wymaga połączenia z SUPLA Cloud i pomija powiadomienia offline.
+Symulacja wyświetla planowane powiadomienie.
+
 ## Output protection
 
 `SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section

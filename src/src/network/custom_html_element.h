@@ -89,6 +89,9 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_METER_CALIBRATION
       + 1
 #endif
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+      + 1
+#endif
       ;
 
   const char *url_;

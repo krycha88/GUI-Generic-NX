@@ -1,0 +1,1104 @@
+// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+
+#include "lua_device.h"
+#include "lua_vm.h"
+
+#include "../device/channel_manager.h"
+#ifdef SUPLA_IO_EXPANDER
+#include "../io_expander/io_expander.h"
+#endif
+#include "../network/custom_html_element.h"
+#include "../language/language.h"
+#ifdef SUPLA_ZIGBEE
+#include "../zigbee/zigbee_bridge.h"
+#endif
+
+#include <Arduino.h>
+#include <LittleFS.h>
+#include <esp_heap_caps.h>
+#include <freertos/FreeRTOS.h>
+#include <freertos/queue.h>
+#include <freertos/task.h>
+#include <supla/actions.h>
+#include <supla/action_handler.h>
+#include <supla/channel.h>
+#include <supla/device/notifications.h>
+#include <supla/network/esp_web_server.h>
+
+#include <atomic>
+#include <math.h>
+#include <memory>
+#include <new>
+#include <utility>
+
+#ifdef SUPLA_RELAY
+extern ChannelManager cm;
+#endif
+
+namespace NxLua {
+namespace {
+
+constexpr char PendingPath[] = "/nx-lua.tmp";
+constexpr uint32_t FileFormat = 0x31584c4e;
+constexpr uint32_t ManualStart = 0x80000000U;
+constexpr uint32_t TaskStack = 10 * 1024;
+constexpr uint32_t InternalReserve = 40 * 1024;
+constexpr uint32_t SampleInterval = 50;
+constexpr uint32_t ActionExpiry = 250;
+constexpr uint32_t NotificationInterval = 60000;
+constexpr int16_t NotificationContext = -1;
+static_assert(sizeof(PushNotification::title) == SUPLA_PN_TITLE_MAXSIZE);
+static_assert(sizeof(PushNotification::message) == SUPLA_PN_BODY_MAXSIZE);
+constexpr auto InternalHeap = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
+constexpr auto ExternalHeap = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
+
+enum class Operation : uint8_t { Check, Simulate, Run };
+enum class State : uint8_t { Loading, Ready, Testing, Prepared, Running, Done };
+
+struct Snapshot {
+  Sample samples[MaxSamples];
+  size_t count = 0;
+};
+
+struct Batch {
+  Action actions[MaxActions];
+  size_t count = 0;
+  PushNotification notification{};
+  char log[96]{};
+};
+
+struct Session {
+  std::unique_ptr<char[]> source;
+  size_t length = 0;
+  std::atomic<State> state{State::Loading};
+  std::atomic<bool> stop{false};
+  Operation operation;
+  bool autostart = true;
+  bool fromStorage = false;
+  bool external = false;
+  Binding bindings[8]{};
+  size_t bindingCount = 0;
+  Snapshot snapshot{};
+  QueueHandle_t samples = nullptr;
+  QueueHandle_t commands = nullptr;
+  char report[512]{};
+  size_t peak = 0;
+  uint32_t lastSample = 0;
+  uint32_t simulatedAdvance = 0;
+  char simulatedInput[768]{};
+};
+
+Session *candidate = nullptr;
+Session *active = nullptr;
+Session *retiring = nullptr;
+uint32_t simulatedTime = 0;
+char report[512]{};
+char actionReport[80]{};
+char scriptLog[96]{};
+const char *notificationReport = nullptr;
+uint32_t notificationReportAt = 0;
+bool notificationRegistered = false;
+
+uint32_t realClock() { return millis(); }
+uint32_t simulationClock() { return simulatedTime; }
+
+void *internalAlloc(void *ptr, size_t size) {
+  if (!size) {
+    heap_caps_free(ptr);
+    return nullptr;
+  }
+  const size_t oldSize = ptr ? heap_caps_get_allocated_size(ptr) : 0;
+  if (size > oldSize && heap_caps_get_free_size(InternalHeap) < InternalReserve + size)
+    return nullptr;
+  return heap_caps_realloc(ptr, size, InternalHeap);
+}
+
+void *externalAlloc(void *ptr, size_t size) {
+  if (!size) {
+    heap_caps_free(ptr);
+    return nullptr;
+  }
+  return heap_caps_realloc(ptr, size, ExternalHeap);
+}
+
+uint32_t crc32(const char *data, size_t size) {
+  uint32_t crc = UINT32_MAX;
+  for (size_t i = 0; i < size; ++i) {
+    crc ^= static_cast<uint8_t>(data[i]);
+    for (int bit = 0; bit < 8; ++bit)
+      crc = (crc >> 1) ^ (0xedb88320U & (0U - (crc & 1U)));
+  }
+  return ~crc;
+}
+
+struct SourceHeader {
+  uint32_t format;
+  uint32_t length;
+  uint32_t checksum;
+};
+
+std::unique_ptr<char[]> readSource(const char *path, size_t &length, bool *autostart = nullptr) {
+  if (!LittleFS.begin()) return {};
+  auto file = LittleFS.open(path, "r");
+  SourceHeader header{};
+  if (!file || file.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) != sizeof(header) ||
+      (header.format & ~ManualStart) != FileFormat || !header.length || header.length > ExternalLimits.sourceBytes ||
+      file.size() != sizeof(header) + header.length) return {};
+  std::unique_ptr<char[]> source(new (std::nothrow) char[header.length + 1]);
+  if (!source || file.read(reinterpret_cast<uint8_t *>(source.get()), header.length) != header.length ||
+      (crc32(source.get(), header.length) ^ (header.format & ManualStart)) != header.checksum ||
+      memchr(source.get(), 0, header.length)) return {};
+  source[header.length] = 0;
+  length = header.length;
+  if (autostart) *autostart = !(header.format & ManualStart);
+  return source;
+}
+
+bool saveSource(const Session &session) {
+  if (!LittleFS.begin()) return false;
+  auto file = LittleFS.open(PendingPath, "w");
+  if (!file) return false;
+  const uint32_t flags = session.autostart ? 0 : ManualStart;
+  const SourceHeader header{FileFormat | flags, static_cast<uint32_t>(session.length),
+                            crc32(session.source.get(), session.length) ^ flags};
+  const bool written =
+      file.write(reinterpret_cast<const uint8_t *>(&header), sizeof(header)) == sizeof(header) &&
+      file.write(reinterpret_cast<const uint8_t *>(session.source.get()), session.length) ==
+          session.length;
+  file.close();
+  size_t checkedLength = 0;
+  if (!written || !readSource(PendingPath, checkedLength)) return false;
+  size_t currentLength = 0;
+  if (readSource(SourcePath, currentLength)) {
+    if (LittleFS.exists(PreviousPath) && !LittleFS.remove(PreviousPath)) return false;
+    if (!LittleFS.rename(SourcePath, PreviousPath)) return false;
+  } else if (LittleFS.exists(SourcePath) && !LittleFS.remove(SourcePath)) {
+    return false;
+  }
+  return LittleFS.rename(PendingPath, SourcePath);
+}
+
+uint32_t deviceToken() {
+  const uint64_t mac = ESP.getEfuseMac();
+  uint32_t hash = static_cast<uint32_t>(mac ^ (mac >> 32));
+  hash ^= crc32(reinterpret_cast<const char *>(config.channels),
+                config.channelCount * sizeof(ChannelConfig));
+  hash ^= crc32(reinterpret_cast<const char *>(config.i2cSensors),
+                sizeof(config.i2cSensors));
+  return hash;
+}
+
+bool isZigbee(uint8_t number) {
+#ifdef SUPLA_ZIGBEE
+  return ZigbeeBridge::isChannelAssigned(number);
+#else
+  return false;
+#endif
+}
+
+#ifdef SUPLA_IO_EXPANDER
+const Supla::IoExpander::PinConfig *expanderPin(uint8_t number) {
+  for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
+    const auto *pin = Supla::IoExpander::getPinConfig(i);
+    if (!pin) break;
+    if (pin->suplaChannel == number &&
+        (pin->function == Supla::IoExpander::PIN_RELAY ||
+         pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)) return pin;
+  }
+  return nullptr;
+}
+#endif
+
+uint32_t bindingToken(uint32_t token, Supla::Channel &channel) {
+#ifdef SUPLA_IO_EXPANDER
+  if (const auto *pin = expanderPin(channel.getChannelNumber()))
+    token ^= crc32(reinterpret_cast<const char *>(pin), sizeof(*pin));
+#endif
+#ifdef SUPLA_ZIGBEE
+  const auto number = channel.getChannelNumber();
+  if (isZigbee(number)) {
+    ZigbeeBridge::DeviceInfo device{};
+    const auto count = ZigbeeBridge::deviceCount();
+    for (uint8_t i = 0; i < count; ++i) {
+      if (!ZigbeeBridge::getDevice(i, &device) || device.channel != number) continue;
+      token ^= crc32(reinterpret_cast<const char *>(device.ieee), sizeof(device.ieee));
+      token = token * 16777619U ^ device.endpoint;
+      break;
+    }
+  }
+#endif
+  const uint32_t result = token * 16777619U ^
+      (channel.getChannelType() * 16777619U + channel.getChannelNumber());
+  return result ? result : 1;
+}
+
+Supla::ActionHandler *relayFor(uint8_t number) {
+  if (isZigbee(number)) return nullptr;
+#ifdef SUPLA_IO_EXPANDER
+  if (const auto *pin = expanderPin(number))
+    return pin->function == Supla::IoExpander::PIN_RELAY ?
+        Supla::IoExpander::getRelayByChannelNumber(number) : nullptr;
+#endif
+#ifdef SUPLA_RELAY
+  const auto found = cm.relays.find(number);
+  return found == cm.relays.end() || found->second.relayGpio < 0 ?
+      nullptr : found->second.ptr;
+#else
+  return nullptr;
+#endif
+}
+
+bool canWrite(uint8_t number) {
+  return relayFor(number) != nullptr;
+}
+
+bool trackedSource(int number) {
+  if (isZigbee(number)) return true;
+#ifdef SUPLA_IO_EXPANDER
+  if (expanderPin(number)) return true;
+#endif
+  for (uint8_t i = 0; i < config.channelCount; ++i) {
+    const auto &entry = config.channels[i];
+    const int first = entry.suplaChannelNumber;
+    if (first < SUPLA_CHANNELMAXCOUNT && number >= first &&
+        number < first + getReservedChannelSpan(entry.type)) return true;
+  }
+  for (const auto &sensor : config.i2cSensors)
+    if (sensor.enabled && (sensor.suplaChannelNumber == number ||
+        (sensor.pressureChannelNumber != 0xff && sensor.pressureChannelNumber == number)))
+      return true;
+  return false;
+}
+
+struct ChannelInfo {
+  const char *name;
+  const char *alias;
+};
+
+ChannelInfo channelInfo(const Supla::Channel &channel) {
+  if (!trackedSource(channel.getChannelNumber())) return {};
+  switch (channel.getChannelType()) {
+    case SUPLA_CHANNELTYPE_RELAY: return {S_LUA_RELAY};
+    case SUPLA_CHANNELTYPE_BINARYSENSOR: return {S_LUA_BINARY};
+    case SUPLA_CHANNELTYPE_THERMOMETER: return {S_LUA_THERMOMETER};
+    case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: return {S_LUA_HYGROMETER};
+    case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR: return {S_LUA_TEMP_HUM};
+    case SUPLA_CHANNELTYPE_ELECTRICITY_METER: return {S_LUA_METER};
+    default: return {};
+  }
+}
+
+bool checkBindings(const Session &session, uint32_t token) {
+  for (size_t i = 0; i < session.bindingCount; ++i) {
+    const auto &binding = session.bindings[i];
+    auto *channel = Supla::Channel::GetByChannelNumber(binding.channel);
+    if (!channel || !channelInfo(*channel).name || bindingToken(token, *channel) != binding.identity ||
+        (binding.output && !canWrite(binding.channel))) return false;
+  }
+  return true;
+}
+
+template <typename Emit>
+void collect(Supla::Channel &channel, Emit emit) {
+  const bool online = channel.isStateOnline() && !channel.isStateOnlineAndNotAvailable();
+  const auto add = [&](Field field, double value, bool valid, uint8_t phase = 0) {
+    emit(field, value, online && valid && isfinite(value), phase);
+  };
+  switch (channel.getChannelType()) {
+    case SUPLA_CHANNELTYPE_RELAY: add(Field::State, channel.getValueBool(), true); break;
+    case SUPLA_CHANNELTYPE_BINARYSENSOR: add(Field::Open, channel.getValueBool(), true); break;
+    case SUPLA_CHANNELTYPE_THERMOMETER: {
+      const auto value = channel.getValueDouble();
+      add(Field::Temperature, value, value > -273);
+      break;
+    }
+    case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: {
+      const auto value = channel.getValueDoubleSecond();
+      add(Field::Humidity, value, value >= 0 && value <= 100);
+      break;
+    }
+    case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR: {
+      const auto temperature = channel.getValueDoubleFirst();
+      const auto humidity = channel.getValueDoubleSecond();
+      add(Field::Temperature, temperature, temperature > -273);
+      add(Field::Humidity, humidity, humidity >= 0 && humidity <= 100);
+      break;
+    }
+    case SUPLA_CHANNELTYPE_ELECTRICITY_METER: {
+      TElectricityMeter_ExtendedValue_V3 meter{};
+      const bool measured = channel.getExtValueAsElectricityMeter(&meter) && meter.m_count > 0;
+      const auto flags = meter.measured_values;
+      const auto &values = meter.m[0];
+      for (uint8_t phase = 0; phase < 3; ++phase) {
+        const auto channelFlags = channel.getFlags();
+        const bool available = measured &&
+            !(phase == 1 && (channelFlags & SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED)) &&
+            !(phase == 2 && (channelFlags & SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED));
+        add(Field::Current, values.current[phase] /
+                ((flags & EM_VAR_CURRENT_OVER_65A) ? 100.0 : 1000.0),
+            available && (flags & EM_VAR_CURRENT), phase + 1);
+        add(Field::Power, values.power_active[phase] /
+                ((flags & EM_VAR_POWER_ACTIVE_KW) ? 100.0 : 100000.0),
+            available && (flags & EM_VAR_POWER_ACTIVE), phase + 1);
+        add(Field::Voltage, values.voltage[phase] / 100.0,
+            available && (flags & EM_VAR_VOLTAGE), phase + 1);
+      }
+      break;
+    }
+  }
+}
+
+bool enqueueSnapshot(Session &session) {
+  session.snapshot.count = 0;
+  for (size_t i = 0; i < session.bindingCount; ++i) {
+    const auto &binding = session.bindings[i];
+    auto *channel = Supla::Channel::GetByChannelNumber(binding.channel);
+    if (channel) collect(*channel, [&](Field field, double value, bool valid, uint8_t phase) {
+      session.snapshot.samples[session.snapshot.count++] = {
+          binding.identity, value, binding.channel, field, phase, valid};
+    });
+  }
+  return xQueueSend(session.samples, &session.snapshot, 0) == pdTRUE;
+}
+
+constexpr const char *FieldNames[] = {"state", "open", "temperature", "humidity", "current", "power", "voltage"};
+
+bool simulationSamples(Session &session, const Vm &vm) {
+  const auto &names = FieldNames;
+  char *save = nullptr;
+  for (char *line = strtok_r(session.simulatedInput, "\r\n", &save); line;
+       line = strtok_r(nullptr, "\r\n", &save)) {
+    char alias[24], field[16], value[24], extra;
+    unsigned phase;
+    if (sscanf(line, "%23s %15s %u %23s %c", alias, field, &phase, value, &extra) != 4 ||
+        session.snapshot.count == MaxSamples) return false;
+    size_t i = 0;
+    for (; i < vm.bindingCount(); ++i)
+      if (!strcmp(vm.bindings()[i].alias, alias)) break;
+    if (i == vm.bindingCount()) return false;
+    const auto &binding = vm.bindings()[i];
+    size_t f = 0;
+    for (; f < sizeof(names) / sizeof(names[0]); ++f)
+      if (!strcmp(names[f], field)) break;
+    if (f == sizeof(names) / sizeof(names[0]) ||
+        (f >= static_cast<size_t>(Field::Current) ? phase < 1 || phase > 3 : phase != 0))
+      return false;
+    const auto sampleField = static_cast<Field>(f);
+    const bool valid = strcmp(value, "nil") != 0;
+    double number = 0;
+    if (valid && f <= static_cast<size_t>(Field::Open)) {
+      if (!strcmp(value, "true")) number = 1;
+      else if (strcmp(value, "false")) return false;
+    } else if (valid) {
+      char *end;
+      number = strtod(value, &end);
+      if (*end || !isfinite(number)) return false;
+    }
+    for (size_t j = 0; j < session.snapshot.count; ++j) {
+      const auto &sample = session.snapshot.samples[j];
+      if (sample.channel == binding.channel && sample.field == sampleField &&
+          sample.phase == phase) return false;
+    }
+    session.snapshot.samples[session.snapshot.count++] = {
+      binding.identity, number, binding.channel, sampleField, static_cast<uint8_t>(phase), valid
+    };
+  }
+  return true;
+}
+
+void addSimulationResult(Session &session, Vm &vm) {
+  size_t used = strlen(session.report);
+  for (size_t i = 0; i < vm.decisionCount() && used < sizeof(session.report); ++i) {
+    const auto &decision = vm.decisions()[i];
+    used += snprintf(session.report + used, sizeof(session.report) - used,
+                     "#%u %s %s\n", decision.channel, decision.result, decision.reason);
+  }
+  Batch batch;
+  batch.count = vm.takeActions(batch.actions);
+  for (size_t i = 0; i < batch.count && used < sizeof(session.report); ++i)
+    used += snprintf(session.report + used, sizeof(session.report) - used,
+                     "%lu ms #%u %s\n", static_cast<unsigned long>(simulatedTime),
+                     batch.actions[i].channel, batch.actions[i].on ? "ON" : "OFF");
+  vm.takeNotification(batch.notification);
+  if (batch.notification.title[0] && used < sizeof(session.report))
+    used += snprintf(session.report + used, sizeof(session.report) - used,
+                     "%s: %s\n%s\n", S_LUA_NOTIFICATION_PLANNED,
+                     batch.notification.title, batch.notification.message);
+  if (vm.lastLog()[0] && used < sizeof(session.report))
+    snprintf(session.report + used, sizeof(session.report) - used, "%s\n", vm.lastLog());
+}
+
+void runVm(Session &session) {
+  const bool simulation = session.operation != Operation::Run;
+  if (simulation) simulatedTime = 0;
+  Vm vm(simulation ? simulationClock : realClock,
+        session.external ? externalAlloc : internalAlloc, simulation, realClock,
+        session.external ? ExternalLimits : InternalLimits);
+  if (!vm.load(session.source.get(), session.length)) {
+    snprintf(session.report, sizeof(session.report), "%s", vm.error());
+  } else if (session.operation == Operation::Check) {
+    snprintf(session.report, sizeof(session.report), "%s", S_LUA_CHECK_OK);
+  } else if (session.operation == Operation::Simulate) {
+    if (!simulationSamples(session, vm)) {
+      snprintf(session.report, sizeof(session.report), "%s", S_LUA_INVALID_SAMPLES);
+    } else if (vm.step(session.snapshot.samples, session.snapshot.count)) {
+      addSimulationResult(session, vm);
+      if (session.simulatedAdvance) {
+        simulatedTime = session.simulatedAdvance;
+        if (vm.step(session.snapshot.samples, session.snapshot.count)) addSimulationResult(session, vm);
+      }
+      if (!session.report[0])
+        snprintf(session.report, sizeof(session.report), "%s", S_LUA_NO_ACTIONS);
+    }
+    if (vm.error()[0]) snprintf(session.report, sizeof(session.report), "%s", vm.error());
+  } else {
+    session.bindingCount = vm.bindingCount();
+    memcpy(session.bindings, vm.bindings(), vm.bindingCount() * sizeof(Binding));
+    session.state.store(State::Ready);
+    Snapshot snapshot{};
+    char publishedLog[96]{};
+    while (!session.stop.load()) {
+      if (xQueueReceive(session.samples, &snapshot, pdMS_TO_TICKS(50)) != pdTRUE) continue;
+      if (session.stop.load() || !vm.step(snapshot.samples, snapshot.count)) break;
+      Batch batch{};
+      batch.count = vm.takeActions(batch.actions);
+      vm.takeNotification(batch.notification);
+      const bool logChanged = strcmp(publishedLog, vm.lastLog()) != 0;
+      if (logChanged) {
+        snprintf(publishedLog, sizeof(publishedLog), "%s", vm.lastLog());
+        snprintf(batch.log, sizeof(batch.log), "%s", publishedLog);
+      }
+      if ((batch.count || batch.notification.title[0] || logChanged) &&
+          xQueueSend(session.commands, &batch, 0) != pdTRUE) {
+        snprintf(session.report, sizeof(session.report), "%s", S_LUA_QUEUE_FULL);
+        break;
+      }
+      if (session.state.load() == State::Testing) session.state.store(State::Prepared);
+    }
+    if (vm.error()[0]) snprintf(session.report, sizeof(session.report), "%s", vm.error());
+  }
+  session.peak = vm.peak();
+}
+
+void worker(void *arg) {
+  auto *session = static_cast<Session *>(arg);
+  runVm(*session);
+  session->state.store(State::Done);
+  vTaskDelete(nullptr);
+}
+
+void dispose(Session *session) {
+  if (session->samples) vQueueDelete(session->samples);
+  if (session->commands) vQueueDelete(session->commands);
+  delete session;
+}
+
+bool extendedAvailable() {
+  return heap_caps_get_largest_free_block(ExternalHeap) >= ExternalLimits.vmBytes;
+}
+
+bool launch(Session *session) {
+  session->external = extendedAvailable();
+  const auto limits = session->external ? ExternalLimits : InternalLimits;
+  const size_t required = TaskStack + InternalReserve + (session->external ? 0 : limits.vmBytes);
+  if (session->length > limits.sourceBytes || heap_caps_get_free_size(InternalHeap) < required ||
+      heap_caps_get_largest_free_block(InternalHeap) <
+          (session->external ? TaskStack : limits.vmBytes))
+    return false;
+  if (session->operation == Operation::Run) {
+    session->samples = xQueueCreate(1, sizeof(Snapshot));
+    session->commands = xQueueCreate(1, sizeof(Batch));
+    if (!session->samples || !session->commands) return false;
+  }
+  return xTaskCreate(worker, "NX Lua", TaskStack, session, tskIDLE_PRIORITY + 1, nullptr) == pdPASS;
+}
+
+void startSavedScript() {
+  if (!LittleFS.begin()) {
+    snprintf(report, sizeof(report), "%s", S_LUA_READ_ERROR);
+    return;
+  }
+  if (!LittleFS.exists(SourcePath)) return;
+  size_t length = 0;
+  bool autostart = true;
+  auto source = readSource(SourcePath, length, &autostart);
+  if (!source) {
+    snprintf(report, sizeof(report), "%s", S_LUA_READ_ERROR);
+    return;
+  }
+  if (!autostart) return;
+  auto *session = new (std::nothrow) Session;
+  if (session) {
+    session->operation = Operation::Run;
+    session->fromStorage = true;
+    session->length = length;
+    session->source = std::move(source);
+    if (launch(session)) {
+      candidate = session;
+      return;
+    }
+    dispose(session);
+  }
+  snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
+}
+
+void finish(Session *&session) {
+  if (session->report[0]) snprintf(report, sizeof(report), "%s", session->report);
+  const auto used = strlen(report);
+  if (used < sizeof(report))
+    snprintf(report + used, sizeof(report) - used, "\nVM %u B (%s)",
+             static_cast<unsigned>(session->peak), session->external ? "PSRAM" : "RAM");
+  dispose(session);
+  session = nullptr;
+}
+
+void sendNotification(const PushNotification &notification, uint32_t now) {
+  notificationReportAt = now;
+  static uint32_t lastAttempt = 0;
+  static bool attempted = false;
+  if (now - notification.requestedAt > ActionExpiry) {
+    notificationReport = S_LUA_NOTIFICATION_EXPIRED;
+  } else if (attempted && now - lastAttempt < NotificationInterval) {
+    notificationReport = S_LUA_NOTIFICATION_LIMIT;
+  } else {
+    lastAttempt = now;
+    attempted = true;
+    const bool submitted = notificationRegistered &&
+        Supla::Notification::Send(NotificationContext, notification.title, notification.message);
+    notificationReport = submitted ? S_LUA_NOTIFICATION_SUBMITTED : S_LUA_NOTIFICATION_UNAVAILABLE;
+  }
+}
+
+
+
+class Page : public Supla::CustomHtmlElement {
+ public:
+  Page() : CustomHtmlElement("/lua") {}
+
+  MenuGroup getMenuGroup() const override { return MenuGroup::Integrations; }
+
+  void send(Supla::WebSender *sender) override {
+    sender->tag("a").attr("href", getUrl()).attr("class", "wide-link").body(S_LUA_TITLE);
+  }
+
+  void sendCustom(Supla::WebSender *sender) override {
+    sender->tag("h2").body(S_LUA_TITLE);
+    sender->send(
+        "<style>"
+        ".lua-card{padding:12px}"
+        ".lua-card #lua-status{overflow-wrap:anywhere;margin-bottom:8px}"
+        ".lua-channel span{color:#465950;font-size:13px}"
+        "#lua-status p:first-child{font-size:16px;font-weight:bold}"
+        "#lua-tabs{display:flex;flex-wrap:wrap;gap:4px;padding:5px}"
+        "#lua-tabs button{flex:1;margin:0;font-size:14px;background:white;border:0}"
+        "#lua-tabs button[aria-pressed=true]{background:#102e21;color:white}"
+        "#lua-summary button{margin:0;min-height:34px;padding:4px}"
+        ".lua-card[data-lua-page] p{margin-bottom:12px}"
+        ".lua-card [value=delete]{color:#a32222;background:white;border-color:#e7bcbc}"
+        ".lua-card details a{display:block;color:#17553c}"
+        "[data-lua-page][hidden]{display:none!important}"
+        ".lua-card pre,.lua-card code{white-space:pre-wrap;overflow-wrap:anywhere}"
+        ".lua-card pre,.lua-channel code{background:#f1f5f3;padding:8px;border-radius:6px}"
+        ".lua-card .form-field{display:block;padding:12px 0;margin:0;border-color:#d6e1db}"
+        ".lua-card .form-field:first-of-type{padding-top:0}"
+        ".lua-card .form-field:last-of-type{padding-bottom:0}"
+        ".lua-card .form-field label{display:block;width:auto;margin:0 0 6px;color:#24332c}"
+        ".lua-card .form-field input[type=checkbox]{width:auto;margin:0 6px 0 0}"
+        ".lua-card label[for=nxsource],.lua-card summary{font-size:16px;font-weight:bold}"
+        ".lua-card summary{cursor:pointer;color:#17553c;padding:4px 0}"
+        ".lua-card details[open] summary{margin-bottom:8px}"
+        ".lua-card .form-field textarea{display:block;width:100%;padding:10px;"
+        "margin-bottom:12px;background:#f8faf9;font:14px/1.5 monospace;tab-size:2}"
+        ".lua-card #nxadvance{display:block;padding:8px}"
+        ".lua-actions{display:grid;grid-template-columns:1fr 2fr;gap:8px}"
+        ".lua-card button,.lua-actions button{min-height:44px;font-size:15px;padding:8px 4px;"
+        "margin-top:10px;box-shadow:none;border-radius:7px;text-transform:none;font-weight:bold;"
+        "background:#edf5f0;color:#174e36;border:1px solid #b7cfbf}"
+        ".lua-actions button{margin:0;background:white}"
+        ".lua-actions [value=run]{background:#102e21;color:white;border-color:#102e21}"
+        ".lua-card button:active,.lua-actions button:active{filter:brightness(.9)}"
+        "@media(max-width:470px){.lua-actions{grid-template-columns:1fr}}"
+        ".lua-channel code,.lua-channel span{display:block;margin:4px 0}"
+        "#lua-search{width:100%;padding:9px;border:1px solid #b7cfbf;border-radius:7px}"
+        "#lua-count{display:block;color:#465950;margin:6px 0}"
+        ".lua-channel{overflow-wrap:anywhere;border-top:1px solid #d6e1db}"
+        ".lua-channel summary{padding:10px 0;font-size:15px}"
+        ".lua-channel summary span{margin:2px 0 0 18px;font-weight:normal}"
+        ".lua-channel[open]{padding-bottom:12px}"
+        ".lua-channel .lua-actions{grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));margin-top:10px}"
+        "</style>");
+    sender->tag("div").attr("id", "lua-tabs").attr("class", "box lua-card").body([&]() {
+      const char *tabs[] = {S_LUA_SCRIPT, S_LUA_CHANNEL_TAB, S_LUA_SIMULATION, S_LUA_HELP};
+      for (int i = 0; i < 4; ++i)
+        sender->tag("button").attr("type", "button").attr("data-tab", i)
+            .attr("onclick", "nxLuaTab(this.dataset.tab)").body(tabs[i]);
+    });
+    sender->tag("div").attr("id", "lua-summary").attr("class", "box lua-card").attr("data-lua-page", "012").body([&]() {
+      sender->tag("div").attr("id", "lua-status").attr("aria-live", "polite")
+          .body([&]() { sendStatus(sender); });
+      sender->tag("button").attr("type", "button").attr("onclick", "nxLuaRefresh()")
+          .body(S_LUA_REFRESH);
+    });
+    sender->send(
+        "<script>"
+        "function nxLuaTab(id){"
+        "id=String(id);"
+        "for(const b of document.querySelectorAll('#lua-tabs button'))b.setAttribute('aria-pressed',b.dataset.tab===id);"
+        "for(const p of document.querySelectorAll('[data-lua-page]'))p.hidden=!p.dataset.luaPage.includes(id);"
+        "for(const f of ['nxsamples','nxadvance'])document.getElementById(f).disabled=id!=='2'}"
+        "function nxLuaEdit(){nxLuaTab(0);const e=document.getElementById('nxsource');"
+        "e.focus();e.scrollTop=0;document.getElementById('lua-tabs').scrollIntoView()}"
+        "function nxLuaFilter(){"
+        "const q=document.getElementById('lua-search').value.trim().toLowerCase();"
+        "const rows=document.querySelectorAll('#lua-channels details');let n=0;"
+        "for(const row of rows){"
+        "const match=/^#?\\d+$/.test(q)?Number(q.replace('#',''))===Number(row.dataset.channel):"
+        "(row.querySelector('summary').textContent+' '+row.querySelector('code').textContent.split(',')[0]"
+        "+' '+Array.from(row.querySelectorAll('p'),p=>p.textContent.split('—')[0]).join(' ')).toLowerCase().includes(q);"
+        "row.hidden=!match;if(match)n++}"
+        "document.getElementById('lua-count').textContent=n+' / '+rows.length}"
+        "async function nxLuaCopy(btn,text){"
+        "const t=document.createElement('textarea');t.value=text;t.readOnly=true;"
+        "t.style.cssText='width:100%;height:8em';let ok=false;"
+        "try{await navigator.clipboard.writeText(text);ok=true}catch(e){"
+        "btn.after(t);t.select();try{ok=document.execCommand('copy')}catch(e){}}"
+        "if(ok)t.remove();else t.onblur=()=>t.remove();"
+        "if(!btn.dataset.label)btn.dataset.label=btn.textContent;"
+        "btn.textContent=ok?'" S_LUA_COPIED "':'" S_LUA_MANUAL_COPY "';"
+        "clearTimeout(btn.copyTimer);btn.copyTimer=setTimeout(()=>btn.textContent=btn.dataset.label,2500)}"
+        "function nxLuaCopyAll(btn){"
+        "const lines=['-- " S_LUA_EXPORT "',"
+        "'-- " S_LUA_EXPORT_RULES "'];"
+        "for(const row of document.querySelectorAll('#lua-channels details')){"
+        "const title=Array.from(row.querySelector('summary').childNodes,n=>n.textContent).join(' ').replace(/\\s+/g,' ');"
+        "const fields=Array.from(row.querySelectorAll('p'),p=>p.textContent.split(' — ')[0]);"
+        "lines.push('-- '+title+' | '+row.querySelector('summary + span').textContent+' | '+fields.join(', '),"
+        "row.querySelector('code').textContent)}"
+        "lines.push('', '-- " S_LUA_EXPORT_EXAMPLES "',"
+        "'-- 1. " S_LUA_LOG_EX "',"
+        "'-- nx.on_start(function() nx.log(\"" S_LUA_TEST_MSG "\") end)',"
+        "'-- 2. " S_LUA_PUSH_EX "',"
+        "'-- nx.on_start(function() nx.notify(\"Generic NX\", \"" S_LUA_TEST_MSG "\") end)',"
+        "'-- 3. " S_LUA_TIMER_EX "',"
+        "'-- nx.on_start(function()',"
+        "'--   nx.after(\"test\", 5000, function() nx.log(\"" S_LUA_TIMER_MSG "\") end)',"
+        "'-- end)',"
+        "'-- 4. " S_LUA_TEMP_EX "',"
+        "'-- local function readTemp()',"
+        "'--   local t = nx.get(\"sensor\", \"temperature\")',"
+        "'--   if t == nil then nx.log(\"" S_NO_DATA "\") return end',"
+        "'--   nx.log(t .. \" °C\")',"
+        "'-- end',"
+        "'-- nx.on_start(readTemp)',"
+        "'-- nx.on(\"sensor\", \"change\", readTemp)',"
+        "'-- 5. " S_LUA_HUM_EX "',"
+        "'-- local notified = false',"
+        "'-- local function checkHumidity()',"
+        "'--   local h = nx.get(\"sensor\", \"humidity\")',"
+        "'--   if h == nil then nx.log(\"" S_NO_DATA "\") return end',"
+        "'--   nx.log(h .. \" %\")',"
+        "'--   if h <= 70 then notified = false',"
+        "'--   elseif not notified then notified = nx.notify(\"Generic NX\", \"" S_LUA_HUM_MSG "\") end',"
+        "'-- end',"
+        "'-- nx.on_start(checkHumidity)',"
+        "'-- nx.on(\"sensor\", \"change\", checkHumidity)',"
+        "'-- 6. " S_LUA_STATE_EX "',"
+        "'-- local function readState()',"
+        "'--   local state = nx.get(\"relay\", \"state\")',"
+        "'--   if state == nil then nx.log(\"" S_NO_DATA "\") return end',"
+        "'--   nx.log(state and \"" S_ON "\" or \"" S_OFF "\")',"
+        "'-- end',"
+        "'-- nx.on_start(readState)',"
+        "'-- nx.on(\"relay\", \"change\", readState)',"
+        "'-- 7. humidity / relay',"
+        "'-- local function fan()',"
+        "'--   local h = nx.get(\"sensor\", \"humidity\")',"
+        "'--   if h == nil then return end',"
+        "'--   if h > 70 then nx.action(\"relay\", \"on\")',"
+        "'--   elseif h < 60 then nx.action(\"relay\", \"off\") end',"
+        "'-- end',"
+        "'-- nx.on_start(fan)',"
+        "'-- nx.on(\"sensor\", \"change\", fan)',"
+        "'-- 8. current L1 / push',"
+        "'-- local notified = false',"
+        "'-- local function check()',"
+        "'--   local a = nx.get(\"meter\", \"current\", 1)',"
+        "'--   if a == nil then return end',"
+        "'--   if a <= 10 then notified = false',"
+        "'--   elseif not notified then notified = nx.notify(\"L1\", \"L1 > 10 A\") end',"
+        "'-- end',"
+        "'-- nx.on_start(check)',"
+        "'-- nx.on(\"meter\", \"change\", check)',"
+        "'-- 9. open / timer 30 s',"
+        "'-- local function door()',"
+        "'--   if nx.get(\"contact\", \"open\") ~= true then nx.cancel(\"door\") return end',"
+        "'--   nx.after(\"door\", 30000, function()',"
+        "'--     if nx.get(\"contact\", \"open\") == true then nx.log(\"open 30 s\") end',"
+        "'--   end)',"
+        "'-- end',"
+        "'-- nx.on_start(door)',"
+        "'-- nx.on(\"contact\", \"change\", door)',"
+        "'-- " S_LUA_EXPORT_TEST "',"
+        "'-- sensor humidity 0 85', '-- meter current 1 10.5', '-- sensor temperature 0 nil');"
+        "nxLuaCopy(btn,lines.join('\\n'))}"
+        "function nxLuaBinding(btn,insert){"
+        "const b=btn.closest('details').querySelector('code').textContent;"
+        "if(insert){const e=document.getElementById('nxsource');"
+        "if(!e.value.split('\\n').includes(b))e.setRangeText(b+'\\n',0,0,'end');"
+        "nxLuaEdit();return}"
+        "nxLuaCopy(btn,b)}"
+        "async function nxLuaRefresh(response){"
+        "const status=document.getElementById('lua-status');"
+        "try{"
+        "const r=await(response||fetch('/lua',{cache:'no-store'}));"
+        "const t=await r.text();"
+        "if(!r.ok){status.textContent=t;return}"
+        "const d=new DOMParser().parseFromString(t,'text/html');"
+        "const incoming=d.getElementById('lua-status');"
+        "if(incoming)status.replaceWith(incoming);"
+        "const channels=d.getElementById('lua-channels');"
+        "if(channels){const old=document.getElementById('lua-channels');"
+        "for(const row of old.querySelectorAll('details[open]')){"
+        "const next=channels.querySelector('[data-channel=\"'+row.dataset.channel+'\"]');"
+        "if(next)next.open=true}"
+        "old.replaceWith(channels);nxLuaFilter()}"
+        "}catch(e){status.textContent=String(e)}"
+        "}"
+        "function nxLuaSubmit(e){"
+        "e.preventDefault();"
+        "const op=e.submitter?e.submitter.value:'check';"
+        "if(op!=='stop'&&!document.getElementById('nxsource').value.trim()){nxLuaEdit();return false}"
+        "document.getElementById('lua-summary').scrollIntoView();"
+        "const body=new URLSearchParams(new FormData(e.target));"
+        "body.set('operation',op);"
+        "nxLuaRefresh(fetch('/lua',{method:'POST',body:body,cache:'no-store'}));"
+        "return false;"
+        "}"
+        "</script>");
+    sendEditor(sender);
+    sender->tag("div").attr("class", "box lua-card").attr("data-lua-page", "1").body([&]() {
+      sender->tag("h3").body(S_LUA_CHANNELS);
+      sender->voidTag("input").attr("type", "search").attr("id", "lua-search")
+          .attr("placeholder", S_LUA_SEARCH).attr("aria-label", S_LUA_SEARCH)
+          .attr("oninput", "nxLuaFilter()").finish();
+      sender->tag("small").attr("id", "lua-count").attr("aria-live", "polite").body("");
+      sender->tag("button").attr("type", "button").attr("id", "lua-copy-all")
+          .attr("onclick", "nxLuaCopyAll(this)").body(S_LUA_COPY_ALL);
+      sender->tag("div").attr("id", "lua-channels").body([&]() { sendChannels(sender); });
+    });
+    sender->tag("div").attr("class", "box lua-card").attr("data-lua-page", "3").body([&]() {
+      sender->tag("p").body(S_LUA_GUIDE);
+      sender->tag("p").body(S_LUA_START);
+      sender->tag("p").body(S_LUA_HINT);
+      sendLimits(sender);
+    });
+    sender->send("<script>nxLuaTab(0);nxLuaFilter()</script>");
+  }
+
+  void sendLimits(Supla::WebSender *sender) {
+    const bool extended = active ? active->external : extendedAvailable();
+    const auto limits = extended ? ExternalLimits : InternalLimits;
+    char profile[80];
+    snprintf(profile, sizeof(profile), "%s | Lua %u B | VM %u B",
+             extended ? "PSRAM" : "RAM", static_cast<unsigned>(limits.sourceBytes),
+             static_cast<unsigned>(limits.vmBytes));
+    sender->tag("p").body(profile);
+  }
+
+  void sendStatus(Supla::WebSender *sender) {
+    sender->tag("p").body(candidate ? S_LUA_BUSY : active ? S_LUA_RUNNING : S_LUA_STOPPED);
+    if (!active && !candidate && !report[0] && LittleFS.begin() && LittleFS.exists(SourcePath))
+      sender->tag("p").body(S_LUA_RESTART_HINT);
+    if (report[0]) sender->tag("pre").body(report);
+    if (actionReport[0]) sender->tag("p").body(actionReport);
+    if (notificationReport) {
+      char age[64];
+      snprintf(age, sizeof(age), S_LUA_NOTIFICATION_AGE,
+               static_cast<unsigned long>((millis() - notificationReportAt) / 1000));
+      sender->tag("strong").body(age);
+      sender->tag("p").body(notificationReport);
+    }
+    if (scriptLog[0]) sender->tag("pre").body(scriptLog);
+  }
+
+  void sendEditor(Supla::WebSender *sender) {
+    size_t length = 0;
+    auto *web = static_cast<Supla::EspWebServer *>(Supla::WebServer::Instance());
+    const bool previous = web && web->getServerPtr()->hasArg("previous");
+    bool autostart = true;
+    auto source = readSource(previous ? PreviousPath : SourcePath, length, &autostart);
+    if (!source && !previous) source = readSource(PreviousPath, length, &autostart);
+    sender->tag("form").attr("method", "post").attr("action", getUrl())
+        .attr("class", "box lua-card").attr("data-lua-page", "02")
+        .attr("onsubmit", "return nxLuaSubmit(event)").body([&]() {
+      sender->sendCsrfField();
+      sender->tag("div").attr("class", "form-field").attr("data-lua-page", "0").body([&]() {
+        sender->tag("label").attr("for", "nxsource").body(S_LUA_SOURCE);
+        sender->tag("textarea").attr("name", "source").attr("id", "nxsource")
+            .attr("spellcheck", "false").attr("placeholder", S_LUA_PLACEHOLDER)
+            .attr("rows", 14).attr("maxlength", ExternalLimits.sourceBytes)
+            .body([&]() {
+              sender->send("\n");
+              if (source) sender->sendSafe(source.get(), static_cast<int>(length));
+            });
+        sender->tag("label").body([&]() {
+          sender->voidTag("input").attr("type", "checkbox").attr("name", "autostart")
+              .attr("value", "1").attrIf("checked", autostart).finish();
+          sender->sendSafe(S_LUA_AUTOSTART);
+        });
+        sender->tag("div").attr("class", "lua-actions").body([&]() {
+          button(sender, "check", S_LUA_CHECK);
+          button(sender, "run", S_LUA_RUN);
+        });
+      });
+      sender->tag("div").attr("class", "form-field").attr("data-lua-page", "2").body([&]() {
+        sender->tag("p").body(S_LUA_SIM_HELP);
+        sender->tag("label").attr("for", "nxsamples").body(S_LUA_DATA_HELP);
+        sender->tag("textarea").attr("name", "samples").attr("id", "nxsamples")
+            .attr("placeholder", "klimat_53 humidity 0 85")
+            .attr("spellcheck", "false").attr("rows", 4).attr("maxlength", 767).body("");
+        sender->tag("label").attr("for", "nxadvance").body(S_LUA_DELAY);
+        sender->voidTag("input").attr("id", "nxadvance").attr("name", "advance")
+            .attr("type", "number").attr("min", 0).attr("max", 86400000).attr("value", 0).finish();
+        button(sender, "simulate", S_LUA_SIMULATE);
+        sender->tag("p").body(S_LUA_RESULT);
+      });
+    });
+    sender->tag("form").attr("method", "post").attr("action", getUrl())
+        .attr("class", "box lua-card").attr("data-lua-page", "0")
+        .attr("onsubmit", "return event.submitter && event.submitter.value==='stop'?nxLuaSubmit(event):true").body([&]() {
+      sender->sendCsrfField();
+      button(sender, "stop", S_LUA_STOP);
+      sender->tag("details").body([&]() {
+        sender->tag("summary").body(S_LUA_VERSIONS);
+        if (LittleFS.exists(PreviousPath))
+          sender->tag("a").attr("href", "/lua?previous=1").body(S_LUA_PREVIOUS);
+        sender->tag("button").attr("type", "submit").attr("name", "operation").attr("value", "delete")
+            .attr("onclick", "return confirm('" S_LUA_CONFIRM_DELETE "')").body(S_LUA_DELETE);
+      });
+    });
+  }
+
+  void sendChannels(Supla::WebSender *sender) {
+    const auto token = deviceToken();
+    for (int i = 0; i <= 255; ++i) {
+      auto *channel = Supla::Channel::GetByChannelNumber(i);
+      if (!channel) continue;
+      const auto info = channelInfo(*channel);
+      if (!info.name) continue;
+      sender->tag("details").attr("class", "lua-channel").attr("data-channel", i).body([&]() {
+        const bool writable = canWrite(i);
+        char line[112];
+        const char *source = isZigbee(i) ? " Zigbee" : "";
+#ifdef SUPLA_IO_EXPANDER
+        if (expanderPin(i)) source = " · " S_LUA_EXPANDER;
+#endif
+        snprintf(line, sizeof(line), "#%d · %s%s", i, info.name, source);
+        sender->tag("summary").body([&]() {
+          sender->sendSafe(line);
+          if (channel->getInitialCaption()) sender->tag("span").body(channel->getInitialCaption());
+        });
+        sender->tag("span").body(writable ? S_LUA_CONTROL : S_LUA_READ_ONLY);
+        collect(*channel, [&](Field field, double value, bool valid, uint8_t phase) {
+          if ((phase == 2 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED)) ||
+              (phase == 3 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED))) return;
+          const char *labels[] = {S_STATE, S_LUA_OPEN, S_TEMPERATURE, S_HUMIDITY, S_CURRENT, S_POWER, S_VOLTAGE};
+          const char *units[] = {"", "", " °C", " %", " A", " W", " V"};
+          const auto f = static_cast<size_t>(field);
+          char reading[32] = S_NO_DATA " (nil)";
+          if (valid) {
+            if (field == Field::State || field == Field::Open)
+              snprintf(reading, sizeof(reading), "%s (%s)", value ? S_ON : S_OFF, value ? "true" : "false");
+            else
+              snprintf(reading, sizeof(reading), "%.*f%s", field == Field::Current ? 3 : 2, value, units[f]);
+          }
+          char suffix[8] = {};
+          if (phase) snprintf(suffix, sizeof(suffix), " L%u", phase);
+          snprintf(line, sizeof(line), "%s%s (%s) — %s", labels[f], suffix, FieldNames[f], reading);
+          sender->tag("p").body(line);
+        });
+        snprintf(line, sizeof(line), "nx.bind(\"%s_%d\", %d, %lu, %s)", info.alias, i, i,
+                 static_cast<unsigned long>(bindingToken(token, *channel)),
+                 writable ? "true" : "false");
+        sender->tag("code").body(line);
+        sender->tag("div").attr("class", "lua-actions").body([&]() {
+          sender->tag("button").attr("type", "button").attr("onclick", "nxLuaBinding(this,false)")
+              .body(S_LUA_COPY);
+          sender->tag("button").attr("type", "button").attr("onclick", "nxLuaBinding(this,true)")
+              .body(S_LUA_INSERT);
+        });
+      });
+    }
+  }
+
+  bool handlePost(Supla::EspWebServer *web) override {
+    auto *server = web->getServerPtr();
+    if (server->args() < 2 || server->argName(0) != "csrf" ||
+        !web->isCsrfTokenValid(server->arg(0).c_str())) {
+      server->send(400, "text/plain", "Invalid Lua form");
+      return true;
+    }
+    const auto command = server->arg("operation");
+    if (command == "stop" || command == "delete") {
+      stop();
+      snprintf(report, sizeof(report), "%s", S_LUA_STOPPED);
+      if (command == "delete" &&
+          (!LittleFS.begin() ||
+           (LittleFS.exists(PreviousPath) && !LittleFS.remove(PreviousPath)) ||
+           (LittleFS.exists(SourcePath) && !LittleFS.remove(SourcePath))))
+        snprintf(report, sizeof(report), "%s", S_LUA_STORAGE_ERROR);
+    } else if (command == "check" || command == "simulate" || command == "run") {
+      if (candidate || retiring) {
+        snprintf(report, sizeof(report), "%s", S_LUA_BUSY);
+      } else {
+        const auto source = server->arg("source");
+        const auto samples = server->arg("samples");
+        const auto advance = server->arg("advance");
+        char *end;
+        const auto ms = strtoul(advance.c_str(), &end, 10);
+        if (!source.length() || source.length() > ExternalLimits.sourceBytes ||
+            samples.length() >= 768 ||
+            advance.length() > 8 || *end || ms > 86400000 ||
+            memchr(source.c_str(), 0, source.length()) ||
+            memchr(samples.c_str(), 0, samples.length())) {
+          server->send(400, "text/plain", "Invalid Lua input size or value");
+          return true;
+        }
+        auto *session = new (std::nothrow) Session;
+        if (session) {
+          session->source.reset(new (std::nothrow) char[source.length() + 1]);
+          session->length = source.length();
+          session->autostart = server->arg("autostart") == "1";
+          session->operation = command == "run" ? Operation::Run :
+                               command == "check" ? Operation::Check : Operation::Simulate;
+          session->simulatedAdvance = ms;
+          memcpy(session->simulatedInput, samples.c_str(), samples.length() + 1);
+          if (session->source) memcpy(session->source.get(), source.c_str(), source.length() + 1);
+        }
+        if (session && session->source && launch(session)) {
+          candidate = session;
+          report[0] = 0;
+        } else {
+          if (session) dispose(session);
+          snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
+        }
+      }
+    } else {
+      server->send(400, "text/plain", "Invalid Lua operation");
+      return true;
+    }
+    server->sendHeader("Location", getUrl());
+    server->send(303);
+    return true;
+  }
+
+ private:
+  static void button(Supla::WebSender *sender, const char *operation, const char *label) {
+    sender->tag("button").attr("type", "submit").attr("name", "operation")
+        .attr("value", operation).body(label);
+  }
+};
+
+}  // namespace
+
+void registerPage() {
+  static Page page;
+  notificationRegistered = Supla::Notification::RegisterNotification(NotificationContext);
+}
+
+void stop() {
+  if (candidate) candidate->stop.store(true);
+  if (active) active->stop.store(true);
+}
+
+void iterate() {
+  static bool firstIteration = true;
+  if (firstIteration) {
+    firstIteration = false;
+    if (!candidate && !active && !report[0]) startSavedScript();
+  }
+  if (retiring && retiring->state.load() == State::Done) {
+    dispose(retiring);
+    retiring = nullptr;
+  }
+  if (candidate) {
+    const auto state = candidate->state.load();
+    if (state == State::Done) {
+      if (!candidate->stop.load() || candidate->report[0]) finish(candidate);
+      else {
+        dispose(candidate);
+        candidate = nullptr;
+      }
+    } else if ((state == State::Ready || state == State::Prepared) && !candidate->stop.load()) {
+      if (!checkBindings(*candidate, deviceToken())) {
+        snprintf(report, sizeof(report), "%s", S_LUA_BINDING_ERROR);
+        candidate->stop.store(true);
+      } else if (state == State::Ready) {
+        candidate->state.store(State::Testing);
+        if (!enqueueSnapshot(*candidate)) {
+          snprintf(report, sizeof(report), "%s", S_LUA_QUEUE_FULL);
+          candidate->stop.store(true);
+        }
+      } else if (!candidate->fromStorage && !saveSource(*candidate)) {
+        snprintf(report, sizeof(report), "%s", S_LUA_STORAGE_ERROR);
+        candidate->stop.store(true);
+      } else {
+        retiring = active;
+        if (retiring) retiring->stop.store(true);
+        active = candidate;
+        candidate = nullptr;
+        active->source.reset();
+        active->state.store(State::Running);
+        snprintf(report, sizeof(report), "%s (%s)", S_LUA_RUNNING,
+                 active->external ? "PSRAM" : "RAM");
+        actionReport[0] = 0;
+        scriptLog[0] = 0;
+        notificationReport = nullptr;
+      }
+    }
+  }
+  if (!active) return;
+  if (active->state.load() == State::Done) {
+    finish(active);
+    return;
+  }
+  if (active->stop.load()) return;
+
+  const uint32_t now = millis();
+  Batch batch{};
+  const bool hasCommands = xQueueReceive(active->commands, &batch, 0) == pdTRUE;
+  if (!hasCommands && now - active->lastSample < SampleInterval) return;
+  const auto token = deviceToken();
+  if (!checkBindings(*active, token)) {
+    snprintf(report, sizeof(report), "%s", S_LUA_BINDING_ERROR);
+    active->stop.store(true);
+    return;
+  }
+  if (batch.log[0]) snprintf(scriptLog, sizeof(scriptLog), "%s", batch.log);
+  for (size_t i = 0; i < batch.count; ++i) {
+    const auto &action = batch.actions[i];
+    bool executed = false;
+    auto *relay = relayFor(action.channel);
+    auto *channel = Supla::Channel::GetByChannelNumber(action.channel);
+    if (relay && channel && channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY &&
+        now - action.requestedAt <= ActionExpiry) {
+      relay->handleAction(0, action.on ? Supla::TURN_ON : Supla::TURN_OFF);
+      executed = channel->getValueBool() == action.on;
+    }
+    snprintf(actionReport, sizeof(actionReport), "#%u %s: %s", action.channel,
+             action.on ? "ON" : "OFF", executed ? S_LUA_ACTION_DONE : S_LUA_ACTION_REJECTED);
+  }
+  if (batch.notification.title[0]) sendNotification(batch.notification, now);
+  if (now - active->lastSample < SampleInterval) return;
+  active->lastSample = now;
+  if (!enqueueSnapshot(*active)) {
+    snprintf(report, sizeof(report), "%s", S_LUA_QUEUE_FULL);
+    active->stop.store(true);
+  }
+}
+
+}  // namespace NxLua
+#endif

@@ -39,6 +39,11 @@ actual terms and author credits; this table is not a substitute for them.
 
 ## Third-party material inside application source
 
+- [Lua 5.5.1](https://www.lua.org/ftp/lua-5.5.1.tar.gz), Lua.org and
+  PUC-Rio, MIT. The Lua core and auxiliary library retain the upstream text.
+  The C sources use `.inc` extensions for conditional compilation.
+  [Upstream notice](src/src/lua/vendor/lua.h).
+
 - [rc-switch 2.6.4](https://github.com/sui77/rc-switch/tree/2.6.4),
   Suat Özgür and contributors, LGPL-2.1-or-later. The unchanged upstream
   implementation uses the `.inc` extension for conditional inclusion.

@@ -143,7 +143,8 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
 #endif
   CustomHtmlElement::sendMenu(sender, CustomHtmlElement::MenuGroup::Hardware);
   Supla::sendFlash(sender, PSTR("</div></section>"));
-#if defined(SUPLA_MQTT) || defined(SUPLA_DIRECT_LINKS) || defined(SUPLA_ZIGBEE)
+#if defined(SUPLA_MQTT) || defined(SUPLA_DIRECT_LINKS) || defined(SUPLA_ZIGBEE) || \
+    (defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32))
   Supla::sendFlash(sender, PSTR(
       "<section class='box menu-group' aria-labelledby='heading-integrations'><h3 id='heading-integrations'>" S_MENU_INTEGRATIONS "</h3><div class='menu-items'>"));
 #ifdef SUPLA_DIRECT_LINKS

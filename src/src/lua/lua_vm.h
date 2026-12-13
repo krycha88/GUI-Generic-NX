@@ -1,0 +1,154 @@
+// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include <stddef.h>
+#include <stdint.h>
+
+struct lua_State;
+struct lua_Debug;
+
+namespace NxLua {
+
+constexpr size_t MaxSamples = 8 * 9;
+constexpr size_t MaxActions = 4;
+struct Limits {
+  size_t sourceBytes;
+  size_t vmBytes;
+};
+constexpr Limits InternalLimits{4096, 32 * 1024};
+constexpr Limits ExternalLimits{8192, 48 * 1024};
+
+enum class Field : uint8_t { State, Open, Temperature, Humidity, Current, Power, Voltage };
+
+struct Sample {
+  uint32_t identity;
+  double value;
+  uint8_t channel;
+  Field field;
+  uint8_t phase;
+  bool valid;
+};
+
+struct Action {
+  uint32_t identity;
+  uint32_t requestedAt;
+  uint8_t channel;
+  bool on;
+};
+
+struct PushNotification {
+  uint32_t requestedAt;
+  char title[101];
+  char message[256];
+};
+
+using Clock = uint32_t (*)();
+using Reallocate = void *(*)(void *, size_t);
+
+struct Binding {
+  char alias[24];
+  uint32_t identity;
+  uint8_t channel;
+  bool output;
+};
+
+struct Decision {
+  char result[8];
+  char reason[80];
+  uint8_t channel;
+};
+
+class Vm {
+ public:
+  Vm(Clock clock, Reallocate reallocate, bool simulation = false,
+     Clock budgetClock = nullptr, Limits limits = InternalLimits);
+  ~Vm();
+  Vm(const Vm &) = delete;
+  Vm &operator=(const Vm &) = delete;
+
+  bool load(const char *source, size_t length);
+  bool step(const Sample *samples, size_t count);
+  size_t takeActions(Action *out);
+  void takeNotification(PushNotification &out);
+  size_t bindingCount() const { return bindingCount_; }
+  const Binding *bindings() const { return bindings_; }
+  size_t decisionCount() const { return protectionCount_; }
+  const Decision *decisions() const { return decisions_; }
+  const char *error() const { return error_; }
+  const char *lastLog() const { return log_; }
+  size_t peak() const { return peak_; }
+
+ private:
+  struct Callback {
+    int ref;
+    uint8_t channel;
+    uint32_t identity;
+  };
+  struct Timer {
+    char id[16];
+    int ref;
+    uint32_t due;
+  };
+  struct Protection {
+    int ref;
+    uint8_t binding;
+    uint8_t dependencies;
+  };
+
+  static Vm &self(lua_State *state);
+  static void *allocate(void *user, void *ptr, size_t oldSize, size_t size);
+  static void hook(lua_State *state, lua_Debug *);
+  static int install(lua_State *state);
+  static int bind(lua_State *state);
+  static int protect(lua_State *state);
+  static int get(lua_State *state);
+  static int on(lua_State *state);
+  static int onStart(lua_State *state);
+  static int action(lua_State *state);
+  static int notify(lua_State *state);
+  static int after(lua_State *state);
+  static int cancel(lua_State *state);
+  static int log(lua_State *state);
+  static uint32_t identity(lua_State *state, int index);
+  static uint8_t channel(lua_State *state, int index);
+  static const char *timerId(lua_State *state);
+  static uint8_t bindingIndex(lua_State *state, int index);
+  void startBudget();
+  bool call(int ref);
+  bool evaluate(const Protection &protection, Decision &decision);
+  bool capture(int status);
+
+  Clock clock_;
+  Clock budgetClock_;
+  Reallocate reallocate_;
+  bool simulation_;
+  Limits limits_;
+  lua_State *state_ = nullptr;
+  size_t used_ = 0;
+  size_t peak_ = 0;
+  uint32_t began_ = 0;
+  unsigned instructions_ = 0;
+  bool initializing_ = true;
+  bool evaluating_ = false;
+  uint8_t dependencies_ = 0;
+  Binding bindings_[8]{};
+  size_t bindingCount_ = 0;
+  Protection protection_[4]{};
+  Decision decisions_[4]{};
+  size_t protectionCount_ = 0;
+  int startRef_ = 0;
+  Callback callbacks_[8]{};
+  size_t callbackCount_ = 0;
+  Timer timers_[2]{};
+  Sample samples_[MaxSamples]{};
+  size_t sampleCount_ = 0;
+  Action actions_[MaxActions]{};
+  size_t actionCount_ = 0;
+  PushNotification notification_{};
+  char error_[128]{};
+  char log_[96]{};
+};
+
+}  // namespace NxLua

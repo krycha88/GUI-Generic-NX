@@ -65,6 +65,9 @@
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
 #endif
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+#include "src/lua/lua_device.h"
+#endif
 
 #include "src/template/template_board.h"
 #include "src/html/tools_parameter.h"
@@ -244,6 +247,9 @@ void setup() {
   new Supla::Html::AuthParameters(&authServer);
 
   new Supla::Html::ToolsParameter(&authServer);
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+  NxLua::registerPage();
+#endif
 #ifdef SUPLA_ZIGBEE
   new Supla::Html::ZigbeeParameter;
 #endif
@@ -324,6 +330,9 @@ void loop() {
 #endif
 
   SuplaDevice.iterate();
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+  NxLua::iterate();
+#endif
 #ifdef SUPLA_IMPROV_SERIAL
   improvSerial.loop();
 #endif

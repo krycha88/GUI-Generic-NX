@@ -1,5 +1,20 @@
 # Lista zmian
 
+## NX26.12.13.1
+
+<!-- codex-changelog: 3c42dcd3a8f266a4655d73b616c03422dafbe85a..dde16d863a9e163385a80f18444185f122767bcb -->
+<!-- Zmiany DS18B20 z tego zakresu opisano w NX26.12.11.4. Uwzględniono lokalne zmiany Lua i BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 z opcją `SUPLA_LUA` można tworzyć, sprawdzać i uruchamiać lokalny skrypt Lua w zakładce Integracje.
+- Skrypt może odczytywać kanały GPIO, I²C, Zigbee i ekspanderów oraz sterować przekaźnikami GPIO i ekspanderów.
+- Automatyzacje mogą reagować na zmiany pomiarów, wykonywać opóźnione akcje i wysyłać powiadomienia push przez SUPLA Cloud.
+- Symulacja pozwala sprawdzić reakcje skryptu bez sterowania urządzeniami i wysyłania powiadomień.
+- Wyszukiwarka kanałów pozwala wstawiać odwołania do edytora i kopiować listę kanałów z przykładami dla ChatGPT.
+- Zapisany skrypt domyślnie uruchamia się po restarcie urządzenia, a autostart można wyłączyć w edytorze.
+- Kopia zapasowa obejmuje bieżącą i poprzednią wersję skryptu wraz z ustawieniami autostartu.
+
 ## NX26.12.11.4
 
 <!-- codex-changelog: 9bb458f4d5fca1c8c531051f9dafcbb3e131ef74..3c42dcd3a8f266a4655d73b616c03422dafbe85a -->
