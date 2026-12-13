@@ -46,7 +46,8 @@ constexpr char PendingPath[] = "/nx-lua.tmp";
 constexpr uint32_t FileFormat = 0x31584c4e;
 constexpr uint32_t ManualStart = 0x80000000U;
 constexpr uint32_t TaskStack = 10 * 1024;
-constexpr uint32_t InternalReserve = 40 * 1024;
+constexpr uint32_t InternalReserve = 12 * 1024;
+constexpr uint32_t VmStartupBytes = 4 * 1024;
 constexpr uint32_t SampleInterval = 50;
 constexpr uint32_t ActionExpiry = 250;
 constexpr uint32_t NotificationInterval = 60000;
@@ -89,7 +90,6 @@ struct Session {
   size_t peak = 0;
   uint32_t lastSample = 0;
   uint32_t simulatedAdvance = 0;
-  char simulatedInput[768]{};
 };
 
 Session *candidate = nullptr;
@@ -370,7 +370,8 @@ constexpr const char *FieldNames[] = {"state", "open", "temperature", "humidity"
 bool simulationSamples(Session &session, const Vm &vm) {
   const auto &names = FieldNames;
   char *save = nullptr;
-  for (char *line = strtok_r(session.simulatedInput, "\r\n", &save); line;
+  char *simulatedInput = session.source.get() + session.length + 1;
+  for (char *line = strtok_r(simulatedInput, "\r\n", &save); line;
        line = strtok_r(nullptr, "\r\n", &save)) {
     char alias[24], field[16], value[24], extra;
     unsigned phase;
@@ -498,23 +499,48 @@ void dispose(Session *session) {
 }
 
 bool extendedAvailable() {
-  return heap_caps_get_largest_free_block(ExternalHeap) >= ExternalLimits.vmBytes;
+  return heap_caps_get_free_size(ExternalHeap) >= ExternalLimits.vmBytes &&
+         heap_caps_get_largest_free_block(ExternalHeap) >= VmStartupBytes;
 }
 
-bool launch(Session *session) {
+void launch(Session *session) {
+  if (!session || !session->source) {
+    delete session;
+    snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
+    return;
+  }
   session->external = extendedAvailable();
   const auto limits = session->external ? ExternalLimits : InternalLimits;
-  const size_t required = TaskStack + InternalReserve + (session->external ? 0 : limits.vmBytes);
-  if (session->length > limits.sourceBytes || heap_caps_get_free_size(InternalHeap) < required ||
-      heap_caps_get_largest_free_block(InternalHeap) <
-          (session->external ? TaskStack : limits.vmBytes))
-    return false;
+  if (session->length > limits.sourceBytes) {
+    snprintf(report, sizeof(report), "%s: %u B > %u B", S_LUA_SOURCE,
+             static_cast<unsigned>(session->length), static_cast<unsigned>(limits.sourceBytes));
+    delete session;
+    return;
+  }
   if (session->operation == Operation::Run) {
     session->samples = xQueueCreate(1, sizeof(Snapshot));
     session->commands = xQueueCreate(1, sizeof(Batch));
-    if (!session->samples || !session->commands) return false;
+    if (!session->samples || !session->commands) {
+      snprintf(report, sizeof(report), "%s (xQueueCreate)", S_LUA_NO_MEMORY);
+      dispose(session);
+      return;
+    }
   }
-  return xTaskCreate(worker, "NX Lua", TaskStack, session, tskIDLE_PRIORITY + 1, nullptr) == pdPASS;
+  const size_t required = TaskStack + InternalReserve + (session->external ? 0 : VmStartupBytes);
+  const auto freeBytes = heap_caps_get_free_size(InternalHeap);
+  const auto largest = heap_caps_get_largest_free_block(InternalHeap);
+  if (freeBytes < required || largest < TaskStack) {
+    snprintf(report, sizeof(report), "%s\nDRAM: %u / %u B\n%s: %u / %u B",
+             S_LUA_NO_MEMORY, static_cast<unsigned>(freeBytes), static_cast<unsigned>(required),
+             S_LARGEST_FREE_BLOCK, static_cast<unsigned>(largest), static_cast<unsigned>(TaskStack));
+  } else if (xTaskCreate(worker, "NX Lua", TaskStack, session, tskIDLE_PRIORITY + 1, nullptr) != pdPASS) {
+    snprintf(report, sizeof(report), "%s (xTaskCreate)", S_LUA_NO_MEMORY);
+  } else {
+    candidate = session;
+    report[0] = 0;
+    return;
+  }
+  dispose(session);
 }
 
 void startSavedScript() {
@@ -537,13 +563,8 @@ void startSavedScript() {
     session->fromStorage = true;
     session->length = length;
     session->source = std::move(source);
-    if (launch(session)) {
-      candidate = session;
-      return;
-    }
-    dispose(session);
   }
-  snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
+  launch(session);
 }
 
 void finish(Session *&session) {
@@ -960,22 +981,19 @@ class Page : public Supla::CustomHtmlElement {
         }
         auto *session = new (std::nothrow) Session;
         if (session) {
-          session->source.reset(new (std::nothrow) char[source.length() + 1]);
           session->length = source.length();
           session->autostart = server->arg("autostart") == "1";
           session->operation = command == "run" ? Operation::Run :
                                command == "check" ? Operation::Check : Operation::Simulate;
           session->simulatedAdvance = ms;
-          memcpy(session->simulatedInput, samples.c_str(), samples.length() + 1);
-          if (session->source) memcpy(session->source.get(), source.c_str(), source.length() + 1);
+          const size_t inputBytes = session->operation == Operation::Simulate ? samples.length() + 1 : 0;
+          session->source.reset(new (std::nothrow) char[source.length() + 1 + inputBytes]);
+          if (session->source) {
+            memcpy(session->source.get(), source.c_str(), source.length() + 1);
+            if (inputBytes) memcpy(session->source.get() + source.length() + 1, samples.c_str(), inputBytes);
+          }
         }
-        if (session && session->source && launch(session)) {
-          candidate = session;
-          report[0] = 0;
-        } else {
-          if (session) dispose(session);
-          snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
-        }
+        launch(session);
       }
     } else {
       server->send(400, "text/plain", "Invalid Lua operation");

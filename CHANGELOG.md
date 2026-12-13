@@ -1,5 +1,24 @@
 # Lista zmian
 
+## NX26.12.13.3
+
+<!-- codex-changelog: 43dfe5e525a35d032fd06092addee614e03aaa5c..ac56d990ab931a8e4ec9623f6ec2018c6b76693b -->
+<!-- Uwzględniono lokalne poprawki uruchamiania Lua i wyświetlania pamięci oraz zmianę BUILD_VERSION. Zmianę nazw plików Lua opisano w NX26.12.13.2. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Szablony JSON pozwalają przenosić ustawienia Wi-Fi i SUPLA, a przy eksporcie pole hasła Wi-Fi pozostaje puste.
+
+### Konfiguracja
+
+- Strona **Łączność** łączy ustawienia Wi-Fi, Ethernetu, SUPLA i usług sieciowych w osobnych zakładkach.
+- Ujednolicono zakładki w Narzędziach oraz w ustawieniach GPIO, ekspanderów, wyświetlaczy, Zigbee i skryptów Lua.
+
+### Poprawki
+
+- Na ESP32 z opcją `SUPLA_LUA` sprawdzanie i uruchamianie skryptów wymaga mniej wolnej pamięci, a komunikaty błędów dokładniej wskazują przyczynę problemu.
+- Strona główna ESP32 pokazuje ilość wolnej pamięci i rozmiar największego wolnego bloku osobno dla DRAM i dostępnej PSRAM.
+
 ## NX26.12.13.2
 
 <!-- codex-changelog: dde16d863a9e163385a80f18444185f122767bcb..43dfe5e525a35d032fd06092addee614e03aaa5c -->
