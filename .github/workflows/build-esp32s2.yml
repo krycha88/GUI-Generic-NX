@@ -1,0 +1,54 @@
+# SPDX-FileCopyrightText: 2026 krycha88
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+name: Build ESP32-S2 firmware
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      PIO_ENV: GUI-Generic-NX-ESP32S2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install PlatformIO and SCons
+        run: |
+          python -m pip install platformio
+          pio pkg install -g -t "platformio/tool-scons@~4.41101.0"
+
+      - name: Build ESP32-S2 firmware
+        env:
+          PLATFORMIO_BUILD_FLAGS: >-
+            -D SUPLA_RELAY -D SUPLA_VIRTUAL_RELAY -D SUPLA_BUTTON
+            -D SUPLA_DIRECT_LINKS -D SUPLA_HTTP_UPDATE -D SUPLA_BACKUP
+          PLATFORMIO_BUILD_UNFLAGS: >-
+            -D SUPLA_IMPROV_SERIAL -D SUPLA_WAKE_ON_LAN -D SUPLA_RF433
+            -D SUPLA_LIMIT_SWITCH -D SUPLA_ROLLERSHUTTER -D SUPLA_RGBW
+            -D SUPLA_HVAC -D SUPLA_DS18B20 -D SUPLA_TMP102 -D SUPLA_IMPULSE_COUNTER
+            -D SUPLA_PCF8574 -D SUPLA_PCF8575 -D SUPLA_MCP23017
+            -D SUPLA_PCA9535 -D SUPLA_PCA9685 -D SUPLA_LUA
+        run: pio run -e "$PIO_ENV"
+
+      - name: Verify mbedTLS limits
+        run: |
+          grep -Fx 'CONFIG_MBEDTLS_SSL_IN_CONTENT_LEN=8192' "sdkconfig.$PIO_ENV"
+          grep -Fx 'CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=2048' "sdkconfig.$PIO_ENV"
+
+      - name: Upload OTA firmware
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PIO_ENV }}-OTA
+          path: .pio/build/${{ env.PIO_ENV }}/firmware.bin
+          if-no-files-found: error
