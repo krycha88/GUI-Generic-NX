@@ -99,7 +99,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
         char labelBuf[64];
         snprintf(labelBuf, sizeof(labelBuf), "GPIO %d", g.gpio);
-        sender->tag("h4").body(labelBuf);
+        sender->tag("h5").body(labelBuf);
 
         const bool useConfigMode = (selected->buttonType & BUTTON_CONFIG_DISABLED) == 0;
         const uint8_t selectedButtonType = selected->buttonType & BUTTON_TYPE_MASK;

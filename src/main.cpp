@@ -57,6 +57,7 @@
 #ifdef SUPLA_DISTANCE_SENSOR
 #include "src/sensor/distance_sensor_parameter.h"
 #endif
+#include "src/device/lighting_settings.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
 #endif
@@ -258,12 +259,18 @@ void setup() {
   Supla::Lan::loadRuntime();
 #endif
   cm.processAllChannels(config.channels, config.channelCount);
+#ifdef SUPLA_RGBW
+  LightingSettings::loadForStartup();
+#endif
 #ifdef SUPLA_IO_EXPANDER
   if (cm.sdaPin >= 0 && cm.sclPin >= 0)
     Wire.begin(cm.sdaPin, cm.sclPin);
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
+#ifdef SUPLA_RGBW
+  LightingSettings::release();
+#endif
 #ifdef SUPLA_MB85RC64TA
   if (cm.sdaPin >= 0 && cm.sclPin >= 0) Mb85rc64ta::select(Wire);
 #endif

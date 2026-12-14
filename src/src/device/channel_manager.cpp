@@ -38,6 +38,7 @@
 #include "device_utils.h"
 #include "storage.h"
 #include "output_startup.h"
+#include "lighting_settings.h"
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
@@ -1057,6 +1058,7 @@ void ChannelManager::initLeds() {
         nullptr, compact[0], compact[1], compact[2], compact[3], compact[4]);
     lighting->setStep(1);
     lighting->getChannel()->setChannelNumber(ledConfig.suplaChannel);
+    LightingSettings::configure(ledConfig.suplaChannel, lighting, outputCount, true);
     OutputStartup::configure(ledConfig.suplaChannel, lighting);
     ledConfig.pwm[0] = lighting;
     ledConfig.ptr = lighting;

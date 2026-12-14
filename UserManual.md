@@ -1764,7 +1764,15 @@ you can also select Red, Green, Blue, Warm white or Cold white. All outputs
 of one light use the same non-zero group. A single output creates a Dimmer,
 two white outputs create CCT, and a full Red/Green/Blue set creates RGB.
 A full RGB set with one white output creates RGBW, and with both white
-outputs creates RGBCCT. PCA9685 outputs use a shared 1000 Hz frequency.
+outputs creates RGBCCT.
+
+With `SUPLA_RGBW`, open the **Lighting** tab under **I/O Parameters** to
+set the minimum and maximum brightness per SUPLA lighting channel. RGB and
+white have separate ranges on channels that support both. The default range
+is 0–100%, and 0% on the SUPLA slider still turns the light off.
+PWM frequency is shared by GPIO lighting outputs and defaults to 500 Hz.
+Each PCA9685 has its own setting (24–1526 Hz, default 1000 Hz), shared by
+all outputs on that chip. Save and restart to apply the settings.
 
 The Device group list links outputs and buttons to a device. PCF8574 and
 MCP23017 pins are marked as Button and assigned to a group on the I/O

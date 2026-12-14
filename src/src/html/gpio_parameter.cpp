@@ -15,6 +15,7 @@
 #include "../device/device_config.h"
 #include "../device/storage.h"
 #include "../device/output_startup.h"
+#include "../device/lighting_settings.h"
 #if defined(SUPLA_VIRTUAL_RELAY) || defined(SUPLA_IMPULSE_COUNTER) || defined(SUPLA_BUTTON)
 #include "web_message.h"
 #endif
@@ -119,7 +120,7 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
     settings.attr("id", title);
     settings.close();
     snprintf(title, sizeof(title), "GPIO %d", channel.gpio);
-    sender->tag("h4").body(title);
+    sender->tag("h5").body(title);
 
     char name[20];
     snprintf(name, sizeof(name), "gpioLevel%d", channel.gpio);
@@ -156,10 +157,16 @@ static void sendElectricalSettings(Supla::WebSender *sender, ::ChannelType expec
 
 void IoParameter::sendCustom(Supla::WebSender *sender) {
 #ifdef SUPLA_IO_PARAMETERS
+#ifdef SUPLA_RGBW
+  const bool hasLighting = LightingSettings::available();
+#endif
   Supla::sendPageTabs(sender, {
       {"groups", PSTR(S_TAB_GROUPS)},
 #ifdef SUPLA_BUTTON
       {"buttons", PSTR(S_TAB_BUTTONS)},
+#endif
+#ifdef SUPLA_RGBW
+      {"lighting", hasLighting ? PSTR(S_TAB_LIGHTING) : nullptr},
 #endif
       {"additional", PSTR(S_ADDITIONAL)}});
 #endif
@@ -168,16 +175,19 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
   sender->sendCsrfField();
 #ifdef SUPLA_IO_PARAMETERS
   sendFlash(sender, PSTR(
-      "<style>.button-settings h4+.form-field,.gpio-settings h4+.form-field{border-top:0}"
-      ".io-groups{display:flex;flex-direction:column}"
+      "<style>.io-groups{display:flex;flex-direction:column}"
       ".io-groups>.box{order:var(--io-group)}"
+      ".io-groups h3{font-size:20px;font-weight:600;margin:0 0 5px}"
+      ".io-groups h4{font-size:17px;font-weight:600;margin:0 0 3px}"
+      ".io-groups h5{font-size:14px;font-weight:600;margin:0}"
+      ".io-groups .form-field+h3,.io-groups [data-io-group]+h4{margin-top:12px}"
+      ".io-groups h5+.form-field{border-top:0}"
       "#io-group-0{order:999}</style>"));
 
 #ifdef SUPLA_BUTTON
   ButtonParameter::send(sender);
 #endif
   sendElectricalSettings(sender, CHANNEL_RELAY);
-  OutputStartup::send(sender);
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::send(sender);
   WebMessage::send(sender);
@@ -197,6 +207,13 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
 
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::send(sender);
+#endif
+#ifdef SUPLA_RGBW
+  if (hasLighting) {
+    sendFlash(sender, PSTR("<div class='box' data-nx-page='lighting' hidden>"));
+    LightingSettings::send(sender);
+    sendFlash(sender, PSTR("</div>"));
+  }
 #endif
 #ifdef SUPLA_BUTTON
   sendFlash(sender, PSTR("<div class='box' data-nx-page='buttons'>"));
@@ -226,7 +243,7 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
       "d.appendChild(s);v.appendChild(d);return d;}"
       "f.querySelectorAll('[data-io-group]').forEach(function(n){var d=box(Number(n.dataset.ioGroup));"
       "var title=n.parentElement.querySelector('h3').textContent;"
-      "if(d.lastTitle!==title){var h=document.createElement('h3');h.textContent=title;d.appendChild(h);d.lastTitle=title;}"
+      "if(d.lastTitle!==title){var h=document.createElement('h4');h.textContent=title;d.appendChild(h);d.lastTitle=title;}"
       "d.appendChild(n);});"
       "f.querySelectorAll('.io-group-source').forEach(function(n){n.remove();});"
       "for(var n=f.firstElementChild,next;n;n=next){next=n.nextElementSibling;"
@@ -239,7 +256,9 @@ void IoParameter::sendCustom(Supla::WebSender *sender) {
       "n.removeAttribute('data-nx-page');"
       "if(n!==b&&n!==a)n.style.display='none';});"
       "b.scrollIntoView();}"
-      "else for(const n of v.children)if(!n.dataset.nxPage)n.dataset.nxPage=n.id.startsWith('io-group-')&&n.id!=='io-group-0'?'groups':'additional';"
+      "else{for(const n of v.children)if(!n.dataset.nxPage)n.dataset.nxPage=n.id.startsWith('io-group-')&&n.id!=='io-group-0'?'groups':'additional';"
+      "var page=t&&t.closest('[data-nx-page]');"
+      "if(page)document.getElementById('nx-tabs').dataset.initial=page.dataset.nxPage.split(' ')[0];}"
       "})();</script>"));
 #endif
 }
@@ -267,6 +286,9 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
   if (VirtualRelays::handle(key, value)) return true;
 #endif
   if (OutputStartup::handle(key, value)) return true;
+#ifdef SUPLA_RGBW
+  if (LightingSettings::handle(key, value)) return true;
+#endif
 #ifdef SUPLA_OUTPUT_PROTECTION
   if (OutputProtection::handle(key, value)) return true;
 #endif
@@ -325,6 +347,9 @@ bool IoParameter::handleResponse(const char *key, const char *value) {
 
 void IoParameter::onProcessingEnd() {
 #ifdef SUPLA_IO_PARAMETERS
+#ifdef SUPLA_RGBW
+  LightingSettings::save();
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::save();
 #endif

@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.12.14.2
+
+<!-- codex-changelog: de8ef4340b2fa2b3e78775297321a248f1c5a2bd..6a19a20aabdb73af5fc1f8de9ab1fcae468fbc49 -->
+<!-- Commit 1359ee46 opisano w NX26.12.14.1. Uwzględniono lokalne zmiany parametrów I/O, oświetlenia, instrukcji i BUILD_VERSION. Pominięto lokalne zmiany Lua i flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W zakładce „Oświetlenie” (`SUPLA_RGBW`) można ustawić zakresy jasności i częstotliwość PWM dla GPIO i PCA9685.
+
+### Poprawki
+
+- Parametry I/O mają spójne nagłówki grup, a przy oświetleniu widać przypisane piny zamiast numeru kanału.
+- Na ESP32-S2 zmniejszono bufory TLS.
+
 ## NX26.12.14.1
 
 <!-- codex-changelog: ac56d990ab931a8e4ec9623f6ec2018c6b76693b..de8ef4340b2fa2b3e78775297321a248f1c5a2bd -->

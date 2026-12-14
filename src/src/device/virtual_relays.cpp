@@ -136,7 +136,6 @@ void VirtualRelays::send(Supla::WebSender *sender) {
       });
     }, "form-field");
   }
-  sender->tag("p").body(flashText(sender, PSTR(S_VR_RESTART_HINT)));
   box.end();
 }
 

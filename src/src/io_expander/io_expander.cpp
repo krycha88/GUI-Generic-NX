@@ -24,6 +24,7 @@
 #include "../device/channel_manager.h"
 #include "../device/storage.h"
 #include "../device/output_startup.h"
+#include "../device/lighting_settings.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "../device/output_protection.h"
 #endif
@@ -659,6 +660,13 @@ const PinConfig *getPinConfig(uint8_t index) {
   return index < pinCount ? &pins[index] : nullptr;
 }
 
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+bool isPca9685(uint8_t slot) {
+  const auto *device = findDevice(slot);
+  return device && device->type == DEVICE_PCA9685;
+}
+#endif
+
 unsigned outputNumber(const PinConfig &pin) {
   unsigned number = 1;
   for (uint8_t i = 0; i < pinCount; ++i)
@@ -764,7 +772,11 @@ void setup() {
 #ifdef SUPLA_PCA9685
     if (device.type == DEVICE_PCA9685) {
       auto *pca = new Supla::Io::PCA9685(device.address, nullptr, wire);
+#ifdef SUPLA_RGBW
+      pca->setPWMFrequency(LightingSettings::frequency(device.slot));
+#else
       pca->setPWMFrequency(1000);
+#endif
       ioDevices[device.slot] = pca;
     }
 #endif
@@ -836,6 +848,7 @@ void setup() {
           nullptr, outputs[0], outputs[1], outputs[2], outputs[3], outputs[4]);
       lighting->setStep(1);
       lighting->getChannel()->setChannelNumber(channelConfig->suplaChannel);
+      LightingSettings::configure(channelConfig->suplaChannel, lighting, outputCount, false);
       OutputStartup::configure(channelConfig->suplaChannel, lighting);
 #ifdef SUPLA_OUTPUT_PROTECTION
       OutputProtection::registerOutput(channelConfig->suplaChannel, lighting);
@@ -1433,7 +1446,8 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
           sender->checkboxInput(key, key, pinCfg->flags & FLAG_INVERTED, "1");
         });
       }
-      if (pinCfg && getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
+      if (pinCfg && pinCfg->function == PIN_RELAY &&
+          getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
         snprintf(key, sizeof(key), "ep%u_%u_s", slot, pin);
         const auto mode = OutputStartup::get(pinCfg->suplaChannel);
         labeledFieldP(sender, key, PSTR(S_STARTUP_STATE), [&]() {

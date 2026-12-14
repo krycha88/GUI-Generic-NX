@@ -93,6 +93,9 @@ uint8_t hvacCount();
 const PinConfig *getPinConfig(uint8_t index);
 unsigned outputNumber(const PinConfig &pin);
 bool hasDevices();
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+bool isPca9685(uint8_t slot);
+#endif
 uint8_t firstUnusedChannel(SuplaBase base);
 uint8_t *getOutputFlags(uint8_t channel);
 bool saveOutputParameters();

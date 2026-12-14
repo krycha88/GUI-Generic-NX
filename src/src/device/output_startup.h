@@ -9,7 +9,6 @@ namespace OutputStartup {
 enum Mode : uint8_t { Restore, Off, On };
 Mode get(uint8_t channel);
 bool hasOutputs();
-void send(Supla::WebSender *sender);
 void send(Supla::WebSender *sender, uint8_t channel);
 bool handle(const char *key, const char *value);
 

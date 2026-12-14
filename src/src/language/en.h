@@ -305,6 +305,27 @@
 #ifndef S_COLOR_BRIGHTNESS
 #define S_COLOR_BRIGHTNESS "Color brightness"
 #endif
+#ifndef S_TAB_LIGHTING
+#define S_TAB_LIGHTING "Lighting"
+#endif
+#ifndef S_SHARED_PWM
+#define S_SHARED_PWM "Shared PWM settings"
+#endif
+#ifndef S_PWM_FREQUENCY_HZ
+#define S_PWM_FREQUENCY_HZ "PWM frequency (Hz)"
+#endif
+#ifndef S_WHITE_BRIGHTNESS_MIN
+#define S_WHITE_BRIGHTNESS_MIN "Minimum white brightness (%)"
+#define S_WHITE_BRIGHTNESS_MAX "Maximum white brightness (%)"
+#define S_COLOR_BRIGHTNESS_MIN "Minimum color brightness (%)"
+#define S_COLOR_BRIGHTNESS_MAX "Maximum color brightness (%)"
+#endif
+#ifndef S_LIGHTING_INVALID
+#define S_LIGHTING_INVALID "Invalid PWM frequency or brightness range"
+#endif
+#ifndef S_LIGHTING_READ_ERROR
+#define S_LIGHTING_READ_ERROR "Could not read PWM settings."
+#endif
 #ifndef S_WHITE_TEMPERATURE_RAW
 #define S_WHITE_TEMPERATURE_RAW "White temperature (raw)"
 #endif
