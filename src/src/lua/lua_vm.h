@@ -20,7 +20,10 @@ struct Limits {
 constexpr Limits InternalLimits{4096, 32 * 1024};
 constexpr Limits ExternalLimits{8192, 48 * 1024};
 
-enum class Field : uint8_t { State, Open, Temperature, Humidity, Current, Power, Voltage };
+enum class Field : uint8_t { State, Open, Temperature, Humidity, Value, Current, Power, Voltage };
+constexpr const char *FieldNames[] = {
+  "state", "open", "temperature", "humidity", "value", "current", "power", "voltage"
+};
 
 struct Sample {
   uint32_t identity;

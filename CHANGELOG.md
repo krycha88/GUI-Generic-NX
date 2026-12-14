@@ -1,5 +1,17 @@
 # Lista zmian
 
+## NX26.12.14.1
+
+<!-- codex-changelog: ac56d990ab931a8e4ec9623f6ec2018c6b76693b..de8ef4340b2fa2b3e78775297321a248f1c5a2bd -->
+<!-- Commit końcowy opisano w NX26.12.13.3. Nowy wpis obejmuje lokalne zmiany Lua, Linków bezpośrednich, alertu Buildera, instrukcji i BUILD_VERSION. Lokalny zestaw flag poza wydaniem. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Lua uruchamia skrypt po obsłużeniu żądania HTTP i pozwala go zatrzymać także podczas oczekiwania na wynik.
+- W Lua można odczytywać kanały Linków bezpośrednich, a edytor otwiera wyłącznie bieżący skrypt.
+- Instrukcje i opis limitów Lua są dostępne przy opcji `SUPLA_LUA` w Builderze.
+- Na ESP32-S2 Linki bezpośrednie czytają odpowiedź porcjami, raz ponawiają przerwane zestawianie TLS po EOF i sygnalizują wyłączoną weryfikację certyfikatu.
+
 ## NX26.12.13.3
 
 <!-- codex-changelog: 43dfe5e525a35d032fd06092addee614e03aaa5c..ac56d990ab931a8e4ec9623f6ec2018c6b76693b -->

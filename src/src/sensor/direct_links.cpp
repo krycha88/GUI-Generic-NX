@@ -5,9 +5,6 @@
 #include "../language/language.h"
 #ifdef SUPLA_DIRECT_LINKS
 #include "direct_links_parser.h"
-#ifndef ARDUINO_ARCH_ESP8266
-#include "direct_links_ca.h"
-#endif
 #if defined(ARDUINO_ARCH_ESP8266) && defined(SUPLA_OLED)
 #include "../display/oled.h"
 #endif
@@ -30,6 +27,10 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <mbedtls/ssl.h>
+#ifndef CONFIG_IDF_TARGET_ESP32S2
+#define SUPLA_DIRECT_LINKS_VERIFY_CA
+#include "direct_links_ca.h"
+#endif
 #endif
 
 namespace DirectLinks {
@@ -41,6 +42,9 @@ constexpr uint8_t SlotCount = 6;
 #endif
 constexpr size_t UrlSize = 256;
 constexpr uint8_t FirstChannel = 122;
+#ifdef CONFIG_IDF_TARGET_ESP32S2
+constexpr uint32_t TlsRetryDelayMs = 1000;
+#endif
 static_assert(FirstChannel + SlotCount <= SUPLA_CHANNELMAXCOUNT, "Direct Links channel numbers exceed SUPLA limit");
 
 struct Settings {
@@ -166,7 +170,7 @@ class Manager : public Supla::Element {
   }
 
  private:
-  enum State : uint8_t { Idle, Send, Headers, Body, ChunkSize, ChunkData, ChunkCR, ChunkLF, Trailers };
+  enum State : uint8_t { Idle, Send, Headers, Body, ChunkSize, ChunkData, ChunkCR, ChunkLF, Trailers, RetryConnect };
   State state = Idle;
   WiFiClient plain;
 #ifdef ARDUINO_ARCH_ESP8266
@@ -233,10 +237,16 @@ void Manager::begin(uint8_t slot) {
       finish(S_DL_NO_RAM_TLS); return;
     }
 #else
+#ifdef SUPLA_DIRECT_LINKS_VERIFY_CA
     if (time(nullptr) < 1700000000) { finish(S_DL_WAIT_TIME); return; }
+#endif
     if (!secure) secure = new WiFiClientSecure;
     if (!secure) { finish(S_DL_NO_RAM_HTTPS); return; }
+#ifdef SUPLA_DIRECT_LINKS_VERIFY_CA
     secure->setCACert(directLinksCA);
+#else
+    secure->setInsecure();
+#endif
     secure->setHandshakeTimeout(5);
 #endif
     client = secure;
@@ -259,6 +269,15 @@ void Manager::begin(uint8_t slot) {
       SUPLA_LOG_WARNING("DirectLinks[%u]: HTTPS connect failed: %d (%s), maxBlockBefore=%lu",
                         slot + 1, r.tlsError, errorText,
                         static_cast<unsigned long>(maxBlockBeforeConnect));
+#ifdef CONFIG_IDF_TARGET_ESP32S2
+      if (state != RetryConnect && r.tlsError == MBEDTLS_ERR_SSL_CONN_EOF) {
+        stop();
+        started = millis();
+        state = RetryConnect;
+        r.status = S_DL_WAITING;
+        return;
+      }
+#endif
       if (r.tlsError == MBEDTLS_ERR_SSL_ALLOC_FAILED) {
         finish(S_DL_NO_RAM_TLS);
         return;
@@ -337,7 +356,7 @@ void Manager::finish(const char *error) {
   SUPLA_LOG_INFO("DirectLinks[%u]: result=%s stage=%u heap=%lu", active + 1,
                  r.status, static_cast<unsigned>(state),
                  static_cast<unsigned long>(ESP.getFreeHeap()));
-  if (state != Idle) {
+  if (state != Idle && state != RetryConnect) {
     SUPLA_LOG_INFO("DirectLinks[%u]: body=%lu contentLength=%ld chunked=%u elapsed=%lu ms",
                    active + 1, static_cast<unsigned long>(bodyBytes),
                    static_cast<long>(contentLength), chunked ? 1 : 0,
@@ -429,6 +448,12 @@ void Manager::iterateAlways() {
     if (state != Idle) finish(S_DL_NO_NETWORK);
     return;
   }
+#ifdef CONFIG_IDF_TARGET_ESP32S2
+  if (state == RetryConnect) {
+    if (now - started >= TlsRetryDelayMs) begin(active);
+    return;
+  }
+#endif
   if (state == Idle) {
     for (uint8_t n = 0; n < SlotCount; n++) {
       uint8_t i = (nextSlot + n) % SlotCount;
@@ -453,11 +478,23 @@ void Manager::iterateAlways() {
     if (sent == length) { state = Headers; length = 0; }
     return;
   }
+#ifdef CONFIG_IDF_TARGET_ESP32S2
+  auto *received = reinterpret_cast<uint8_t *>(settings.url);
+  const int available = client->available();
+  constexpr int capacity = sizeof(settings.url);
+  const int bytes = available > 0
+                        ? client->read(received, available < capacity ? available : capacity)
+                        : 0;
+  if (bytes > 0) lastByte = millis();
+  for (int count = 0; count < bytes; count++) {
+    const char c = received[count];
+#else
   for (uint16_t count = 0; count < 256 && client->available(); count++) {
     int value = client->read();
     if (value < 0) break;
     lastByte = millis();
     char c = value;
+#endif
     switch (state) {
       case Headers: case ChunkSize: case Trailers:
         if (!line(c)) return;
@@ -509,11 +546,10 @@ class Page : public Supla::CustomHtmlElement {
 void Page::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class='box'><h3>" S_DL_SENSORS "</h3>"
       "<p>" S_DL_CHANGES_HINT "</p>"));
-#ifdef ARDUINO_ARCH_ESP8266
-  Supla::sendFlash(sender, PSTR("<p>" S_DL_HTTPS_NOVERIFY "</p></div>"));
+#ifdef SUPLA_DIRECT_LINKS_VERIFY_CA
+  Supla::sendFlash(sender, PSTR("<p>" S_DL_HTTPS_CA "</p></div>"));
 #else
-  Supla::sendFlash(sender, PSTR(
-      "<p>" S_DL_HTTPS_CA "</p></div>"));
+  Supla::sendFlash(sender, PSTR("<p>" S_DL_HTTPS_NOVERIFY "</p></div>"));
 #endif
   for (uint8_t i = 0; i < SlotCount; i++) {
     Settings s;

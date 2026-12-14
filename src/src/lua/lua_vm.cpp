@@ -260,13 +260,10 @@ int Vm::get(lua_State *state) {
   const auto &binding = vm.bindings_[indexOfBinding];
   const auto *name = luaL_checkstring(state, 2);
   const auto phase = luaL_optinteger(state, 3, 0);
-  const char *const fields[] = {
-    "state", "open", "temperature", "humidity", "current", "power", "voltage"
-  };
   size_t index = 0;
-  for (; index < sizeof(fields) / sizeof(fields[0]); ++index)
-    if (!strcmp(fields[index], name)) break;
-  luaL_argcheck(state, index < sizeof(fields) / sizeof(fields[0]), 2, "unknown field");
+  for (; index < sizeof(FieldNames) / sizeof(FieldNames[0]); ++index)
+    if (!strcmp(FieldNames[index], name)) break;
+  luaL_argcheck(state, index < sizeof(FieldNames) / sizeof(FieldNames[0]), 2, "unknown field");
   const auto field = static_cast<Field>(index);
   luaL_argcheck(state, field >= Field::Current ? phase >= 1 && phase <= 3 :
                 phase == 0, 3, "invalid phase");

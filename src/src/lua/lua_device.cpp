@@ -48,6 +48,8 @@ constexpr uint32_t ManualStart = 0x80000000U;
 constexpr uint32_t TaskStack = 10 * 1024;
 constexpr uint32_t InternalReserve = 12 * 1024;
 constexpr uint32_t VmStartupBytes = 4 * 1024;
+constexpr uint32_t TaskCleanupInterval = 50;
+constexpr uint32_t RequestReleaseInterval = 500;
 constexpr uint32_t SampleInterval = 50;
 constexpr uint32_t ActionExpiry = 250;
 constexpr uint32_t NotificationInterval = 60000;
@@ -58,7 +60,7 @@ constexpr auto InternalHeap = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
 constexpr auto ExternalHeap = MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT;
 
 enum class Operation : uint8_t { Check, Simulate, Run };
-enum class State : uint8_t { Loading, Ready, Testing, Prepared, Running, Done };
+enum class State : uint8_t { Queued, Loading, Ready, Testing, Prepared, Running, Done };
 
 struct Snapshot {
   Sample samples[MaxSamples];
@@ -75,7 +77,7 @@ struct Batch {
 struct Session {
   std::unique_ptr<char[]> source;
   size_t length = 0;
-  std::atomic<State> state{State::Loading};
+  std::atomic<State> state{State::Queued};
   std::atomic<bool> stop{false};
   Operation operation;
   bool autostart = true;
@@ -94,7 +96,9 @@ struct Session {
 
 Session *candidate = nullptr;
 Session *active = nullptr;
-Session *retiring = nullptr;
+uint32_t queuedAt = 0;
+bool waitingForRequest = false;
+uint32_t taskFinishedAt = 0;
 uint32_t simulatedTime = 0;
 char report[512]{};
 char actionReport[80]{};
@@ -125,8 +129,8 @@ void *externalAlloc(void *ptr, size_t size) {
   return heap_caps_realloc(ptr, size, ExternalHeap);
 }
 
-uint32_t crc32(const char *data, size_t size) {
-  uint32_t crc = UINT32_MAX;
+uint32_t crc32(const char *data, size_t size, uint32_t previous = 0) {
+  uint32_t crc = ~previous;
   for (size_t i = 0; i < size; ++i) {
     crc ^= static_cast<uint8_t>(data[i]);
     for (int bit = 0; bit < 8; ++bit)
@@ -141,13 +145,17 @@ struct SourceHeader {
   uint32_t checksum;
 };
 
+bool readSourceHeader(fs::File &file, SourceHeader &header) {
+  return file && file.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) == sizeof(header) &&
+         (header.format & ~ManualStart) == FileFormat && header.length &&
+         header.length <= ExternalLimits.sourceBytes && file.size() == sizeof(header) + header.length;
+}
+
 std::unique_ptr<char[]> readSource(const char *path, size_t &length, bool *autostart = nullptr) {
   if (!LittleFS.begin()) return {};
   auto file = LittleFS.open(path, "r");
   SourceHeader header{};
-  if (!file || file.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) != sizeof(header) ||
-      (header.format & ~ManualStart) != FileFormat || !header.length || header.length > ExternalLimits.sourceBytes ||
-      file.size() != sizeof(header) + header.length) return {};
+  if (!readSourceHeader(file, header)) return {};
   std::unique_ptr<char[]> source(new (std::nothrow) char[header.length + 1]);
   if (!source || file.read(reinterpret_cast<uint8_t *>(source.get()), header.length) != header.length ||
       (crc32(source.get(), header.length) ^ (header.format & ManualStart)) != header.checksum ||
@@ -156,6 +164,23 @@ std::unique_ptr<char[]> readSource(const char *path, size_t &length, bool *autos
   length = header.length;
   if (autostart) *autostart = !(header.format & ManualStart);
   return source;
+}
+
+bool verifySource(const char *path) {
+  auto file = LittleFS.open(path, "r");
+  SourceHeader header{};
+  if (!readSourceHeader(file, header)) return false;
+  uint32_t checksum = 0;
+  char block[128];
+  for (size_t offset = 0; offset < header.length;) {
+    const size_t remaining = header.length - offset;
+    const size_t count = remaining < sizeof(block) ? remaining : sizeof(block);
+    if (file.read(reinterpret_cast<uint8_t *>(block), count) != count ||
+        memchr(block, 0, count)) return false;
+    checksum = crc32(block, count, checksum);
+    offset += count;
+  }
+  return (checksum ^ (header.format & ManualStart)) == header.checksum;
 }
 
 bool saveSource(const Session &session) {
@@ -170,16 +195,15 @@ bool saveSource(const Session &session) {
       file.write(reinterpret_cast<const uint8_t *>(session.source.get()), session.length) ==
           session.length;
   file.close();
-  size_t checkedLength = 0;
-  if (!written || !readSource(PendingPath, checkedLength)) return false;
-  size_t currentLength = 0;
-  if (readSource(SourcePath, currentLength)) {
+  if (!written || !verifySource(PendingPath)) return false;
+  const bool rotate = LittleFS.exists(SourcePath) && verifySource(SourcePath);
+  if (rotate) {
     if (LittleFS.exists(PreviousPath) && !LittleFS.remove(PreviousPath)) return false;
     if (!LittleFS.rename(SourcePath, PreviousPath)) return false;
-  } else if (LittleFS.exists(SourcePath) && !LittleFS.remove(SourcePath)) {
-    return false;
   }
-  return LittleFS.rename(PendingPath, SourcePath);
+  if (LittleFS.rename(PendingPath, SourcePath)) return true;
+  if (rotate) LittleFS.rename(PreviousPath, SourcePath);
+  return false;
 }
 
 uint32_t deviceToken() {
@@ -252,10 +276,6 @@ Supla::ActionHandler *relayFor(uint8_t number) {
 #endif
 }
 
-bool canWrite(uint8_t number) {
-  return relayFor(number) != nullptr;
-}
-
 bool trackedSource(int number) {
   if (isZigbee(number)) return true;
 #ifdef SUPLA_IO_EXPANDER
@@ -274,19 +294,28 @@ bool trackedSource(int number) {
   return false;
 }
 
+bool canWrite(uint8_t number) {
+  return relayFor(number) && trackedSource(number);
+}
+
 struct ChannelInfo {
   const char *name;
   const char *alias;
 };
 
 ChannelInfo channelInfo(const Supla::Channel &channel) {
-  if (!trackedSource(channel.getChannelNumber())) return {};
   switch (channel.getChannelType()) {
     case SUPLA_CHANNELTYPE_RELAY: return {S_LUA_RELAY};
     case SUPLA_CHANNELTYPE_BINARYSENSOR: return {S_LUA_BINARY};
     case SUPLA_CHANNELTYPE_THERMOMETER: return {S_LUA_THERMOMETER};
     case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: return {S_LUA_HYGROMETER};
     case SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR: return {S_LUA_TEMP_HUM};
+    case SUPLA_CHANNELTYPE_PRESSURESENSOR: return {S_PRESSURE, "pressure"};
+    case SUPLA_CHANNELTYPE_DISTANCESENSOR:
+      if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_DEPTHSENSOR)
+        return {S_DEPTH, "depth"};
+      return {S_DISTANCE, "distance"};
+    case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT: return {S_GENERAL_MEASUREMENT, "value"};
     case SUPLA_CHANNELTYPE_ELECTRICITY_METER: return {S_LUA_METER};
     default: return {};
   }
@@ -328,6 +357,15 @@ void collect(Supla::Channel &channel, Emit emit) {
       add(Field::Humidity, humidity, humidity >= 0 && humidity <= 100);
       break;
     }
+    case SUPLA_CHANNELTYPE_PRESSURESENSOR:
+    case SUPLA_CHANNELTYPE_DISTANCESENSOR: {
+      const auto value = channel.getValueDouble();
+      add(Field::Value, value, value >= 0);
+      break;
+    }
+    case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
+      add(Field::Value, channel.getValueDouble(), true);
+      break;
     case SUPLA_CHANNELTYPE_ELECTRICITY_METER: {
       TElectricityMeter_ExtendedValue_V3 meter{};
       const bool measured = channel.getExtValueAsElectricityMeter(&meter) && meter.m_count > 0;
@@ -364,8 +402,6 @@ bool enqueueSnapshot(Session &session) {
   }
   return xQueueSend(session.samples, &session.snapshot, 0) == pdTRUE;
 }
-
-constexpr const char *FieldNames[] = {"state", "open", "temperature", "humidity", "current", "power", "voltage"};
 
 bool simulationSamples(Session &session, const Vm &vm) {
   const auto &names = FieldNames;
@@ -503,20 +539,28 @@ bool extendedAvailable() {
          heap_caps_get_largest_free_block(ExternalHeap) >= VmStartupBytes;
 }
 
-void launch(Session *session) {
+void queueSession(Session *session) {
   if (!session || !session->source) {
     delete session;
     snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
     return;
   }
-  session->external = extendedAvailable();
-  const auto limits = session->external ? ExternalLimits : InternalLimits;
-  if (session->length > limits.sourceBytes) {
+  if (session->length > InternalLimits.sourceBytes && !extendedAvailable()) {
     snprintf(report, sizeof(report), "%s: %u B > %u B", S_LUA_SOURCE,
-             static_cast<unsigned>(session->length), static_cast<unsigned>(limits.sourceBytes));
+             static_cast<unsigned>(session->length), static_cast<unsigned>(InternalLimits.sourceBytes));
     delete session;
     return;
   }
+  candidate = session;
+  queuedAt = millis();
+  waitingForRequest = !session->fromStorage;
+  report[0] = 0;
+}
+
+void launch() {
+  auto *session = candidate;
+  candidate = nullptr;
+  session->external = extendedAvailable();
   if (session->operation == Operation::Run) {
     session->samples = xQueueCreate(1, sizeof(Snapshot));
     session->commands = xQueueCreate(1, sizeof(Batch));
@@ -529,6 +573,7 @@ void launch(Session *session) {
   const size_t required = TaskStack + InternalReserve + (session->external ? 0 : VmStartupBytes);
   const auto freeBytes = heap_caps_get_free_size(InternalHeap);
   const auto largest = heap_caps_get_largest_free_block(InternalHeap);
+  session->state.store(State::Loading);
   if (freeBytes < required || largest < TaskStack) {
     snprintf(report, sizeof(report), "%s\nDRAM: %u / %u B\n%s: %u / %u B",
              S_LUA_NO_MEMORY, static_cast<unsigned>(freeBytes), static_cast<unsigned>(required),
@@ -564,7 +609,13 @@ void startSavedScript() {
     session->length = length;
     session->source = std::move(source);
   }
-  launch(session);
+  queueSession(session);
+}
+
+void releaseTask(Session *&session) {
+  dispose(session);
+  session = nullptr;
+  taskFinishedAt = millis();
 }
 
 void finish(Session *&session) {
@@ -573,8 +624,7 @@ void finish(Session *&session) {
   if (used < sizeof(report))
     snprintf(report + used, sizeof(report) - used, "\nVM %u B (%s)",
              static_cast<unsigned>(session->peak), session->external ? "PSRAM" : "RAM");
-  dispose(session);
-  session = nullptr;
+  releaseTask(session);
 }
 
 void sendNotification(const PushNotification &notification, uint32_t now) {
@@ -607,6 +657,13 @@ class Page : public Supla::CustomHtmlElement {
   }
 
   void sendCustom(Supla::WebSender *sender) override {
+    waitingForRequest = false;
+    auto *web = static_cast<Supla::EspWebServer *>(Supla::WebServer::Instance());
+    if (web && web->getServerPtr()->hasArg("result")) {
+      sendResult(sender);
+      sendDelete(sender);
+      return;
+    }
     sender->tag("h2").body(S_LUA_TITLE);
     sender->send(
         "<style>"
@@ -650,10 +707,9 @@ class Page : public Supla::CustomHtmlElement {
         "</style>");
     Supla::sendPageTabs(sender, {
         {"script", PSTR(S_LUA_SCRIPT)}, {"channels", PSTR(S_LUA_CHANNEL_TAB)},
-        {"simulation", PSTR(S_LUA_SIMULATION)}, {"help", PSTR(S_LUA_HELP)}});
+        {"simulation", PSTR(S_LUA_SIMULATION)}});
     sender->tag("div").attr("id", "lua-summary").attr("class", "box lua-card").attr("data-nx-page", "script channels simulation").body([&]() {
-      sender->tag("div").attr("id", "lua-status").attr("aria-live", "polite")
-          .body([&]() { sendStatus(sender); });
+      sendResult(sender);
       sender->tag("button").attr("type", "button").attr("onclick", "nxLuaRefresh()")
           .body(S_LUA_REFRESH);
     });
@@ -762,32 +818,46 @@ class Page : public Supla::CustomHtmlElement {
         "if(!e.value.split('\\n').includes(b))e.setRangeText(b+'\\n',0,0,'end');"
         "nxLuaEdit();return}"
         "nxLuaCopy(btn,b)}"
-        "async function nxLuaRefresh(response){"
+        "let nxLuaPending=null;"
+        "async function nxLuaRefresh(response,request){"
         "const status=document.getElementById('lua-status');"
         "try{"
         "const r=await(response||fetch('/lua',{cache:'no-store'}));"
         "const t=await r.text();"
+        "if(request&&request!==nxLuaPending)return;"
         "if(!r.ok){status.textContent=t;return}"
         "const d=new DOMParser().parseFromString(t,'text/html');"
         "const incoming=d.getElementById('lua-status');"
         "if(incoming)status.replaceWith(incoming);"
+        "const deletion=d.getElementById('lua-delete');"
+        "if(deletion)document.getElementById('lua-delete').replaceWith(deletion);"
         "const channels=d.getElementById('lua-channels');"
         "if(channels){const old=document.getElementById('lua-channels');"
         "for(const row of old.querySelectorAll('details[open]')){"
         "const next=channels.querySelector('[data-channel=\"'+row.dataset.channel+'\"]');"
         "if(next)next.open=true}"
         "old.replaceWith(channels);nxLuaFilter()}"
-        "}catch(e){status.textContent=String(e)}"
+        "return incoming&&incoming.hasAttribute('data-busy');"
+        "}catch(e){if(!request||request===nxLuaPending)status.textContent=String(e)}"
         "}"
-        "function nxLuaSubmit(e){"
+        "async function nxLuaSubmit(e){"
         "e.preventDefault();"
         "const op=e.submitter?e.submitter.value:'check';"
-        "if(op!=='stop'&&!document.getElementById('nxsource').value.trim()){nxLuaEdit();return false}"
+        "if(nxLuaPending&&(op!=='stop'||nxLuaPending.get('operation')==='stop'))return;"
+        "if(op!=='stop'&&!document.getElementById('nxsource').value.trim()){nxLuaEdit();return}"
         "document.getElementById('lua-summary').scrollIntoView();"
         "const body=new URLSearchParams(new FormData(e.target));"
         "body.set('operation',op);"
-        "nxLuaRefresh(fetch('/lua',{method:'POST',body:body,cache:'no-store'}));"
-        "return false;"
+        "body.set('statusOnly','1');"
+        "nxLuaPending=body;"
+        "let busy=await nxLuaRefresh(fetch('/lua',{method:'POST',body,cache:'no-store'}),body);"
+        "for(const wait of [150,350]){"
+        "if(!busy)break;"
+        "await new Promise(resolve=>setTimeout(resolve,wait));"
+        "if(nxLuaPending!==body)return;"
+        "busy=await nxLuaRefresh(fetch('/lua?result=1',{cache:'no-store'}),body);"
+        "}"
+        "if(nxLuaPending===body)nxLuaPending=null;"
         "}"
         "</script>");
     sendEditor(sender);
@@ -801,23 +871,13 @@ class Page : public Supla::CustomHtmlElement {
           .attr("onclick", "nxLuaCopyAll(this)").body(S_LUA_COPY_ALL);
       sender->tag("div").attr("id", "lua-channels").body([&]() { sendChannels(sender); });
     });
-    sender->tag("div").attr("class", "box lua-card").attr("data-nx-page", "help").body([&]() {
-      sender->tag("p").body(S_LUA_GUIDE);
-      sender->tag("p").body(S_LUA_START);
-      sender->tag("p").body(S_LUA_HINT);
-      sendLimits(sender);
-    });
     sender->send("<script>nxLuaFilter()</script>");
   }
 
-  void sendLimits(Supla::WebSender *sender) {
-    const bool extended = active ? active->external : extendedAvailable();
-    const auto limits = extended ? ExternalLimits : InternalLimits;
-    char profile[80];
-    snprintf(profile, sizeof(profile), "%s | Lua %u B | VM %u B",
-             extended ? "PSRAM" : "RAM", static_cast<unsigned>(limits.sourceBytes),
-             static_cast<unsigned>(limits.vmBytes));
-    sender->tag("p").body(profile);
+  void sendResult(Supla::WebSender *sender) {
+    sender->tag("div").attr("id", "lua-status").attr("aria-live", "polite")
+        .attrIf("data-busy", candidate != nullptr)
+        .body([&]() { sendStatus(sender); });
   }
 
   void sendStatus(Supla::WebSender *sender) {
@@ -838,11 +898,8 @@ class Page : public Supla::CustomHtmlElement {
 
   void sendEditor(Supla::WebSender *sender) {
     size_t length = 0;
-    auto *web = static_cast<Supla::EspWebServer *>(Supla::WebServer::Instance());
-    const bool previous = web && web->getServerPtr()->hasArg("previous");
     bool autostart = true;
-    auto source = readSource(previous ? PreviousPath : SourcePath, length, &autostart);
-    if (!source && !previous) source = readSource(PreviousPath, length, &autostart);
+    auto source = readSource(SourcePath, length, &autostart);
     sender->tag("form").attr("method", "post").attr("action", getUrl())
         .attr("class", "box lua-card").attr("data-nx-page", "script simulation")
         .attr("onsubmit", "return nxLuaSubmit(event)").body([&]() {
@@ -884,21 +941,24 @@ class Page : public Supla::CustomHtmlElement {
         .attr("onsubmit", "return event.submitter && event.submitter.value==='stop'?nxLuaSubmit(event):true").body([&]() {
       sender->sendCsrfField();
       button(sender, "stop", S_LUA_STOP);
-      sender->tag("details").body([&]() {
-        sender->tag("summary").body(S_LUA_VERSIONS);
-        if (LittleFS.exists(PreviousPath))
-          sender->tag("a").attr("href", "/lua?previous=1").body(S_LUA_PREVIOUS);
+      sendDelete(sender);
+    });
+  }
+
+  void sendDelete(Supla::WebSender *sender) {
+    sender->tag("div").attr("id", "lua-delete").body([&]() {
+      if (LittleFS.exists(SourcePath) || LittleFS.exists(PreviousPath)) {
         sender->tag("button").attr("type", "submit").attr("name", "operation").attr("value", "delete")
             .attr("onclick", "return confirm('" S_LUA_CONFIRM_DELETE "')").body(S_LUA_DELETE);
-      });
+      }
     });
   }
 
   void sendChannels(Supla::WebSender *sender) {
     const auto token = deviceToken();
-    for (int i = 0; i <= 255; ++i) {
-      auto *channel = Supla::Channel::GetByChannelNumber(i);
-      if (!channel) continue;
+    for (auto *channel = Supla::Channel::Begin(); channel; channel = channel->next()) {
+      const int i = channel->getChannelNumber();
+      if (i < 0 || i > UINT8_MAX) continue;
       const auto info = channelInfo(*channel);
       if (!info.name) continue;
       sender->tag("details").attr("class", "lua-channel").attr("data-channel", i).body([&]() {
@@ -917,8 +977,8 @@ class Page : public Supla::CustomHtmlElement {
         collect(*channel, [&](Field field, double value, bool valid, uint8_t phase) {
           if ((phase == 2 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED)) ||
               (phase == 3 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED))) return;
-          const char *labels[] = {S_STATE, S_LUA_OPEN, S_TEMPERATURE, S_HUMIDITY, S_CURRENT, S_POWER, S_VOLTAGE};
-          const char *units[] = {"", "", " °C", " %", " A", " W", " V"};
+          const char *labels[] = {S_STATE, S_LUA_OPEN, S_TEMPERATURE, S_HUMIDITY, S_VALUE, S_CURRENT, S_POWER, S_VOLTAGE};
+          const char *units[] = {"", "", " °C", " %", "", " A", " W", " V"};
           const auto f = static_cast<size_t>(field);
           char reading[32] = S_NO_DATA " (nil)";
           if (valid) {
@@ -963,7 +1023,7 @@ class Page : public Supla::CustomHtmlElement {
            (LittleFS.exists(SourcePath) && !LittleFS.remove(SourcePath))))
         snprintf(report, sizeof(report), "%s", S_LUA_STORAGE_ERROR);
     } else if (command == "check" || command == "simulate" || command == "run") {
-      if (candidate || retiring) {
+      if (candidate) {
         snprintf(report, sizeof(report), "%s", S_LUA_BUSY);
       } else {
         const auto source = server->arg("source");
@@ -993,13 +1053,13 @@ class Page : public Supla::CustomHtmlElement {
             if (inputBytes) memcpy(session->source.get() + source.length() + 1, samples.c_str(), inputBytes);
           }
         }
-        launch(session);
+        queueSession(session);
       }
     } else {
       server->send(400, "text/plain", "Invalid Lua operation");
       return true;
     }
-    server->sendHeader("Location", getUrl());
+    server->sendHeader("Location", server->arg("statusOnly") == "1" ? "/lua?result=1" : getUrl());
     server->send(303);
     return true;
   }
@@ -1029,18 +1089,30 @@ void iterate() {
     firstIteration = false;
     if (!candidate && !active && !report[0]) startSavedScript();
   }
-  if (retiring && retiring->state.load() == State::Done) {
-    dispose(retiring);
-    retiring = nullptr;
+  if (active && active->state.load() == State::Done) {
+    if (candidate && candidate->state.load() == State::Queued && candidate->operation == Operation::Run)
+      releaseTask(active);
+    else
+      finish(active);
+  }
+  if (candidate && candidate->state.load() == State::Queued) {
+    const uint32_t now = millis();
+    if (candidate->stop.load()) {
+      delete candidate;
+      candidate = nullptr;
+    } else if (now - taskFinishedAt >= TaskCleanupInterval &&
+               (!waitingForRequest || now - queuedAt >= RequestReleaseInterval)) {
+      if (candidate->operation == Operation::Run && active)
+        active->stop.store(true);
+      else
+        launch();
+    }
   }
   if (candidate) {
     const auto state = candidate->state.load();
     if (state == State::Done) {
       if (!candidate->stop.load() || candidate->report[0]) finish(candidate);
-      else {
-        dispose(candidate);
-        candidate = nullptr;
-      }
+      else releaseTask(candidate);
     } else if ((state == State::Ready || state == State::Prepared) && !candidate->stop.load()) {
       if (!checkBindings(*candidate, deviceToken())) {
         snprintf(report, sizeof(report), "%s", S_LUA_BINDING_ERROR);
@@ -1055,8 +1127,6 @@ void iterate() {
         snprintf(report, sizeof(report), "%s", S_LUA_STORAGE_ERROR);
         candidate->stop.store(true);
       } else {
-        retiring = active;
-        if (retiring) retiring->stop.store(true);
         active = candidate;
         candidate = nullptr;
         active->source.reset();
@@ -1069,12 +1139,7 @@ void iterate() {
       }
     }
   }
-  if (!active) return;
-  if (active->state.load() == State::Done) {
-    finish(active);
-    return;
-  }
-  if (active->stop.load()) return;
+  if (!active || active->state.load() == State::Done || active->stop.load()) return;
 
   const uint32_t now = millis();
   Batch batch{};

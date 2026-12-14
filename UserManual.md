@@ -1606,7 +1606,7 @@ także flaga `SUPLA_RELAY`. Po uruchomieniu urządzenia otwórz **Integracje →
 Skrypty Lua**.
 
 W zakładce **Skrypt** znajdziesz edytor z ostatnio zapisanym kodem.
-W zakładce **Pomoc** znajdziesz instrukcję i limity urządzenia.
+Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **Skrypty Lua** w Builderze.
 
 1. W zakładce **Kanały** wyszukaj kanał po dokładnym numerze (np. `#2`),
    nazwie, źródle (np. `Zigbee` lub `Ekspander`) albo polu (np. `state`).
@@ -1627,8 +1627,12 @@ W zakładce **Pomoc** znajdziesz instrukcję i limity urządzenia.
    energii. Po wymianie urządzenia Zigbee skopiuj nowe powiązanie. Pole `state`
    to stan przekaźnika (`true` oznacza włączony, `false` wyłączony).
    Brak odczytu oznaczono jako `nil`. **Odśwież wynik** aktualizuje też pomiary.
-2. Wklej skrypt i wybierz **Sprawdź**. Użyj przycisku **Odśwież wynik**,
-   żeby zobaczyć rezultat i zachować tekst w edytorze.
+   Kanały Linków bezpośrednich są dostępne do odczytu. Ciśnienie, odległość,
+   głębokość i pomiary ogólne, w tym przeliczony odczyt licznika impulsów,
+   udostępniają pole `value` bez numeru fazy.
+2. Wklej skrypt i wybierz **Zapisz i uruchom**. Przycisk **Sprawdź** służy
+   do opcjonalnej weryfikacji bez zapisu. Wynik pojawia się automatycznie.
+   Jeśli przetwarzanie trwa dłużej, użyj przycisku **Odśwież wynik**.
    Opcjonalna zakładka **Symulacja** pozwala przetestować kod bez sterowania
    urządzeniami i wysyłania powiadomień. Każdy wiersz ma format
    `alias pole faza wartość`. Wpisz `0` dla pól bez fazy lub `1`–`3` dla
@@ -1637,13 +1641,12 @@ W zakładce **Pomoc** znajdziesz instrukcję i limity urządzenia.
    zestawem danych.
 3. Opcja **Uruchamiaj automatycznie po restarcie urządzenia** jest domyślnie
    zaznaczona, również dla skryptów zapisanych przed dodaniem tej opcji.
-   **Zapisz i uruchom** zapisuje kod i ustawienie autostartu dla danej wersji.
+   **Zapisz i uruchom** zatrzymuje działający skrypt przed sprawdzeniem
+   nowego na urządzeniu. Po udanej próbie zapisuje kod i ustawienie autostartu.
    **Zatrzymaj** zatrzymuje bieżące wykonanie i pozostawia ustawienie bez zmian.
    Aby wyłączyć autostart, odznacz opcję i wybierz **Zapisz i uruchom**.
    Kopia zapasowa zawiera ustawienie każdej wersji. Po restarcie urządzenie
    sprawdza powiązania i uruchamia tylko bieżącą wersję z włączonym autostartem.
-   Aby wrócić do wcześniejszego źródła, otwórz
-   poprzednią wersję, sprawdź powiązania i wybierz **Zapisz i uruchom**.
 
 W [przykładzie A](examples/lua/a-current.lua) użyj danych `licznik current 1
 10.01`. W [przykładzie B](examples/lua/b-combined.lua) wpisz `licznik power 1
