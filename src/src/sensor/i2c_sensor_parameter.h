@@ -13,6 +13,15 @@
 #ifdef SUPLA_I2C_SENSOR_UI
 class TwoWire;
 
+struct I2CSensorLocation {
+  uint8_t bus;
+  uint8_t address;
+
+  bool operator==(I2CSensorLocation other) const {
+    return bus == other.bus && address == other.address;
+  }
+};
+
 struct I2CSensorDesc {
   I2CSensorType type;
   uint8_t address;
@@ -23,22 +32,22 @@ struct I2CSensorDesc {
   uint8_t chipIdD0;
   bool (*detect)(TwoWire *wire, uint8_t address);
   uint8_t lastAddress;
+
+  I2CSensorLocation location(uint8_t slot) const;
+  uint8_t slotFor(I2CSensorLocation target) const;
 };
 
 extern const I2CSensorDesc i2cSensorList[];
 extern const uint8_t i2cSensorListCount;
 
-struct I2CSensorLocation {
-  uint8_t bus;
-  uint8_t address;
-};
+const I2CSensorDesc *getI2CSensorDesc(I2CSensorType type);
+TwoWire *getI2CSensorBus(uint8_t bus);
+bool isI2CLocationInUse(I2CSensorLocation target, I2CSensorType type);
 I2CSensorLocation detectI2CSensor(const I2CSensorDesc &desc,
                                  I2CSensorLocation target = {},
                                  bool remember = true);
 I2CSensorLocation getI2CSensorLocation(I2CSensorType type);
-#ifdef SUPLA_TMP102
-I2CSensorLocation configuredI2CSensorLocation(const I2CSensorConfig &sensor);
-#endif
+I2CSensorLocation getI2CSensorLocation(const I2CSensorConfig &sensor);
 
 // ======================================================================
 //   KLASA HTML PARAMETER (BEZ ZMIAN W INTERFEJSIE)
@@ -52,22 +61,15 @@ class I2CSensorParameter : public Supla::CustomHtmlElement {
   I2CSensorParameter();
   static bool setSensorEnabled(I2CSensorType type, bool enabled);
 
-  bool isTypeEnabledInConfig(I2CSensorType t);
+  static bool isTypeEnabledInConfig(I2CSensorType t);
   void send(Supla::WebSender *sender) override;
   void sendCustom(Supla::WebSender *sender) override;
   bool handleResponse(const char *key, const char *value) override;
-#if defined(SUPLA_VL53L0X) || defined(SUPLA_TMP102)
   void onProcessingEnd() override;
 
  private:
-#endif
-#ifdef SUPLA_VL53L0X
-  int8_t pendingVlEnabled = -1;
-#endif
-#ifdef SUPLA_TMP102
-  int16_t pendingTmp102 = -1;
-  bool scanTmp102 = false;
-#endif
+  bool invalid = false;
+  uint16_t scanTypes = 0;
 };
 
 }  // namespace Html

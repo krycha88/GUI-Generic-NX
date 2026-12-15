@@ -275,14 +275,12 @@ struct __attribute__((packed)) ChannelConfig {
 
 struct __attribute__((packed)) I2CSensorConfig {
   I2CSensorType type;
-  bool enabled;
+  uint8_t enabled : 1;
+  uint8_t slot : 7;  // 0 = automatic, 1..8 = I2C 1, 9..16 = I2C 2
   uint8_t suplaChannelNumber;
   uint8_t pressureChannelNumber;
-#ifdef SUPLA_TMP102
-  uint8_t getTmp102Location() const { return pressureChannelNumber; }
-  void setTmp102Location(uint8_t location) { pressureChannelNumber = location; }
-#endif
 };
+static_assert(sizeof(I2CSensorConfig) == 4, "Unexpected I2C record size");
 
 struct GpioFunction {
   constexpr GpioFunction(const char *name = nullptr, ChannelType type = CHANNEL_NONE,

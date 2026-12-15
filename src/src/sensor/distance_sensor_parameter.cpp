@@ -110,12 +110,6 @@ Ultrasonic::Settings defaults() {
 }
 Ultrasonic::Settings stored = defaults();
 bool loaded = false;
-int channelNumber() {
-  for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i)
-    if (config.i2cSensors[i].type == I2C_SENSOR_VL53L0X)
-      return config.i2cSensors[i].suplaChannelNumber;
-  return -1;
-}
 }
 
 void loadSettings() {
@@ -137,7 +131,10 @@ const Ultrasonic::Settings &getSettings() {
   return stored;
 }
 Supla::Sensor::GeneralPurposeMeasurement *measurement() {
-  return measurementForChannel(channelNumber());
+  for (const auto &sensor : config.i2cSensors)
+    if (sensor.enabled && sensor.type == I2C_SENSOR_VL53L0X)
+      return measurementForChannel(sensor.suplaChannelNumber);
+  return nullptr;
 }
 
 bool saveSettings(Ultrasonic::Settings settings) {
@@ -152,11 +149,14 @@ bool saveSettings(Ultrasonic::Settings settings) {
   if (cfg->getBlobSize(configKey) == static_cast<int>(size) &&
       memcmp(&settings, &stored, sizeof(settings)) == 0) return true;
   if (!cfg->setBlob(configKey, reinterpret_cast<const char *>(&settings) + settingsOffset, size)) return false;
-  const int channel = channelNumber();
-  if (settings.mode != stored.mode && channel >= 0 && channel < SUPLA_CHANNELMAXCOUNT) {
-    char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-    Supla::Config::generateKey(key, channel, "gpm_common");
-    cfg->eraseKey(key);
+  if (settings.mode != stored.mode) {
+    for (const auto &sensor : config.i2cSensors) {
+      if (!sensor.enabled || sensor.type != I2C_SENSOR_VL53L0X ||
+          sensor.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT) continue;
+      char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+      Supla::Config::generateKey(key, sensor.suplaChannelNumber, "gpm_common");
+      cfg->eraseKey(key);
+    }
   }
   stored = settings;
   cfg->saveWithDelay(5000);

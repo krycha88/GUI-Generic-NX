@@ -79,7 +79,7 @@ void cleanupChannelsAndI2C() {
 
   // --- I2C Sensory ---
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
-    config.i2cSensors[i] = {I2C_SENSOR_NONE, false, 0};
+    config.i2cSensors[i] = {};
   }
   config.i2cSensorCount = 0;
 }

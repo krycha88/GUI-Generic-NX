@@ -89,85 +89,98 @@ One button uses 12–35 bytes, with a 545-byte maximum for 16 buttons.
 The NX configuration backup includes the blob when LittleFS stores it
 separately.
 
+## I2C sensor selection
+
+Enable the firmware flag for each model you use. Assign **I2C SDA** and
+**I2C SCL** in **GPIO Functions**, save and restart after changing pins.
+ESP8266 supports one bus. On ESP32 with `SUPLA_SECOND_I2C`, use a separate
+pair of pins for group 2. Both buses can use the same address.
+
+1. In **I2C Sensors**, enable a model and save to discover its addresses.
+2. Select the bus and address of each sensor you want to use, save and restart.
+3. Check the SUPLA channel numbers in brackets. For BMP180, BMP280 and
+   BME280 the second number is the pressure channel.
+
+Each bus/address pair can belong to one enabled sensor. Where models share
+an address, an ACK alone cannot identify the model. Select the actual model.
+A saved selection keeps its channels when the sensor is disconnected.
+To move it, update the selection and restart. Previously configured automatic
+sensors continue to use startup detection. When adding another sensor of
+the same type, keep the original location checked to retain its channels.
+Altitude correction is shared by sensors of the same model. OLED uses its
+existing single-device switch.
+
 ## SHT4x temperature and humidity
 
-Enable `-D SUPLA_SHT4X` for one SHT40, SHT41 or SHT45 at `0x44` or
-`0x45`. Assign **I2C SDA** and **I2C SCL** in **GPIO Functions**, enable
-**SHT4x** in **I2C Sensors**, save and use the shared restart notice.
-Detection tries both addresses on I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`).
-ACK detects an occupied address, not the model. Serial-number identification
-requires a delayed response and is not used by the synchronous detector.
-Do not enable SHT3x and SHT4x for the same physical device/address.
-The detected location remains in RAM; moving the sensor requires a restart.
-A missing device uses the existing fallback to I2C 1 and `0x44`, if configured.
+Enable `-D SUPLA_SHT4X` for SHT40, SHT41 or SHT45 at `0x44` or `0x45`.
+Detection uses ACK. Serial-number identification requires a delayed response.
+For two SHT40 probes at `0x44` on an ESP32-DevKitC with ESP32-WROOM-32,
+use free pins and a common ground. Example GPIO assignments:
+
+| I2C group | SDA | SCL |
+| --- | --- | --- |
+| 1 | GPIO21 | GPIO22 |
+| 2 | GPIO25 | GPIO26 |
+
+Enable **SHT4x**, save, select **I2C 1 - 0x44** and **I2C 2 - 0x44**,
+then save and restart. On ESP8266, two SHT4x probes require different addresses.
 
 The driver starts a high-precision measurement and reads it at least 10 ms
 later using `millis()`, without blocking. Both CRCs must pass; humidity is
 clamped to 0-100%. Read, CRC or command errors publish unavailable values.
 The next standard refresh interval retries on the same bus and address.
-One SUPLA temperature and humidity channel is created. Disabling the flag
+Each enabled probe creates one SUPLA temperature and humidity channel. Disabling the flag
 removes the driver and UI. No additional library or heater support is added.
 Protocol reference: [Sensirion SHT4x driver](https://github.com/Sensirion/embedded-i2c-sht4x).
 
-Project JSON templates based on Tasmota accept the optional field
-`"I2C_SENSORS":[["SHT4X",1,40]]`: sensor type, enabled (0/1), SUPLA channel.
-Export preserves these values, including disabled sensors. Multiple records
-are supported, up to the existing I2C configuration capacity (8 on ESP8266,
-16 on ESP32), with one record per type. Supported type names are `LM75`,
-`VL53L0X`, `BMP280`, `BMP180`, `BME280`, `SHT4X`, `SHT3X`, `AHT10`,
-`BH1750`, `INA219` and `OLED`, each requiring its existing firmware flag.
-BMP180, BMP280 and BME280 require a fourth value for the pressure channel,
-for example `["BME280",1,40,48]`. OLED uses 255 for its unused channel:
-`["OLED",1,255]`. An empty array configures no I2C devices.
-Configure a complete SDA/SCL pair in `GPIO`; bus/address detection still
-happens at startup. Unknown or disabled types, duplicate types/channels,
-out-of-range channels and excess records are rejected. The extension cannot
-be combined with `EXPANDERS`. It is a project extension, not an official
-Tasmota sensor ID. Legacy templates without the extension retain their
-existing behavior of clearing the I2C sensor configuration.
+## I2C sensor templates
 
-Storage reuses one existing four-byte I2C record in the `cfg` blob in
-`/supla-dev.cfg`: zero new keys, zero increase in serialized configuration
-size or configuration RAM, including a full configuration. No separate blob
-is needed; ESP8266 capacity and backup/restore paths remain unchanged.
+NX templates accept the optional `I2C_SENSORS` array. The original form
+`["SHT4X",1,40]` selects automatic detection for a single sensor of that type.
+The fields are model, enabled (0/1) and SUPLA channel. BMP180, BMP280 and
+BME280 also require a pressure channel. Append bus number and decimal address
+to select a location. For example, 68 is `0x44` and 118 is `0x76`.
+
+```json
+{"I2C_SENSORS":[["SHT4X",1,53,1,68],["SHT4X",1,54,2,68],["BME280",1,55,63,1,118]]}
+```
+
+Supported names are `LM75`, `TMP102`, `VL53L0X`, `BMP280`, `BMP180`, `BME280`,
+`SHT4X`, `SHT3X`, `AHT10`, `BH1750`, `INA219` and `OLED`. Enable each
+corresponding flag. OLED uses `["OLED",1,255]`. Each selected bus requires
+a complete SDA/SCL pair in `GPIO`. Repeated sensor types require explicit,
+distinct locations. Export includes disabled records. Import rejects invalid
+locations, duplicate channels and excess records. An empty array or an omitted
+field clears sensor assignments. This extension cannot be combined with
+`EXPANDERS`.
+
+Each selection uses one existing four-byte record in the `cfg` blob inside
+`/supla-dev.cfg`. Its enable byte also holds the selected location index.
+The 8 records on ESP8266 and 16 on ESP32 occupy 32 and 64 bytes respectively,
+including OLED. No new keys or backup paths are needed.
 
 ## SHT3x temperature and humidity
 
-Enable `-D SUPLA_SHT3X` for one SHT30, SHT31 or SHT35. Assign **I2C SDA**
+Enable `-D SUPLA_SHT3X` for SHT30, SHT31 or SHT35. Assign **I2C SDA**
 and **I2C SCL** in **GPIO Functions**, enable **SHT3x** in **I2C Sensors**,
-save and restart. Detection tries `0x44` and `0x45` on I2C 1, then I2C 2
-when `SUPLA_SECOND_I2C` is enabled. A status response with valid CRC confirms
-the SHT3x protocol; individual models in the family are not distinguished.
-The detected bus and address are kept only in RAM; moving a sensor requires
-a restart. One SUPLA temperature and humidity channel is created.
+save, select the desired locations and restart. Detection checks `0x44`
+and `0x45`. A status response with valid CRC confirms the SHT3x protocol.
+Each sensor creates a SUPLA temperature and humidity channel.
 
 The local SuplaDevice `ThermHygroMeter` wrapper uses nonblocking periodic
 measurements, validates both CRCs and publishes at the standard refresh
 interval. After four failed reads it reports unavailable and retries
-initialization on the same bus and address. A missing sensor on startup
-uses the existing I2C fallback: I2C 1 and `0x44` if that bus is configured;
-other locations require a restart for detection. Disabling `SUPLA_SHT3X`
+initialization on the same bus and address. Disabling `SUPLA_SHT3X`
 removes its driver, detection and UI. No additional library is required.
 Protocol reference: [Sensirion SHT3x driver](https://github.com/Sensirion/embedded-i2c-sht3x).
-
-Storage reuses one existing four-byte I2C record in the `cfg` blob in
-`/supla-dev.cfg`: zero new keys and zero increase in serialized size or
-configuration RAM, for either one sensor or a full I2C configuration.
-ESP8266 configuration capacity and backup/restore paths remain unchanged.
-No separate blob or persistent bus/address fields are needed.
 
 ## AHT10 temperature and humidity
 
 Enable `-D SUPLA_AHT10`; SuplaDevice uses the `Adafruit AHTX0` library.
 Connect VCC to 3.3 V, GND to ground, and SDA/SCL to GPIOs assigned as
 **I2C SDA** and **I2C SCL** in **GPIO Functions**. Enable **AHT10** in
-**I2C Sensors**, save and restart. One sensor at address `0x38` creates one
-SUPLA temperature and humidity channel, also shown on the home page.
-
-Configuration reuses an existing four-byte I2C record in the `cfg` blob in
-`/supla-dev.cfg`. No keys, serialized bytes or configuration RAM are added;
-the existing blob remains 114 bytes on ESP8266 and 226 bytes on ESP32.
-Existing sensor type values and backup/restore remain compatible.
+**I2C Sensors**, save, select each bus with a sensor at `0x38`, save and
+restart. Each sensor creates one SUPLA temperature and humidity channel.
 
 ## BME280 and BMP280 altitude correction
 
@@ -244,8 +257,7 @@ TMP102-compatible values. The chip has no unique model ID. Read errors report
 temperature as unavailable and the next scheduled read retries on the same
 bus and address. Update the selection after moving a sensor to a different
 bus or address. Full configuration backup preserves these assignments.
-NX templates support the existing single automatically detected `TMP102`
-entry in `I2C_SENSORS`.
+NX templates accept automatic and fixed `TMP102` locations.
 
 ## MB85RC64TA FRAM
 
@@ -345,17 +357,14 @@ scanned bus supply names,
 otherwise **Unknown** is shown. Bus errors stop the scan and display an error.
 No GPIO assignments, persistent configuration or periodic scanning is changed.
 
-Enabled I2C sensors (BME280, BMP280, BMP180, AHT10, BH1750, INA219 and
-VL53L0X and OLED, each under its existing `SUPLA_*` flag) select their bus at startup.
-The first matching device on configured I2C 1 is preferred, followed by I2C 2
+Automatic detection at startup prefers the first match on I2C 1, followed by I2C 2
 when `SUPLA_SECOND_I2C` is enabled. BME280/BMP280 check chip IDs at `0x76`
 and `0x77`; BMP180 checks its chip ID at `0x77`. BH1750 also accepts `0x5C`.
 Other sensors use their listed address; an address acknowledgement alone does
 not identify their model, so enable only the matching sensor type.
 **I2C Sensors** shows the detected address, bus and SUPLA channel (`[53]`
-means channel 53). An enabled sensor without a detected location is marked
-**Unknown**. Restart after moving a sensor. One device per configured sensor
-type is supported. OLED automatically checks `0x3C` and `0x3D`; manual bus
+means channel 53). Saved locations that fail detection are marked
+**Unavailable**. OLED automatically checks `0x3C` and `0x3D`; manual bus
 selection is removed and its previously stored value is ignored. The display
 controller type (SSD1306/SH1106) still needs to be selected manually.
 Detection uses RAM only (two bytes per supported list entry), adds no
@@ -1050,7 +1059,8 @@ blob or per-field keys would add storage overhead without providing extra data.
 Enable `-D SUPLA_INA219`. PlatformIO uses `Adafruit INA219` 1.2.3;
 SuplaDevice `OnePhaseElectricityMeter` handles reporting, units and remote
 counter reset. Assign **I2C SDA** and **I2C SCL**
-in **GPIO Functions**, enable **INA219** in **I2C Sensors**, save and restart.
+in **GPIO Functions**, enable **INA219** in **I2C Sensors**, save, select
+the desired locations, save and restart.
 One module at address `0x40` creates one electricity meter channel: voltage (V),
 current (A), active power (W) and forward/reverse active energy (kWh).
 The single-phase channel represents DC; AC frequency, power factor and reactive
@@ -1071,20 +1081,9 @@ blocking waits. The counters use the [energy meter save policy](#energy-meter-st
 so a sudden power loss can lose unsaved increments. Remote reset clears both
 counters and schedules a state save.
 
-Storage reuses one existing four-byte I2C record in the `cfg` blob; its layout,
-size and existing enum values remain compatible. Only one INA219 is supported,
-so the single-device and maximum-device costs are identical. No new application
-keys or files are introduced, and `cfg` remains 114 bytes on ESP8266 (226 on
-ESP32). A separate versioned blob would add a key and a header without reducing
-this existing storage. No new KeyValue keys are generated. Forward and reverse
-counters, including fractional energy, use two uint64_t values (16 bytes) in the
-existing EEPROM state storage, not an additional configuration file or blob.
-One configured device and the maximum of one device both add exactly 16 bytes
-of serialized state. There are no unused-slot records. Runtime RAM uses one
-existing meter object, one Adafruit driver, 16 bytes of counters and timing flags,
-allocated only when enabled in the saved configuration. Compared with three GPM
-channels, no six additional keys or 162-byte GPM payload is needed. EEPROM state
-is separate from the configuration TAR backup.
+Each INA219 uses a four-byte I2C record and stores its forward and reverse
+energy counters in 16 bytes of EEPROM state. With two buses the two meters
+use 32 bytes of state. EEPROM state is separate from the configuration backup.
 
 ## Zigbee subdevice
 
@@ -2173,7 +2172,8 @@ with the ESP GPIO input voltage.
 
 Enable `SUPLA_VL53L0X` in the firmware build flags (Pololu VL53L0X 1.3.1).
 Configure SDA/SCL through GPIO Functions, then enable VL53L0X in **I2C Sensors**,
-save and restart. Its label links to the separate **VL53L0X** form (`/vl53l0x`).
+save, select the desired locations, save and restart. Its label links to
+the separate **VL53L0X** form (`/vl53l0x`).
 This form has no model selection and no second Enable control. The default I2C
 address is 0x29. The **Ultrasonic** form (`/ultrasonic`) configures only HC-SR04
 or JSN-SR04T. The two forms save independently; both sensors may run together.
@@ -2199,8 +2199,8 @@ one optional versioned key `vl_dist1`, created only when its form is saved:
 7 bytes for Distance or 11 bytes for Tank Level, excluding fixed model and
 Enabled (the latter already belongs to I2CSensorConfig). With 18-byte KeyValue
 framing the cost is 25 or 29 bytes. Unused tank calibration fields are omitted.
-There is no per-slot allocation: one configured VL53L0X and the maximum supported
-one VL53L0X have identical cost; no VL53L0X settings are written before Save.
+Both VL53L0X sensors share the range, interval, mode and tank calibration.
+The local correction field applies to the first enabled measurement channel.
 Separate entries per field would cost at least 79 bytes for the same four
 Distance fields; the 25-byte blob reduces this by over 25%. Both HC/JSN and
 VL53L0X configured for Tank Level use two keys and 60 serialized bytes total.
@@ -2319,14 +2319,12 @@ skonfigurowanych modułów. Osobny blob dublowałby przypisania GPIO.
 
 ## LM75 temperature
 
-Enable `-D SUPLA_LM75` for one LM75, LM75B or LM75C thermometer.
+Enable `-D SUPLA_LM75` for LM75, LM75B or LM75C thermometers.
 Assign **I2C SDA** and **I2C SCL** in **GPIO Functions**, enable **LM75**
-in **I2C Sensors**, save and use the shared restart notice. One temperature
-channel is created with 0.5°C resolution over -55°C to 125°C.
+in **I2C Sensors**, save, select the addresses, save and restart. Each sensor
+creates a temperature channel with 0.5°C resolution over -55°C to 125°C.
 
 Supported addresses are **0x48-0x4F**, selected by pins A2/A1/A0.
-Detection tries configured I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`),
-checking addresses in ascending order and selecting the first responding device.
 ACK confirms only an occupied address: there is no common model-ID check,
 so ensure the responding device is an LM75. The driver reads the temperature
 register directly without additional libraries or waiting for conversions.
@@ -2334,9 +2332,7 @@ The sensor must operate in continuous mode (the power-on default); the driver
 does not change shutdown or thermostat settings and does not use the OS output.
 
 Read errors or out-of-range values publish temperature unavailable. The next
-scheduled read retries on the same bus and address. If absent at startup,
-the existing I2C path retries address 0x48 on configured I2C 1; changes of
-bus or address require a restart for detection. Disabling `SUPLA_LM75`
+scheduled read retries on the same bus and address. Disabling `SUPLA_LM75`
 removes its descriptor, UI option and runtime driver.
 
 Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).

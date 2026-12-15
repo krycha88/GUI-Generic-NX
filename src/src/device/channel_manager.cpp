@@ -1327,23 +1327,15 @@ void ChannelManager::initI2C() {
 #ifdef SUPLA_SECOND_I2C
   const uint8_t secondSda = getChannelGpio(CHANNEL_I2C_SDA, 2);
   const uint8_t secondScl = getChannelGpio(CHANNEL_I2C_SCL, 2);
-  if (secondSda != 255 && secondScl != 255) Wire1.begin(secondSda, secondScl);
+  const bool secondBusReady = secondSda != 255 && secondScl != 255 &&
+                              Wire1.begin(secondSda, secondScl);
 #endif
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     auto &cfg = config.i2cSensors[i];
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;
-    const I2CSensorDesc *desc = nullptr;
-
-    for (uint8_t j = 0; j < i2cSensorListCount; j++) {
-      const auto &d = i2cSensorList[j];
-      if (d.type == cfg.type) {
-        desc = &d;
-        break;
-      }
-    }
-
+    const auto *desc = getI2CSensorDesc(cfg.type);
     if (!desc)
       continue;
 
@@ -1358,33 +1350,17 @@ void ChannelManager::initI2C() {
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
     if (desc->type == I2C_OLED && TftIli9341::isSupported(oledConfig.type)) continue;
 #endif
-#ifdef SUPLA_TMP102
-    const auto target = configuredI2CSensorLocation(cfg);
-    if (target.bus) {
-      TwoWire *bus = nullptr;
-      if (getChannelGpio(CHANNEL_I2C_SDA, target.bus) != 255 &&
-          getChannelGpio(CHANNEL_I2C_SCL, target.bus) != 255) {
-        if (target.bus == 1) bus = &Wire;
-#ifdef SUPLA_SECOND_I2C
-        if (target.bus == 2) bus = &Wire1;
-#endif
-      }
-      auto *sensor = new Supla::Sensor::TMP102(target.address, bus);
-      sensor->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
-      continue;
-    }
-#endif
-    I2CSensorLocation location = detectI2CSensor(*desc);
+    auto location = cfg.slot ? desc->location(cfg.slot) : detectI2CSensor(*desc);
     if (!location.bus) {
-      if (desc->type == I2C_OLED) continue;
+      if (cfg.slot || desc->type == I2C_OLED) continue;
       location = {1, desc->address};
-      if (sdaPin < 0 || sclPin < 0) continue;
+      if (isI2CLocationInUse(location, cfg.type)) continue;
     }
-    TwoWire *wire = &Wire;
 #ifdef SUPLA_SECOND_I2C
-    if (location.bus == 2) wire = &Wire1;
+    if (location.bus == 2 && !secondBusReady) continue;
 #endif
-
+    TwoWire *wire = getI2CSensorBus(location.bus);
+    if (!wire) continue;
     switch (desc->type) {
 #ifdef SUPLA_TMP102
       case I2C_SENSOR_TMP102: {

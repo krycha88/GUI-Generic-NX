@@ -1,5 +1,16 @@
 # Lista zmian
 
+## NX26.12.15.2
+
+<!-- codex-changelog: 96e5ea938babac23c51ac59b76b6df09f291392b..31a78da4299946136953bf8461858762b6679bc5 -->
+<!-- Commit 31a78da4 opisano w NX26.12.15.1. Uwzględniono lokalne zmiany obsługi czujników I2C, diagnostyki, szablonów JSON, instrukcji i BUILD_VERSION. Pominięto lokalną zmianę flagi SUPLA_SHT4X. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W „Czujnikach I2C” można wybrać kilka czujników tego samego modelu według magistrali i adresu, a każdy otrzymuje własne kanały SUPLA.
+- Na ESP32 z dwiema magistralami I2C można podłączyć dwie sondy o tym samym adresie, po jednej na każdej magistrali.
+- Szablony JSON zapisują i odtwarzają magistralę, adres oraz kanały SUPLA każdego wybranego czujnika I2C.
+
 ## NX26.12.15.1
 
 <!-- codex-changelog: 6a19a20aabdb73af5fc1f8de9ab1fcae468fbc49..96e5ea938babac23c51ac59b76b6df09f291392b -->

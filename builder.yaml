@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.11.29"
+version: "26.12.15.1"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -294,77 +294,77 @@ SPI:
 I2C:
   SUPLA_TMP102:
     name: TMP102 — temperatura
-    desc: 'Pomiar temperatury przez TMP102 pod adresem 0x48–0x4B. Przypisz I2C SDA i I2C SCL, włącz TMP102 w I2C Sensors, zapisz i uruchom urządzenie ponownie.'
+    desc: 'Pomiar temperatury przez TMP102 pod adresem 0x48–0x4B. Przypisz I2C SDA i I2C SCL, włącz TMP102 w I2C Sensors, zapisz, wybierz adresy na dostępnych magistralach, zapisz i uruchom ponownie.'
     defOn: false
     en:
       name: TMP102 temperature sensor
-      desc: 'Temperature measurement with TMP102 at an address from 0x48 to 0x4B. Assign I2C SDA and I2C SCL, enable TMP102 in I2C Sensors, save and restart.'
+      desc: 'Temperature measurement with TMP102 at an address from 0x48 to 0x4B. Assign I2C SDA and I2C SCL, enable TMP102 in I2C Sensors, save, select addresses on each bus, save and restart.'
   SUPLA_LM75:
     name: LM75 — temperatura
-    desc: Jeden czujnik LM75, LM75B lub LM75C na I2C pod adresem 0x48-0x4F, rozdzielczość 0,5°C. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz LM75 w I2C Sensors, zapisz i uruchom ponownie. Detekcja przez ACK nie potwierdza modelu.
+    desc: Czujniki LM75, LM75B lub LM75C na I2C pod adresem 0x48-0x4F, rozdzielczość 0,5°C. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz LM75 w I2C Sensors, zapisz, wybierz adresy, zapisz i uruchom ponownie. Detekcja przez ACK nie potwierdza modelu.
     defOn: false
     en:
       name: LM75 — temperature
-      desc: One LM75, LM75B or LM75C I2C sensor at 0x48-0x4F with 0.5°C resolution. Assign I2C SDA and I2C SCL in GPIO Functions, enable LM75 in I2C Sensors, save and restart. ACK detection does not verify the model.
+      desc: LM75, LM75B or LM75C I2C sensors at 0x48-0x4F with 0.5°C resolution. Assign I2C SDA and I2C SCL in GPIO Functions, enable LM75 in I2C Sensors, save, select addresses, save and restart. ACK detection does not verify the model.
   SUPLA_SHT4X:
     name: SHT4x — temperatura i wilgotność
-    desc: Obsługa jednego SHT40, SHT41 lub SHT45 pod adresem 0x44 lub 0x45. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz SHT4x w I2C Sensors, zapisz i uruchom ponownie. Jeden kanał temperatury i wilgotności. Wykrywanie ACK nie potwierdza modelu; pomiary sprawdzają CRC.
+    desc: Obsługa SHT40, SHT41 i SHT45 pod adresem 0x44 lub 0x45. Na ESP32 z dwiema sprzętowymi magistralami I2C można podłączyć dwie sondy o tym samym adresie. Przypisz osobne pary SDA/SCL do grup 1 i 2, włącz SHT4x w Czujnikach I2C, zapisz, zaznacz obie lokalizacje, zapisz i uruchom ponownie. Każda sonda ma własny kanał temperatury i wilgotności. Wykrywanie przez ACK, kontrola pomiarów przez CRC.
     defOn: false
     en:
       name: SHT4x — temperature and humidity
-      desc: Supports one SHT40, SHT41 or SHT45 at 0x44 or 0x45. Assign I2C SDA and I2C SCL in GPIO Functions, enable SHT4x in I2C Sensors, save and restart. One temperature and humidity channel. ACK detection does not verify the model; measurements validate CRC.
+      desc: Supports SHT40, SHT41 and SHT45 at 0x44 or 0x45. ESP32 devices with two supported hardware I2C controllers can use two probes at the same address. Assign separate SDA/SCL pairs to groups 1 and 2, enable SHT4x in I2C Sensors, save, select both locations, save and restart. Each probe has its own temperature and humidity channel. Detection uses ACK and measurements use CRC.
   SUPLA_SHT3X:
     name: SHT3x — temperatura i wilgotność
-    desc: Obsługa SHT30, SHT31 i SHT35 z automatycznym wykrywaniem adresu 0x44 lub 0x45. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz SHT3x w I2C Sensors, zapisz i uruchom urządzenie ponownie. Tworzy jeden kanał temperatury i wilgotności.
+    desc: Obsługa SHT30, SHT31 i SHT35 z automatycznym wykrywaniem adresu 0x44 lub 0x45. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz SHT3x w I2C Sensors, zapisz, wybierz adresy, zapisz i uruchom urządzenie ponownie. Każdy czujnik ma własny kanał temperatury i wilgotności.
     defOn: false
     en:
       name: SHT3x — temperature and humidity
-      desc: Supports SHT30, SHT31 and SHT35 with automatic address detection at 0x44 or 0x45. Assign I2C SDA and I2C SCL in GPIO Functions, enable SHT3x in I2C Sensors, save and restart. Creates one temperature and humidity channel.
+      desc: Supports SHT30, SHT31 and SHT35 with automatic address detection at 0x44 or 0x45. Assign I2C SDA and I2C SCL in GPIO Functions, enable SHT3x in I2C Sensors, save, select addresses, save and restart. Each sensor has its own temperature and humidity channel.
   SUPLA_AHT10:
     name: AHT10 — temperatura i wilgotność
-    desc: Czujnik temperatury i wilgotności AHT10 przez I2C (adres 0x38). Korzysta z SuplaDevice i biblioteki Adafruit AHTX0. W GPIO Functions przypisz piny I2C SDA i I2C SCL, włącz AHT10 w I2C Sensors, zapisz ustawienia i uruchom urządzenie ponownie. Tworzy jeden kanał temperatury i wilgotności.
+    desc: Czujnik temperatury i wilgotności AHT10 przez I2C (adres 0x38). Korzysta z SuplaDevice i biblioteki Adafruit AHTX0. W GPIO Functions przypisz piny I2C SDA i I2C SCL, włącz AHT10 w I2C Sensors, zapisz, wybierz magistrale, zapisz i uruchom urządzenie ponownie. Każdy czujnik ma własny kanał temperatury i wilgotności.
     defOn: false
     en:
       name: AHT10 — temperature and humidity
-      desc: AHT10 I2C temperature and humidity sensor (address 0x38). Uses SuplaDevice and the Adafruit AHTX0 library. Assign I2C SDA and I2C SCL in GPIO Functions, enable AHT10 in I2C Sensors, save and restart. Creates one temperature and humidity channel.
+      desc: AHT10 I2C temperature and humidity sensor (address 0x38). Uses SuplaDevice and the Adafruit AHTX0 library. Assign I2C SDA and I2C SCL in GPIO Functions, enable AHT10 in I2C Sensors, save, select addresses, save and restart. Each sensor has its own temperature and humidity channel.
   SUPLA_INA219:
     name: INA219 — licznik energii DC
-    desc: 'Obsługuje jeden moduł INA219 pod adresem I2C 0x40. Tworzy jeden kanał licznika energii SUPLA: napięcie w V, prąd w A, moc w W oraz energię pobraną i oddaną w kWh. Licznik korzysta z OnePhaseElectricityMeter w SuplaDevice i zachowuje energię w pamięci stanu.'
-    alertOn: '<p><strong>Podłączenie INA219:</strong></p><ol><li>Połącz VCC z 3,3 V, GND z masą ESP, SDA i SCL z wybranymi GPIO.</li><li>W <strong>GPIO Functions</strong> przypisz I2C SDA i I2C SCL.</li><li>W <strong>I2C Sensors</strong> włącz INA219, zapisz ustawienia i uruchom urządzenie ponownie.</li><li>Włącz moduł szeregowo: plus źródła do VIN+, VIN- do plusa odbiornika. Masa źródła, odbiornika i ESP musi być wspólna.</li></ol><p><strong>Ustawienia:</strong> adres <code>0x40</code>, bocznik <code>0,1 Ω</code> (R100), kalibracja biblioteki <code>32V_2A</code>, odczyt co 1 s. Nazwa kalibracji nie oznacza dopuszczalnego napięcia 32 V. Napięcie mierzone jest na VIN-, moc to napięcie × prąd.</p><p><strong>Jeden kanał licznika:</strong> prąd pokazywany jest jako wartość bezwzględna, kierunek wskazuje znak mocy oraz oddzielne liczniki energii pobranej i oddanej. Energia jest zapisywana co 10 minut; nagła utrata zasilania może utracić przyrost od ostatniego zapisu. Błędy I2C wstrzymują naliczanie. Dostępne jest zdalne zerowanie licznika.</p>'
+    desc: 'Obsługuje po jednym module INA219 na magistralę pod adresem 0x40. Każdy moduł tworzy jeden kanał licznika energii SUPLA: napięcie w V, prąd w A, moc w W oraz energię pobraną i oddaną w kWh. Licznik korzysta z OnePhaseElectricityMeter w SuplaDevice i zachowuje energię w pamięci stanu.'
+    alertOn: '<p><strong>Podłączenie INA219:</strong></p><ol><li>Połącz VCC z 3,3 V, GND z masą ESP, SDA i SCL z wybranymi GPIO.</li><li>W <strong>GPIO Functions</strong> przypisz I2C SDA i I2C SCL.</li><li>W <strong>I2C Sensors</strong> włącz INA219, zapisz, wybierz magistrale, zapisz i uruchom urządzenie ponownie.</li><li>Włącz moduł szeregowo: plus źródła do VIN+, VIN- do plusa odbiornika. Masa źródła, odbiornika i ESP musi być wspólna.</li></ol><p><strong>Ustawienia:</strong> adres <code>0x40</code>, bocznik <code>0,1 Ω</code> (R100), kalibracja biblioteki <code>32V_2A</code>, odczyt co 1 s. Nazwa kalibracji nie oznacza dopuszczalnego napięcia 32 V. Napięcie mierzone jest na VIN-, moc to napięcie × prąd.</p><p><strong>Jeden kanał licznika:</strong> prąd pokazywany jest jako wartość bezwzględna, kierunek wskazuje znak mocy oraz oddzielne liczniki energii pobranej i oddanej. Energia jest zapisywana co 10 minut; nagła utrata zasilania może utracić przyrost od ostatniego zapisu. Błędy I2C wstrzymują naliczanie. Dostępne jest zdalne zerowanie licznika.</p>'
     defOn: false
     en:
       name: INA219 — DC energy meter
-      desc: 'Supports one INA219 at I2C address 0x40 as one SUPLA electricity meter channel: V, A, W and forward/reverse energy in kWh. Uses SuplaDevice OnePhaseElectricityMeter and persistent state storage.'
-      alertOn: '<p>Connect VCC to 3.3 V, GND to ESP ground, and SDA/SCL to GPIOs assigned as I2C SDA/SCL. Enable INA219 in <strong>I2C Sensors</strong>, save and restart.</p><p>Connect supply positive to VIN+ and load positive to VIN-, with a common ground. Defaults: <code>0x40</code>, R100 <code>0.1 Ω</code> shunt, <code>32V_2A</code> calibration and one-second readings. The calibration name is not a 32 V input rating. Voltage is measured at VIN-; power is voltage times current.</p><p>Current is absolute; signed power and separate forward/reverse energy counters indicate direction. State is saved every 10 minutes; sudden power loss may lose unsaved increments. I2C failures pause integration. Remote counter reset is supported.</p>'
+      desc: 'Supports one INA219 per bus at 0x40 with a separate SUPLA electricity meter channel: V, A, W and forward/reverse energy in kWh. Uses SuplaDevice OnePhaseElectricityMeter and persistent state storage.'
+      alertOn: '<p>Connect VCC to 3.3 V, GND to ESP ground, and SDA/SCL to GPIOs assigned as I2C SDA/SCL. Enable INA219 in <strong>I2C Sensors</strong>, save, select the buses, save and restart.</p><p>Connect supply positive to VIN+ and load positive to VIN-, with a common ground. Defaults: <code>0x40</code>, R100 <code>0.1 Ω</code> shunt, <code>32V_2A</code> calibration and one-second readings. The calibration name is not a 32 V input rating. Voltage is measured at VIN-; power is voltage times current.</p><p>Current is absolute; signed power and separate forward/reverse energy counters indicate direction. State is saved every 10 minutes; sudden power loss may lose unsaved increments. I2C failures pause integration. Remote counter reset is supported.</p>'
   SUPLA_BH1750:
     name: BH1750 — natężenie oświetlenia
-    desc: Włącza czujnik natężenia oświetlenia BH1750 na magistrali I2C. W GUI należy przypisać piny SDA i SCL.
+    desc: Włącza czujnik natężenia oświetlenia BH1750 na magistrali I2C. Przypisz SDA/SCL, włącz BH1750, zapisz i wybierz adresy 0x23 lub 0x5C na dostępnych magistralach.
     defOn: false
     replaces: [SUPLA_BH1750_KPOP]
     en:
       name: BH1750 — illuminance
-      desc: Enables the BH1750 I2C illuminance sensor. Assign SDA and SCL pins in the GUI.
+      desc: Enables the BH1750 I2C illuminance sensor. Assign SDA/SCL, enable BH1750, save and select 0x23 or 0x5C on each bus.
   SUPLA_BME280:
     name: BME280 — temperatura, wilgotność i ciśnienie
-    desc: Czujnik środowiskowy BME280 przez I2C (adres 0x76 lub 0x77). Udostępnia temperaturę, wilgotność i ciśnienie; w GUI przypisz piny SDA oraz SCL, a następnie włącz BME280 w I2C Sensors.
+    desc: Czujnik środowiskowy BME280 przez I2C (adres 0x76 lub 0x77). Udostępnia temperaturę, wilgotność i ciśnienie; w GUI przypisz piny SDA oraz SCL, a następnie włącz BME280 w I2C Sensors, zapisz i wybierz adresy.
     defOn: false
     en:
       name: BME280 — temperature, humidity and pressure
-      desc: BME280 environmental sensor over I2C (address 0x76 or 0x77). Provides temperature, humidity and pressure; assign SDA and SCL pins in the GUI, then enable BME280 under I2C Sensors.
+      desc: BME280 environmental sensor over I2C (address 0x76 or 0x77). Provides temperature, humidity and pressure; assign SDA and SCL pins in the GUI, then enable BME280 under I2C Sensors, save and select the addresses.
   SUPLA_BMP280:
     name: BMP280 — temperatura i ciśnienie
-    desc: Czujnik temperatury i ciśnienia BMP280 przez I2C (adres 0x76 lub 0x77). W GUI przypisz piny SDA oraz SCL, a następnie włącz BMP280 w I2C Sensors. Opcjonalnie podaj wysokość n.p.m. w metrach (-500 do 9000), aby przeliczać ciśnienie do poziomu morza; puste pole wyłącza korektę. Po zmianie wysokości zapisz ustawienia i uruchom urządzenie ponownie.
+    desc: Czujnik temperatury i ciśnienia BMP280 przez I2C (adres 0x76 lub 0x77). W GUI przypisz piny SDA oraz SCL, a następnie włącz BMP280 w I2C Sensors, zapisz i wybierz adresy. Opcjonalnie podaj wysokość n.p.m. w metrach (-500 do 9000), aby przeliczać ciśnienie do poziomu morza; puste pole wyłącza korektę. Po zmianie wysokości zapisz ustawienia i uruchom urządzenie ponownie.
     defOn: false
     en:
       name: BMP280 — temperature and pressure
-      desc: BMP280 temperature and pressure sensor over I2C (address 0x76 or 0x77). Assign SDA and SCL pins in the GUI, then enable BMP280 under I2C Sensors. Optionally enter the altitude in metres above sea level (-500 to 9000) to reduce pressure readings to sea level; an empty field disables correction. After changing the altitude, save the settings and restart the device.
+      desc: BMP280 temperature and pressure sensor over I2C (address 0x76 or 0x77). Assign SDA and SCL pins in the GUI, then enable BMP280 under I2C Sensors, save and select the addresses. Optionally enter the altitude in metres above sea level (-500 to 9000) to reduce pressure readings to sea level; an empty field disables correction. After changing the altitude, save the settings and restart the device.
   SUPLA_BMP180:
     name: Sensor BMP180
-    desc: Ustawienia urządzenia->I2C. Umożliwia obsługę sensorów ciśnienia atmosferycznego BMP180.
+    desc: Ustawienia urządzenia->I2C. Włącz BMP180, zapisz i wybierz magistrale z czujnikiem pod adresem 0x77.
     defOn: false
     en:
       name: BMP180 sensor
-      desc: Device settings->I2C. Supports BMP180 atmospheric pressure sensors.
+      desc: Device settings->I2C. Enable BMP180, save and select the buses with a sensor at 0x77.
   SUPLA_OLED:
     name: Wyświetlacz OLED SSD1306, SH1106
     desc: Ustawienia urządzenia->I2C. Umożliwoa obsługę wyświetlacza OLED SSD1306, SH1106.
@@ -513,12 +513,12 @@ OTHER:
       desc: Calculates values from existing temperature and humidity channels; each enabled result creates a SUPLA temperature channel.
   SUPLA_VL53L0X:
     name: VL53L0X — odległość i poziom zbiornika
-    desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'
+    desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors, zapisz i wybierz magistrale. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'
     defOn: false
     new: true
     en:
       name: VL53L0X — distance and tank level
-      desc: 'I2C distance sensor at address 0x29. Assign SDA/SCL and enable VL53L0X in I2C Sensors. The separate VL53L0X page provides range, interval and KPOP function settings: distance in cm or tank level in % with D0/D100 calibration.'
+      desc: 'I2C distance sensor at address 0x29. Assign SDA/SCL and enable VL53L0X in I2C Sensors, save and select the buses. The separate VL53L0X page provides range, interval and KPOP function settings: distance in cm or tank level in % with D0/D100 calibration.'
   SUPLA_ULTRASONIC:
     name: Czujnik ultradźwiękowy HC-SR04 / JSN-SR04T
     desc: 'Hardware -> Ultrasonic Sensor. Obsługa HC-SR04 i JSN-SR04T w trybie TRIG/ECHO przez kanał KPOP: odległość w cm lub poziom zbiornika w %. Konfiguracja GPIO, zakresu i interwału, mediana 5 próbek oraz dwupunktowa kalibracja poziomu.'
