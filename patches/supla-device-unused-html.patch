@@ -67,7 +67,7 @@
  }
  
  void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
-@@ -178,152 +150,27 @@
+@@ -178,148 +150,27 @@
  
  void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
                                           bool loginError) {
@@ -107,9 +107,7 @@
 -  }
 -  sender->send("<form method=\"post\">");
 -  sender->send("<div class=\"box\">");
--#if SUPLA_CSRF_LOGIN_SETUP_PROTECTION
 -  sender->sendCsrfField();
--#endif
 -  sender->send("<div class=\"form-field\">");
 -  sender->send("<label for=\"cfg_pwd\">Password:</label>");
 -  sender->send(
@@ -178,9 +176,7 @@
 -  }
 -  sender->send("<form action=\"/setup\" method=\"POST\">");
 -  sender->send("<div class=\"box\">");
--#if SUPLA_CSRF_LOGIN_SETUP_PROTECTION
 -  sender->sendCsrfField();
--#endif
 -  if (changePassword) {
 -    sender->send("<h3>Change password</h3>");
 -    sender->send("<div class=\"form-field\">");
@@ -228,7 +224,7 @@
  }
  
  void Supla::HtmlGenerator::sendHeaderBegin(Supla::WebSender *sender) {
-@@ -370,45 +217,7 @@
+@@ -366,45 +217,7 @@
  }
  
  void Supla::HtmlGenerator::sendForm(Supla::WebSender *sender) {

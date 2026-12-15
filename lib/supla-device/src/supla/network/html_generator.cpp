@@ -10,12 +10,6 @@
 
 #include "web_sender.h"
 
-#ifndef SUPLA_CSRF_LOGIN_SETUP_PROTECTION
-// Temporary workaround for missing CSRF protection handling in mobile
-// client for login and setup pages.
-#define SUPLA_CSRF_LOGIN_SETUP_PROTECTION 0
-#endif
-
 const char headerBegin[] SUPLA_WEB_PROGMEM =
     "<!doctype html>"
     "<html lang=en>"

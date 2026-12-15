@@ -106,7 +106,7 @@
  bool EthernetParameters::handleResponse(const char* key, const char* value) {
 --- a/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
 +++ b/lib/supla-device/src/supla/network/html/hvac_parameters.cpp
-@@ -16,96 +16,6 @@
+@@ -17,148 +17,6 @@
  
  using Supla::Html::HvacParameters;
  
@@ -159,11 +159,10 @@
 -      "form-field right-checkbox");
 -}
 -
--template <typename ValueGetter>
 -void emitNumberField(Supla::WebSender* sender,
 -                     const char* key,
 -                     const char* label,
--                     ValueGetter&& valueGetter,
+-                     int16_t value,
 -                     bool readonly = false) {
 -  sender->labeledField(key, label, [&]() {
 -    auto input = sender->voidTag("input");
@@ -172,7 +171,6 @@
 -    input.attrIf("readonly", readonly);
 -    input.attr("name", key);
 -    input.attr("id", key);
--    auto value = valueGetter();
 -    if (value != INT16_MIN) {
 -      char buf[32] = {};
 -      snprintf(buf, sizeof(buf), "%.1f", static_cast<double>(value) / 100.0);
@@ -182,11 +180,10 @@
 -  });
 -}
 -
--template <typename ValueGetter>
 -void emitIntField(Supla::WebSender* sender,
 -                  const char* key,
 -                  const char* label,
--                  ValueGetter&& valueGetter,
+-                  uint16_t value,
 -                  bool readonly = false) {
 -  sender->labeledField(key, label, [&]() {
 -    auto input = sender->voidTag("input");
@@ -194,16 +191,71 @@
 -    input.attrIf("readonly", readonly);
 -    input.attr("name", key);
 -    input.attr("id", key);
--    input.attr("value", valueGetter());
+-    input.attr("value", value);
 -    input.finish();
 -  });
+-}
+-
+-void emitRelaySelect(Supla::WebSender* sender,
+-                     const char* key,
+-                     const char* label,
+-                     uint32_t function,
+-                     Supla::ChannelReference reference,
+-                     bool readonly) {
+-  const int selectedChannel = Supla::localReferenceNumber(reference);
+-  emitSelectField(
+-      sender,
+-      key,
+-      label,
+-      [&]() {
+-        Supla::Html::remoteReferenceOption(sender, reference);
+-        sender->selectOption(
+-            -1, "Not set", reference.kind == Supla::ChannelReferenceKind::NONE);
+-        for (auto* ch = Supla::Channel::Begin(); ch != nullptr;
+-             ch = ch->next()) {
+-          if (ch->getChannelType() == SUPLA_CHANNELTYPE_RELAY &&
+-              ch->getDefaultFunction() == function) {
+-            const int channelNumber = ch->getChannelNumber();
+-            char buf[100] = {};
+-            SUPLA_WEB_SNPRINTF(buf, sizeof(buf), "%s #%d", label,
+-                               channelNumber);
+-            sender->selectOption(channelNumber, buf,
+-                                 selectedChannel == channelNumber);
+-          }
+-        }
+-      },
+-      readonly);
+-}
+-
+-void emitToggleScript(Supla::WebSender* sender,
+-                      const char* functionName,
+-                      const char* key,
+-                      const char* settingsKey) {
+-  static const char kScriptStart[] SUPLA_WEB_PROGMEM = "<script>function ";
+-  static const char kToggleLookup[] SUPLA_WEB_PROGMEM =
+-      "(){var e=document.getElementById(\"";
+-  static const char kSettingsLookup[] SUPLA_WEB_PROGMEM =
+-      "\"),c=document.getElementById(\"";
+-  static const char kScriptEnd[] SUPLA_WEB_PROGMEM =
+-      "\"),"
+-      "l=e.checked?\"block\":\"none\";"
+-      "c.style.display=l;}"
+-      "</script>";
+-
+-  sender->sendStatic(kScriptStart, sizeof(kScriptStart) - 1);
+-  sender->send(functionName);
+-  sender->sendStatic(kToggleLookup, sizeof(kToggleLookup) - 1);
+-  sender->send(key);
+-  sender->sendStatic(kSettingsLookup, sizeof(kSettingsLookup) - 1);
+-  sender->send(settingsKey);
+-  sender->sendStatic(kScriptEnd, sizeof(kScriptEnd) - 1);
 -}
 -
 -}  // namespace
  
  HvacParameters::HvacParameters(Supla::Control::HvacBase* hvac)
      : HtmlElement(HTML_SECTION_FORM), hvac(hvac) {
-@@ -119,618 +29,7 @@
+@@ -172,571 +30,7 @@
  }
  
  void HvacParameters::send(Supla::WebSender* sender) {
@@ -212,6 +264,12 @@
 -    return;
 -  }
 -
+-  using Field = Supla::Control::HvacBase::ReferenceField;
+-  const auto remote = [&](Field field) {
+-    const auto ref = hvac->channelReference(field);
+-    return ref.kind == ChannelReferenceKind::SERVER_CHANNEL &&
+-           localReferenceNumber(ref) < 0;
+-  };
 -  char key[16] = {};
 -  int32_t channelFunc = hvac->getChannel()->getDefaultFunction();
 -
@@ -289,14 +347,20 @@
 -    }
 -  }
 -
--  if (hvacCount > 1 && !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
+-  if ((hvacCount > 1 || remote(Field::MasterThermostat)) &&
+-      !hvac->parameterFlags.MasterThermostatChannelNoHidden) {
 -    hvac->generateKey(key, "master");
 -    emitSelectField(
 -        sender,
 -        key,
 -        "Master thermostat",
 -        [&]() {
--          sender->selectOption(-1, "Not set", !hvac->isMasterThermostatSet());
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::MasterThermostat));
+-          sender->selectOption(
+-              -1, "Not set",
+-              hvac->channelReference(Field::MasterThermostat).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -305,8 +369,8 @@
 -                channelNumber != hvac->getChannelNumber()) {
 -              auto el =
 -                  Supla::Element::getElementByChannelNumber(channelNumber);
--              auto otherHvac = reinterpret_cast<Supla::Control::HvacBase*>(el);
--              if (!otherHvac->isMasterThermostatSet()) {
+-              auto otherHvac = el ? el->getHvacBase() : nullptr;
+-              if (otherHvac && !otherHvac->isMasterThermostatSet()) {
 -                char buf[100] = {};
 -                snprintf(buf, sizeof(buf), "Thermostat #%d", channelNumber);
 -                sender->selectOption(
@@ -357,16 +421,18 @@
 -
 -  if (hvac->isModeSupported(SUPLA_HVAC_MODE_HEAT)) {
 -    hvac->generateKey(key, "t_min");
--    emitNumberField(sender, key, "Heating temperature setpoint [°C]", [&]() {
--      return hvac->getTemperatureSetpointHeat();
--    });
+-    emitNumberField(sender,
+-                    key,
+-                    "Heating temperature setpoint [°C]",
+-                    hvac->getTemperatureSetpointHeat());
 -  }
 -
 -  if (hvac->isModeSupported(SUPLA_HVAC_MODE_COOL)) {
 -    hvac->generateKey(key, "t_max");
--    emitNumberField(sender, key, "Cooling temperature setpoint [°C]", [&]() {
--      return hvac->getTemperatureSetpointCool();
--    });
+-    emitNumberField(sender,
+-                    key,
+-                    "Cooling temperature setpoint [°C]",
+-                    hvac->getTemperatureSetpointCool());
 -  }
 -
 -  sender->tag("h2").body("Thermometers configuration");
@@ -378,10 +444,13 @@
 -        key,
 -        "Main thermometer channel number",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::MainThermometer));
 -          sender->selectOption(
 -              hvac->getChannelNumber(),
 -              "Not set",
--              hvac->getMainThermometerChannelNo() == hvac->getChannelNumber());
+-              hvac->channelReference(Field::MainThermometer).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -408,10 +477,13 @@
 -        key,
 -        "Auxiliary thermometer channel number",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::AuxThermometer));
 -          sender->selectOption(
 -              hvac->getChannelNumber(),
 -              "Not set",
--              hvac->getAuxThermometerChannelNo() == hvac->getChannelNumber());
+-              hvac->channelReference(Field::AuxThermometer).kind ==
+-                  ChannelReferenceKind::NONE);
 -          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
 -               ch = ch->next()) {
 -            int channelNumber = ch->getChannelNumber();
@@ -472,11 +544,11 @@
 -    hvac->generateKey(key, "aux_ctrl");
 -    char auxChangeFn[48] = {};
 -    char auxOnChange[52] = {};
--    snprintf(auxChangeFn,
--             sizeof(auxChangeFn),
--             "auxSetpointEnabledChange_%d",
--             hvac->getChannelNumber());
--    snprintf(auxOnChange, sizeof(auxOnChange), "%s()", auxChangeFn);
+-    SUPLA_WEB_SNPRINTF(auxChangeFn,
+-                       sizeof(auxChangeFn),
+-                       "auxSetpointEnabledChange_%d",
+-                       hvac->getChannelNumber());
+-    SUPLA_WEB_SNPRINTF(auxOnChange, sizeof(auxOnChange), "%s()", auxChangeFn);
 -    emitSwitchField(sender,
 -                    key,
 -                    "Enable auxiliary min. and max. setpoints",
@@ -484,23 +556,7 @@
 -                    hvac->parameterFlags.AuxMinMaxSetpointEnabledReadonly,
 -                    auxOnChange);
 -
--    sender->send(
--        "<script>"
--        "function ");
--    sender->send(auxChangeFn);
--    sender->send(
--        "(){"
--        "var e=document.getElementById(\"");
--    sender->send(key);
--    sender->send(
--        "\"),"
--        "c=document.getElementById(\"");
--    sender->send(auxSettingsKey);
--    sender->send(
--        "\"),"
--        "l=e.checked?\"block\":\"none\";"
--        "c.style.display=l;}"
--        "</script>");
+-    emitToggleScript(sender, auxChangeFn, key, auxSettingsKey);
 -  }
 -
 -  if (!hvac->parameterFlags.TemperaturesAuxMinSetpointHidden ||
@@ -513,7 +569,7 @@
 -                sender,
 -                key,
 -                "Aux min. temperature setpoint [°C]",
--                [&]() { return hvac->getTemperatureAuxMinSetpoint(); },
+-                hvac->getTemperatureAuxMinSetpoint(),
 -                hvac->parameterFlags.TemperaturesAuxMinSetpointReadonly);
 -          }
 -
@@ -523,7 +579,7 @@
 -                sender,
 -                key,
 -                "Aux max. temperature setpoint [°C]",
--                [&]() { return hvac->getTemperatureAuxMaxSetpoint(); },
+-                hvac->getTemperatureAuxMaxSetpoint(),
 -                hvac->parameterFlags.TemperaturesAuxMaxSetpointReadonly);
 -          }
 -        });
@@ -534,14 +590,14 @@
 -    hvac->generateKey(key, "anti_freeze");
 -    char antiFreezeChangeFn[48] = {};
 -    char antiFreezeOnChange[52] = {};
--    snprintf(antiFreezeChangeFn,
--             sizeof(antiFreezeChangeFn),
--             "antiFreezeAndHeatProtectionChange_%d",
--             hvac->getChannelNumber());
--    snprintf(antiFreezeOnChange,
--             sizeof(antiFreezeOnChange),
--             "%s()",
--             antiFreezeChangeFn);
+-    SUPLA_WEB_SNPRINTF(antiFreezeChangeFn,
+-                       sizeof(antiFreezeChangeFn),
+-                       "antiFreezeAndHeatProtectionChange_%d",
+-                       hvac->getChannelNumber());
+-    SUPLA_WEB_SNPRINTF(antiFreezeOnChange,
+-                       sizeof(antiFreezeOnChange),
+-                       "%s()",
+-                       antiFreezeChangeFn);
 -    emitSwitchField(
 -        sender,
 -        key,
@@ -550,23 +606,7 @@
 -        hvac->parameterFlags.AntiFreezeAndOverheatProtectionEnabledReadonly,
 -        antiFreezeOnChange);
 -
--    sender->send(
--        "<script>"
--        "function ");
--    sender->send(antiFreezeChangeFn);
--    sender->send(
--        "(){"
--        "var e=document.getElementById(\"");
--    sender->send(key);
--    sender->send(
--        "\"),"
--        "c=document.getElementById(\"");
--    sender->send(antiFreezeSettingsKey);
--    sender->send(
--        "\"),"
--        "l=e.checked?\"block\":\"none\";"
--        "c.style.display=l;}"
--        "</script>");
+-    emitToggleScript(sender, antiFreezeChangeFn, key, antiFreezeSettingsKey);
 -  }
 -
 -  if (!hvac->parameterFlags.TemperaturesFreezeProtectionHidden ||
@@ -581,7 +621,7 @@
 -                sender,
 -                key,
 -                "Freeze protection [°C]",
--                [&]() { return hvac->getTemperatureFreezeProtection(); },
+-                hvac->getTemperatureFreezeProtection(),
 -                hvac->parameterFlags.TemperaturesFreezeProtectionReadonly);
 -          }
 -
@@ -591,7 +631,7 @@
 -                sender,
 -                key,
 -                "Overheat protection [°C]",
--                [&]() { return hvac->getTemperatureHeatProtection(); },
+-                hvac->getTemperatureHeatProtection(),
 -                hvac->parameterFlags.TemperaturesHeatProtectionReadonly);
 -          }
 -        });
@@ -609,17 +649,21 @@
 -      sensorId = ch->getChannelNumber();
 -    }
 -  }
--  if (countSensors > 0 && !hvac->parameterFlags.BinarySensorChannelNoHidden) {
+-  if ((countSensors > 0 || remote(Field::BinarySensor)) &&
+-      !hvac->parameterFlags.BinarySensorChannelNoHidden) {
 -    hvac->generateKey(key, "sensor");
 -    emitSelectField(
 -        sender,
 -        key,
 -        "Turn off based on sensor state",
 -        [&]() {
+-          remoteReferenceOption(sender, hvac->channelReference(
+-              Field::BinarySensor));
 -          sender->selectOption(
 -              hvac->getChannelNumber(),
 -              "Disabled",
--              hvac->getBinarySensorChannelNo() == hvac->getChannelNumber());
+-              hvac->channelReference(Field::BinarySensor).kind ==
+-                  ChannelReferenceKind::NONE);
 -          if (countSensors == 1) {
 -            sender->selectOption(sensorId,
 -                                 "Enabled",
@@ -643,65 +687,26 @@
 -        hvac->parameterFlags.BinarySensorChannelNoReadonly);
 -  }
 -
--  if (pumpCount > 0 && !hvac->parameterFlags.PumpSwitchHidden) {
+-  if ((pumpCount > 0 || remote(Field::PumpSwitch)) &&
+-      !hvac->parameterFlags.PumpSwitchHidden) {
 -    hvac->generateKey(key, "pump");
--    emitSelectField(
--        sender,
--        key,
--        "Pump switch",
--        [&]() {
--          sender->selectOption(-1, "Not set", !hvac->isPumpSwitchSet());
--          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
--               ch = ch->next()) {
--            int channelNumber = ch->getChannelNumber();
--            auto channelType = ch->getChannelType();
--            if (channelType == SUPLA_CHANNELTYPE_RELAY) {
--              auto relayFunction = ch->getDefaultFunction();
--              if (relayFunction == SUPLA_CHANNELFNC_PUMPSWITCH) {
--                char buf[100] = {};
--                snprintf(buf, sizeof(buf), "Pump switch #%d", channelNumber);
--                sender->selectOption(
--                    channelNumber,
--                    buf,
--                    hvac->getPumpSwitchChannelNo() == channelNumber);
--              }
--            }
--          }
--        },
--        hvac->parameterFlags.PumpSwitchReadonly);
+-    emitRelaySelect(sender,
+-                    key,
+-                    "Pump switch",
+-                    SUPLA_CHANNELFNC_PUMPSWITCH,
+-                    hvac->channelReference(Field::PumpSwitch),
+-                    hvac->parameterFlags.PumpSwitchReadonly);
 -  }
 -
--  if (hocsCount > 0 && !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
+-  if ((hocsCount > 0 || remote(Field::HeatOrColdSourceSwitch)) &&
+-      !hvac->parameterFlags.HeatOrColdSourceSwitchHidden) {
 -    hvac->generateKey(key, "hocs");
--    emitSelectField(
--        sender,
--        key,
--        "Heat or cold source switch",
--        [&]() {
--          sender->selectOption(
--              -1, "Not set", !hvac->isHeatOrColdSourceSwitchSet());
--          for (Supla::Channel* ch = Supla::Channel::Begin(); ch != nullptr;
--               ch = ch->next()) {
--            int channelNumber = ch->getChannelNumber();
--            auto channelType = ch->getChannelType();
--            if (channelType == SUPLA_CHANNELTYPE_RELAY) {
--              auto relayFunction = ch->getDefaultFunction();
--              if (relayFunction == SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH) {
--                char buf[100] = {};
--                snprintf(buf,
--                         sizeof(buf),
--                         "Heat or cold source switch #%d",
--                         channelNumber);
--                sender->selectOption(
--                    channelNumber,
--                    buf,
--                    hvac->getHeatOrColdSourceSwitchChannelNo() ==
--                        channelNumber);
--              }
--            }
--          }
--        },
--        hvac->parameterFlags.HeatOrColdSourceSwitchReadonly);
+-    emitRelaySelect(sender,
+-                    key,
+-                    "Heat or cold source switch",
+-                    SUPLA_CHANNELFNC_HEATORCOLDSOURCESWITCH,
+-                    hvac->channelReference(Field::HeatOrColdSourceSwitch),
+-                    hvac->parameterFlags.HeatOrColdSourceSwitchReadonly);
 -  }
 -
 -  if (!hvac->parameterFlags.UsedAlgorithmHidden) {
@@ -743,7 +748,7 @@
 -        sender,
 -        key,
 -        "Histeresis [°C]",
--        [&]() { return hvac->getTemperatureHisteresis(); },
+-        hvac->getTemperatureHisteresis(),
 -        hvac->parameterFlags.TemperaturesHisteresisReadonly);
 -  }
 -
@@ -753,7 +758,7 @@
 -        sender,
 -        key,
 -        "Minimum ON time before output can be turned off [s]",
--        [&]() { return hvac->getMinOnTimeS(); },
+-        hvac->getMinOnTimeS(),
 -        hvac->parameterFlags.MinOnTimeSReadonly);
 -  }
 -
@@ -763,7 +768,7 @@
 -        sender,
 -        key,
 -        "Minimum OFF time before output can be turned on [s]",
--        [&]() { return hvac->getMinOffTimeS(); },
+-        hvac->getMinOffTimeS(),
 -        hvac->parameterFlags.MinOffTimeSReadonly);
 -  }
 -
@@ -801,23 +806,23 @@
 -
 -  hvac->generateKey(key, "t_eco");
 -  emitNumberField(sender, key, "Eco [°C]",
--                  [&]() { return hvac->getTemperatureEco(); });
+-                  hvac->getTemperatureEco());
 -
 -  hvac->generateKey(key, "t_comfort");
 -  emitNumberField(sender, key, "Comfort [°C]",
--                  [&]() { return hvac->getTemperatureComfort(); });
+-                  hvac->getTemperatureComfort());
 -
 -  hvac->generateKey(key, "t_boost");
 -  emitNumberField(sender, key, "Boost [°C]",
--                  [&]() { return hvac->getTemperatureBoost(); });
+-                  hvac->getTemperatureBoost());
 -
 -  hvac->generateKey(key, "t_below");
 -  emitNumberField(sender, key, "Below alarm [°C]",
--                  [&]() { return hvac->getTemperatureBelowAlarm(); });
+-                  hvac->getTemperatureBelowAlarm());
 -
 -  hvac->generateKey(key, "t_above");
 -  emitNumberField(sender, key, "Above alarm [°C]",
--                  [&]() { return hvac->getTemperatureAboveAlarm(); });
+-                  hvac->getTemperatureAboveAlarm());
 -  */
 +  (void)sender;
  }  // NOLINT(readability/fn_size)
@@ -860,7 +865,7 @@
  
  ProtocolParameters::ProtocolParameters(bool addMqttParams,
                                         bool concurrentProtocols)
-@@ -56,436 +28,7 @@
+@@ -56,277 +28,7 @@
  }
  
  void ProtocolParameters::send(Supla::WebSender* sender) {
@@ -890,6 +895,183 @@
 -        }, "form-field sensitive");
 -      });
 -    };
+-    const auto sendSuplaFields = [&]() {
+-      sender->formField([&]() {
+-        sender->labelFor("svr", "Server");
+-        auto input = sender->voidTag("input");
+-        input.attr("maxlength", 64)
+-            .attr("placeholder",
+-                  "Custom server (leave empty for official servers)")
+-            .attr("name", "svr")
+-            .attr("id", "svr");
+-        if (cfg->getSuplaServer(buf)) {
+-          input.attr("value", buf);
+-        }
+-        input.finish();
+-      });
+-
+-      sender->formField([&]() {
+-        sender->labelFor("eml", "E-mail");
+-        auto input = sender->voidTag("input");
+-        input.attr("maxlength", 255).attr("name", "eml").attr("id", "eml");
+-        if (cfg->getEmail(buf)) {
+-          input.attr("value", buf);
+-        }
+-        input.finish();
+-      }, "form-field sensitive");
+-
+-      sender->sendStatic(kSecurityScript, sizeof(kSecurityScript) - 1);
+-
+-      uint8_t securityLevel = 0;
+-      cfg->getUInt8("security_level", &securityLevel);
+-      sender->formField([&]() {
+-        sender->labelFor("sec", "Certificate verification");
+-        auto select = sender->selectTag("sec", "sec");
+-        select.attr("onchange", "securityChange();").body([&]() {
+-          sender->selectOption(0, "Supla CA", securityLevel == 0);
+-          sender->selectOption(1, "Custom CA", securityLevel == 1);
+-          sender->selectOption(2,
+-                               "Skip certificate verification (INSECURE)",
+-                               securityLevel == 2);
+-        });
+-      });
+-
+-      sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
+-        sender->formField([&]() {
+-          sender->labelFor(
+-              "custom_ca",
+-              "Custom CA (paste here CA certificate in PEM format)");
+-          auto textarea = sender->tag("textarea");
+-          textarea.attr("name", "custom_ca")
+-              .attr("id", "custom_ca")
+-              .attr("maxlength", 4000)
+-              .close();
+-          char* bufCert = new char[4000];
+-          memset(bufCert, 0, 4000);
+-          if (cfg->getCustomCA(bufCert, 4000)) {
+-            textarea.body(bufCert);
+-          } else {
+-            textarea.body("");
+-          }
+-          delete[] bufCert;
+-        });
+-      });
+-    };
+-
+-    const auto sendMqttNumber = [&](const char *key, const char *label,
+-                                    const NumericInputSpec &spec) {
+-      const auto sendInput = [&]() {
+-        sender->numberInput(key, spec);
+-      };
+-      if (concurrent) {
+-        sender->formField([&]() {
+-          sender->labelFor(key, label);
+-          sendInput();
+-        });
+-      } else {
+-        sendInput();
+-      }
+-    };
+-
+-    const auto sendMqttFields = [&]() {
+-      sender->formField([&]() {
+-        sender->labelFor("mqttserver", "Server");
+-        auto input = sender->voidTag("input");
+-        input.attr("maxlength", 64)
+-            .attr("name", "mqttserver")
+-            .attr("id", "mqttserver");
+-        if (cfg->getMqttServer(buf)) {
+-          input.attr("value", buf);
+-        }
+-        input.finish();
+-      });
+-
+-      sender->sendStatic(kMqttTlsScript, sizeof(kMqttTlsScript) - 1);
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqtttls", "TLS");
+-        auto select = sender->selectTag("mqtttls", "mqtttls");
+-        select.attr("onchange", "mqttTlsChange();").body([&]() {
+-          sender->selectOption(
+-              0, "NO (INSECURE)", !cfg->isMqttTlsEnabled());
+-          sender->selectOption(1, "YES", cfg->isMqttTlsEnabled());
+-        });
+-      });
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqttverify", "Broker certificate verification");
+-        auto select = sender->selectTag("mqttverify", "mqttverify");
+-        select.attr("onchange", "mqttVerificationChange();").body([&]() {
+-          bool verify = cfg->isMqttBrokerVerificationEnabled();
+-          sender->selectOption(1, "YES", verify);
+-          sender->selectOption(
+-              0, "NO (INSECURE, LEGACY)", !verify);
+-        });
+-      });
+-
+-      sendMqttCA();
+-
+-      sendMqttNumber("mqttport", "Port", {1, 65535,
+-                                           cfg->getMqttServerPort(), 1});
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqttauth", "Auth");
+-        auto select = sender->selectTag("mqttauth", "mqttauth");
+-        select.attr("onchange", "mAuthChanged();");
+-        select.body([&]() {
+-          sender->selectOption(0, "NO", !cfg->isMqttAuthEnabled());
+-          sender->selectOption(1, "YES", cfg->isMqttAuthEnabled());
+-        });
+-      });
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqttuser", "Username");
+-        auto input = sender->voidTag("input");
+-        input.attr("maxlength", 255)
+-            .attr("name", "mqttuser")
+-            .attr("id", "mqttuser");
+-        if (cfg->getMqttUser(buf)) {
+-          input.attr("value", buf);
+-        }
+-        input.finish();
+-      }, "form-field sensitive");
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqttpasswd", "Password (required, max 255)");
+-        auto input = sender->voidTag("input");
+-        input.attr("maxlength", 255);
+-        if (concurrent) {
+-          input.attr("type", "password");
+-        }
+-        input.attr("name", "mqttpasswd")
+-            .attr("id", "mqttpasswd")
+-            .finish();
+-      }, "form-field sensitive");
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqttprefix", "Topic prefix");
+-        auto input = sender->voidTag("input");
+-        input.attr("maxlength", 48)
+-            .attr("name", "mqttprefix")
+-            .attr("id", "mqttprefix");
+-        if (cfg->getMqttPrefix(buf)) {
+-          input.attr("value", buf);
+-        }
+-        input.finish();
+-      });
+-
+-      sendMqttNumber("mqttqos", "QoS", {0, 2, cfg->getMqttQos(), 1});
+-
+-      sender->formField([&]() {
+-        sender->labelFor("mqttretain", "Retain");
+-        auto select = sender->selectTag("mqttretain", "mqttretain");
+-        select.body([&]() {
+-          sender->selectOption(0, "NO", !cfg->isMqttRetainEnabled());
+-          sender->selectOption(1, "YES", cfg->isMqttRetainEnabled());
+-        });
+-      });
+-    };
+-
 -    if (!concurrent && addMqtt) {
 -      sender->tag("div").attr("class", "box").body([&]() {
 -        sender->formField([&]() {
@@ -918,66 +1100,7 @@
 -        });
 -        sender->toggleBox("proto_supla", true, [&]() {
 -          // Parameters for Supla protocol
--          sender->formField([&]() {
--            sender->labelFor("svr", "Server");
--            auto input = sender->voidTag("input");
--            input.attr("maxlength", 64)
--                .attr("placeholder",
--                      "Custom server (leave empty for official servers)")
--                .attr("name", "svr")
--                .attr("id", "svr");
--            if (cfg->getSuplaServer(buf)) {
--              input.attr("value", buf);
--            }
--            input.finish();
--          });
--
--          sender->formField([&]() {
--            sender->labelFor("eml", "E-mail");
--            auto input = sender->voidTag("input");
--            input.attr("maxlength", 255).attr("name", "eml").attr("id", "eml");
--            if (cfg->getEmail(buf)) {
--              input.attr("value", buf);
--            }
--            input.finish();
--          }, "form-field sensitive");
--
--          sender->sendStatic(kSecurityScript, sizeof(kSecurityScript) - 1);
--
--          uint8_t securityLevel = 0;
--          cfg->getUInt8("security_level", &securityLevel);
--          sender->formField([&]() {
--            sender->labelFor("sec", "Certificate verification");
--            auto select = sender->selectTag("sec", "sec");
--            select.attr("onchange", "securityChange();").body([&]() {
--              sender->selectOption(0, "Supla CA", securityLevel == 0);
--              sender->selectOption(1, "Custom CA", securityLevel == 1);
--              sender->selectOption(2,
--                                   "Skip certificate verification (INSECURE)",
--                                   securityLevel == 2);
--            });
--          });
--
--          sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
--            sender->formField([&]() {
--              sender->labelFor(
--                  "custom_ca",
--                  "Custom CA (paste here CA certificate in PEM format)");
--              auto textarea = sender->tag("textarea");
--              textarea.attr("name", "custom_ca")
--                  .attr("id", "custom_ca")
--                  .attr("maxlength", 4000)
--                  .close();
--              char* bufCert = new char[4000];
--              memset(bufCert, 0, 4000);
--              if (cfg->getCustomCA(bufCert, 4000)) {
--                textarea.body(bufCert);
--              } else {
--                textarea.body("");
--              }
--              delete[] bufCert;
--            });
--          });
+-          sendSuplaFields();
 -        });
 -      });
 -    } else {
@@ -987,70 +1110,7 @@
 -          .body([&]() {
 -            sender->tag("h3").body("Supla Settings");
 -            // Parameters for Supla protocol
--            sender->formField([&]() {
--              sender->labelFor("svr", "Server");
--              auto input = sender->voidTag("input");
--              input.attr("maxlength", 64)
--                  .attr("placeholder",
--                        "Custom server (leave empty for official servers)")
--                  .attr("name", "svr")
--                  .attr("id", "svr");
--              char buf[512];
--              if (cfg->getSuplaServer(buf)) {
--                input.attr("value", buf);
--              }
--              input.finish();
--            });
--
--            sender->formField([&]() {
--              sender->labelFor("eml", "E-mail");
--              auto input = sender->voidTag("input");
--              input.attr("maxlength", 255)
--                  .attr("name", "eml")
--                  .attr("id", "eml");
--              char buf[512];
--              if (cfg->getEmail(buf)) {
--                input.attr("value", buf);
--              }
--              input.finish();
--            }, "form-field sensitive");
--
--            sender->sendStatic(kSecurityScript, sizeof(kSecurityScript) - 1);
--
--            uint8_t securityLevel = 0;
--            cfg->getUInt8("security_level", &securityLevel);
--            sender->formField([&]() {
--              sender->labelFor("sec", "Certificate verification");
--              auto select = sender->selectTag("sec", "sec");
--              select.attr("onchange", "securityChange();").body([&]() {
--                sender->selectOption(0, "Supla CA", securityLevel == 0);
--                sender->selectOption(1, "Custom CA", securityLevel == 1);
--                sender->selectOption(2,
--                                     "Skip certificate verification (INSECURE)",
--                                     securityLevel == 2);
--              });
--            });
--
--            sender->toggleBox("custom_ca_input", securityLevel == 1, [&]() {
--              sender->formField([&]() {
--                sender->labelFor(
--                    "custom_ca",
--                    "Custom CA (paste here CA certificate in PEM format)");
--                auto textarea = sender->tag("textarea");
--                textarea.attr("name", "custom_ca")
--                    .attr("id", "custom_ca")
--                    .attr("maxlength", 4000)
--                    .close();
--                char* bufCert = new char[4000];
--                memset(bufCert, 0, 4000);
--                if (cfg->getCustomCA(bufCert, 4000)) {
--                  textarea.body(bufCert);
--                } else {
--                  textarea.body("");
--                }
--                delete[] bufCert;
--              });
--            });
+-            sendSuplaFields();
 -          });
 -    }
 -
@@ -1069,227 +1129,13 @@
 -            });
 -          });
 -          sender->tag("div").attr("class", "mqtt").body([&]() {
--            // Parameters for MQTT protocol
--            sender->formField([&]() {
--              sender->labelFor("mqttserver", "Server");
--              auto input = sender->voidTag("input");
--              input.attr("maxlength", 64)
--                  .attr("name", "mqttserver")
--                  .attr("id", "mqttserver");
--              if (cfg->getMqttServer(buf)) {
--                input.attr("value", buf);
--              }
--              input.finish();
--            });
--
--            sender->sendStatic(kMqttTlsScript, sizeof(kMqttTlsScript) - 1);
--
--            sender->formField([&]() {
--              sender->labelFor("mqtttls", "TLS");
--              auto select = sender->selectTag("mqtttls", "mqtttls");
--              select.attr("onchange", "mqttTlsChange();").body([&]() {
--                sender->selectOption(
--                    0, "NO (INSECURE)", !cfg->isMqttTlsEnabled());
--                sender->selectOption(1, "YES", cfg->isMqttTlsEnabled());
--              });
--            });
--
--            sender->formField([&]() {
--              sender->labelFor("mqttverify", "Broker certificate verification");
--              auto select = sender->selectTag("mqttverify", "mqttverify");
--              select.attr("onchange", "mqttVerificationChange();").body([&]() {
--                bool verify = cfg->isMqttBrokerVerificationEnabled();
--                sender->selectOption(1, "YES", verify);
--                sender->selectOption(
--                    0, "NO (INSECURE, LEGACY)", !verify);
--              });
--            });
--
--            sendMqttCA();
--
--            sender->formField([&]() {
--              sender->labelFor("mqttport", "Port");
--              sender->numberInput("mqttport",
--                                  {
--                                      .min = 1,
--                                      .max = 65535,
--                                      .value = cfg->getMqttServerPort(),
--                                      .step = 1,
--                                  });
--            });
--
--            sender->formField([&]() {
--              sender->labelFor("mqttauth", "Auth");
--              auto select = sender->selectTag("mqttauth", "mqttauth");
--              select.attr("onchange", "mAuthChanged();");
--              select.body([&]() {
--                sender->selectOption(0, "NO", !cfg->isMqttAuthEnabled());
--                sender->selectOption(1, "YES", cfg->isMqttAuthEnabled());
--              });
--            });
--
--            sender->formField([&]() {
--              sender->labelFor("mqttuser", "Username");
--              auto input = sender->voidTag("input");
--              input.attr("maxlength", 255)
--                  .attr("name", "mqttuser")
--                  .attr("id", "mqttuser");
--              if (cfg->getMqttUser(buf)) {
--                input.attr("value", buf);
--              }
--              input.finish();
--            }, "form-field sensitive");
--
--            sender->formField([&]() {
--              sender->labelFor("mqttpasswd", "Password (required, max 255)");
--              auto input = sender->voidTag("input");
--              input.attr("maxlength", 255)
--                  .attr("type", "password")
--                  .attr("name", "mqttpasswd")
--                  .attr("id", "mqttpasswd")
--                  .finish();
--            }, "form-field sensitive");
--
--            sender->formField([&]() {
--              sender->labelFor("mqttprefix", "Topic prefix");
--              auto input = sender->voidTag("input");
--              input.attr("maxlength", 48)
--                  .attr("name", "mqttprefix")
--                  .attr("id", "mqttprefix");
--              if (cfg->getMqttPrefix(buf)) {
--                input.attr("value", buf);
--              }
--              input.finish();
--            });
--
--            sender->formField([&]() {
--              sender->labelFor("mqttqos", "QoS");
--              sender->numberInput("mqttqos",
--                                  {
--                                      .min = 0,
--                                      .max = 2,
--                                      .value = cfg->getMqttQos(),
--                                      .step = 1,
--                                  });
--            });
--
--            sender->formField([&]() {
--              sender->labelFor("mqttretain", "Retain");
--              auto select = sender->selectTag("mqttretain", "mqttretain");
--              select.body([&]() {
--                sender->selectOption(0, "NO", !cfg->isMqttRetainEnabled());
--                sender->selectOption(1, "YES", cfg->isMqttRetainEnabled());
--              });
--            });
+-            sendMqttFields();
 -          });
 -        });
 -      } else {
 -        sender->tag("div").attr("class", "box mqtt").body([&]() {
 -          sender->tag("h3").body("MQTT Settings");
--          // Parameters for MQTT protocol
--          sender->formField([&]() {
--            sender->labelFor("mqttserver", "Server");
--            auto input = sender->voidTag("input");
--            input.attr("maxlength", 64)
--                .attr("name", "mqttserver")
--                .attr("id", "mqttserver");
--            if (cfg->getMqttServer(buf)) {
--              input.attr("value", buf);
--            }
--            input.finish();
--          });
--
--          sender->sendStatic(kMqttTlsScript, sizeof(kMqttTlsScript) - 1);
--
--          sender->formField([&]() {
--            sender->labelFor("mqtttls", "TLS");
--            auto select = sender->selectTag("mqtttls", "mqtttls");
--            select.attr("onchange", "mqttTlsChange();").body([&]() {
--              sender->selectOption(
--                  0, "NO (INSECURE)", !cfg->isMqttTlsEnabled());
--              sender->selectOption(1, "YES", cfg->isMqttTlsEnabled());
--            });
--          });
--
--          sender->formField([&]() {
--            sender->labelFor("mqttverify", "Broker certificate verification");
--            auto select = sender->selectTag("mqttverify", "mqttverify");
--            select.attr("onchange", "mqttVerificationChange();").body([&]() {
--              bool verify = cfg->isMqttBrokerVerificationEnabled();
--              sender->selectOption(1, "YES", verify);
--              sender->selectOption(0, "NO (INSECURE, LEGACY)", !verify);
--            });
--          });
--
--          sendMqttCA();
--
--          sender->numberInput("mqttport",
--                              {
--                                  .min = 1,
--                                  .max = 65535,
--                                  .value = cfg->getMqttServerPort(),
--                                  .step = 1,
--                              });
--
--          sender->formField([&]() {
--            sender->labelFor("mqttauth", "Auth");
--            auto select = sender->selectTag("mqttauth", "mqttauth");
--            select.attr("onchange", "mAuthChanged();");
--            select.body([&]() {
--              sender->selectOption(0, "NO", !cfg->isMqttAuthEnabled());
--              sender->selectOption(1, "YES", cfg->isMqttAuthEnabled());
--            });
--          });
--
--          sender->formField([&]() {
--            sender->labelFor("mqttuser", "Username");
--            auto input = sender->voidTag("input");
--            input.attr("maxlength", 255)
--                .attr("name", "mqttuser")
--                .attr("id", "mqttuser");
--            if (cfg->getMqttUser(buf)) {
--              input.attr("value", buf);
--            }
--            input.finish();
--          }, "form-field sensitive");
--
--          sender->formField([&]() {
--            sender->labelFor("mqttpasswd", "Password (required, max 255)");
--            auto input = sender->voidTag("input");
--            input.attr("maxlength", 255)
--                .attr("name", "mqttpasswd")
--                .attr("id", "mqttpasswd")
--                .finish();
--          }, "form-field sensitive");
--
--          sender->formField([&]() {
--            sender->labelFor("mqttprefix", "Topic prefix");
--            auto input = sender->voidTag("input");
--            input.attr("maxlength", 48)
--                .attr("name", "mqttprefix")
--                .attr("id", "mqttprefix");
--            if (cfg->getMqttPrefix(buf)) {
--              input.attr("value", buf);
--            }
--            input.finish();
--          });
--
--          sender->numberInput("mqttqos",
--                              {
--                                  .min = 0,
--                                  .max = 2,
--                                  .value = cfg->getMqttQos(),
--                                  .step = 1,
--                              });
--
--          sender->formField([&]() {
--            sender->labelFor("mqttretain", "Retain");
--            auto select = sender->selectTag("mqttretain", "mqttretain");
--            select.body([&]() {
--              sender->selectOption(0, "NO", !cfg->isMqttRetainEnabled());
--              sender->selectOption(1, "YES", cfg->isMqttRetainEnabled());
--            });
--          });
+-          sendMqttFields();
 -        });
 -      }
 -    }

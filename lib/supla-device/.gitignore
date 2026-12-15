@@ -20,3 +20,8 @@ aes_key.bin
 prvtkey.pem
 aes_key_devdata.bin
 .clangd
+!extras/tools/supla-idf/sdkconfig/
+!extras/tools/supla-idf/ci/build-package.sh
+!extras/tools/supla-idf/docs/build.md
+!extras/tools/supla-idf/src/supla_tools/build.py
+!extras/tools/supla-idf/src/supla_tools/build_runtime.py

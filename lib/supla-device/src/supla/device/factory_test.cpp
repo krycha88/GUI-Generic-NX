@@ -15,6 +15,10 @@
 #include <supla/storage/storage.h>
 #include <supla/time.h>
 
+#ifdef ESP_PLATFORM
+#include <sdkconfig.h>
+#endif
+
 #ifdef ESP8266
 #define FLASH_STRLEN(p) strlen_P(p)
 #else
@@ -63,6 +67,13 @@ void FactoryTest::onInit() {
   }
 
   testStage = Supla::TestStage_Init;
+
+#if defined(CONFIG_SUPLA_INSECURE_SRPC_RAW_LOG) && \
+    CONFIG_SUPLA_INSECURE_SRPC_RAW_LOG && !defined(SUPLA_DISABLE_LOGS)
+  SUPLA_LOG_ERROR(
+      "INSECURE: raw SRPC logging enabled. Dumps may expose passwords and "
+      "keys.");
+#endif
 
   if (!selfTestMode) {
     if (Supla::RegisterDevice::getManufacturerId() != getManufacturerId()) {
@@ -273,7 +284,7 @@ void FactoryTest::iterateAlways() {
   }
 
   if (!checkTestStep()) {
-    SUPLA_LOG_ERROR("TEST[%d,%d]: check test step failed", testStage, testStep);
+    SUPLA_LOG_ERROR("TEST[%d,%d] check test step failed", testStage, testStep);
     testFailed = true;
     // failReason should be set in checkTestStep
     // if it wasn't, fill it with default value
@@ -285,7 +296,7 @@ void FactoryTest::iterateAlways() {
   if (!testFinished) {
     // check timeout
     if (millis() - initTimestamp > timeoutS * 1000) {
-      SUPLA_LOG_ERROR("TEST[%d,%d]: timeout %d s elapsed. Failing...",
+      SUPLA_LOG_ERROR("TEST[%d,%d] timeout %d s elapsed. Failing...",
                       testStage,
                       testStep,
                       timeoutS);
@@ -295,17 +306,19 @@ void FactoryTest::iterateAlways() {
     //
     if (testFailed) {
       SUPLA_LOG_ERROR(
-          "TEST[%d,%d]: failed, schedule reset", testStage, testStep);
+          "TEST[%d,%d] failed, schedule reset", testStage, testStep);
       sdc->scheduleSoftRestart(2000);
       testFinished = true;
       testingMachineEnabled = false;
     }
   } else if (!testFailed) {
-    // test finished successfully
-    SUPLA_LOG_INFO(
-        "TEST[%d,%d]: testing done - SUCCESS!!!", testStage, testStep);
-    sdc->handleAction(0, Supla::RESET_TO_FACTORY_SETTINGS);
-    sdc->resetToFactorySettings();
+    if (sdc->resetToFactorySettingsChecked()) {
+      SUPLA_LOG_INFO(
+          "TEST[%d,%d]: testing done - SUCCESS!!!", testStage, testStep);
+    } else {
+      setTestFailed(22);
+      SUPLA_LOG_ERROR("TEST[%d,%d]: factory reset failed", testStage, testStep);
+    }
     sdc->scheduleSoftRestart(1000);
     testingMachineEnabled = false;
   }
@@ -323,7 +336,7 @@ void FactoryTest::handleAction(int event, int action) {
           waitForRegisteredAndReady = false;
           if (testStage != Supla::TestStage_Init) {
             SUPLA_LOG_ERROR(
-                "TEST[%d,%d]: invalid test stage for registered "
+                "TEST[%d,%d] invalid test stage for registered "
                 "and ready event",
                 testStage,
                 testStep);
@@ -338,11 +351,11 @@ void FactoryTest::handleAction(int event, int action) {
     }
     case Supla::TestAction_CfgButtonOnPress: {
       if (testStage < Supla::TestStage_RegisteredAndReady) {
-        SUPLA_LOG_INFO("TEST[%d,%d]: cfg button press received, but ignored",
+        SUPLA_LOG_INFO("TEST[%d,%d] cfg button press received, but ignored",
                        testStage,
                        testStep);
       } else if (testStage != Supla::TestStage_WaitForCfgButton) {
-        SUPLA_LOG_ERROR("TEST[%d,%d]: unexpected cfg button press received",
+        SUPLA_LOG_ERROR("TEST[%d,%d] unexpected cfg button press received",
                         testStage,
                         testStep);
         testFailed = true;
@@ -354,7 +367,7 @@ void FactoryTest::handleAction(int event, int action) {
     }
     default: {
       SUPLA_LOG_ERROR(
-          "TEST[%d,%d]: failed, received unexpected action %d from event %d",
+          "TEST[%d,%d] failed, received unexpected action %d from event %d",
           testStage,
           testStep,
           action,
@@ -368,7 +381,7 @@ void FactoryTest::handleAction(int event, int action) {
 void FactoryTest::waitForConfigButtonPress() {
   if (testStage != Supla::TestStage_RegisteredAndReady) {
     SUPLA_LOG_ERROR(
-        "TEST[%d,%d]: failed, waitForConfigButtonPress called"
+        "TEST[%d,%d] failed, waitForConfigButtonPress called"
         " in invalid stage",
         testStage,
         testStep);
@@ -376,7 +389,7 @@ void FactoryTest::waitForConfigButtonPress() {
     return;
   }
   SUPLA_LOG_INFO(
-      "TEST[%d,%d]: waiting for config button press", testStage, testStep);
+      "TEST[%d,%d] waiting for config button press", testStage, testStep);
   // led blink
   testStage = Supla::TestStage_WaitForCfgButton;
   sdc->status(STATUS_TEST_WAIT_FOR_CFG_BUTTON, F("Wait for config button"));
