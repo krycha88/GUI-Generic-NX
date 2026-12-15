@@ -27,6 +27,17 @@ The banner invites users to support development and opens either donation page
 in a new tab. Contributions are voluntary; the software remains free.
 This feature adds no persistent configuration keys or external scripts or images.
 
+## DS18B20 pairing
+
+With `SUPLA_DS18B20` enabled, assign **DS18x20** to the data pin in
+**GPIO Functions**, save and restart. In the hardware menu, open **DS18B20**
+and select **Pair a new sensor**. NX searches the configured 1-Wire buses
+for up to five seconds and pairs one new sensor. Repeat for each additional sensor.
+
+The page lists each paired sensor by its 1-Wire ROM address, GPIO and SUPLA
+channel number. To remove a sensor, delete its channel in SUPLA Cloud.
+NX removes the local pairing when it receives the updated channel report.
+
 ## WS2812 status LED (ESP32)
 
 Support is enabled by default on ESP32. Assign **Status LED WS2812** to the LED's

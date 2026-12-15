@@ -76,6 +76,9 @@
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
 #include "src/html/i2c_diagnostics.h"
+#ifdef SUPLA_DS18B20
+#include "src/html/ds18b20_page.h"
+#endif
 #include "src/html/settings_pages.h"
 #include "src/html/mqtt_settings_page.h"
 #ifdef SUPLA_MQTT
@@ -188,6 +191,9 @@ void setup() {
 #endif
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
   new Supla::Html::IoParameter;
+#ifdef SUPLA_DS18B20
+  static Supla::Html::Ds18b20Page ds18b20Page;
+#endif
 #ifdef SUPLA_ADC
   new Adc::Parameter;
 #endif

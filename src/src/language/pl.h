@@ -5,6 +5,15 @@
 
 #pragma once
 
+#define S_DS_PAIR "Sparuj nowy czujnik"
+#define S_DS_SETUP "Przypisz DS18x20 do GPIO, zapisz ustawienia i uruchom urządzenie ponownie, aby włączyć parowanie."
+#define S_DS_SEARCHING "Wyszukiwanie nowego czujnika DS18B20…"
+#define S_DS_NO_NEW "Nie znaleziono nowego czujnika."
+#define S_DS_FULL "Nie udało się dodać czujnika. Sprawdź dostępne kanały i limit 10 czujników na magistralę."
+#define S_DS_PAIRED "Sparowano czujnik."
+#define S_DS_EMPTY "Brak sparowanych czujników."
+#define S_DS_REMOVE_CLOUD "Aby usunąć czujnik, usuń jego kanał w SUPLA Cloud."
+
 // Common
 #define S_SAVE                          "Zapisz"
 #define S_SAVE_BUTTON                   "ZAPISZ"

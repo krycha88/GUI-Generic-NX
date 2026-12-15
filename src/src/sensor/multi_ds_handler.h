@@ -19,6 +19,24 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
     head = this;
   }
 
+  static NxMultiDsHandler *pairingHandler() { return head; }
+  int getPairingResult() const { return pairingResult; }
+
+  template <typename Visitor>
+  static bool forEachPairedSensor(Visitor visit) {
+    bool found = false;
+    for (auto *bus = head; bus; bus = bus->next) {
+      for (auto *sensor : bus->sensors) {
+        if (!sensor) continue;
+        char rom[24];
+        formatRom(rom, sizeof(rom), sensor->getAddress());
+        visit(bus->gpio, sensor->getChannel()->getChannelNumber(), rom);
+        found = true;
+      }
+    }
+    return found;
+  }
+
   void onLoadConfig(SuplaDeviceClass *) override {
     if (this != head) return;
     auto cfg = Supla::Storage::ConfigInstance();
@@ -62,11 +80,7 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
       details.SubDeviceId = sensor->getChannel()->getSubDeviceId();
       snprintf(details.Name, sizeof(details.Name), "DS18B20 GPIO%u",
                static_cast<unsigned>(gpio));
-      const auto *address = sensor->getAddress();
-      snprintf(details.SerialNumber, sizeof(details.SerialNumber),
-               "%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X",
-               address[0], address[1], address[2], address[3],
-               address[4], address[5], address[6], address[7]);
+      formatRom(details.SerialNumber, sizeof(details.SerialNumber), sensor->getAddress());
       detailsSrpc->sendSubdeviceDetails(&details);
       sensor->setDetailsSend(true);
       return false;
@@ -76,15 +90,16 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
 
   bool startPairing(Supla::Protocol::SuplaSrpc *srpc,
                     TCalCfg_SubdevicePairingResult *result) override {
-    if (!head->next) return MultiDsHandler::startPairing(srpc, result);
+    const bool ongoing = pairingResult == SUPLA_CALCFG_PAIRINGRESULT_ONGOING;
     if (result) {
       result->MaximumDurationSec = MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC;
-      result->PairingResult = pairing ? SUPLA_CALCFG_PAIRINGRESULT_ONGOING :
+      result->PairingResult = ongoing ? SUPLA_CALCFG_PAIRINGRESULT_ONGOING :
                                        SUPLA_CALCFG_PAIRINGRESULT_PROCEDURE_STARTED;
-      if (pairing) result->ElapsedTimeSec = (millis() - pairingStart) / 1000;
+      if (ongoing) result->ElapsedTimeSec = (millis() - pairingStart) / 1000;
     }
-    if (pairing) return false;
-    pairing = srpc;
+    if (srpc) pairing = srpc;
+    if (ongoing) return false;
+    pairingResult = SUPLA_CALCFG_PAIRINGRESULT_ONGOING;
     pairingStart = millis();
     lastScan = pairingStart - 1000;
     notifySubdevicePairingStarted(MUTLI_DS_DEFAULT_PAIRING_DURATION_SEC);
@@ -92,7 +107,7 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
   }
 
   void iterateAlways() override {
-    if (pairing && millis() - lastScan >= 1000) {
+    if (pairingResult == SUPLA_CALCFG_PAIRINGRESULT_ONGOING && millis() - lastScan >= 1000) {
       const bool firstScan = lastScan == pairingStart - 1000;
       lastScan = millis();
       uint8_t address[8] = {};
@@ -129,6 +144,12 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
 
  private:
   static NxMultiDsHandler *head;
+
+  static void formatRom(char *out, size_t size, const uint8_t *address, const char *prefix = "") {
+    snprintf(out, size, "%s%02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X", prefix,
+             address[0], address[1], address[2], address[3],
+             address[4], address[5], address[6], address[7]);
+  }
 
   static int pairNextSensor(uint8_t *address, bool firstScan) {
     int status = SUPLA_CALCFG_PAIRINGRESULT_NO_NEW_DEVICE_FOUND;
@@ -170,16 +191,17 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
     result.ElapsedTimeSec = (millis() - pairingStart) / 1000;
     result.PairingResult = status;
     if (status == SUPLA_CALCFG_PAIRINGRESULT_SUCCESS) {
-      snprintf(result.Name, sizeof(result.Name), "DS %02X:%02X:%02X:%02X:%02X:%02X:%02X:%02X",
-               address[0], address[1], address[2], address[3],
-               address[4], address[5], address[6], address[7]);
+      formatRom(result.Name, sizeof(result.Name), address, "DS ");
       result.NameSize = strlen(result.Name) + 1;
     }
+    pairingResult = status;
     notifySubdevicePairingFinished(result);
-    pairing->sendPendingCalCfgResult(-1, SUPLA_CALCFG_RESULT_TRUE, -1,
-                                    sizeof(result), &result);
-    pairing->clearPendingCalCfgResult(-1);
-    pairing = nullptr;
+    if (pairing) {
+      pairing->sendPendingCalCfgResult(-1, SUPLA_CALCFG_RESULT_TRUE, -1,
+                                      sizeof(result), &result);
+      pairing->clearPendingCalCfgResult(-1);
+      pairing = nullptr;
+    }
   }
 
   uint8_t channelOffset;
@@ -187,6 +209,7 @@ class NxMultiDsHandler : public Supla::Sensor::MultiDsHandler {
   Supla::Protocol::SuplaSrpc *detailsSrpc = nullptr;
   NxMultiDsHandler *next = nullptr;
   Supla::Protocol::SuplaSrpc *pairing = nullptr;
+  uint8_t pairingResult = SUPLA_CALCFG_PAIRINGRESULT_NOT_STARTED_NOT_READY;
   uint32_t pairingStart = 0;
   uint32_t lastScan = 0;
 

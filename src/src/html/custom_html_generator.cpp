@@ -64,6 +64,9 @@ void sendSupportBanner(Supla::WebSender *sender) {
 }
 
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
+  const bool configMode = SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE;
+  if (configMode) Html::SettingsPage::sendGeneral(sender);
+  sendSupportBanner(sender);
   WebMessage::sendRestartNotice(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#cr{margin:12px 0 20px;border-radius:10px;overflow:hidden}"
@@ -84,7 +87,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "document.getElementById('cr').innerHTML=t}}"
       "}catch(e){}setTimeout(u,2000)}setTimeout(u,2000)})();"
       "</script>"));
-  Html::SettingsPage::sendGeneral(sender);
+  if (!configMode) Html::SettingsPage::sendGeneral(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#settings-menu .menu-group{margin:12px 0}"
       "#settings-menu .menu-group h3{overflow-wrap:anywhere}"
@@ -395,7 +398,6 @@ void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, boo
   Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
-  sendSupportBanner(sender);
   sendForm(sender);
   if (includeSessionLinks) sendSessionLinks(sender);
   Supla::sendFlash(sender, PSTR("</div></div></div>"));

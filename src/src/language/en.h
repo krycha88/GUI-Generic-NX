@@ -14,6 +14,17 @@
 
 #pragma once
 
+#ifndef S_DS_PAIR
+#define S_DS_PAIR "Pair a new sensor"
+#define S_DS_SETUP "Assign DS18x20 to a GPIO, save and restart to enable pairing."
+#define S_DS_SEARCHING "Searching for a new DS18B20 sensor…"
+#define S_DS_NO_NEW "No new sensor found."
+#define S_DS_FULL "Could not add the sensor. Check the available channels and the limit of 10 sensors per bus."
+#define S_DS_PAIRED "Sensor paired."
+#define S_DS_EMPTY "No paired sensors."
+#define S_DS_REMOVE_CLOUD "To remove a sensor, delete its channel in SUPLA Cloud."
+#endif
+
 #ifndef S_SUPPORT_TITLE
 #define S_SUPPORT_TITLE "Enjoying GUI-Generic NX?"
 #endif

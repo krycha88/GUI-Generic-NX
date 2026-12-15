@@ -5,12 +5,6 @@
 #include <Arduino.h>
 #include <supla/network/web_sender.h>
 
-namespace Supla {
-namespace Html {
-class WebSender;
-}
-}  // namespace Supla
-
 #define WEB_MESSAGE_MAX 5
 #define WEB_MESSAGE_LEN 64
 

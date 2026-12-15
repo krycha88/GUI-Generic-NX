@@ -22,18 +22,20 @@ void CustomDeviceInfo::send(Supla::WebSender *sender) {
 
   auto span = sender->tag("span");
   span.close();
-  if (sdc && sdc->prepareLastStateLog()) {
+  const bool hasLog = sdc && sdc->prepareLastStateLog();
+  if (hasLog || configMode) {
     Supla::sendFlash(sender, configMode ? PSTR("LAST STATE: ") : PSTR(S_LAST_STATE ": "));
 
-    bool firstElemenet = true;
-    while (char *lastState = sdc->getLastStateLog()) {
-      if (!firstElemenet) {
+    bool firstElement = true;
+    while (char *lastState = hasLog ? sdc->getLastStateLog() : nullptr) {
+      if (!firstElement) {
         sender->send(", ");
       }
-      firstElemenet = false;
+      firstElement = false;
 
       sender->sendSafe(lastState);
     }
+    if (configMode && firstElement) Supla::sendFlash(sender, PSTR("Config mode"));
   }
 
   sender->voidTag("br").finish();

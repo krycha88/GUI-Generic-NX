@@ -244,7 +244,7 @@ void EspWebServerAuth::start() {
   srv->begin();
 }
 
-void EspWebServerAuth::onLoadConfig(SuplaDeviceClass *sdc) {
+void EspWebServerAuth::onLoadConfig(SuplaDeviceClass *) {
   SUPLA_LOG_INFO("Loading auth config");
 
   auto cfg = Supla::Storage::ConfigInstance();

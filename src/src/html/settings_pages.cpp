@@ -64,8 +64,8 @@ bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlEle
 #ifdef SUPLA_ETHERNET_SETTINGS
       if (element == ethernet) return false;
 #endif
-      if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE &&
-          (element == wifi || element == deviceName || element == protocol)) return true;
+      if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE)
+        return element == wifi || element == protocol;
       return (element->section == HTML_SECTION_NETWORK && element != wifi && element != deviceName) ||
              (element->section == HTML_SECTION_PROTOCOL && element != protocol && element != gpio);
   }
@@ -73,8 +73,10 @@ bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlEle
 }
 
 void renderElement(SettingsPageKind kind, Supla::HtmlElement* element, Supla::WebSender* sender, bool collectOnly = false) {
-  if (element == protocol && (kind == SettingsPageKind::Connectivity || kind == SettingsPageKind::General))
-    sendSuplaSettings(sender, collectOnly);
+  if (kind == SettingsPageKind::General && element == wifi)
+    sendWifiSettings(sender, false);
+  else if (element == protocol && (kind == SettingsPageKind::General || kind == SettingsPageKind::Connectivity))
+    sendSuplaSettings(sender, kind == SettingsPageKind::Connectivity, collectOnly);
 #ifdef SUPLA_MQTT
   else if (kind == SettingsPageKind::Mqtt) MqttSettingsPage::sendSettings(sender, collectOnly);
 #endif
@@ -230,10 +232,6 @@ SettingsSaveResult saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
     if (selected) return static_cast<SettingsHvacParameters*>(selected)->save()
         ? SettingsSaveResult::Saved : SettingsSaveResult::Rejected;
 #endif
-    if (kind == SettingsPageKind::General && element == protocol &&
-        !request->hasArg("custom_ca") && request->hasArg("pro")) {
-      element->handleResponse("pro", request->arg("pro").c_str());
-    }
     element->onProcessingEnd();
   }
   return SettingsSaveResult::Saved;

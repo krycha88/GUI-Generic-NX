@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.12.15.1
+
+<!-- codex-changelog: 6a19a20aabdb73af5fc1f8de9ab1fcae468fbc49..96e5ea938babac23c51ac59b76b6df09f291392b -->
+<!-- Commit ad537cd4 opisano w NX26.12.14.2. Uwzględniono lokalne zmiany DS18B20, formularzy konfiguracji, instrukcji i BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W GUI NX można sparować czujnik DS18B20 i sprawdzić jego adres 1-Wire, GPIO oraz numer kanału do usunięcia w SUPLA Cloud (`SUPLA_DS18B20`).
+- Skrypty Lua mogą reagować na stan ściemniaczy i kanałów RGBW, na przykład sterując wspólnym przekaźnikiem zasilania (`SUPLA_LUA`, `SUPLA_RGBW`).
+
+### Poprawki
+
+- W trybie konfiguracji podstawowe pola Wi-Fi i SUPLA są teraz na górze strony głównej.
+
 ## NX26.12.14.2
 
 <!-- codex-changelog: de8ef4340b2fa2b3e78775297321a248f1c5a2bd..6a19a20aabdb73af5fc1f8de9ab1fcae468fbc49 -->
