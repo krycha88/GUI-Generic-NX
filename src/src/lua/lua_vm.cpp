@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <new>
 
 extern "C" {
 #include "vendor/lauxlib.h"
@@ -21,6 +22,7 @@ Vm::Vm(Clock clock, Reallocate reallocate, bool simulation, Clock budgetClock, L
       reallocate_(reallocate), simulation_(simulation), limits_(limits) {}
 
 Vm::~Vm() {
+  if (notification_) reallocate_(notification_, 0);
   if (state_) lua_close(state_);
 }
 
@@ -79,7 +81,7 @@ bool Vm::capture(int status) {
   snprintf(error_, sizeof(error_), "%s", message);
   lua_pop(state_, 1);
   actionCount_ = 0;
-  notification_.title[0] = 0;
+  if (notification_) reallocate_(releaseNotification(), 0);
   return false;
 }
 
@@ -156,8 +158,18 @@ size_t Vm::takeActions(Action *out) {
 }
 
 void Vm::takeNotification(PushNotification &out) {
-  out = notification_;
-  notification_.title[0] = 0;
+  if (notification_) {
+    out = *notification_;
+    reallocate_(releaseNotification(), 0);
+  } else {
+    out = {};
+  }
+}
+
+PushNotification *Vm::releaseNotification() {
+  auto *pending = notification_;
+  notification_ = nullptr;
+  return pending;
 }
 
 bool Vm::evaluate(const Protection &protection, Decision &decision) {
@@ -187,8 +199,8 @@ bool Vm::evaluate(const Protection &protection, Decision &decision) {
 
 int Vm::bind(lua_State *state) {
   auto &vm = self(state);
-  if (!vm.initializing_ || vm.bindingCount_ == 8)
-    return luaL_error(state, "bindings must be declared at startup (limit 8)");
+  if (!vm.initializing_ || vm.bindingCount_ >= MaxBindings)
+    return luaL_error(state, "bindings must be declared at startup (limit %d)", int(MaxBindings));
   size_t size;
   const char *name = luaL_checklstring(state, 1, &size);
   luaL_argcheck(state, size && size < sizeof(Binding::alias) &&
@@ -227,7 +239,7 @@ int Vm::protect(lua_State *state) {
     if (vm.protection_[i].binding == binding)
       return luaL_error(state, "duplicate protected output");
   const auto count = lua_rawlen(state, 2);
-  luaL_argcheck(state, count > 0 && count <= 8, 2, "invalid dependencies");
+  luaL_argcheck(state, count > 0 && count <= MaxBindings, 2, "invalid dependencies");
   uint8_t dependencies = 0;
   for (size_t i = 1; i <= count; ++i) {
     lua_rawgeti(state, 2, i);
@@ -327,18 +339,18 @@ int Vm::notify(lua_State *state) {
   luaL_checktype(state, 2, LUA_TSTRING);
   const char *title = luaL_checklstring(state, 1, &titleLength);
   const char *message = luaL_checklstring(state, 2, &messageLength);
-  auto &notification = vm.notification_;
-  luaL_argcheck(state, titleLength > 0 && titleLength < sizeof(notification.title) &&
+  luaL_argcheck(state, titleLength > 0 && titleLength < sizeof(PushNotification::title) &&
                 !memchr(title, 0, titleLength), 1, "invalid notification title");
-  luaL_argcheck(state, messageLength > 0 && messageLength < sizeof(notification.message) &&
+  luaL_argcheck(state, messageLength > 0 && messageLength < sizeof(PushNotification::message) &&
                 !memchr(message, 0, messageLength), 2, "invalid notification message");
-  const bool queued = !notification.title[0];
-  if (queued) {
-    notification.requestedAt = vm.clock_();
-    memcpy(notification.title, title, titleLength + 1);
-    memcpy(notification.message, message, messageLength + 1);
+  void *storage = vm.notification_ ? nullptr : vm.reallocate_(nullptr, sizeof(PushNotification));
+  if (storage) {
+    vm.notification_ = new (storage) PushNotification{};
+    vm.notification_->requestedAt = vm.clock_();
+    memcpy(vm.notification_->title, title, titleLength + 1);
+    memcpy(vm.notification_->message, message, messageLength + 1);
   }
-  lua_pushboolean(state, queued);
+  lua_pushboolean(state, storage != nullptr);
   return 1;
 }
 

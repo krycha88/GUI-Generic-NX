@@ -11,7 +11,9 @@ struct lua_Debug;
 
 namespace NxLua {
 
-constexpr size_t MaxSamples = 8 * 9;
+constexpr size_t MaxBindings = 8;
+static_assert(MaxBindings <= 8, "Binding dependencies must fit in one byte");
+constexpr size_t MaxSamples = MaxBindings * 9;
 constexpr size_t MaxActions = 4;
 struct Limits {
   size_t sourceBytes;
@@ -27,11 +29,11 @@ constexpr const char *FieldNames[] = {
 
 struct Sample {
   uint32_t identity;
-  double value;
   uint8_t channel;
   Field field;
   uint8_t phase;
   bool valid;
+  double value;
 };
 
 struct Action {
@@ -75,6 +77,7 @@ class Vm {
   bool step(const Sample *samples, size_t count);
   size_t takeActions(Action *out);
   void takeNotification(PushNotification &out);
+  PushNotification *releaseNotification();
   size_t bindingCount() const { return bindingCount_; }
   const Binding *bindings() const { return bindings_; }
   size_t decisionCount() const { return protectionCount_; }
@@ -136,7 +139,7 @@ class Vm {
   bool initializing_ = true;
   bool evaluating_ = false;
   uint8_t dependencies_ = 0;
-  Binding bindings_[8]{};
+  Binding bindings_[MaxBindings]{};
   size_t bindingCount_ = 0;
   Protection protection_[4]{};
   Decision decisions_[4]{};
@@ -149,7 +152,7 @@ class Vm {
   size_t sampleCount_ = 0;
   Action actions_[MaxActions]{};
   size_t actionCount_ = 0;
-  PushNotification notification_{};
+  PushNotification *notification_ = nullptr;
   char error_[128]{};
   char log_[96]{};
 };

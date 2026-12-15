@@ -1614,18 +1614,22 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    Lista zawiera nazwy, pola, uprawnienia i powiązania, bez bieżących pomiarów.
    Tekst zawiera też zasady pisania skryptów, przykłady symulacji i dziewięć
    przykładów Lua w komentarzach. Wklej go do ChatGPT i opisz, co ma robić skrypt.
-   W jednym skrypcie użyj najwyżej 8 powiązań z tej listy.
+   W jednym skrypcie użyj najwyżej 8 powiązań i 8 subskrypcji zmian.
    Aby użyć pojedynczego kanału, rozwiń wiersz i wybierz **Wstaw do edytora** lub **Kopiuj
    odwołanie**. Wstawianie dodaje `nx.bind` na początku skryptu. Dopasuj nazwę
    aliasu do skryptu. Czwarty argument `true` daje skryptowi prawo wysłania
    polecenia do wskazanego przekaźnika GPIO lub ekspandera. Na ekspanderach
    Lua obsługuje przekaźniki (`state`, odczyt i sterowanie) oraz wejścia
-   binarne (`open`, tylko odczyt). Token zależy od urządzenia i
+   binarne (`open`, tylko odczyt). Przy `SUPLA_RGBW` skrypt odczytuje także
+   `state` lokalnych ściemniaczy i kanałów RGBW na GPIO lub PCA9685
+   (`SUPLA_PCA9685`). Kanały RGBW są tylko do odczytu. Ich `state`
+   ma wartość `true`, gdy włączony jest kolor lub biel.
+   Token zależy od urządzenia i
    konfiguracji kanałów. Po przeniesieniu skryptu sprawdź każde powiązanie.
    Przy włączonym `SUPLA_ZIGBEE` Lua odczytuje również zarejestrowane kanały
    Zigbee temperatury, wilgotności, czujników binarnych, przekaźników i liczników
    energii. Po wymianie urządzenia Zigbee skopiuj nowe powiązanie. Pole `state`
-   to stan przekaźnika (`true` oznacza włączony, `false` wyłączony).
+   to stan przekaźnika, ściemniacza lub RGBW (`true` oznacza włączony, `false` wyłączony).
    Brak odczytu oznaczono jako `nil`. **Odśwież wynik** aktualizuje też pomiary.
    Kanały Linków bezpośrednich są dostępne do odczytu. Ciśnienie, odległość,
    głębokość i pomiary ogólne, w tym przeliczony odczyt licznika impulsów,
@@ -1647,6 +1651,14 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    Aby wyłączyć autostart, odznacz opcję i wybierz **Zapisz i uruchom**.
    Kopia zapasowa zawiera ustawienie każdej wersji. Po restarcie urządzenie
    sprawdza powiązania i uruchamia tylko bieżącą wersję z włączonym autostartem.
+
+W [przykładzie F](examples/lua/f-dimmer-relay.lua) jeden przekaźnik zasila siedem
+ściemniaczy. Z zakładki **Kanały** skopiuj numery i tokeny do ośmiu wywołań
+`nx.bind`. Źródłem może być również kanał RGBW. Zachowaj aliasy `d1`–`d7`
+oraz `x` i nadaj prawo sterowania tylko przekaźnikowi `x`. Przy starcie i po
+zmianie stanu źródła skrypt włącza przekaźnik, gdy choć jeden kanał jest
+włączony. Wyłącza go dopiero po
+otrzymaniu siedmiu odczytów `false`. Brak odczytu (`nil`) wstrzymuje wyłączenie.
 
 W [przykładzie A](examples/lua/a-current.lua) użyj danych `licznik current 1
 10.01`. W [przykładzie B](examples/lua/b-combined.lua) wpisz `licznik power 1
@@ -1677,7 +1689,8 @@ end)
 
 Tytuł może mieć 1–100 bajtów, a treść 1–255 bajtów. W UTF-8 polskie znaki
 zajmują więcej niż jeden bajt. Wynik `true` oznacza przyjęcie do kolejki,
-a `false` zajęte miejsce w bieżącej porcji wykonania. Wynik próby wysłania
+a `false` zajęte miejsce w bieżącej porcji wykonania lub brak pamięci na
+powiadomienie. Wynik próby wysłania
 jest widoczny na stronie Lua. Urządzenie wykonuje maksymalnie jedną próbę
 na minutę. Wymaga połączenia z SUPLA Cloud i pomija powiadomienia offline.
 Symulacja wyświetla planowane powiadomienie.

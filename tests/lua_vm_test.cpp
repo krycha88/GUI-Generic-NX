@@ -43,7 +43,7 @@ void loadFile(Vm &vm, const char *path) {
 void current() {
   Vm vm(clockMs, allocate, true);
   loadFile(vm, "examples/lua/a-current.lua");
-  Sample sample{1, 0, 2, Field::Current, 1, true};
+  Sample sample{1, 2, Field::Current, 1, true, 0};
   for (double value : {0.0, 9.99, 10.00, 10.01}) {
     sample.value = value;
     assert(vm.step(&sample, 1));
@@ -64,9 +64,9 @@ void combined() {
   Vm vm(clockMs, allocate, true);
   loadFile(vm, "examples/lua/b-combined.lua");
   Sample samples[] = {
-    {1, 1800, 2, Field::Power, 1, true},
-    {1, 69.99, 3, Field::Temperature, 0, true},
-    {1, 0, 4, Field::Open, 0, true},
+    {1, 2, Field::Power, 1, true, 1800},
+    {1, 3, Field::Temperature, 0, true, 69.99},
+    {1, 4, Field::Open, 0, true, 0},
   };
   assert(vm.step(samples, 3));
   assert(!strcmp(vm.decisions()[0].result, "allow"));
@@ -89,8 +89,8 @@ void timer(bool cancel) {
   Vm vm(clockMs, allocate);
   loadFile(vm, "examples/lua/c-delay.lua");
   Sample samples[] = {
-    {1, 1, 1, Field::State, 0, true},
-    {1, 56, 2, Field::Humidity, 0, true},
+    {1, 1, Field::State, 0, true, 1},
+    {1, 2, Field::Humidity, 0, true, 56},
   };
   Action actions[MaxActions]{};
   const uint32_t start = UINT32_MAX - 10000;
@@ -156,6 +156,49 @@ void profiles() {
   assert(external.peak() <= ExternalLimits.vmBytes);
 }
 
+void dimmerRelay() {
+  Vm vm(clockMs, allocate);
+  loadFile(vm, "examples/lua/f-dimmer-relay.lua");
+  assert(vm.bindingCount() == 8);
+  Sample samples[8]{};
+  for (uint8_t i = 0; i < 8; ++i)
+    samples[i] = {1, static_cast<uint8_t>(i + 1), Field::State, 0, true, 0};
+  Action actions[MaxActions]{};
+  auto step = [&](size_t expected, bool applied = true) {
+    assert(vm.step(samples, 8));
+    assert(vm.takeActions(actions) == expected);
+    if (expected) {
+      assert(actions[0].channel == 8);
+      if (applied) samples[7].value = actions[0].on;
+    }
+  };
+  samples[0].value = 1;
+  step(1, false);
+  assert(actions[0].on);
+  samples[2].value = samples[5].value = samples[6].value = 1;
+  step(1);
+  assert(actions[0].on);
+  samples[2].value = samples[5].value = samples[6].value = 0;
+  step(0);
+  samples[0].value = 0;
+  step(1, false);
+  assert(!actions[0].on);
+  samples[0].valid = false;
+  step(0);
+  samples[0].valid = true;
+  step(1);
+  assert(!actions[0].on);
+  samples[6].value = 1;
+  step(1);
+  assert(actions[0].on);
+  samples[6].valid = false;
+  step(0);
+  samples[6].value = 0;
+  samples[6].valid = true;
+  step(1);
+  assert(!actions[0].on);
+}
+
 void actionQueue() {
   Vm vm(clockMs, allocate);
   const char code[] =
@@ -212,6 +255,7 @@ int main() {
   timer(true);
   failures();
   profiles();
+  dimmerRelay();
   actionQueue();
   notificationQueue();
   assert(blocks == 0);

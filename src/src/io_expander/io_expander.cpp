@@ -665,6 +665,13 @@ bool isPca9685(uint8_t slot) {
   const auto *device = findDevice(slot);
   return device && device->type == DEVICE_PCA9685;
 }
+#ifdef SUPLA_LUA
+Supla::Control::LightingPwmBase *getDimmer(const PinConfig &pin) {
+  if (!isPwmFunction(pin.function) || !pin.group || pin.group > MAX_CONTROL_GROUPS) return nullptr;
+  auto *light = lightingByGroup[pin.group][0];
+  return light && light->getChannelNumber() == pin.suplaChannel ? light : nullptr;
+}
+#endif
 #endif
 
 unsigned outputNumber(const PinConfig &pin) {

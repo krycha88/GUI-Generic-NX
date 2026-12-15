@@ -27,15 +27,17 @@
 #include <supla/action_handler.h>
 #include <supla/channel.h>
 #include <supla/device/notifications.h>
+#include <supla/log_wrapper.h>
 #include <supla/network/esp_web_server.h>
 
 #include <atomic>
 #include <math.h>
 #include <memory>
 #include <new>
+#include <type_traits>
 #include <utility>
 
-#ifdef SUPLA_RELAY
+#if defined(SUPLA_RELAY) || defined(SUPLA_RGBW)
 extern ChannelManager cm;
 #endif
 
@@ -63,19 +65,21 @@ enum class Operation : uint8_t { Check, Simulate, Run };
 enum class State : uint8_t { Queued, Loading, Ready, Testing, Prepared, Running, Done };
 
 struct Snapshot {
-  Sample samples[MaxSamples];
-  size_t count = 0;
+  Sample *samples;
+  size_t count;
 };
 
 struct Batch {
   Action actions[MaxActions];
   size_t count = 0;
-  PushNotification notification{};
+  PushNotification *notification = nullptr;
   char log[96]{};
 };
 
+using SourceBuffer = std::unique_ptr<char[], decltype(&heap_caps_free)>;
+
 struct Session {
-  std::unique_ptr<char[]> source;
+  SourceBuffer source{nullptr, heap_caps_free};
   size_t length = 0;
   std::atomic<State> state{State::Queued};
   std::atomic<bool> stop{false};
@@ -83,15 +87,31 @@ struct Session {
   bool autostart = true;
   bool fromStorage = false;
   bool external = false;
-  Binding bindings[8]{};
+  struct {
+    uint32_t identity;
+    uint8_t channel;
+    bool output;
+  } bindings[MaxBindings]{};
   size_t bindingCount = 0;
-  Snapshot snapshot{};
+  Sample *sampleBuffers = nullptr;
+  size_t samplesPerBuffer = 0;
+  bool useSecondBuffer = false;
   QueueHandle_t samples = nullptr;
   QueueHandle_t commands = nullptr;
   char report[512]{};
   size_t peak = 0;
   uint32_t lastSample = 0;
   uint32_t simulatedAdvance = 0;
+
+  ~Session() {
+    if (samples) vQueueDelete(samples);
+    if (commands) {
+      Batch pending;
+      if (xQueueReceive(commands, &pending, 0) == pdTRUE) heap_caps_free(pending.notification);
+      vQueueDelete(commands);
+    }
+    heap_caps_free(sampleBuffers);
+  }
 };
 
 Session *candidate = nullptr;
@@ -129,6 +149,18 @@ void *externalAlloc(void *ptr, size_t size) {
   return heap_caps_realloc(ptr, size, ExternalHeap);
 }
 
+void *allocateBuffer(size_t bytes) {
+  void *storage = externalAlloc(nullptr, bytes);
+  return storage ? storage : internalAlloc(nullptr, bytes);
+}
+
+Sample *allocateSamples(size_t count) {
+  static_assert(std::is_trivially_destructible<Sample>::value);
+  if (!count) return nullptr;
+  void *storage = allocateBuffer(count * sizeof(Sample));
+  return storage ? new (storage) Sample[count] : nullptr;
+}
+
 uint32_t crc32(const char *data, size_t size, uint32_t previous = 0) {
   uint32_t crc = ~previous;
   for (size_t i = 0; i < size; ++i) {
@@ -151,15 +183,15 @@ bool readSourceHeader(fs::File &file, SourceHeader &header) {
          header.length <= ExternalLimits.sourceBytes && file.size() == sizeof(header) + header.length;
 }
 
-std::unique_ptr<char[]> readSource(const char *path, size_t &length, bool *autostart = nullptr) {
-  if (!LittleFS.begin()) return {};
+SourceBuffer readSource(const char *path, size_t &length, bool *autostart = nullptr) {
+  if (!LittleFS.begin()) return {nullptr, heap_caps_free};
   auto file = LittleFS.open(path, "r");
   SourceHeader header{};
-  if (!readSourceHeader(file, header)) return {};
-  std::unique_ptr<char[]> source(new (std::nothrow) char[header.length + 1]);
+  if (!readSourceHeader(file, header)) return {nullptr, heap_caps_free};
+  SourceBuffer source(static_cast<char *>(allocateBuffer(header.length + 1)), heap_caps_free);
   if (!source || file.read(reinterpret_cast<uint8_t *>(source.get()), header.length) != header.length ||
       (crc32(source.get(), header.length) ^ (header.format & ManualStart)) != header.checksum ||
-      memchr(source.get(), 0, header.length)) return {};
+      memchr(source.get(), 0, header.length)) return {nullptr, heap_caps_free};
   source[header.length] = 0;
   length = header.length;
   if (autostart) *autostart = !(header.format & ManualStart);
@@ -226,14 +258,19 @@ bool isZigbee(uint8_t number) {
 
 #ifdef SUPLA_IO_EXPANDER
 const Supla::IoExpander::PinConfig *expanderPin(uint8_t number) {
+  const Supla::IoExpander::PinConfig *light = nullptr;
   for (uint8_t i = 0; i < Supla::IoExpander::MAX_PINS; ++i) {
     const auto *pin = Supla::IoExpander::getPinConfig(i);
     if (!pin) break;
-    if (pin->suplaChannel == number &&
-        (pin->function == Supla::IoExpander::PIN_RELAY ||
-         pin->function == Supla::IoExpander::PIN_BINARY_SENSOR)) return pin;
+    if (pin->suplaChannel != number) continue;
+    if (pin->function == Supla::IoExpander::PIN_RELAY ||
+        pin->function == Supla::IoExpander::PIN_BINARY_SENSOR) return pin;
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+    if (pin->function == Supla::IoExpander::PIN_CCT_WARM) return pin;
+    if (!light && Supla::IoExpander::getDimmer(*pin)) light = pin;
+#endif
   }
-  return nullptr;
+  return light;
 }
 #endif
 
@@ -298,6 +335,21 @@ bool canWrite(uint8_t number) {
   return relayFor(number) && trackedSource(number);
 }
 
+#ifdef SUPLA_RGBW
+Supla::Control::LightingPwmBase *lightFor(const Supla::Channel &channel) {
+  const auto function = channel.getDefaultFunction();
+  if (function != SUPLA_CHANNELFNC_DIMMER &&
+      function != SUPLA_CHANNELFNC_DIMMERANDRGBLIGHTING) return nullptr;
+  const int number = channel.getChannelNumber();
+  for (const auto &entry : cm.leds)
+    if (entry.second.suplaChannel == number) return entry.second.ptr;
+#ifdef SUPLA_PCA9685
+  if (const auto *pin = expanderPin(number)) return Supla::IoExpander::getDimmer(*pin);
+#endif
+  return nullptr;
+}
+#endif
+
 struct ChannelInfo {
   const char *name;
   const char *alias;
@@ -306,6 +358,12 @@ struct ChannelInfo {
 ChannelInfo channelInfo(const Supla::Channel &channel) {
   switch (channel.getChannelType()) {
     case SUPLA_CHANNELTYPE_RELAY: return {S_LUA_RELAY};
+#ifdef SUPLA_RGBW
+    case SUPLA_CHANNELTYPE_DIMMERANDRGBLED:
+      if (!lightFor(channel)) return {};
+      if (channel.getDefaultFunction() == SUPLA_CHANNELFNC_DIMMER) return {S_ZB_ROLE_DIMMER, "dimmer"};
+      return {"RGBW", "rgbw"};
+#endif
     case SUPLA_CHANNELTYPE_BINARYSENSOR: return {S_LUA_BINARY};
     case SUPLA_CHANNELTYPE_THERMOMETER: return {S_LUA_THERMOMETER};
     case SUPLA_CHANNELTYPE_HUMIDITYSENSOR: return {S_LUA_HYGROMETER};
@@ -339,6 +397,14 @@ void collect(Supla::Channel &channel, Emit emit) {
   };
   switch (channel.getChannelType()) {
     case SUPLA_CHANNELTYPE_RELAY: add(Field::State, channel.getValueBool(), true); break;
+#ifdef SUPLA_RGBW
+    case SUPLA_CHANNELTYPE_DIMMERANDRGBLED: {
+      auto *light = lightFor(channel);
+      const bool dimmer = channel.getDefaultFunction() == SUPLA_CHANNELFNC_DIMMER;
+      add(Field::State, light && (dimmer ? light->isOnW() : light->isOn()), light != nullptr);
+      break;
+    }
+#endif
     case SUPLA_CHANNELTYPE_BINARYSENSOR: add(Field::Open, channel.getValueBool(), true); break;
     case SUPLA_CHANNELTYPE_THERMOMETER: {
       const auto value = channel.getValueDouble();
@@ -390,29 +456,46 @@ void collect(Supla::Channel &channel, Emit emit) {
   }
 }
 
+bool allocateSampleBuffers(Session &session) {
+  for (size_t i = 0; i < session.bindingCount; ++i) {
+    auto *channel = Supla::Channel::GetByChannelNumber(session.bindings[i].channel);
+    if (channel) {
+      collect(*channel, [&](Field, double, bool, uint8_t) { ++session.samplesPerBuffer; });
+    }
+  }
+  if (!session.samplesPerBuffer) return true;
+  session.sampleBuffers = allocateSamples(2 * session.samplesPerBuffer);
+  return session.sampleBuffers && heap_caps_get_free_size(InternalHeap) >= InternalReserve;
+}
+
 bool enqueueSnapshot(Session &session) {
-  session.snapshot.count = 0;
+  // With one queue slot, a free slot means the consumer has finished with the next buffer.
+  if (!uxQueueSpacesAvailable(session.samples)) return false;
+  Snapshot snapshot{session.sampleBuffers, 0};
+  if (session.useSecondBuffer && snapshot.samples) snapshot.samples += session.samplesPerBuffer;
   for (size_t i = 0; i < session.bindingCount; ++i) {
     const auto &binding = session.bindings[i];
     auto *channel = Supla::Channel::GetByChannelNumber(binding.channel);
     if (channel) collect(*channel, [&](Field field, double value, bool valid, uint8_t phase) {
-      session.snapshot.samples[session.snapshot.count++] = {
-          binding.identity, value, binding.channel, field, phase, valid};
+      if (snapshot.count < session.samplesPerBuffer)
+        snapshot.samples[snapshot.count] = {binding.identity, binding.channel, field, phase, valid, value};
+      ++snapshot.count;
     });
   }
-  return xQueueSend(session.samples, &session.snapshot, 0) == pdTRUE;
+  if (snapshot.count != session.samplesPerBuffer || xQueueSend(session.samples, &snapshot, 0) != pdTRUE) return false;
+  session.useSecondBuffer = !session.useSecondBuffer;
+  return true;
 }
 
-bool simulationSamples(Session &session, const Vm &vm) {
+bool simulationSamples(char *input, const Vm &vm, Snapshot &snapshot, size_t capacity) {
   const auto &names = FieldNames;
   char *save = nullptr;
-  char *simulatedInput = session.source.get() + session.length + 1;
-  for (char *line = strtok_r(simulatedInput, "\r\n", &save); line;
+  for (char *line = strtok_r(input, "\r\n", &save); line;
        line = strtok_r(nullptr, "\r\n", &save)) {
     char alias[24], field[16], value[24], extra;
     unsigned phase;
     if (sscanf(line, "%23s %15s %u %23s %c", alias, field, &phase, value, &extra) != 4 ||
-        session.snapshot.count == MaxSamples) return false;
+        snapshot.count == capacity) return false;
     size_t i = 0;
     for (; i < vm.bindingCount(); ++i)
       if (!strcmp(vm.bindings()[i].alias, alias)) break;
@@ -435,13 +518,13 @@ bool simulationSamples(Session &session, const Vm &vm) {
       number = strtod(value, &end);
       if (*end || !isfinite(number)) return false;
     }
-    for (size_t j = 0; j < session.snapshot.count; ++j) {
-      const auto &sample = session.snapshot.samples[j];
+    for (size_t j = 0; j < snapshot.count; ++j) {
+      const auto &sample = snapshot.samples[j];
       if (sample.channel == binding.channel && sample.field == sampleField &&
           sample.phase == phase) return false;
     }
-    session.snapshot.samples[session.snapshot.count++] = {
-      binding.identity, number, binding.channel, sampleField, static_cast<uint8_t>(phase), valid
+    snapshot.samples[snapshot.count++] = {
+      binding.identity, binding.channel, sampleField, static_cast<uint8_t>(phase), valid, number
     };
   }
   return true;
@@ -454,17 +537,18 @@ void addSimulationResult(Session &session, Vm &vm) {
     used += snprintf(session.report + used, sizeof(session.report) - used,
                      "#%u %s %s\n", decision.channel, decision.result, decision.reason);
   }
-  Batch batch;
-  batch.count = vm.takeActions(batch.actions);
-  for (size_t i = 0; i < batch.count && used < sizeof(session.report); ++i)
+  Action actions[MaxActions];
+  const size_t count = vm.takeActions(actions);
+  for (size_t i = 0; i < count && used < sizeof(session.report); ++i)
     used += snprintf(session.report + used, sizeof(session.report) - used,
                      "%lu ms #%u %s\n", static_cast<unsigned long>(simulatedTime),
-                     batch.actions[i].channel, batch.actions[i].on ? "ON" : "OFF");
-  vm.takeNotification(batch.notification);
-  if (batch.notification.title[0] && used < sizeof(session.report))
+                     actions[i].channel, actions[i].on ? "ON" : "OFF");
+  PushNotification notification;
+  vm.takeNotification(notification);
+  if (notification.title[0] && used < sizeof(session.report))
     used += snprintf(session.report + used, sizeof(session.report) - used,
                      "%s: %s\n%s\n", S_LUA_NOTIFICATION_PLANNED,
-                     batch.notification.title, batch.notification.message);
+                     notification.title, notification.message);
   if (vm.lastLog()[0] && used < sizeof(session.report))
     snprintf(session.report + used, sizeof(session.report) - used, "%s\n", vm.lastLog());
 }
@@ -480,21 +564,40 @@ void runVm(Session &session) {
   } else if (session.operation == Operation::Check) {
     snprintf(session.report, sizeof(session.report), "%s", S_LUA_CHECK_OK);
   } else if (session.operation == Operation::Simulate) {
-    if (!simulationSamples(session, vm)) {
+    char *input = session.source.get() + session.length + 1;
+    size_t capacity = 0;
+    for (const char *line = input; capacity < MaxSamples;) {
+      line += strspn(line, "\r\n");
+      if (!*line) break;
+      ++capacity;
+      line += strcspn(line, "\r\n");
+    }
+    session.sampleBuffers = allocateSamples(capacity);
+    Snapshot snapshot{session.sampleBuffers, 0};
+    if (capacity && !snapshot.samples) {
+      snprintf(session.report, sizeof(session.report), "%s", S_LUA_NO_MEMORY);
+    } else if (!simulationSamples(input, vm, snapshot, capacity)) {
       snprintf(session.report, sizeof(session.report), "%s", S_LUA_INVALID_SAMPLES);
-    } else if (vm.step(session.snapshot.samples, session.snapshot.count)) {
-      addSimulationResult(session, vm);
-      if (session.simulatedAdvance) {
-        simulatedTime = session.simulatedAdvance;
-        if (vm.step(session.snapshot.samples, session.snapshot.count)) addSimulationResult(session, vm);
+    } else {
+      session.source.reset();
+      if (vm.step(snapshot.samples, snapshot.count)) {
+        addSimulationResult(session, vm);
+        if (session.simulatedAdvance) {
+          simulatedTime = session.simulatedAdvance;
+          if (vm.step(snapshot.samples, snapshot.count)) addSimulationResult(session, vm);
+        }
+        if (!session.report[0])
+          snprintf(session.report, sizeof(session.report), "%s", S_LUA_NO_ACTIONS);
       }
-      if (!session.report[0])
-        snprintf(session.report, sizeof(session.report), "%s", S_LUA_NO_ACTIONS);
     }
     if (vm.error()[0]) snprintf(session.report, sizeof(session.report), "%s", vm.error());
   } else {
+    if (session.fromStorage) session.source.reset();
     session.bindingCount = vm.bindingCount();
-    memcpy(session.bindings, vm.bindings(), vm.bindingCount() * sizeof(Binding));
+    for (size_t i = 0; i < session.bindingCount; ++i) {
+      const auto &binding = vm.bindings()[i];
+      session.bindings[i] = {binding.identity, binding.channel, binding.output};
+    }
     session.state.store(State::Ready);
     Snapshot snapshot{};
     char publishedLog[96]{};
@@ -503,14 +606,15 @@ void runVm(Session &session) {
       if (session.stop.load() || !vm.step(snapshot.samples, snapshot.count)) break;
       Batch batch{};
       batch.count = vm.takeActions(batch.actions);
-      vm.takeNotification(batch.notification);
+      batch.notification = vm.releaseNotification();
       const bool logChanged = strcmp(publishedLog, vm.lastLog()) != 0;
       if (logChanged) {
         snprintf(publishedLog, sizeof(publishedLog), "%s", vm.lastLog());
         snprintf(batch.log, sizeof(batch.log), "%s", publishedLog);
       }
-      if ((batch.count || batch.notification.title[0] || logChanged) &&
+      if ((batch.count || batch.notification || logChanged) &&
           xQueueSend(session.commands, &batch, 0) != pdTRUE) {
+        heap_caps_free(batch.notification);
         snprintf(session.report, sizeof(session.report), "%s", S_LUA_QUEUE_FULL);
         break;
       }
@@ -524,14 +628,12 @@ void runVm(Session &session) {
 void worker(void *arg) {
   auto *session = static_cast<Session *>(arg);
   runVm(*session);
+#if INCLUDE_uxTaskGetStackHighWaterMark
+  SUPLA_LOG_DEBUG("Lua: minimum free task stack %u B",
+                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+#endif
   session->state.store(State::Done);
   vTaskDelete(nullptr);
-}
-
-void dispose(Session *session) {
-  if (session->samples) vQueueDelete(session->samples);
-  if (session->commands) vQueueDelete(session->commands);
-  delete session;
 }
 
 bool extendedAvailable() {
@@ -566,7 +668,7 @@ void launch() {
     session->commands = xQueueCreate(1, sizeof(Batch));
     if (!session->samples || !session->commands) {
       snprintf(report, sizeof(report), "%s (xQueueCreate)", S_LUA_NO_MEMORY);
-      dispose(session);
+      delete session;
       return;
     }
   }
@@ -585,7 +687,7 @@ void launch() {
     report[0] = 0;
     return;
   }
-  dispose(session);
+  delete session;
 }
 
 void startSavedScript() {
@@ -613,7 +715,7 @@ void startSavedScript() {
 }
 
 void releaseTask(Session *&session) {
-  dispose(session);
+  delete session;
   session = nullptr;
   taskFinishedAt = millis();
 }
@@ -1047,7 +1149,7 @@ class Page : public Supla::CustomHtmlElement {
                                command == "check" ? Operation::Check : Operation::Simulate;
           session->simulatedAdvance = ms;
           const size_t inputBytes = session->operation == Operation::Simulate ? samples.length() + 1 : 0;
-          session->source.reset(new (std::nothrow) char[source.length() + 1 + inputBytes]);
+          session->source.reset(static_cast<char *>(allocateBuffer(source.length() + 1 + inputBytes)));
           if (session->source) {
             memcpy(session->source.get(), source.c_str(), source.length() + 1);
             if (inputBytes) memcpy(session->source.get() + source.length() + 1, samples.c_str(), inputBytes);
@@ -1117,6 +1219,9 @@ void iterate() {
       if (!checkBindings(*candidate, deviceToken())) {
         snprintf(report, sizeof(report), "%s", S_LUA_BINDING_ERROR);
         candidate->stop.store(true);
+      } else if (state == State::Ready && !allocateSampleBuffers(*candidate)) {
+        snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
+        candidate->stop.store(true);
       } else if (state == State::Ready) {
         candidate->state.store(State::Testing);
         if (!enqueueSnapshot(*candidate)) {
@@ -1145,6 +1250,7 @@ void iterate() {
   Batch batch{};
   const bool hasCommands = xQueueReceive(active->commands, &batch, 0) == pdTRUE;
   if (!hasCommands && now - active->lastSample < SampleInterval) return;
+  std::unique_ptr<PushNotification, decltype(&heap_caps_free)> notification(batch.notification, heap_caps_free);
   const auto token = deviceToken();
   if (!checkBindings(*active, token)) {
     snprintf(report, sizeof(report), "%s", S_LUA_BINDING_ERROR);
@@ -1165,7 +1271,7 @@ void iterate() {
     snprintf(actionReport, sizeof(actionReport), "#%u %s: %s", action.channel,
              action.on ? "ON" : "OFF", executed ? S_LUA_ACTION_DONE : S_LUA_ACTION_REJECTED);
   }
-  if (batch.notification.title[0]) sendNotification(batch.notification, now);
+  if (notification) sendNotification(*notification, now);
   if (now - active->lastSample < SampleInterval) return;
   active->lastSample = now;
   if (!enqueueSnapshot(*active)) {

@@ -25,6 +25,7 @@ class ActionHandler;
 namespace Control {
 class ActionTrigger;
 class Button;
+class LightingPwmBase;
 }
 namespace IoExpander {
 
@@ -95,6 +96,9 @@ unsigned outputNumber(const PinConfig &pin);
 bool hasDevices();
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
 bool isPca9685(uint8_t slot);
+#ifdef SUPLA_LUA
+Supla::Control::LightingPwmBase *getDimmer(const PinConfig &pin);
+#endif
 #endif
 uint8_t firstUnusedChannel(SuplaBase base);
 uint8_t *getOutputFlags(uint8_t channel);
