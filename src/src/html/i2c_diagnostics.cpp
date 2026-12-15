@@ -7,7 +7,14 @@
 
 #ifdef SUPLA_I2C
 #include "../device/channel_manager.h"
+#include "../device/mb85rc64ta.h"
+#ifdef SUPLA_DS1307
+#include "../device/ds1307_clock.h"
+#endif
 #include "../io_expander/io_expander.h"
+#ifdef SUPLA_TMP102
+#include "../sensor/TMP102.h"
+#endif
 #include <SuplaDevice.h>
 #include <Wire.h>
 #include <supla/auto_lock.h>
@@ -44,6 +51,22 @@ void I2cDiagnostics::sendCustom(Supla::WebSender *sender) {
     snprintf(pins, sizeof(pins), "I2C 2 — SDA: GPIO %u, SCL: GPIO %u", secondSda, secondScl);
     sender->tag("p").body(pins);
   }
+#endif
+#ifdef SUPLA_DS1307
+#ifndef SUPLA_I2C_SENSOR_UI
+  sender->tag("p").body(flashText(sender, PSTR(S_DS1307_AUTO_START)));
+#endif
+  using RtcStatus = Ds1307Clock::Status;
+  const char *rtcMessage = PSTR(S_DS1307_NOT_STARTED);
+  switch (Ds1307Clock::getStatus()) {
+    case RtcStatus::NotStarted: break;
+    case RtcStatus::ReadFailed: rtcMessage = PSTR(S_DS1307_READ_FAILED); break;
+    case RtcStatus::WaitingForTime: rtcMessage = PSTR(S_DS1307_WAITING); break;
+    case RtcStatus::TimeLoaded: rtcMessage = PSTR(S_DS1307_TIME_LOADED); break;
+    case RtcStatus::Synced: rtcMessage = PSTR(S_DS1307_SYNCED); break;
+    case RtcStatus::WriteFailed: rtcMessage = PSTR(S_DS1307_WRITE_FAILED); break;
+  }
+  sender->tag("p").body(flashText(sender, rtcMessage));
 #endif
   auto form = sender->tag("form");
   form.attr("id", "i2c-scan").attr("method", "post").attr("action", getUrl());
@@ -125,6 +148,10 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
     return true;
   }
   uint8_t result;
+  bool fram = false;
+#ifdef SUPLA_TMP102
+  bool tmp102 = false;
+#endif
   {
     Supla::AutoLock lock(SuplaDevice.getTimerAccessMutex());
 #ifdef SUPLA_SECOND_I2C
@@ -135,6 +162,12 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
 #endif
     wire->beginTransmission(static_cast<uint8_t>(address));
     result = wire->endTransmission();
+    if (result == 0 && address >= 0x50 && address <= 0x57)
+      fram = isMb85rc64ta(*wire, address);
+#ifdef SUPLA_TMP102
+    if (result == 0 && address >= 0x48 && address <= 0x4B)
+      tmp102 = Supla::Sensor::TMP102::detect(wire, address);
+#endif
   }
   if (result != 0 && result != 2) {
     char error[80];
@@ -149,9 +182,20 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
 #ifdef SUPLA_IO_EXPANDER
   name = Supla::IoExpander::configuredDeviceName(address, bus);
 #endif
+#ifdef SUPLA_DS1307
+  using RtcStatus = Ds1307Clock::Status;
+  const auto rtcStatus = Ds1307Clock::getStatus();
+  if (!name && bus == 0 && address == 0x68 &&
+      rtcStatus != RtcStatus::NotStarted && rtcStatus != RtcStatus::ReadFailed) {
+    name = "DS1307";
+  }
+#endif
 #ifdef SUPLA_I2C_SENSOR_UI
   for (uint8_t i = 0; !name && i < MAX_I2C_SENSORS; ++i) {
     if (!config.i2cSensors[i].enabled) continue;
+#ifdef SUPLA_TMP102
+    if (config.i2cSensors[i].type == I2C_SENSOR_TMP102) continue;
+#endif
     const auto location = getI2CSensorLocation(config.i2cSensors[i].type);
     if (location.bus != bus + 1 || location.address != address) continue;
     for (uint8_t j = 0; j < i2cSensorListCount; ++j) {
@@ -162,6 +206,11 @@ bool I2cDiagnostics::handlePost(Supla::EspWebServer *server) {
     }
   }
 #endif
+#ifdef SUPLA_TMP102
+  if (!name && tmp102) name = "TMP102";
+#endif
+  if (!name && fram) name = "FRAM 64 kbit (MB85RC64TA)";
+  if (!name && address == 0x70) name = "PCA9685 LED All Call (?)";
   char text[96];
   snprintf(text, sizeof(text), "0x%02X — %s", address, name ? name : S_UNKNOWN);
   sender.tag("div").body(text);

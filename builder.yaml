@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.10.30"
+version: "26.11.29"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -42,6 +42,7 @@ Opis struktury:
       replaces: '[opcja] tablica SUPLA_OPTION usuniętych z builder.yaml, które zastępuje dana opcja; przy ponowieniu zamówienia builder zaznacza następcę'
       new: '[opcja] true - oznacz opcję jako nową, false - nie oznaczaj jako nową (domyślnie)'
       test: '[opcja] true - oznacz opcję jako testową, false - nie oznaczaj jako testową (domyślnie)'
+      gpio: '[opcja] tablica nazw z enum FunctionNew (src/src/template/tasmota_functions.h); ich obecność w szablonie włącza daną opcję'
       en:
         name: Angielska nazwa opcji
         desc: Angielski opis opcji
@@ -53,6 +54,8 @@ Opis struktury:
   dla BOARDS: 'Układy obsługiwane przez firmware, pokazywane w builderze: klucz = identyfikator układu (esp8266, esp8285, esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3 — jak w polu soc), wartość = {} albo {"fqbn": "..."}, gdy płytka arduino-cli ma być inna niż domyślna. Brak sekcji = domyślna lista buildera'
   dla PARTITIONS: 'Tabele partycji firmware na liście pamięci FLASH w builderze (tylko ESP32): klucz = nazwa pliku partitions/<klucz>.csv, name = nazwa na liście (jedna, po angielsku, jak schematy rdzenia), soc = only/exclude jak w opcjach. Plik bez opisu builder pomija. Rozmiar pamięci, OTA i limit aplikacji builder odczytuje z tabeli; bez OTA blokuje SUPLA_HTTP_UPDATE. Tabela identyczna ze schematem rdzenia jest pokazywana jako ten schemat'
   dla partitions w opcji: 'Lista tabel z sekcji PARTITIONS, z którymi opcja jest dostępna (np. Zigbee tylko z pamięcią Zigbee). Przy innej pamięci builder blokuje opcję w formularzu i odrzuca zamówienie. Brak pola = każda pamięć'
+  dla gpio w opcji: 'Nazwy dokładnie jak w enum FunctionNew. Jedna funkcja może być w gpio kilku opcji, wtedy włącza je wszystkie. Funkcja z enuma, której nie ma w żadnym gpio ani w GPIO.noOption, oznacza brak obsługi w szablonie'
+  dla GPIO: 'noOption = funkcje obsługiwane bez osobnej opcji (pin pokazywany bez włączania opcji); ranges = nazwa z enuma i liczba kolejnych kodów od niej, które oznaczają tę samą funkcję (np. kolejne czujniki pod kolejnymi kodami)'
 BOARDS:
   esp8266: {}
   esp8285: {}
@@ -62,7 +65,8 @@ BOARDS:
   esp32c5: {}
   esp32c6: {}
   esp32s2: {}
-  esp32s3: {}
+  esp32s3:
+    fqbn: "esp32:esp32:esp32s3:PSRAM=opi"
 PARTITIONS:
   min_spiffs_4mb_no_ota:
     name: No OTA 4MB (3.75MB APP/128KB SPIFFS)
@@ -77,13 +81,6 @@ PARTITIONS:
     soc:
       only: [esp32c6]
 BASIC:
-  SUPLA_CALCULATED_SENSORS:
-    name: Punkt rosy i indeks cieplny
-    desc: Oblicza wartości z istniejących kanałów temperatury i wilgotności; każdy włączony wynik tworzy kanał temperatury SUPLA.
-    defOn: false
-    en:
-      name: Dew point and heat index
-      desc: Calculates values from existing temperature and humidity channels; each enabled result creates a SUPLA temperature channel.
   SUPLA_HTTP_UPDATE:
     name: Aktualizacja przez HTTP
     desc: Umożliwia aktualizację firmware przez endpoint HTTP modułu. Na ESP8266 jest konfliktowa z linkami bezpośrednimi i zostanie automatycznie wyłączona po ich aktywacji.
@@ -111,6 +108,16 @@ BASIC:
       desc: Provides the ESPHome-compatible Improv Serial protocol over UART for device discovery and Wi-Fi credential provisioning. This option is enabled by default in every build.
       alertOff: Disabling this option prevents Builder from provisioning Wi-Fi through Improv Serial.
 CONTROL:
+  SUPLA_RF433:
+    name: Odbiornik RF 433 MHz
+    desc: Steruje grupami NX pilotami o stałym kodzie. Obsługuje odbiornik GPIO oraz fabryczny kontroler Sonoff RF Bridge R2 na ESP8285.
+    defOn: false
+    new: true
+    depOpt: [SUPLA_BUTTON]
+    gpio: [SuplaRf433Data, SuplaRf433Rx, SuplaRf433Tx]
+    en:
+      name: 433 MHz RF receiver
+      desc: Controls NX groups with fixed-code remotes. Supports GPIO receivers and the stock Sonoff RF Bridge R2 coprocessor on ESP8285.
   SUPLA_HVAC:
     name: Ogrzewanie i chłodzenie (HVAC)
     desc: Włącza obsługę HVAC do sterowania ogrzewaniem i chłodzeniem. Funkcje i GPIO konfiguruje się w GUI urządzenia.
@@ -123,8 +130,9 @@ CONTROL:
     name: Przekaźniki
     desc: Ustawienia urządzenia->Przekaźniki. Umożliwia obsługę przekaźników.
     defOn: false
-    depOn: [SUPLA_ROLLERSHUTTER]
+    depOn: [SUPLA_ROLLERSHUTTER, SUPLA_VIRTUAL_RELAY]
     replaces: [SUPLA_LED]
+    gpio: [NewRelay1, NewRelay2, NewRelay3, NewRelay4, NewRelay5, NewRelay6, NewRelay7, NewRelay8, NewRelay1i, NewRelay2i, NewRelay3i, NewRelay4i, NewRelay5i, NewRelay6i, NewRelay7i, NewRelay8i, NewLed1, NewLed2, NewLed3, NewLed4, NewLed1i, NewLed2i, NewLed3i, NewLed4i]
     en:
       name: Relays
       desc: Device settings->Relays. It enables the operation of relays.
@@ -137,28 +145,12 @@ CONTROL:
     en:
       name: Virtual relays
       desc: 'I/O Parameters: configure the number of virtual relays without GPIO and startup state OFF/ON/Restore. Supports SUPLA Cloud control and optional local control and conditions. Requires SUPLA_RELAY. Configuration changes require a restart; adding or removing channels may affect Restore.'
-  SUPLA_OUTPUT_PROTECTION:
-    name: Podstawowa ochrona wyjść
-    desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'
-    defOn: false
-    new: true
-    depOn: [SUPLA_OUTPUT_CONDITIONS]
-    en:
-      name: Basic output protection
-      desc: 'I/O Parameters: turns an output off above a temperature, phase 1 current or phase 1 active power threshold. An invalid reading also turns it off. A relay reports the overcurrent cutoff flag when its current threshold is exceeded. This does not block turning the output on again.'
-  SUPLA_OUTPUT_CONDITIONS:
-    name: Zaawansowane reguły wyjść
-    desc: 'Dodaje wspólny formularz reguł wyjść. Źródłem może być pomiar, przekaźnik GPIO, wejście binarne GPIO lub przycisk. Akcja może mieć opóźnienie i opcjonalny warunek drugiego pomiaru. Wymaga podstawowej ochrony wyjść.'
-    defOn: false
-    new: true
-    en:
-      name: Advanced output conditions
-      desc: 'Adds one form for output rules. Sources include measurements, relay or binary-input GPIO states, and buttons. An action may have a delay and an optional second measurement condition. Requires Basic output protection.'
   SUPLA_BUTTON:
     name: Przyciski
     desc: Ustawienia urządzenia->Przyciski. Umożliwia obsługę przycisków wraz z innymi funkcjonalnościami.
     depOn: [SUPLA_ROLLERSHUTTER, SUPLA_RGBW, SUPLA_OLED]
     replaces: [SUPLA_ACTION_TRIGGER]
+    gpio: [NewButton1, NewButton2, NewButton3, NewButton4, NewButton5, NewButton6, NewButton7, NewButton8, NewButton1n, NewButton2n, NewButton3n, NewButton4n, NewButton1i, NewButton2i, NewButton3i, NewButton4i, NewButton1in, NewButton2in, NewButton3in, NewButton4in, NewSwitch1, NewSwitch2, NewSwitch3, NewSwitch4, NewSwitch5, NewSwitch6, NewSwitch7, NewSwitch8, NewSwitch1n, NewSwitch2n, NewSwitch3n, NewSwitch4n, NewSwitch5n, NewSwitch6n, NewSwitch7n, NewButtonResistorLadder]
     en:
       name: Buttons
       desc: Device settings->Buttons. It allows the operation of buttons along with other functionalities.
@@ -176,7 +168,54 @@ CONTROL:
     en:
       name: Limit switches
       desc: Device settings->Limit switches. Enables the operation of limit switches.
+OUTPUT_AUTOMATION:
+  SUPLA_OUTPUT_PROTECTION:
+    name: Podstawowa ochrona wyjść
+    desc: 'Parametry I/O: wyłącza wyjście po przekroczeniu progu temperatury, prądu L1 lub mocy czynnej L1. Nieważny pomiar także wyłącza wyjście. Przy przekroczeniu prądu przekaźnik zgłasza flagę odcięcia nadprądowego. Ochrona nie blokuje ponownego włączenia.'
+    defOn: false
+    new: true
+    depOn: [SUPLA_OUTPUT_CONDITIONS]
+    en:
+      name: Basic output protection
+      desc: 'I/O Parameters: turns an output off above a temperature, phase 1 current or phase 1 active power threshold. An invalid reading also turns it off. A relay reports the overcurrent cutoff flag when its current threshold is exceeded. This does not block turning the output on again.'
+  SUPLA_OUTPUT_CONDITIONS:
+    name: Zaawansowane reguły wyjść
+    desc: 'Dodaje wspólny formularz reguł wyjść. Źródłem może być pomiar, przekaźnik GPIO, wejście binarne GPIO lub przycisk. Akcja może mieć opóźnienie i opcjonalny warunek drugiego pomiaru. Wymaga podstawowej ochrony wyjść.'
+    defOn: false
+    new: true
+    en:
+      name: Advanced output conditions
+      desc: 'Adds one form for output rules. Sources include measurements, relay or binary-input GPIO states, and buttons. An action may have a delay and an optional second measurement condition. Requires Basic output protection.'
+  SUPLA_LUA:
+    name: Skrypty Lua
+    desc: Lokalny edytor, symulacja i automatyzacje przekaźników GPIO. Decyzje ochronne dostępne w symulacji.
+    alertOn: >-
+      <p>W zakładce <strong>Kanały</strong> wstaw odwołanie do wybranego urządzenia albo skopiuj listę kanałów, zasady i przykłady Lua. Wklej tekst do ChatGPT i opisz, co ma robić skrypt.</p>
+      <p><strong>Zapisz i uruchom</strong> zatrzymuje działający skrypt, sprawdza nowy i zapisuje go wraz z ustawieniem autostartu po udanej próbie startu. <strong>Sprawdź</strong> weryfikuje kod bez zapisu. <strong>Zatrzymaj</strong> pozostawia ustawienie autostartu bez zmian.</p>
+      <p>Skrypt może używać maksymalnie 8 aliasów, 8 subskrypcji i 2 timerów. Ochrona wyjść jest dostępna w symulacji.</p>
+      <p>W RAM wewnętrznym limit kodu to 4 KiB, a limit interpretera to 32 KiB. Gdy Lua może użyć PSRAM, limity wynoszą odpowiednio 8 KiB i 48 KiB.</p>
+    defOn: false
+    new: true
+    test: true
+    soc:
+      only: [esp32, esp32c3, esp32c5, esp32c6, esp32s2, esp32s3]
+    en:
+      name: Lua scripts
+      desc: Local editor, simulation and GPIO relay automation. Protection decisions are available in simulation.
+      alertOn: >-
+        <p>In <strong>Channels</strong>, insert a reference to a device or copy the channel list, scripting rules and Lua examples. Paste the text into ChatGPT and describe what the script should do.</p>
+        <p><strong>Save and run</strong> stops the running script, checks the new one and saves it with the automatic start setting after a successful startup test. <strong>Check</strong> validates the code without saving. <strong>Stop</strong> leaves the automatic start setting unchanged.</p>
+        <p>A script supports up to 8 aliases, 8 subscriptions and 2 timers. Output protection is available in simulation.</p>
+        <p>With internal RAM, the script size limit is 4 KiB and the interpreter limit is 32 KiB. When Lua can use PSRAM, these limits are 8 KiB and 48 KiB, respectively.</p>
 EXPANDERS:
+  SUPLA_PCA9535:
+    name: XL9535 / PCA9535
+    desc: Dodaje obsługę 16 cyfrowych wejść lub wyjść PCA9535, w tym modułów przekaźnikowych XL9535.
+    defOn: false
+    new: true
+    en:
+      name: XL9535 / PCA9535
+      desc: Adds support for 16 digital PCA9535 inputs or outputs, including XL9535 relay modules.
   SUPLA_PCA9685:
     name: PCA9685 PWM
     desc: Dodaje stronę I/O Expanders i obsługę 16-kanałowego sterownika PWM PCA9685 dla funkcji Dimmer, RGB, RGBW i CCT.
@@ -217,26 +256,29 @@ SPI:
     desc: 'Obsługa termopar przez SPI bez dodatkowych bibliotek. W GPIO Functions przypisz SPI SCK, SPI MISO i osobny CS wybranego układu dla każdej termopary. MAX31856 wymaga także SPI MOSI. MAX6675 i MAX31856 obsługują typ K; MAX31855 musi odpowiadać typowi podłączonej termopary. Jeden kanał temperatury na moduł, odczyt co sekundę, wykrywanie błędów termopary. Zapisz i uruchom urządzenie ponownie.'
     defOn: false
     new: true
+    gpio: [NewMax31855Cs, NewMax31855Clk, NewMax31855Do, SuplaMax6675Cs, SuplaMax31855Cs, SuplaMax31856Cs]
     en:
       name: MAX6675 / MAX31855 / MAX31856 thermocouples
       alertOn: '<p>After flashing the firmware, open <strong>GPIO Functions</strong> and assign the module pins:</p><ul><li>CLK / SCK → <code>SPI SCK</code></li><li>DO / SO → <code>SPI MISO</code></li><li>CS → <code>MAX6675 CS (K)</code>, <code>MAX31855 CS</code> or <code>MAX31856 CS (K)</code>, matching the converter</li><li>DI / SDI → <code>SPI MOSI</code> — MAX31856 only</li></ul><p>Save the settings and restart the device. Each module creates one SUPLA temperature channel. Multiple modules share CLK and MISO, plus MOSI for MAX31856; assign a separate GPIO CS to each module.</p><p>MAX6675 and MAX31856 currently support type K thermocouples. The MAX31855 variant must match the connected thermocouple type.</p>'
       desc: 'SPI thermocouples without additional libraries. In GPIO Functions assign SPI SCK, SPI MISO and a separate CS of the selected converter for each thermocouple. MAX31856 also requires SPI MOSI. MAX6675 and MAX31856 support type K; the MAX31855 variant must match the connected thermocouple type. One temperature channel per module, reads at least one second apart, thermocouple fault detection. Save and restart the device.'
   SUPLA_TFT_ILI9341:
-    name: Wyświetlacz TFT ILI9341 — SPI
-    desc: 'Wyświetlacz ILI9341 przez SPI na ESP32 z opcjonalnym dotykiem XPT2046. W GPIO Parameters przypisz magistralę SPI i piny TFT, a strony, orientację i układ skonfiguruj w sekcji TFT. Dotyk jest domyślnie wyłączony; włącz go przez Enable touch, przypisz SPI MISO i osobny Touch CS, opcjonalnie Touch IRQ. Swipe zmienia strony, dotknięcie tylko identyfikuje kafelek. Nie wymaga OLED.'
+    name: Wyświetlacz TFT ILI9341 / ST7796 / ST7789 — SPI
+    desc: 'Wyświetlacz ILI9341, ST7789 (CYD v3: dotyk z Touch MOSI/SCK) lub ST7796/ST7796S 320×480 przez SPI na ESP32 z opcjonalnym dotykiem XPT2046. W GPIO Parameters przypisz magistralę SPI i piny TFT. W menu Wyświetlacz wybierz kontroler, zapisz i uruchom urządzenie ponownie; tam też ustawisz strony, orientację, układ i opcjonalny numer strony. Przy przypisanym TFT BL dostępne jest przygaszanie po bezczynności. Dotyk jest domyślnie wyłączony; wymaga SPI MISO i osobnego Touch CS, opcjonalnie Touch IRQ. Nie wymaga OLED; interfejs równoległy i dotyk pojemnościowy nie są obsługiwane.'
     defOn: false
-    alertOn: '<ul><li><strong>Wyświetlacz ILI9341</strong><br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC i RESET. LED/BL jest opcjonalny.</li><li><strong>Dotyk XPT2046</strong><br>T_CLK do SPI SCK, T_DIN do SPI MOSI, T_DO do SPI MISO, T_CS do Touch CS. T_IRQ jest opcjonalny.</li><li>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS muszą być podłączone do różnych pinów.</li></ul>'
+    alertOn: '<ul><li><strong>Wyświetlacz ILI9341 / ST7796 / ST7789 SPI</strong><br>TFT: 3,3 V, GND, SCK, MOSI, TFT CS, DC i RESET. LED/BL jest opcjonalny; sterowanie przygaszaniem wymaga przypisania TFT BL.</li><li><strong>Dotyk XPT2046</strong><br>T_CLK do SPI SCK, T_DIN do SPI MOSI (w CYD v3: Touch SCK=25, Touch MOSI=32), T_DO do SPI MISO (CYD v3: GPIO39), T_CS do Touch CS. T_IRQ jest opcjonalny.</li><li>Przypisz sygnały w GPIO Parameters. TFT CS i Touch CS muszą być podłączone do różnych pinów. W menu Wyświetlacz wybierz właściwy kontroler, zapisz i uruchom urządzenie ponownie.</li></ul>'
     soc:
       exclude: [esp8266, esp8285]
+    gpio: [SuplaTftCs, SuplaTftDc, SuplaTftRst, SuplaTftBl, SuplaTouchCs, SuplaTouchIrq, SuplaTouchMosi, SuplaTouchSck]
     en:
-      name: TFT ILI9341 display — SPI
-      desc: 'ILI9341 display over SPI on ESP32 with optional XPT2046 touch. Assign SPI and TFT pins in GPIO Parameters, then configure pages, orientation and layout in the TFT section. Touch is disabled by default; select Enable touch, assign SPI MISO and a separate Touch CS, and optionally Touch IRQ. Swipes navigate pages; taps only identify tiles. Does not require OLED.'
-      alertOn: 'ILI9341 TFT + XPT2046 wiring (ESP32):<br>TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL optional.<br>Touch: shared SCK/MOSI, SPI MISO, separate Touch CS; Touch IRQ optional.<br>Assign signals in GPIO Parameters. TFT CS and Touch CS are different pins.'
+      name: TFT ILI9341 / ST7796 / ST7789 display — SPI
+      desc: 'ILI9341, ST7789 (CYD v3: touch with Touch MOSI/SCK) or ST7796/ST7796S 320×480 SPI display on ESP32 with optional XPT2046 touch. Assign SPI and TFT pins in GPIO Parameters. In Display select the controller, save and restart; configure pages, orientation, layout and optional page numbering there. Idle dimming is available with TFT BL assigned. Touch is disabled by default; it requires SPI MISO and a separate Touch CS, with optional Touch IRQ. Does not require OLED; parallel interfaces and capacitive touch are not supported.'
+      alertOn: 'ILI9341 / ST7796 / ST7789 SPI TFT + XPT2046 wiring (ESP32):<br>TFT: 3.3 V, GND, SCK, MOSI, TFT CS, DC, RESET; LED/BL optional, assigned TFT BL required for dimming.<br>Touch: shared SCK/MOSI or separate Touch SCK=25/MOSI=32 on CYD v3, SPI MISO (CYD v3: GPIO39), separate Touch CS; Touch IRQ optional.<br>Assign signals in GPIO Parameters. TFT CS and Touch CS are different pins. Select the controller in Display, save and restart.'
 1WIRE:
   SUPLA_DS18B20:
     name: Sensor DS18B20
     desc: Ustawienia urządzenia->1Wire. Umożliwia obsługę sensorów DS18B20.
     defOn: false
+    gpio: [NewDS18x20]
     en:
       name: DS18B20 sensor
       desc: Device settings->1Wire. It enables the support of DS18B20 sensors.
@@ -245,10 +287,18 @@ SPI:
     desc: Ustawienia urządzenia->1Wire. Umożliwia obsługę sensorów DHT22.
     defOn: false
     replaces: [SUPLA_SI7021_SONOFF]
+    gpio: [NewSI7021]
     en:
       name: DHT22 sensor
       desc: Device settings->1Wire. It enables the operation of DHT22 sensors.
 I2C:
+  SUPLA_TMP102:
+    name: TMP102 — temperatura
+    desc: 'Pomiar temperatury przez TMP102 pod adresem 0x48–0x4B. Przypisz I2C SDA i I2C SCL, włącz TMP102 w I2C Sensors, zapisz i uruchom urządzenie ponownie.'
+    defOn: false
+    en:
+      name: TMP102 temperature sensor
+      desc: 'Temperature measurement with TMP102 at an address from 0x48 to 0x4B. Assign I2C SDA and I2C SCL, enable TMP102 in I2C Sensors, save and restart.'
   SUPLA_LM75:
     name: LM75 — temperatura
     desc: Jeden czujnik LM75, LM75B lub LM75C na I2C pod adresem 0x48-0x4F, rozdzielczość 0,5°C. Przypisz I2C SDA i I2C SCL w GPIO Functions, włącz LM75 w I2C Sensors, zapisz i uruchom ponownie. Detekcja przez ACK nie potwierdza modelu.
@@ -322,14 +372,39 @@ I2C:
     en:
       name: OLED SSD1306, SH1106 display
       desc: Device settings->I2C. It enables the operation of an OLED SSD1306, SH1106 display.
-ENERGY_METER:
-  SUPLA_HLW8012:
-    name: Licznik energii HLW8012 / BL0937
-    desc: Ustawienia urządzenia -> Inne. Włącza obsługę układów pomiaru energii HLW8012 / BL0937 oraz kompatybilnych klonów (BL0936, CSE7759, CSE7759B).
+EEPROM:
+  SUPLA_MB85RC64TA:
+    name: FRAM MB85RC64TA
+    desc: 'Zapis stanu urządzenia w FRAM 8 KiB. Przypisz I2C SDA i I2C SCL na magistrali I2C 1. Układ jest wykrywany po ID pod adresem 0x50–0x57.'
     defOn: false
     en:
+      name: MB85RC64TA FRAM
+      desc: 'Stores device state in 8 KiB FRAM. Assign I2C SDA and I2C SCL on I2C bus 1. The chip is detected by its ID at addresses 0x50–0x57.'
+RTC:
+  SUPLA_DS1307:
+    name: DS1307 — zegar RTC
+    desc: 'Zegar czasu rzeczywistego pod adresem 0x68 na magistrali I2C 1 (100 kHz). Przypisz I2C SDA i I2C SCL w GPIO Parameters. Czas z baterii jest odczytywany przy starcie, a synchronizacja SUPLA aktualizuje zegar. Stan sprawdzisz w I2C Diagnostics.'
+    defOn: false
+    en:
+      name: DS1307 — RTC clock
+      desc: 'Real-time clock at address 0x68 on I2C bus 1 (100 kHz). Assign I2C SDA and I2C SCL in GPIO Parameters. The battery-backed time is read at startup and updated by SUPLA time sync. Check its status in I2C Diagnostics.'
+ENERGY_METER:
+  SUPLA_IMPULSE_COUNTER:
+    name: Licznik impulsów
+    desc: 'Przypisz GPIO jako Licznik impulsów. Każde wejście tworzy kanał SUPLA, a zbocze i podciąganie ustawisz w Parametrach wejść/wyjść.'
+    defOn: false
+    gpio: [NewCounter1, NewCounter1n]
+    en:
+      name: Impulse counter
+      desc: 'Assign a GPIO as Impulse counter. Each input creates a SUPLA channel. Set the signal edge and pull-up in I/O Parameters.'
+  SUPLA_HLW8012:
+    name: Licznik energii HLW8012 / BL0937
+    desc: Ustawienia urządzenia -> Inne. Włącza obsługę układów pomiaru energii HLW8012 / BL0937 oraz kompatybilnych klonów (BL0936, CSE7759).
+    defOn: false
+    gpio: [NewHLWBLSELi, NewHLWBLCF1, NewHLW8012CF, NewBL0937CF]
+    en:
       name: Energy meter HLW8012 / BL0937
-      desc: Device settings -> Other. Enables support for HLW8012 / BL0937 energy metering IC and compatible clones (BL0936, CSE7759, CSE7759B).
+      desc: Device settings -> Other. Enables support for HLW8012 / BL0937 energy metering IC and compatible clones (BL0936, CSE7759).
   SUPLA_PZEM:
     name: Pomiar energii PZEM
     desc: 'Obsługuje PZEM-004T v3 jako licznik 1F lub trzy moduły jako jeden licznik 3F na wspólnej parze RX/TX. Tryb wybiera się osobno dla obu pinów w GPIO Functions. Import szablonu Tasmoty domyślnie wybiera 1F.'
@@ -337,6 +412,7 @@ ENERGY_METER:
     defOn: false
     depRel: [SUPLA_IMPROV_SERIAL, SUPLA_CSE7761, SUPLA_CSE7766]
     replaces: [SUPLA_PZEM_V_3]
+    gpio: [NewPZEM0XXTx, NewPZEM004Rx]
     en:
       name: PZEM energy meter
       desc: 'Supports one PZEM-004T v3 meter in single-phase mode or three modules on one RX/TX pair as a three-phase meter. Select the mode for both pins in GPIO Functions. Tasmota template import defaults to single-phase mode.'
@@ -355,6 +431,7 @@ ENERGY_METER:
     desc: 'Wybierz CSE7761 RX i TX w GPIO Functions. Dwa niezależne liczniki A/B korzystają ze współczynników fabrycznych układu. ESP8266 używa programowego UART, ESP32 sprzętowego UART1.'
     defOn: false
     depRel: [SUPLA_PZEM, SUPLA_CSE7766]
+    gpio: [NewCSE7761Tx, NewCSE7761Rx, SuplaCse7761RxDualR3]
     en:
       name: CSE7761 energy meter
       desc: 'Select CSE7761 RX and TX in GPIO Functions. Two independent A/B meters use factory chip coefficients. ESP8266 uses software UART; ESP32 uses hardware UART1.'
@@ -363,6 +440,7 @@ ENERGY_METER:
     name: Licznik BL0939 (tory A/B)
     desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25. Dwa niezależne kanały A/B: napięcie, prąd, moc czynna i energia pobrana szacowana przez całkowanie dodatniej mocy. Trwały zapis liczników co 10 minut; brak doliczania przerw komunikacji. Import i eksport template. Domyślne współczynniki dla Dual R3 v2. ESP8266: programowy UART; ESP32: wyłączny UART1.'
     defOn: false
+    gpio: [NewBL0939Tx, NewBL0939Rx]
     en:
       name: BL0939 meter (inputs A/B)
       desc: 'Sonoff Dual R3 v2: RX GPIO26, TX GPIO25. Two independent A/B channels: voltage, current, active power and imported energy estimated by integrating positive power. Counters saved every 10 minutes; communication gaps excluded. Template import and export supported. Default scaling for Dual R3 v2. ESP8266 software UART; ESP32 exclusive UART1.'
@@ -371,6 +449,7 @@ ENERGY_METER:
     new: true
     desc: 'Wybierz BL0942 RX i TX w GPIO Functions. Jeden kanał: napięcie, prąd, moc czynna i energia pobrana przez całkowanie dodatniej mocy. UART 4800 8N1; import i eksport template Tasmota zachowuje wariant RX (4800/9600/19200/38400 i znak mocy). ESP8266: programowy UART; ESP32: wyłączny UART1. Domyślne przeliczniki Tasmota; inne układy pomiarowe wymagają dopasowania współczynników. Licznik zapisywany co 10 minut.'
     defOn: false
+    gpio: [NewBL0942Rx]
     en:
       name: BL0942 energy meter
       desc: 'Select BL0942 RX and TX in GPIO Functions. One channel: voltage, current, active power and imported energy integrated from positive power. UART 4800 8N1; Tasmota template import/export preserves the RX variant (4800/9600/19200/38400 and power sign). ESP8266 software UART; ESP32 exclusive UART1. Default Tasmota scaling; other measurement circuits require adjusted reference constants. Counter saved every 10 minutes.'
@@ -379,17 +458,19 @@ ENERGY_METER:
     new: true
     desc: 'Shelly 2PM Gen3: I2C 0x38, SDA GPIO6, SCL GPIO7, RST GPIO0 i IRQ model 3 GPIO1. Dwa niezależne kanały A/B raportują wspólne napięcie oraz osobny prąd, moc czynną i energię. Kalibracja jest dostępna w I/O Parameters; liczniki energii są zapisywane co 10 minut.'
     defOn: false
+    gpio: [NewADE7953_IRQ, NewADE7953_RST]
     en:
       name: ADE7953 meter (inputs A/B)
       desc: 'Shelly 2PM Gen3: I2C 0x38, SDA GPIO6, SCL GPIO7, RST GPIO0 and IRQ model 3 GPIO1. Two independent A/B channels report common voltage plus separate current, active power and energy. Calibration is available in I/O Parameters; energy counters are saved every 10 minutes.'
   SUPLA_CSE7766:
-    name: Licznik energii CSE7766
-    desc: Ustawienia urządzenia->Inne. Umożliwia obsługę licznika energii CSE7766.
+    name: Licznik energii CSE7766 / CSE7759B
+    desc: Włącza pomiar mocy i zużycia energii.
     defOn: false
     depRel: [SUPLA_PZEM, SUPLA_CSE7761]
+    gpio: [NewCSE7766Tx, NewCSE7766Rx]
     en:
-      name: Energy meter CSE7766
-      desc: Device settings->Other. It enables the operation of the energy meter CSE7766.
+      name: Energy meter CSE7766 / CSE7759B
+      desc: Enables power and energy consumption monitoring.
 ANALOG:
   SUPLA_ADC:
     name: Pomiar analogowy
@@ -397,11 +478,39 @@ ANALOG:
     desc: 'Włącza pomiar z wejścia ADC jako kanał pomiaru ogólnego SUPLA. Przypisz funkcję ADC Pin w GPIO Parameters, a następnie ustaw interwał, liczbę próbek i dwa punkty kalibracji w I/O Parameters. Każdy punkt łączy surowy odczyt ADC ze znaną wartością wyjściową. Wynik jest przeliczany liniowo; opcjonalnie można ograniczyć go do wartości punktów kalibracji. ESP8266 używa A0, a ESP32 wejść ADC1.'
     alertOn: 'Przypisz ADC Pin w GPIO Parameters i skonfiguruj dwa punkty kalibracji w I/O Parameters.'
     defOn: false
+    gpio: [NewAdcPin]
     en:
       name: Analog measurement
       desc: 'Enables an ADC input as a SUPLA general purpose measurement channel. Assign ADC Pin in GPIO Parameters, then configure the interval, sample count and two calibration points in I/O Parameters. Each point pairs a raw ADC reading with a known output value. The output is calculated linearly and can optionally be limited to the calibration endpoint values. ESP8266 uses A0; ESP32 uses ADC1 inputs.'
       alertOn: 'Assign ADC Pin in GPIO Parameters and configure two calibration points in I/O Parameters.'
 OTHER:
+  SUPLA_TM1621:
+    name: Wyświetlacz LCD Sonoff TH Elite / POW Elite (TM1621)
+    desc: 'THR316D pokazuje temperaturę z WTS01. POWR316D przełącza ekrany kWh/W i V/A z CSE7766. LCD odczytuje też kanały pomiarowe Direct Links, w tym liczniki energii 1- i 3-fazowe.'
+    defOn: false
+    soc:
+      exclude: [esp8266, esp8285]
+    gpio: [NewTm1621Cs, NewTm1621Wr, NewTm1621Rd, NewTm1621Dat]
+    en:
+      name: Sonoff TH Elite / POW Elite LCD (TM1621)
+      desc: 'THR316D displays WTS01 temperature. POWR316D cycles through kWh/W and V/A from CSE7766. The LCD also reads Direct Links measurement channels, including single- and three-phase electricity meters.'
+  SUPLA_WTS01:
+    name: Sonoff WTS01 — temperatura
+    desc: 'Obsługa jednej sondy WTS01 przez UART w ESP32. W Sonoff THR316D użyj szablonu Sonoff THR316D (WTS01) albo przypisz WTS01 RX do GPIO25 i WTS01 Power do GPIO27. Tworzy jeden kanał temperatury SUPLA.'
+    defOn: false
+    soc:
+      exclude: [esp8266, esp8285]
+    gpio: [SuplaWts01Rx, SuplaWts01Power]
+    en:
+      name: Sonoff WTS01 — temperature
+      desc: 'Supports one WTS01 probe via UART on ESP32. On Sonoff THR316D, use the Sonoff THR316D (WTS01) template or assign WTS01 RX to GPIO25 and WTS01 Power to GPIO27. Creates one SUPLA temperature channel.'
+  SUPLA_CALCULATED_SENSORS:
+    name: Punkt rosy i indeks cieplny
+    desc: Oblicza wartości z istniejących kanałów temperatury i wilgotności; każdy włączony wynik tworzy kanał temperatury SUPLA.
+    defOn: false
+    en:
+      name: Dew point and heat index
+      desc: Calculates values from existing temperature and humidity channels; each enabled result creates a SUPLA temperature channel.
   SUPLA_VL53L0X:
     name: VL53L0X — odległość i poziom zbiornika
     desc: 'Czujnik odległości I2C pod adresem 0x29. Przypisz SDA/SCL i włącz VL53L0X w I2C Sensors. Osobna strona VL53L0X pozwala ustawić zakres, interwał oraz funkcję KPOP: odległość w cm lub poziom zbiornika w % z kalibracją D0/D100.'
@@ -423,6 +532,7 @@ OTHER:
     desc: 'Dodaje sterowanie standardowymi taśmami LED: jednokolorowymi (Dimmer), CCT, RGB, RGBW i RGBCCT. Wyjścia mogą korzystać z GPIO lub expandera PCA9685.'
     replaces: [SUPLA_CCT]
     defOn: false
+    gpio: [NewPWM1, NewPWM2, NewPWM3, NewPWM4, NewPWM5]
     en:
       name: PWM LED strips (Dimmer/RGB/CCT)
       desc: 'Adds control of standard LED strips: single-color (Dimmer), CCT, RGB, RGBW and RGBCCT. Outputs can use GPIO or a PCA9685 expander.'
@@ -473,6 +583,7 @@ LAN:
     replaces: [SUPLA_LAN_LAN8720, SUPLA_LAN_WT32_ETH01, SUPLA_LAN_LAN8710A, SUPLA_ETH01_LAN8720]
     desc: "W\u0142\u0105cza Ethernet dla klasycznego ESP32 z uk\u0142adem LAN8720 lub LAN8710A, tak\u017ce na p\u0142ytkach WT32-ETH01 i ESP32-PoE. W GUI Ethernet wybierz profil p\u0142ytki lub wpisz jej parametry; mo\u017cesz te\u017c u\u017cy\u0107 template JSON. Wi-Fi pozostaje dost\u0119pne. LAN8710A wymaga sprawdzenia na sprz\u0119cie."
     alertOn: "<b>Jak uruchomi\u0107:</b><br>1. Otw\u00f3rz stron\u0119 Ethernet w GUI urz\u0105dzenia przez Wi-Fi.<br>2. Wybierz profil p\u0142ytki albo ustaw adres uk\u0142adu PHY, pin zasilania i zegar zgodnie z dokumentacj\u0105 p\u0142ytki. Dla ESP32-PoE z PHY_PWR na GPIO12 ustaw POWER=12.<br>3. Zapisz i uruchom urz\u0105dzenie ponownie.<br><b>Po\u0142\u0105czenie:</b> RMII to interfejs mi\u0119dzy ESP32 a uk\u0142adem Ethernet.<br><b>Sta\u0142e GPIO:</b> TXD0=19, TXD1=22, TX_EN=21, RXD0=25, RXD1=26, CRS_DV=27.<br><b>Domy\u015blne ustawienia:</b> adres PHY=0, brak sterowania zasilaniem, MDC=GPIO23, MDIO=GPIO18, zewn\u0119trzny zegar 50 MHz na GPIO0. Profil p\u0142ytki mo\u017ce wymaga\u0107 innych ustawie\u0144.<br>LAN8710A wymaga weryfikacji; pin POWER nie zapewnia osobnej konfiguracji resetu ani polaryzacji."
+    gpio: [NewEthPOWER, NewEthMDC, NewEthMDIO]
     en:
       name: "Ethernet LAN8720 / LAN8710A"
       desc: "Enables Ethernet on classic ESP32 using LAN8720 or LAN8710A, including WT32-ETH01 and ESP32-PoE boards. Select a board preset or enter its wiring in the Ethernet GUI, or use a JSON template. Wi-Fi remains available. LAN8710A requires hardware verification."
@@ -487,6 +598,18 @@ DEBUG:
     en:
       name: Disable All Logs
       desc: This option allows for the disabling of all logging messages displayed on the UART interface. Disabling this feature results in a smaller binary size. (SUPLA_DISABLE_LOGS)
+GPIO:
+  noOption: [NewLedLink, NewLedLinki, NewI2CSCL, NewI2CSCL2, NewI2CSDA, NewI2CSDA2, SuplaSpiMosi, SuplaSpiSck, SuplaSpiMiso]
+  ranges:
+    NewCounter1: 4
+    NewCounter1n: 4
+    NewMax31855Cs: 32
+    SuplaMax6675Cs: 64
+    SuplaMax31855Cs: 64
+    SuplaMax31856Cs: 64
+    NewBL0942Rx: 8
+    NewCSE7761Rx: 2
+    NewADE7953_IRQ: 6
 SECTIONS:
   SPI:
     pl: SPI
@@ -497,12 +620,21 @@ SECTIONS:
   CONTROL:
     pl: Sterowanie
     en: Control
+  OUTPUT_AUTOMATION:
+    pl: Automatyzacja i ochrona wyjść
+    en: Automation and output protection
   1WIRE:
     pl: 1Wire
     en: 1Wire
   I2C:
     pl: I2C
     en: I2C
+  RTC:
+    pl: Zegary RTC
+    en: RTC clocks
+  EEPROM:
+    pl: Pamięci EEPROM / FRAM
+    en: EEPROM / FRAM
   ANALOG:
     pl: Pomiar analogowy
     en: Analog measurement

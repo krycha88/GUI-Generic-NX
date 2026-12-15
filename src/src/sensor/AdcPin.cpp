@@ -144,7 +144,7 @@ void sync() {
   uint32_t used = 0;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &ch = config.channels[i];
-    if (channelBase(ch.type) != CHANNEL_ADC) continue;
+    if (ch.type != CHANNEL_ADC) continue;
     if (!ch.group || ch.group > maxInputs || (used & (1UL << ch.group))) ch.group = 0;
     else used |= 1UL << ch.group;
   }
@@ -154,7 +154,7 @@ void sync() {
   }
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &ch = config.channels[i];
-    if (channelBase(ch.type) != CHANNEL_ADC) continue;
+    if (ch.type != CHANNEL_ADC) continue;
     if (!ch.group) {
       for (uint8_t id = 1; id <= maxInputs; ++id) {
         if (used & (1UL << id)) continue;
@@ -228,7 +228,7 @@ double calibrate(double raw, const Settings &s) {
 bool syncAndSave() {
   if (!loaded) {
     bool present = false;
-    for (uint8_t i = 0; i < config.channelCount; ++i) present |= channelBase(config.channels[i].type) == CHANNEL_ADC;
+    for (uint8_t i = 0; i < config.channelCount; ++i) present |= config.channels[i].type == CHANNEL_ADC;
     auto cfg = Supla::Storage::ConfigInstance();
     if (!present && (!cfg || cfg->getBlobSize("adcCfg1") <= 0)) return true;
   }
@@ -244,8 +244,7 @@ void clear() {
 }
 void begin(const ChannelConfig &ch) {
   sync();
-  if (!validPin(ch.gpio) || ch.suplaChannelNumber < BASE_KPOP ||
-      ch.suplaChannelNumber >= BASE_RGBW ||
+  if (!validPin(ch.gpio) ||
       !isSuplaChannelRangeAvailable(ch.suplaChannelNumber, 1, &ch)) {
     WebMessage::error(PSTR(S_ADC_ERR_GPIO));
     return;
@@ -266,7 +265,7 @@ void begin(const ChannelConfig &ch) {
 bool sendReading(Supla::WebSender *sender, uint8_t channel) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &ch = config.channels[i];
-    if (channelBase(ch.type) != CHANNEL_ADC || ch.suplaChannelNumber != channel) continue;
+    if (ch.type != CHANNEL_ADC || ch.suplaChannelNumber != channel) continue;
     const auto record = find(ch.group, records);
     if (!record) return false;
     const double raw = record->sensor ? record->sensor->raw : NAN;
@@ -283,7 +282,7 @@ void send(Supla::WebSender *sender) {
       "<style>.form-field.adc-captured-value{border-top:0}</style>"));
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &ch = config.channels[i];
-    if (channelBase(ch.type) != CHANNEL_ADC) continue;
+    if (ch.type != CHANNEL_ADC) continue;
     const auto record = find(ch.group, records);
     if (!record) continue;
     char text[192];
@@ -322,13 +321,25 @@ void send(Supla::WebSender *sender) {
     sender->send("</div>");
   }
   if (!records.empty()) Supla::sendFlash(sender, PSTR(
-      "<script>async function adcRefresh(){let r=await fetch('/io-parameters',{cache:'no-store'});if(!r.ok)throw Error();"
+      "<script>async function adcRefresh(){let r=await fetch('/adc',{cache:'no-store'});if(!r.ok)throw Error();"
       "let d=new DOMParser().parseFromString(await r.text(),'text/html');"
       "document.querySelectorAll('[id^=adcRaw],[id^=adcValue]').forEach(e=>{let n=d.getElementById(e.id);if(n)e.textContent=n.textContent});}"
       "async function adcCapture(id,p){try{await adcRefresh();let v=Number(document.getElementById('adcRaw'+id).textContent);"
       "if(Number.isFinite(v))document.getElementById('adc'+id+'_'+p).value=Math.round(v);}catch(e){}}"
       "setInterval(()=>adcRefresh().catch(()=>{}),2000);</script>"));
 }
+
+Parameter::Parameter() : Supla::CustomHtmlElement("/adc", Supla::HTML_SECTION_BUTTON_AFTER) {}
+
+void Parameter::sendCustom(Supla::WebSender *sender) {
+  auto form = sender->tag("form");
+  form.attr("method", "POST").attr("action", "/adc").close();
+  sender->sendCsrfField();
+  Adc::send(sender);
+  WebMessage::send(sender);
+  sender->tag("button").attr("type", "submit").body(flashText(sender, PSTR(S_SAVE)));
+}
+
 bool handle(const char *key, const char *value) {
   if (strncmp(key, "adc", 3)) return false;
   if (invalid) return true;
@@ -394,7 +405,7 @@ void exportJson(Supla::WebSender *sender) {
   bool first = true;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &ch = config.channels[i];
-    if (channelBase(ch.type) != CHANNEL_ADC) continue;
+    if (ch.type != CHANNEL_ADC) continue;
     auto record = find(ch.group, records);
     if (!record) continue;
     const auto &s = record->settings;
@@ -461,7 +472,7 @@ bool readJson(const char *&p, bool apply, const char *board) {
       Record *record = nullptr;
       for (uint8_t i = 0; i < config.channelCount; ++i) {
         const auto &ch = config.channels[i];
-        if (channelBase(ch.type) == CHANNEL_ADC && ch.gpio == values[0]) record = find(ch.group, records);
+        if (ch.type == CHANNEL_ADC && ch.gpio == values[0]) record = find(ch.group, records);
       }
       if (!record) return false;
       record->settings = s;

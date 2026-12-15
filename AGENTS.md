@@ -27,6 +27,9 @@ intentionally strict to keep context, token usage, and the change set small.
 * Do not change public APIs, behavior outside the requested path, build flags,
   dependencies, or board support without explicit approval.
 * Do not add abstractions unless the requested fix cannot be implemented locally.
+* For new hardware support, start from the closest existing feature and use the
+  library's native API. Add project code only where the requested behavior
+  needs it.
 * Do not modify generated files, `managed_components/`, or third-party library
   code unless the user explicitly names that file or directory.
 * Preserve existing style and user changes. Never revert unrelated work.
@@ -218,6 +221,11 @@ For every new persistent feature report:
 
 ## Template mapping changes
 
+Follow the closest existing mapping, such as relays for numbered GPIO inputs
+and outputs. Use standard Tasmota codes and their supported settings and group
+numbers by default. Extend the NX format only when the user requests template
+support for a setting that Tasmota cannot represent.
+
 For every new template mapping:
 
 Verify:
@@ -229,6 +237,18 @@ Verify:
 Only add code when at least one of the above is missing.
 
 Do not modify working mappings.
+
+When adding a GPIO function to `enum FunctionNew` in
+`src/src/template/tasmota_functions.h`, update `builder.yaml` in the same change:
+
+* Add the exact enum name to the `gpio` list of the `SUPLA_*` option that the
+  template should enable, for example `SPI.SUPLA_THERMOCOUPLE.gpio`.
+* For a function that requires no builder option, add its name to
+  `GPIO.noOption` so the builder recognizes it in templates.
+* If consecutive GPIO codes represent the same function, list the first enum
+  name in the applicable `gpio` or `GPIO.noOption` list and set its entry under
+  `GPIO.ranges` to the number of codes, including the first.
+* Check the entry against `builder.schema.json`.
 
 ## Existing implementation verification
 
@@ -271,6 +291,24 @@ When implementing a new sensor or feature:
 * Preserve necessary conflict protection: do not assume `setChannelNumber()`
   rejects collisions; the library may renumber another channel. Keep sensor
   pin and measurement-range validation where required.
+
+## Adding energy meters
+
+* For energy totals persisted by NX, follow `src/src/sensor/CSE_7761.cpp` and
+  add the driver's feature flag to the `SUPLA_LOCAL_METER_STATE` condition in
+  `src/src/device/meter_state_eeprom.h`. Meters such as PZEM restore totals
+  directly from the measurement module.
+* Keep `uint64_t savedEnergy[2] = {0, 0};` in RAM per channel. After updating
+  a reading, call `eeprom.checkEnergyThreshold(savedEnergy, total)`. For a
+  bidirectional channel, use imported plus exported energy as `total` in all
+  three adapter calls. For raw units other than 0.01 Wh, pass the number of
+  raw units per 0.01 Wh to the threshold check, as in `INA219.h`.
+* In `onLoadState()`, read the stored fields and call
+  `eeprom.restoreEnergy(savedEnergy, total)`. In `onSaveState()`, always call
+  `eeprom.writeEnergy(savedEnergy, total, fields...)` with the energy fields
+  in their EEPROM order and types. Only meter-triggered saves require 10 Wh
+  and 30 minutes. Earlier shared saves include current energy, and the adapter
+  updates the reference only after a successful commit.
 
 ## Adding I2C sensors
 
@@ -379,7 +417,7 @@ When a configuration page contains logically different groups of settings:
 - split the page into separate sections/tabs;
 - keep a single Save button for the entire page whenever possible;
 - do not create separate save workflows unless the data is stored independently;
-- follow the same UX pattern used by Button Parameters.
+- use the Lua Scripts tab layout for pages with multiple tasks.
 
 Examples:
 
@@ -417,11 +455,18 @@ unless technically required.
 Rules:
 
 1. Separate configuration by user intent, not by storage structure.
-2. Use section headers or tabs when a page exceeds one responsibility.
+2. Use tabs for distinct tasks and section headers for related settings within a tab.
 3. Keep the number of Save buttons to a minimum.
 4. Reuse existing grouped-page patterns already present in the project.
 5. New configuration features should be placed in the most appropriate existing section before creating a new page.
-6. Consistency with Button Parameters UI takes precedence over ad-hoc layouts.
+6. Use `Supla::sendPageTabs()` from `src/src/network/flash_web.h` once per
+   tabbed page, as in Lua Scripts and Tools. Mark panels with `data-nx-page`
+   and separate multiple tab IDs with spaces. Keep styles and switching
+   logic in the shared helper. Default to the first available tab and
+   preserve form values without submitting or reloading the page.
+7. Guard each optional tab and its panel with the same feature flag.
+   Keep independent actions such as JSON import, JSON export, backup and
+   firmware update in separate tabs with their own controls.
 
 ## Logging Policy
 

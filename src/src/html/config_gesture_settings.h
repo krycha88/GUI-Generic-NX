@@ -7,6 +7,7 @@
 #include "../device/device_types.h"
 #include "../network/flash_web.h"
 #include "../language/language.h"
+#include "web_message.h"
 #include <supla/network/html_element.h>
 #include <supla/network/web_sender.h>
 #include <supla/storage/storage.h>
@@ -40,10 +41,17 @@ class ConfigGestureSettings : public Supla::HtmlElement {
     if (strcmp(key, "cfg_hold") != 0) return false;
     auto cfg = Supla::Storage::ConfigInstance();
     if (!cfg) return false;
-    if (strcmp(value, "1") == 0) cfg->setUInt8("cfg_hold", 1);
-    else if (strcmp(value, "0") == 0) cfg->eraseKey("cfg_hold");
-    else return false;
+    if (strcmp(value, "1") && strcmp(value, "0")) return false;
+    uint8_t hold = 0;
+    cfg->getUInt8("cfg_hold", &hold);
+    const bool enabled = value[0] == '1';
+    if (enabled == (hold == 1)) return true;
+    if (!(enabled ? cfg->setUInt8("cfg_hold", 1) : cfg->eraseKey("cfg_hold"))) {
+      WebMessage::error(PSTR(S_SAVE_FAILED));
+      return true;
+    }
     cfg->saveWithDelay(500);
+    WebMessage::requireRestart();
     return true;
   }
 };

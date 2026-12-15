@@ -21,6 +21,7 @@
 #ifdef SUPLA_HLW8012
 
 #include "HLW_8012.h"
+#include "../html/HLWCalibrationParameters.h"
 #include "../html/web_message.h"
 #include <supla/log_wrapper.h>
 
@@ -28,8 +29,7 @@ namespace Supla {
 namespace Sensor {
 
 HLW_8012::HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupts)
-    : CustomHtmlElement("/calibrate", HTML_SECTION_BUTTON_AFTER),
-      pinCF(pinCF),
+    : pinCF(pinCF),
       pinCF1(pinCF1),
       pinSEL(pinSEL),
       useInterrupts(useInterrupts),
@@ -38,6 +38,7 @@ HLW_8012::HLW_8012(int8_t pinCF, int8_t pinCF1, int8_t pinSEL, bool useInterrupt
       powerMultiplier(2586583),
       currentWhen(LOW) {
   sensor = new HLW8012();
+  Html::HLWCalibrationParameters::instance().hlw = this;
 }
 
 void HLW_8012::onInit() {
@@ -56,23 +57,7 @@ void HLW_8012::onInit() {
 }
 
 void HLW_8012::readValuesFromDevice() {
-  bool currentChanelRelay = false;
-
-  for (auto element = Supla::Element::begin(); element != nullptr; element = element->next()) {
-    if (element->getChannel()) {
-      auto channel = element->getChannel();
-
-      if (channel->getChannelType() == SUPLA_CHANNELTYPE_RELAY) {
-        if (channel->getValueBool())
-          currentChanelRelay = true;
-      }
-    }
-  }
-
-  const float measuredEnergy = sensor->getEnergy();
-  if (currentChanelRelay) {
-    energy = _energy + (measuredEnergy / 36);
-  }
+  energy = _energy + static_cast<uint64_t>(sensor->getEnergy() / 36);
 
   bool valid;
   float _reactive = 0;
@@ -104,12 +89,13 @@ void HLW_8012::readValuesFromDevice() {
 
   setPowerFactor(0, _pf * 1000);
   setFwdActEnergy(0, energy);
+  eeprom.checkEnergyThreshold(savedEnergy, energy);
   setPowerApparent(0, _apparent * 100000);
   setPowerReactive(0, _reactive * 100000);
 }
 
 void HLW_8012::onSaveState() {
-  Supla::Storage::WriteState((unsigned char *)&energy, sizeof(energy));
+  eeprom.writeEnergy(savedEnergy, energy, energy);
 
   double tempValue = static_cast<double>(currentMultiplier);
   Supla::Storage::WriteState((unsigned char *)&tempValue, sizeof(tempValue));
@@ -125,7 +111,7 @@ void HLW_8012::onSaveState() {
 
 void HLW_8012::onLoadState() {
   if (Supla::Storage::ReadState((unsigned char *)&energy, sizeof(energy))) {
-    setCounter(energy);
+    _energy = energy;
   }
 
   double tempValue;
@@ -139,6 +125,7 @@ void HLW_8012::onLoadState() {
   powerMultiplier = static_cast<float>(tempValue);
 
   Supla::Storage::ReadState((unsigned char *)&currentWhen, sizeof(currentWhen));
+  eeprom.restoreEnergy(savedEnergy, energy);
 }
 
 float HLW_8012::getCurrentMultiplier() {
@@ -184,6 +171,7 @@ void HLW_8012::setMode(bool value) {
 void HLW_8012::setCounter(_supla_int64_t newEnergy) {
   _energy = newEnergy;  // ------- energy value read from memory at startup
   energy = newEnergy;
+  sensor->resetEnergy();
   setFwdActEnergy(0, newEnergy);
   Supla::Storage::ScheduleSave(1000);
 }
@@ -207,62 +195,39 @@ void IRAM_ATTR HLW_8012::hjl01_cf_interrupt() {
 }
 
 bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
-  sensor->resetMultipliers();
-
-  bool valid = false;
-  float activePower = 0;
-  float voltage = 0;
-  float current = 0;
-
-  // krótkie okno stabilizacji
-  unsigned long start = millis();
-  while (millis() - start < 2000) {
-    delay(10);
-    yield();
+  if (!isfinite(calibPower) || calibPower <= 0 ||
+      !isfinite(calibVoltage) || calibVoltage <= 0) {
+    return false;
   }
 
-  // kilka prób
-  for (uint8_t i = 0; i < 10; i++) {
-    activePower = sensor->getActivePower(valid);
-    voltage = sensor->getVoltage(valid);
-    current = sensor->getCurrent(valid);
-
-    if (valid && activePower > 0 && voltage > 0)
-      break;
-
-    delay(50);
-    yield();
-  }
-
-  if (!valid) {
+  bool powerValid;
+  bool voltageValid;
+  const float activePower = sensor->getActivePower(powerValid);
+  const float voltage = sensor->getVoltage(voltageValid);
+  if (!powerValid || !voltageValid || !isfinite(activePower) ||
+      activePower <= 0 || !isfinite(voltage) || voltage <= 0) {
     SUPLA_LOG_ERROR("[HLW] Calibration failed - invalid readings");
     return false;
   }
 
-  SUPLA_LOG_INFO("[HLW] Active Power (W): %.2f", activePower);
-  SUPLA_LOG_INFO("[HLW] Voltage (V): %.2f", voltage);
-  SUPLA_LOG_INFO("[HLW] Current (A): %.2f", current);
-
-  // ustawienie referencji
-  if (calibPower > 0)
-    sensor->expectedActivePower(calibPower);
-
-  if (calibVoltage > 0)
-    sensor->expectedVoltage(calibVoltage);
-
-  if (calibPower > 0 && calibVoltage > 0 && current > 0)
-    sensor->setCurrentMultiplier(sensor->getCurrentMultiplier() * (calibPower / calibVoltage) / current);
-
-  // stabilizacja
-  start = millis();
-  while (millis() - start < 1000) {
-    delay(10);
-    yield();
+  const float newPowerMultiplier = powerMultiplier * (calibPower / activePower);
+  const float newVoltageMultiplier = voltageMultiplier * (calibVoltage / voltage);
+  if (!isfinite(newPowerMultiplier) || newPowerMultiplier <= 0 ||
+      !isfinite(newVoltageMultiplier) || newVoltageMultiplier <= 0) {
+    return false;
   }
 
-  currentMultiplier = sensor->getCurrentMultiplier();
-  voltageMultiplier = sensor->getVoltageMultiplier();
-  powerMultiplier = sensor->getPowerMultiplier();
+  bool currentValid;
+  const float current = sensor->getCurrent(currentValid);
+  if (currentValid && isfinite(current) && current > 0) {
+    const float newCurrentMultiplier =
+        currentMultiplier * ((calibPower / calibVoltage) / current);
+    if (isfinite(newCurrentMultiplier) && newCurrentMultiplier > 0) {
+      setCurrentMultiplier(newCurrentMultiplier);
+    }
+  }
+  setPowerMultiplier(newPowerMultiplier);
+  setVoltageMultiplier(newVoltageMultiplier);
 
   SUPLA_LOG_INFO("[HLW] New multipliers:");
   SUPLA_LOG_INFO("Current: %.2f", currentMultiplier);
@@ -274,17 +239,9 @@ bool HLW_8012::calibrate(float calibPower, float calibVoltage) {
   return true;
 }
 
-void HLW_8012::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<button type=\"button\" class=\"btn btn-primary\" onclick=\"location.href='/calibrate';\">"
-      S_CALIBRATE_ENERGY_BTN
-      "</button>"));
-}
-
 void HLW_8012::sendCustom(Supla::WebSender *sender) {
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
   Supla::sendFlash(sender, PSTR("<h3>HLW8012 / BL0937 " S_CALIBRATION_LC "</h3>"));
-
-  Supla::sendFlash(sender, PSTR("<p>" S_HLW_LOAD_HINT "</p>"));
 
   // ===== CURRENT VALUES =====
 
@@ -306,34 +263,7 @@ void HLW_8012::sendCustom(Supla::WebSender *sender) {
 
   Supla::sendFlash(sender, PSTR("</small></p>"));
 
-  // ===== FORM =====
-
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/calibrate'>"));
-
-  // POWER
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  const char pKey[] = "hlw_power";
-  labelForP(sender, pKey, PSTR(S_REF_POWER));
-  Supla::sendFlash(sender, PSTR("<input type='number' min='1' "));
-  sender->sendNameAndId(pKey);
-  Supla::sendFlash(sender, PSTR(" required>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  // VOLTAGE
-  Supla::sendFlash(sender, PSTR("<div class=\"form-field\">"));
-  const char vKey[] = "hlw_voltage";
-  labelForP(sender, vKey, PSTR(S_REF_VOLTAGE));
-  Supla::sendFlash(sender, PSTR("<input type='number' min='100' "));
-  sender->sendNameAndId(vKey);
-  Supla::sendFlash(sender, PSTR(" value='230' required>"));
-  Supla::sendFlash(sender, PSTR("</div>"));
-
-  Supla::sendFlash(sender, PSTR("<button type='submit' name='hlw_apply' value='1' "
-      "class='btn btn-primary'>"
-      S_CALIBRATE
-      "</button>"));
-
-  Supla::sendFlash(sender, PSTR("</form>"));
+  Html::HLWCalibrationParameters::sendReferenceForm(sender, true);
   Supla::sendFlash(sender, PSTR("</div>"));
 }
 

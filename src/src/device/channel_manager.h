@@ -53,12 +53,15 @@ class ChannelManager {
   void processAllChannels(const ChannelConfig channels[], uint8_t count);
   void initializeAll();
 
-#ifdef SUPLA_ZIGBEE
+#ifdef SUPLA_LOCAL_ACTION_TARGETS
   Supla::ActionHandler *getLocalActionTarget(uint8_t channel) const;
+  bool formatLocalActionTarget(uint8_t channel, char *label, size_t size) const;
 #endif
 
 #ifdef SUPLA_BUTTON
   Supla::Control::Button *getButtonByChannelNumber(uint8_t channelNumber) const;
+#endif
+#ifdef SUPLA_BUTTON_TARGETS
   void attachButtonToTargets(uint8_t group,
                              uint8_t function,
                              Supla::Control::Button *button,

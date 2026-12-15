@@ -126,7 +126,9 @@ void EspWebServerAuth::postHandlerAuth() {
     if (srv->hasArg("rbt") && ::stringToUInt(srv->arg("rbt").c_str()) != 0 &&
         srv->hasArg("sid") && srv->hasArg("wpw") &&
         srv->hasArg("svr") && srv->hasArg("eml")) {
-      srv->send(200, "text/html", "<div id=\"msg\">" S_DATA_SAVED "</div>");
+      srv->send(200, "text/html", SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE
+                                   ? "<div id=\"msg\">Data saved</div>"
+                                   : "<div id=\"msg\">" S_DATA_SAVED "</div>");
       return;
     }
     instance->getServerPtr()->sendHeader("Location", "/", true);
@@ -142,8 +144,16 @@ bool EspWebServerAuth::saveSettings(Supla::Html::SettingsPage* page) {
     return false;
   }
   notifyClientConnected(true);
-  if (!(page ? page->save(srv) : Supla::Html::SettingsPage::saveGeneral(srv))) {
+  const auto result = page ? page->save(srv) : Supla::Html::SettingsPage::saveGeneral(srv);
+  if (result == Supla::Html::SettingsSaveResult::InvalidForm) {
     srv->send(400, "text/plain", "Invalid settings form");
+    return false;
+  }
+  if (result == Supla::Html::SettingsSaveResult::Rejected) {
+    char redirect[40] = "/";
+    if (page) page->redirectUrl(srv, redirect, sizeof(redirect));
+    srv->sendHeader("Location", redirect);
+    srv->send(303);
     return false;
   }
   Supla::Storage::ConfigInstance()->commit();

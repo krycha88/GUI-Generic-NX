@@ -52,6 +52,7 @@ struct Info {
   uint16_t nwk;
   State state;
   uint8_t endpointCount;
+  uint8_t activeEndpointCount;
   bool truncated;
   char manufacturer[33];
   char model[33];

@@ -4,7 +4,8 @@
 #include "backup_restore.h"
 #include "../language/language.h"
 #include "../sensor/distance_sensor_parameter.h"
-#ifdef SUPLA_DISTANCE_SENSOR
+#if defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_DIRECT_LINKS)
+#define SUPLA_BACKUP_GPM_CONFIG
 #include <supla/sensor/general_purpose_measurement.h>
 #endif
 
@@ -13,6 +14,9 @@
 #include "../html/web_message.h"
 #include "../network/flash_web.h"
 #include "../io_expander/io_expander.h"
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+#include "../lua/lua_device.h"
+#endif
 
 #include <LittleFS.h>
 #include <SuplaDevice.h>
@@ -25,6 +29,9 @@ namespace {
 
 constexpr char kConfigFile[] = "/supla-dev.cfg";
 constexpr char kBackupConfigFile[] = "/supla-dev.cfg.bak";
+#ifdef SUPLA_RF433
+constexpr char kRfConfigFile[] = "/supla/rf433";
+#endif
 constexpr char kIncomingArchive[] = "/.backup-upload.tar";
 constexpr size_t kBlockSize = 512;
 constexpr size_t kMaxArchiveSize = 65535;
@@ -123,7 +130,7 @@ bool sendExistingArchiveFile(Server *server, const char *path) {
   return !LittleFS.exists(path) || sendArchiveFile(server, path);
 }
 
-#ifdef SUPLA_DISTANCE_SENSOR
+#ifdef SUPLA_BACKUP_GPM_CONFIG
 template <typename Server>
 bool sendGpmConfig(Server *server, uint8_t channel) {
   if (channel == 0xFF) return true;
@@ -236,7 +243,13 @@ bool BackupRestore::restoreArchive(const char *path) {
     archive.close();
     return false;
   }
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+  NxLua::stop();
+#endif
   bool result = true;
+#ifdef SUPLA_RF433
+  bool rfFileSeen = false;
+#endif
   char target[sizeof(TarHeader::name) + 2] = {};
   size_t size = 0;
   TarEntry entry;
@@ -245,6 +258,9 @@ bool BackupRestore::restoreArchive(const char *path) {
       result = false;
       break;
     }
+#ifdef SUPLA_RF433
+    rfFileSeen |= strcmp(target, kRfConfigFile) == 0;
+#endif
     char *separator = strrchr(target, '/');
     if (separator && separator != target) {
       *separator = '\0';
@@ -268,6 +284,10 @@ bool BackupRestore::restoreArchive(const char *path) {
     result = result && archive.seek(archive.position() + tarPadding(size), SeekSet);
   }
   archive.close();
+#ifdef SUPLA_RF433
+  if (result && !rfFileSeen && LittleFS.exists(kRfConfigFile))
+    result = LittleFS.remove(kRfConfigFile);
+#endif
   return result;
 }
 
@@ -290,18 +310,31 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, kBackupConfigFile) &&
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
+#ifdef SUPLA_RF433
+                    sendExistingArchiveFile(nativeServer, kRfConfigFile) &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/adcCfg1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/oledConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/tftConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/calcSens1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
+#ifdef SUPLA_ZIGBEE
+                    sendExistingArchiveFile(nativeServer, "/supla/zbPortable") &&
+#endif
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
+                    sendExistingArchiveFile(nativeServer, NxLua::SourcePath) &&
+                    sendExistingArchiveFile(nativeServer, NxLua::PreviousPath) &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");
       for (uint8_t slot = 0; result && slot < 6; ++slot) {
         char path[16] = {};
         snprintf(path, sizeof(path), "/supla/dl%u_v1", slot);
         result = sendExistingArchiveFile(nativeServer, path);
+#ifdef SUPLA_DIRECT_LINKS
+        if (result) result = sendGpmConfig(nativeServer, 122 + slot);
+#endif
       }
 #ifdef SUPLA_ULTRASONIC
       if (result && Ultrasonic::isConfigured()) {

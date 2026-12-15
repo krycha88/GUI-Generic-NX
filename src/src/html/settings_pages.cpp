@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "settings_pages.h"
+#include "device_parameter.h"
 #include "mqtt_settings_page.h"
 #include "settings_views.h"
 #include "settings_fields.h"
 #include "web_message.h"
+#include "../device/wake_on_lan.h"
 #include "../network/flash_web.h"
 #include "../language/language.h"
 #include <SuplaDevice.h>
@@ -20,8 +22,9 @@ namespace {
 Supla::HtmlElement* wifi = nullptr;
 Supla::HtmlElement* protocol = nullptr;
 Supla::HtmlElement* deviceName = nullptr;
+Supla::HtmlElement* localWebServer = nullptr;
 Supla::HtmlElement* gpio = nullptr;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#ifdef SUPLA_ETHERNET_SETTINGS
 Supla::HtmlElement* ethernet = nullptr;
 #endif
 
@@ -40,35 +43,25 @@ SettingsHvacParameters* selectedHvac(::ESPWebServer* request, bool post) {
   }
   return nullptr;
 }
-
-bool isHvac(Supla::HtmlElement* element) {
-  for (auto hvac = SettingsHvacParameters::first; hvac; hvac = hvac->nextSettings) {
-    if (hvac == element) return true;
-  }
-  return false;
-}
 #endif
 
 bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlElement* selected) {
   switch (kind) {
-    case SettingsPageKind::Wifi: return element == wifi || element == deviceName;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-    case SettingsPageKind::Ethernet: return element == ethernet;
+    case SettingsPageKind::Connectivity:
+#ifdef SUPLA_ETHERNET_SETTINGS
+      if (element == ethernet) return true;
 #endif
+#ifdef SUPLA_WAKE_ON_LAN
+      if (element == WakeOnLan::settingsElement()) return true;
+#endif
+      return element == wifi || element == deviceName || element == protocol || element == localWebServer;
     case SettingsPageKind::Gpio: return element == gpio;
-    case SettingsPageKind::Supla:
 #ifdef SUPLA_MQTT
-    case SettingsPageKind::Mqtt:
+    case SettingsPageKind::Mqtt: return element == protocol;
 #endif
-      return element == protocol;
     case SettingsPageKind::Hvac: return selected && element == selected;
-    case SettingsPageKind::Additional:
-#ifdef SUPLA_HVAC
-      if (isHvac(element)) return false;
-#endif
-      return element->section == HTML_SECTION_FORM;
     case SettingsPageKind::General:
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#ifdef SUPLA_ETHERNET_SETTINGS
       if (element == ethernet) return false;
 #endif
       if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE &&
@@ -80,7 +73,7 @@ bool includes(SettingsPageKind kind, Supla::HtmlElement* element, Supla::HtmlEle
 }
 
 void renderElement(SettingsPageKind kind, Supla::HtmlElement* element, Supla::WebSender* sender, bool collectOnly = false) {
-  if (kind == SettingsPageKind::Supla || (kind == SettingsPageKind::General && element == protocol))
+  if (element == protocol && (kind == SettingsPageKind::Connectivity || kind == SettingsPageKind::General))
     sendSuplaSettings(sender, collectOnly);
 #ifdef SUPLA_MQTT
   else if (kind == SettingsPageKind::Mqtt) MqttSettingsPage::sendSettings(sender, collectOnly);
@@ -111,6 +104,16 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
     }
   }
 #endif
+  const bool connectivity = kind == SettingsPageKind::Connectivity;
+  if (connectivity) {
+    Supla::sendPageTabs(sender, {
+        {"wifi", PSTR("Wi-Fi")}, {"supla", PSTR("SUPLA")},
+#ifdef SUPLA_ETHERNET_SETTINGS
+        {"ethernet", PSTR("Ethernet")},
+#endif
+        {"services", PSTR(S_TAB_NETWORK_SERVICES)},
+    });
+  }
   auto form = sender->tag("form");
   form.attr("id", "cfgform").attr("method", "post").attr("action", url).close();
   sender->sendCsrfField();
@@ -121,20 +124,36 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
         .attr("value", static_cast<SettingsHvacParameters*>(selected)->channelNumber()).finish();
   }
 #endif
-  const bool wrapInBox = kind == SettingsPageKind::General || kind == SettingsPageKind::Wifi ||
-                         kind == SettingsPageKind::Additional;
+  const bool wrapInBox = kind == SettingsPageKind::General;
   if (wrapInBox) Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
-  if (kind == SettingsPageKind::Additional) {
-    Supla::sendFlash(sender, PSTR("<h3>" S_ADDITIONAL_SETTINGS "</h3>"));
-  }
-  const bool suplaOnHome = kind == SettingsPageKind::General && includes(kind, protocol, nullptr);
-  for (int group = 0; group < (suplaOnHome ? 2 : 1); ++group) {
+  auto separateElement = kind == SettingsPageKind::General && includes(kind, protocol, nullptr) ? protocol : nullptr;
+#ifdef SUPLA_WAKE_ON_LAN
+  if (connectivity) separateElement = WakeOnLan::settingsElement();
+#endif
+  for (int group = 0; group < (separateElement ? 2 : 1); ++group) {
     size_t index = 0;
     for (auto element = Supla::HtmlElement::begin(); element; element = element->next(), ++index) {
       if (!includes(kind, element, selected)) continue;
-      if (suplaOnHome && ((element == protocol) != (group == 1))) continue;
+      if (separateElement && ((element == separateElement) != (group == 1))) continue;
+      if (connectivity) {
+        if (element == protocol)
+          Supla::sendFlash(sender, PSTR("<div data-nx-page='supla'>"));
+#ifdef SUPLA_ETHERNET_SETTINGS
+        else if (element == ethernet)
+          Supla::sendFlash(sender, PSTR("<div data-nx-page='ethernet'>"));
+#endif
+        else if (element == localWebServer)
+          Supla::sendFlash(sender, PSTR("<div class='box' data-nx-page='services'>"));
+#ifdef SUPLA_WAKE_ON_LAN
+        else if (element == separateElement)
+          Supla::sendFlash(sender, PSTR("<div data-nx-page='services'>"));
+#endif
+        else
+          Supla::sendFlash(sender, PSTR("<div class='box' data-nx-page='wifi'>"));
+      }
       SettingsFields fields(sender);
       renderElement(kind, element, &fields);
+      if (connectivity) Supla::sendFlash(sender, PSTR("</div>"));
       if (fields.controls) {
         char marker[24] = {};
         markerName(marker, sizeof(marker), index);
@@ -147,24 +166,24 @@ void sendForm(SettingsPageKind kind, const char* url, Supla::WebSender* sender) 
   form.end();
 }
 
-bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
-  if (!Supla::Storage::ConfigInstance() || request->args() < 2 || request->argName(0) != "csrf") return false;
+SettingsSaveResult saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
+  if (!Supla::Storage::ConfigInstance() || request->args() < 2 || request->argName(0) != "csrf") return SettingsSaveResult::InvalidForm;
   for (int i = 0; i < request->args(); ++i) {
     for (int j = 0; j < i; ++j) {
-      if (request->argName(i) == request->argName(j)) return false;
+      if (request->argName(i) == request->argName(j)) return SettingsSaveResult::InvalidForm;
     }
   }
   Supla::HtmlElement* selected = nullptr;
 #ifdef SUPLA_HVAC
   if (kind == SettingsPageKind::Hvac) {
     selected = selectedHvac(request, true);
-    if (!selected) return false;
+    if (!selected) return SettingsSaveResult::InvalidForm;
   }
 #endif
   const size_t size = (request->args() + 7) / 8;
   std::unique_ptr<uint8_t[]> covered(new (std::nothrow) uint8_t[size]());
   std::unique_ptr<uint8_t[]> matched(new (std::nothrow) uint8_t[size]());
-  if (!covered || !matched) return false;
+  if (!covered || !matched) return SettingsSaveResult::InvalidForm;
   covered[0] = 1;
   for (int i = 1; i < request->args(); ++i) {
     if (request->argName(i) == "rbt" || (selected && request->argName(i) == "channel"))
@@ -178,18 +197,18 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
     char marker[24] = {};
     markerName(marker, sizeof(marker), index);
     if (!request->hasArg(marker)) continue;
-    if (request->arg(marker) != "1") return false;
+    if (request->arg(marker) != "1") return SettingsSaveResult::InvalidForm;
     SettingsFields fields(nullptr, request, covered.get());
     renderElement(kind, element, &fields, true);
-    if (!fields.valid || !fields.controls) return false;
+    if (!fields.valid || !fields.controls) return SettingsSaveResult::InvalidForm;
     any = true;
     for (int i = 1; i < request->args(); ++i) {
       if (request->argName(i) == marker) covered[i / 8] |= 1u << (i % 8);
     }
   }
-  if (!any) return false;
+  if (!any) return SettingsSaveResult::InvalidForm;
   for (int i = 0; i < request->args(); ++i) {
-    if (!(covered[i / 8] & (1u << (i % 8)))) return false;
+    if (!(covered[i / 8] & (1u << (i % 8)))) return SettingsSaveResult::InvalidForm;
   }
 
   // Validate the entire request before calling any configuration handler.
@@ -208,7 +227,8 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
       }
     }
 #ifdef SUPLA_HVAC
-    if (selected) return static_cast<SettingsHvacParameters*>(selected)->save();
+    if (selected) return static_cast<SettingsHvacParameters*>(selected)->save()
+        ? SettingsSaveResult::Saved : SettingsSaveResult::Rejected;
 #endif
     if (kind == SettingsPageKind::General && element == protocol &&
         !request->hasArg("custom_ca") && request->hasArg("pro")) {
@@ -216,28 +236,27 @@ bool saveForm(SettingsPageKind kind, ::ESPWebServer* request) {
     }
     element->onProcessingEnd();
   }
-  return true;
+  return SettingsSaveResult::Saved;
 }
 }
 
 SettingsPage::SettingsPage(const char* url, SettingsPageKind kind, Supla::HtmlElement* element,
                            Supla::HtmlElement* secondary)
     : CustomHtmlElement(url, HTML_SECTION_BUTTON_AFTER), kind(kind) {
-  if (kind == SettingsPageKind::Wifi) {
+  if (kind == SettingsPageKind::Connectivity) {
     wifi = element;
-    deviceName = secondary;
-  } else if (kind == SettingsPageKind::Supla
-#ifdef SUPLA_MQTT
-             || kind == SettingsPageKind::Mqtt
+    protocol = secondary;
+    deviceName = new DeviceNameParameter;
+    localWebServer = new SettingsLocalWebServerParameter;
+#ifdef SUPLA_ETHERNET_SETTINGS
+    ethernet = new SettingsEthernetParameters;
 #endif
-  ) {
+#ifdef SUPLA_MQTT
+  } else if (kind == SettingsPageKind::Mqtt) {
     protocol = element;
+#endif
   } else if (kind == SettingsPageKind::Gpio) {
     gpio = element;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-  } else if (kind == SettingsPageKind::Ethernet) {
-    ethernet = element;
-#endif
   }
 }
 
@@ -246,15 +265,10 @@ void SettingsPage::send(Supla::WebSender* sender) {
   link.attr("href", getUrl()).attr("class", "wide-link");
   link.body([&]() {
     switch (kind) {
-      case SettingsPageKind::Wifi: Supla::sendFlash(sender, PSTR(S_WIFI_SETTINGS)); break;
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-      case SettingsPageKind::Ethernet: Supla::sendFlash(sender, PSTR(S_ETHERNET_SETTINGS)); break;
-#endif
-      case SettingsPageKind::Supla: Supla::sendFlash(sender, PSTR(S_SUPLA_SETTINGS)); break;
+      case SettingsPageKind::Connectivity: Supla::sendFlash(sender, PSTR(S_MENU_CONNECTIVITY)); break;
 #ifdef SUPLA_MQTT
       case SettingsPageKind::Mqtt: break;
 #endif
-      case SettingsPageKind::Additional: Supla::sendFlash(sender, PSTR(S_ADDITIONAL_SETTINGS)); break;
       case SettingsPageKind::Hvac: Supla::sendFlash(sender, PSTR("HVAC")); break;
       case SettingsPageKind::Gpio: Supla::sendFlash(sender, PSTR(S_GPIO_FUNCTIONS)); break;
       case SettingsPageKind::General: break;
@@ -263,11 +277,11 @@ void SettingsPage::send(Supla::WebSender* sender) {
 }
 
 void SettingsPage::sendCustom(Supla::WebSender* sender) { sendForm(kind, getUrl(), sender); }
-bool SettingsPage::save(::ESPWebServer* request) {
-  if (!saveForm(kind, request)) return false;
-  if (kind != SettingsPageKind::Hvac && kind != SettingsPageKind::Gpio)
+SettingsSaveResult SettingsPage::save(::ESPWebServer* request) {
+  const auto result = saveForm(kind, request);
+  if (result == SettingsSaveResult::Saved && kind != SettingsPageKind::Hvac && kind != SettingsPageKind::Gpio)
     WebMessage::requireRestart();
-  return true;
+  return result;
 }
 void SettingsPage::redirectUrl(::ESPWebServer* request, char* url, size_t size) const {
 #ifdef SUPLA_HVAC
@@ -291,12 +305,12 @@ void SettingsPage::sendGeneral(Supla::WebSender* sender) {
     }
   }
 }
-bool SettingsPage::saveGeneral(::ESPWebServer* request) {
+SettingsSaveResult SettingsPage::saveGeneral(::ESPWebServer* request) {
   if (Supla::Storage::ConfigInstance() && request->args() == 2 &&
-      request->argName(0) == "csrf" && request->argName(1) == "rbt" && request->arg(1) == "1") return true;
-  if (!saveForm(SettingsPageKind::General, request)) return false;
-  WebMessage::requireRestart();
-  return true;
+      request->argName(0) == "csrf" && request->argName(1) == "rbt" && request->arg(1) == "1") return SettingsSaveResult::Saved;
+  const auto result = saveForm(SettingsPageKind::General, request);
+  if (result == SettingsSaveResult::Saved) WebMessage::requireRestart();
+  return result;
 }
 
 }

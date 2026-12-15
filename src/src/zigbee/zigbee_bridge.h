@@ -5,6 +5,7 @@
 
 #ifdef SUPLA_ZIGBEE
 
+#include <stddef.h>
 #include <stdint.h>
 #include "zigbee_interview.h"
 
@@ -21,6 +22,7 @@ enum class MeasurementType : uint8_t {
   Relay = 7,
   ElectricityMeter = 8,
   Lighting = 9,
+  IasTamper = 10,
 };
 struct Source {
   uint8_t dp;
@@ -94,6 +96,7 @@ struct DeviceInfo {
 using NetworkState = ZigbeeInterview::NetworkState;
 using NetworkDevice = ZigbeeInterview::NetworkDevice;
 struct DiscoveredDevice {
+  bool invalidBattery;
   uint8_t ieee[8];
   uint8_t endpoint;
   char manufacturer[33];
@@ -112,6 +115,9 @@ struct DiscoveredDevice {
   RawZcl zclValues[8];
   uint8_t zclValueCount;
   bool recognized;
+  bool hasExternalTamper;
+  bool externalTamper;
+  bool profileAddsTamper;
   bool addedToSupla;
   float temperature;
   float humidity;
@@ -150,9 +156,33 @@ struct PhysicalButtonIdentity {
   uint8_t value;
 };
 constexpr uint8_t kMaxActionTriggerButtons = 16;
+constexpr uint8_t kMaxTuyaPresetButtons = 6;
+bool validTuyaButtonMapping(const char *mapping, uint8_t buttonCount);
+
 struct ButtonConfiguration {
   ButtonSignature signatures[3];
 };
+struct ButtonProfile {
+  char manufacturer[33];
+  char model[33];
+  uint8_t buttonCount;
+  ButtonConfiguration buttons[kMaxActionTriggerButtons];
+};
+constexpr size_t kMaxButtonProfileBytes = 4 + 64 + kMaxActionTriggerButtons * (2 + 3 * (4 + 24));
+size_t encodeButtonProfile(const ButtonProfile &profile, uint8_t *data, size_t size);
+bool decodeButtonProfile(uint8_t *data, size_t size, ButtonProfile *profile);
+bool getButtonProfile(uint8_t index, ButtonProfile *profile);
+bool saveButtonProfile(const ButtonProfile &profile);
+constexpr size_t kMaxPortableProfileBytes = 8192;
+size_t exportPortableProfiles(uint8_t *data, size_t capacity);
+size_t previewPortableProfiles(uint8_t *data, size_t capacity);
+bool importPortableProfiles(uint8_t *data, size_t size);
+bool importPortableProfilesJson(const char *json);
+constexpr size_t kMaxPortableProfileJsonBytes = 32768;
+
+bool captureButtonProfile(const uint8_t ieee[8], ButtonProfile *profile);
+bool suggestButtonProfile(const DiscoveredDevice &device, ButtonProfile *profile);
+
 bool getLastCommand(LastCommand *command);
 bool getDeviceLastCommand(const uint8_t ieee[8], LastCommand *command);
 #ifdef SUPLA_ZIGBEE_GENERIC
@@ -189,6 +219,29 @@ bool getNetworkDevice(uint8_t index, NetworkDevice *info);
 bool getDevice(uint8_t index, DeviceInfo *info);
 Supla::LocalAction *actionSource(uint8_t channel);
 bool getDiscoveredDevice(DiscoveredDevice *info);
+enum class RelayMeterPreset : uint8_t { Default, Disabled, Enabled, Conflict };
+struct PortableProfileView {
+  const char *manufacturer;
+  const char *model;
+  MeasurementType type;
+  uint8_t endpoint;
+  RelayMeterPreset meter;
+  const ButtonProfile *buttons;
+  Source temperature;
+  Source humidity;
+  Source kpop;
+  uint16_t kpopCluster;
+  uint16_t kpopAttribute;
+  uint8_t batteryDp;
+  uint8_t binaryDp;
+  uint16_t binaryFunction;
+  uint8_t kpopUnit;
+  uint8_t addTamper;
+};
+const char *portableProfileType(MeasurementType type);
+bool visitPortableProfiles(uint8_t *data, size_t size,
+                           void (*visit)(const PortableProfileView &, void *), void *context);
+RelayMeterPreset suggestRelayMeter(const uint8_t ieee[8], uint8_t endpoint);
 bool configureRelay(const uint8_t ieee[8], uint8_t endpoint, bool addMeter = false);
 bool configureLighting(const uint8_t ieee[8], uint8_t endpoint);
 bool configureDiscovered(MeasurementType type, Source temperature,
@@ -197,12 +250,12 @@ bool configureDiscovered(MeasurementType type, Source temperature,
                          uint16_t kpopCluster = 0,
                          uint16_t kpopAttribute = 0,
                          uint8_t kpopUnit = 0,
-                         uint16_t binaryFunction = 0);
+                         uint16_t binaryFunction = 0, bool tamper = false);
 bool setBinaryFunction(const uint8_t ieee[8], uint8_t endpoint,
                        uint16_t function);
 bool setKpopUnit(const uint8_t ieee[8], uint8_t endpoint, uint8_t unit);
 bool addDiscovered(const uint8_t ieee[8], uint8_t endpoint,
-                   MeasurementType selectedType = MeasurementType::TemperatureHumidity);
+                   MeasurementType selectedType = MeasurementType::TemperatureHumidity, bool tamper = false);
 bool setLocalBindings(const uint8_t ieee[8], uint8_t endpoint, uint8_t button,
                       const LocalBinding bindings[3]);
 bool isReady();
@@ -210,6 +263,7 @@ bool isPairingOpen();
 uint16_t pairingSecondsRemaining();
 bool pairingDeviceDetected();
 bool openPairing();
+bool closePairing();
 bool restartRequired();
 bool restartGateway();
 bool removeDevice(const uint8_t ieee[8], uint8_t endpoint);

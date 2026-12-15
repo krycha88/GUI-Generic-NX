@@ -55,10 +55,7 @@ void BL0942::onInit() {
 }
 
 void BL0942::onSaveState() {
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardEnergy),
-                           sizeof(forwardEnergy));
-  Supla::Storage::WriteState(reinterpret_cast<unsigned char *>(&forwardFraction),
-                           sizeof(forwardFraction));
+  eeprom.writeEnergy(savedEnergy, forwardEnergy, forwardEnergy, forwardFraction);
 }
 
 void BL0942::onLoadState() {
@@ -68,6 +65,7 @@ void BL0942::onLoadState() {
                           sizeof(forwardFraction));
   if (!isfinite(forwardFraction) || forwardFraction < 0 || forwardFraction >= 1)
     forwardFraction = 0;
+  eeprom.restoreEnergy(savedEnergy, forwardEnergy);
 }
 
 void BL0942::resetStorage() {
@@ -154,6 +152,7 @@ void BL0942::publishSample() {
     forwardFraction -= whole;
   }
   setFwdActEnergy(0, forwardEnergy);
+  eeprom.checkEnergyThreshold(savedEnergy, forwardEnergy);
   updateChannelValues();
   lastSample = now;
   sampleValid = true;

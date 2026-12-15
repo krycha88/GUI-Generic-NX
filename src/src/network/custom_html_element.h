@@ -40,14 +40,14 @@ class CustomHtmlElement : public HtmlElement {
   }
 
  private:
-  static constexpr uint8_t MAX_ELEMENTS = 6
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
-      + 1
-#endif
+  static constexpr uint8_t MAX_ELEMENTS = 5
 #ifdef SUPLA_MQTT
       + 1
 #endif
-#ifdef SUPLA_IO_PARAMETERS
+#ifdef SUPLA_RF433
+      + 1
+#endif
+#ifdef SUPLA_ADC
       + 1
 #endif
 #ifdef SUPLA_HVAC
@@ -80,7 +80,10 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_DIRECT_LINKS
       + 1
 #endif
-#ifdef SUPLA_HLW8012
+#ifdef SUPLA_METER_CALIBRATION
+      + 1
+#endif
+#if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
       + 1
 #endif
       ;

@@ -58,6 +58,9 @@ enum _OLED
 
 constexpr uint8_t OLED_OVERVIEW = 0x01;
 constexpr uint8_t OLED_BUS_2 = 0x02;
+#ifdef SUPLA_TFT_ILI9341
+constexpr uint8_t ST7796_INVERT_COLORS = 0x04;
+#endif
 constexpr size_t OLED_TEXT_SIZE = 32;
 
 namespace {
@@ -77,6 +80,9 @@ static_assert(sizeof(OledConfigBlob) == 264, "Unexpected OledConfigBlob size");
 
 struct oledStruct {
   DisplayKind kind = DisplayKind::General;
+#ifdef SUPLA_TFT_ILI9341
+  uint8_t binaryIcon = 0;
+#endif
   Supla::Channel* channel;
 #ifdef SUPLA_HVAC
   Supla::Control::HvacBase* hvac = nullptr;
@@ -96,6 +102,7 @@ extern OledConfigBlob oledConfig;
 
 struct DisplayReading {
   double numbers[3] = {};
+  char unit[SUPLA_GENERAL_PURPOSE_UNIT_SIZE] = {};
   double aggregate = 0;
   uint8_t count = 1;
   bool available = false;
@@ -142,6 +149,9 @@ class OledParameter : public Supla::CustomHtmlElement, public Supla::Element {
   void loadOLEDConfig();
   void saveOLEDConfig();
   void initOledConfig();
+
+ private:
+  bool storeOLEDConfig();
 };
 }  // namespace Html
 }  // namespace Supla

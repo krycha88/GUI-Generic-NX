@@ -3,8 +3,14 @@
 
 #include "device_config.h"
 #include "../language/language.h"
+#ifdef SUPLA_RF433
+#include "../rf/rf433.h"
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
+#endif
+#ifdef SUPLA_WAKE_ON_LAN
+#include "wake_on_lan.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
 #ifdef SUPLA_CALCULATED_SENSORS
@@ -18,6 +24,9 @@
 #include <supla/storage/storage.h>
 #include <supla-common/proto.h>
 #include <supla/channels/channel.h>
+#ifdef SUPLA_IMPULSE_COUNTER
+#include "gpio_board_profiles.h"
+#endif
 #ifdef SUPLA_DS18B20
 #include <supla/sensor/multi_ds_handler_base.h>
 #endif
@@ -28,6 +37,25 @@
 // ===================== DEFINICJE GLOBALNE =====================
 
 static const char gpioFunctionsText0[] PROGMEM = S_FN_NONE;
+#ifdef SUPLA_IMPULSE_COUNTER
+static const char gpioImpulseCounter[] PROGMEM = S_FN_IMPULSE_COUNTER;
+
+bool isImpulseCounterGpio(int gpio) {
+#ifdef ARDUINO_ARCH_ESP8266
+  if (gpio > 16) return false;
+#endif
+  for (size_t i = 0; i < gpioListSize; ++i)
+    if (getGpioInfo(i).gpio == gpio) return true;
+  return false;
+}
+#endif
+#ifdef SUPLA_RF433
+static const char gpioRf433Data[] PROGMEM = "RF DATA";
+#ifdef ARDUINO_ARCH_ESP8266
+static const char gpioRf433Rx[] PROGMEM = "RF Sonoff RX";
+static const char gpioRf433Tx[] PROGMEM = "RF Sonoff TX";
+#endif
+#endif
 #ifdef SUPLA_SPI_GPIO
 static const char gpioSpiMosi[] PROGMEM = "SPI MOSI";
 static const char gpioSpiSck[] PROGMEM = "SPI SCK";
@@ -40,6 +68,8 @@ static const char gpioTftRst[] PROGMEM = "TFT RST";
 static const char gpioTftBl[] PROGMEM = "TFT BL";
 static const char gpioTouchCs[] PROGMEM = S_TFT_TOUCH_CS;
 static const char gpioTouchIrq[] PROGMEM = S_TFT_TOUCH_IRQ;
+static const char gpioTouchMosi[] PROGMEM = S_TOUCH " MOSI";
+static const char gpioTouchSck[] PROGMEM = S_TOUCH " SCK";
 #endif
 static const char gpioFunctionsText1[] PROGMEM = S_FN_RELAY;
 static const char gpioFunctionsText3[] PROGMEM = S_FN_BUTTON;
@@ -84,6 +114,7 @@ static const char gpioFunctionsAcs758Ac[] PROGMEM = "ACS758 AC RMS";
 static const char gpioFunctionsCse7761Tx[] PROGMEM = "CSE7761 TX";
 static const char gpioFunctionsCse7761Rx[] PROGMEM = S_FN_CSE7761_RX;
 static const char gpioFunctionsCse7761RxDualR3[] PROGMEM = "CSE7761 RX - Sonoff Dual R3";
+static const char gpioFunctionsCse7761RxPowCt[] PROGMEM = "CSE7761 RX - Sonoff POWCT";
 #endif
 #ifdef SUPLA_BL0939
 static const char gpioFunctionsBl0939Tx[] PROGMEM = "BL0939 TX";
@@ -127,12 +158,43 @@ static const char gpioMax6675[] PROGMEM = "SPI MAX6675 CS (K)";
 static const char gpioMax31855[] PROGMEM = "SPI MAX31855 CS";
 static const char gpioMax31856[] PROGMEM = "SPI MAX31856 CS (K)";
 #endif
+#ifdef SUPLA_TM1621
+static const char gpioTm1621Cs[] PROGMEM = "TM1621 CS";
+static const char gpioTm1621Wr[] PROGMEM = "TM1621 WR";
+static const char gpioTm1621Rd[] PROGMEM = "TM1621 RD";
+static const char gpioTm1621Dat[] PROGMEM = "TM1621 DAT";
+#endif
+#ifdef SUPLA_WTS01
+static const char gpioWts01Rx[] PROGMEM = "WTS01 RX";
+static const char gpioWts01Power[] PROGMEM = "WTS01 Power";
+#endif
+
 const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsText0, CHANNEL_NONE, BASE_NONE, false, false},
+#ifdef SUPLA_IMPULSE_COUNTER
+    {gpioImpulseCounter, CHANNEL_IMPULSE_COUNTER, BASE_SENSOR_COMMON, false, false},
+#endif
+#ifdef SUPLA_TM1621
+    {gpioTm1621Cs, CHANNEL_TM1621_CS, BASE_NONE, false, false},
+    {gpioTm1621Wr, CHANNEL_TM1621_WR, BASE_NONE, false, false},
+    {gpioTm1621Rd, CHANNEL_TM1621_RD, BASE_NONE, false, false},
+    {gpioTm1621Dat, CHANNEL_TM1621_DAT, BASE_NONE, false, false},
+#endif
+#ifdef SUPLA_WTS01
+    {gpioWts01Rx, CHANNEL_WTS01_RX, BASE_TEMP, false, false, CHANNEL_WTS01_RX, true},
+    {gpioWts01Power, CHANNEL_WTS01_POWER, BASE_NONE, false, false},
+#endif
 #ifdef SUPLA_SPI_GPIO
     {gpioSpiMosi, CHANNEL_SPI_MOSI, BASE_NONE, false, false},
     {gpioSpiSck, CHANNEL_SPI_SCK, BASE_NONE, false, false},
     {gpioSpiMiso, CHANNEL_SPI_MISO, BASE_NONE, false, false},
+#endif
+#ifdef SUPLA_RF433
+    {gpioRf433Data, CHANNEL_RF433_DATA},
+#ifdef ARDUINO_ARCH_ESP8266
+    {gpioRf433Rx, CHANNEL_RF433_RX, BASE_NONE, false, false, CHANNEL_RF433_RX, true},
+    {gpioRf433Tx, CHANNEL_RF433_TX, BASE_NONE, false, false, CHANNEL_RF433_RX, true},
+#endif
 #endif
 #ifdef SUPLA_THERMOCOUPLE
     {gpioMax6675, CHANNEL_MAX6675_CS, BASE_TEMP, true, false},
@@ -146,25 +208,21 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioTftBl, CHANNEL_TFT_BL, BASE_NONE, false, false},
     {gpioTouchCs, CHANNEL_TOUCH_CS, BASE_NONE, false, false},
     {gpioTouchIrq, CHANNEL_TOUCH_IRQ, BASE_NONE, false, false},
+    {gpioTouchMosi, CHANNEL_TOUCH_MOSI, BASE_NONE, false, false},
+    {gpioTouchSck, CHANNEL_TOUCH_SCK, BASE_NONE, false, false},
 #endif
 
 #ifdef SUPLA_RELAY
     {gpioFunctionsText1, CHANNEL_RELAY, BASE_RELAY, true, false},
-    {gpioFunctionsText1, CHANNEL_RELAY_INVERTED, BASE_RELAY, true, false},
 #endif
 
 #ifdef SUPLA_BUTTON
     {gpioFunctionsText3, CHANNEL_BUTTON, BASE_BUTTON, true, false},
-    {gpioFunctionsText3, CHANNEL_BUTTON_INVERTED, BASE_BUTTON, true, false},
-    {gpioFunctionsText3, CHANNEL_BUTTON_NOPULLUP, BASE_BUTTON, true, false},
-    {gpioFunctionsText3, CHANNEL_BUTTON_INVERTED_NOPULLUP, BASE_BUTTON, true, false},
     {gpioFunctionsText36, CHANNEL_BUTTON_RESISTOR_LADDER, BASE_BUTTON, true, false},
 #endif
 
     {gpioFunctionsText7, CHANNEL_LED, BASE_NONE, true, false},
-    {gpioFunctionsText7, CHANNEL_LED_INVERTED, BASE_NONE, true, false},
     {gpioFunctionsText39, CHANNEL_STATUS_LED, BASE_NONE, false, false},
-    {gpioFunctionsText39, CHANNEL_STATUS_LED_INVERTED, BASE_NONE, false, false},
 #ifdef SUPLA_WS2812_STATUS_LED
     {gpioStatusLedWs2812, CHANNEL_STATUS_LED_WS2812, BASE_NONE, false, false},
 #endif
@@ -179,7 +237,6 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_HVAC
   {gpioFunctionsText11, CHANNEL_HVAC, BASE_THERMOSTAT, true, false},
-  {gpioFunctionsText11, CHANNEL_HVAC_INVERTED, BASE_THERMOSTAT, true, false},
 #endif
 
 #ifdef SUPLA_PZEM
@@ -213,9 +270,12 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 
 #ifdef SUPLA_HLW8012
-    {gpioFunctionsText28, CHANNEL_POWER_CF, BASE_ELECTRICITY_METER, false, false},
-    {gpioFunctionsText29, CHANNEL_POWER_CF1, BASE_ELECTRICITY_METER, false, false},
-    {gpioFunctionsText30, CHANNEL_POWER_SEL, BASE_ELECTRICITY_METER, false, false},
+    {gpioFunctionsText28, CHANNEL_POWER_CF, BASE_ELECTRICITY_METER,
+     false, true, CHANNEL_NONE, false, CHANNEL_POWER_CF},
+    {gpioFunctionsText29, CHANNEL_POWER_CF1, BASE_ELECTRICITY_METER,
+     false, true, CHANNEL_NONE, false, CHANNEL_POWER_CF},
+    {gpioFunctionsText30, CHANNEL_POWER_SEL, BASE_ELECTRICITY_METER,
+     false, true, CHANNEL_NONE, false, CHANNEL_POWER_CF},
 #endif
 
 #ifdef SUPLA_CSE7766
@@ -238,6 +298,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
     {gpioFunctionsCse7761Tx, CHANNEL_CSE7761_TX, BASE_NONE, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
     {gpioFunctionsCse7761Rx, CHANNEL_CSE7761_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
     {gpioFunctionsCse7761RxDualR3, CHANNEL_CSE7761_RX_DUAL_R3, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
+    {gpioFunctionsCse7761RxPowCt, CHANNEL_CSE7761_RX_POWCT, BASE_ELECTRICITY_METER, false, false, CHANNEL_CSE7761_RX, cse7761HardwareUart},
 #endif
 #ifdef SUPLA_BL0939
     {gpioFunctionsBl0939Tx, CHANNEL_BL0939_TX, BASE_NONE, false, false, CHANNEL_BL0939_RX, bl0939HardwareUart},
@@ -245,7 +306,7 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 #ifdef SUPLA_BL0942
     {gpioFunctionsBl0942Tx, CHANNEL_BL0942_TX, BASE_NONE, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
-    {gpioFunctionsBl0942Rx, CHANNEL_BL0942_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
+    {gpioFunctionsBl0942Rx, CHANNEL_BL0942_RX, BASE_ELECTRICITY_METER, true, false, CHANNEL_BL0942_RX, bl0942HardwareUart},
 #endif
 #ifdef SUPLA_ADE7953
     {gpioFunctionsAde7953Irq, CHANNEL_ADE7953_IRQ, BASE_ELECTRICITY_METER, true, false},
@@ -254,9 +315,6 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_LIMIT_SWITCH
     {gpioFunctionsText32, CHANNEL_BINARY_SENSOR, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_INVERTED, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_NOPULLUP, BASE_BINARY_SENSOR, true, false},
-    {gpioFunctionsText32, CHANNEL_BINARY_SENSOR_INVERTED_NOPULLUP, BASE_BINARY_SENSOR, true, false},
 #endif
 };
 
@@ -272,33 +330,47 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 
 uint8_t getReservedChannelSpan(ChannelType type) {
 #ifdef SUPLA_BL0939
-  if (channelBase(type) == CHANNEL_BL0939_RX) return 2;
+  if (type == CHANNEL_BL0939_RX) return 2;
 #endif
 #ifdef SUPLA_ADE7953
-  if (channelBase(type) == CHANNEL_ADE7953_IRQ) return 2;
+  if (type == CHANNEL_ADE7953_IRQ) return 2;
 #endif
 #ifdef SUPLA_CSE7761
-  if (channelBase(type) == CHANNEL_CSE7761_RX ||
-      channelBase(type) == CHANNEL_CSE7761_RX_DUAL_R3) return 2;
+  if (type == CHANNEL_CSE7761_RX ||
+      type == CHANNEL_CSE7761_RX_DUAL_R3) return 2;
 #endif
 #ifdef SUPLA_DS18B20
-  return channelBase(type) == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
+  return type == CHANNEL_DS18X20 ? MULTI_DS_MAX_DEVICES_COUNT : 1;
 #else
   (void)type;
   return 1;
 #endif
 }
 
-bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+static bool isLocalSuplaChannelConfiguredImpl(uint8_t channelNumber,
+                                              const ChannelConfig *excluded,
+                                              bool includeExpanders) {
+#ifdef SUPLA_RF433
+  if (Rf433::isChannelUsed(channelNumber)) return true;
+#endif
 #ifdef SUPLA_CALCULATED_SENSORS
   if (CalculatedSensors::isChannelUsed(channelNumber)) return true;
 #endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(channelNumber)) return true;
 #endif
+#ifdef SUPLA_WAKE_ON_LAN
+  if (WakeOnLan::isChannelUsed(channelNumber)) return true;
+#endif
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
     if (&channel == excluded) continue;
+#ifdef SUPLA_ROLLERSHUTTER
+    if (excluded && getFunctionByType(excluded->type).base == BASE_ROLLER_SHUTTER &&
+        getFunctionByType(channel.type).base == BASE_ROLLER_SHUTTER &&
+        channel.group == excluded->group && channel.suplaChannelNumber == excluded->suplaChannelNumber)
+      continue;
+#endif
     const uint8_t start = channel.suplaChannelNumber;
     const uint16_t end = static_cast<uint16_t>(start) +
                          getReservedChannelSpan(channel.type);
@@ -315,10 +387,25 @@ bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *e
       return true;
   }
 #ifdef SUPLA_IO_EXPANDER
-  if (Supla::IoExpander::isChannelUsed(channelNumber)) return true;
+  if (includeExpanders && Supla::IoExpander::isChannelUsed(channelNumber)) return true;
+#else
+  (void)includeExpanders;
 #endif
   return false;
 }
+
+bool isLocalSuplaChannelConfigured(uint8_t channelNumber, const ChannelConfig *excluded) {
+  return isLocalSuplaChannelConfiguredImpl(channelNumber, excluded, true);
+}
+
+#ifdef SUPLA_IO_EXPANDER
+bool isSuplaChannelConfiguredOutsideExpanders(uint8_t channelNumber) {
+#ifdef SUPLA_ZIGBEE
+  if (ZigbeeBridge::isChannelAssigned(channelNumber)) return true;
+#endif
+  return isLocalSuplaChannelConfiguredImpl(channelNumber, nullptr, false);
+}
+#endif
 
 bool isSuplaChannelRangeAvailable(uint8_t first, uint8_t width,
                                   const ChannelConfig *excluded) {
@@ -411,6 +498,12 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
       findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
   if (primary != 0xFF) return primary;
+#ifdef SUPLA_ROLLERSHUTTER
+  if (base == BASE_ROLLER_SHUTTER) {
+    const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, 1);
+    if (common != 0xFF) return common;
+  }
+#endif
 #ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::hasDevices())
     return findFreeExpanderTemplateChannel(base, nullptr);
@@ -438,10 +531,18 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
   const uint16_t first = replaceable ?
       (base == BASE_BUTTON || base == BASE_BINARY_SENSOR ? EXPANDER_OUTPUT_END : 0) :
       Supla::IoExpander::firstUnusedChannel(base);
+  const uint8_t width = base == BASE_ROLLER_SHUTTER ? 2 : 1;
   const auto available = [&](uint16_t channel) -> bool {
-    return (!reserved || !(reserved[channel / 8] & (1u << (channel % 8)))) &&
-        (isSuplaChannelRangeAvailable(channel, 1) ||
-         (replaceable && (replaceable[channel / 8] & (1u << (channel % 8)))));
+    if (channel + width > SUPLA_CHANNELMAXCOUNT ||
+        (channel < EXPANDER_OUTPUT_END && channel + width > EXPANDER_OUTPUT_END) ||
+        (channel < EXPANDER_INPUT_END && channel + width > EXPANDER_INPUT_END)) return false;
+    for (uint8_t offset = 0; offset < width; ++offset) {
+      const uint16_t number = channel + offset;
+      if ((reserved && (reserved[number / 8] & (1u << (number % 8)))) ||
+          (!isSuplaChannelRangeAvailable(number, 1) &&
+           !(replaceable && (replaceable[number / 8] & (1u << (number % 8)))))) return false;
+    }
+    return true;
   };
   for (uint16_t channel = first; channel < end; ++channel)
     if (available(channel)) return channel;
@@ -458,7 +559,37 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
 }
 #endif
 
-uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
+uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
+                                  ChannelType sharedChannel,
+                                  const ConfigData *previous, bool *changed) {
+  if (sharedChannel != CHANNEL_NONE) {
+    uint8_t number = 0xFF;
+    const ConfigData *sources[] = {&config, previous};
+    for (const auto *source : sources) {
+      if (!source || number != 0xFF) break;
+      // Older HLW8012 configurations used the last pin's channel.
+      for (uint8_t i = source->channelCount; i > 0; --i) {
+        const auto &pin = source->channels[i - 1];
+        if (pin.suplaChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
+            getFunctionByType(pin.type).sharedChannel != sharedChannel)
+          continue;
+        if (source == &config || !isSuplaChannelConfigured(pin.suplaChannelNumber))
+          number = pin.suplaChannelNumber;
+        break;
+      }
+    }
+    if (number == 0xFF) return findLowestFreeSuplaChannel(base);
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      auto &pin = config.channels[i];
+      if (pin.suplaChannelNumber == number ||
+          getFunctionByType(pin.type).sharedChannel != sharedChannel)
+        continue;
+      pin.suplaChannelNumber = number;
+      if (changed) *changed = true;
+    }
+    return number;
+  }
+
 #ifdef SUPLA_IO_EXPANDER
   if (base >= BASE_ELECTRICITY_METER && base < BASE_RGBW &&
       Supla::IoExpander::hasDevices()) {
@@ -486,25 +617,34 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   }
 
   uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
-  bool shared = false;
 #ifdef SUPLA_ROLLERSHUTTER
   if (base == BASE_ROLLER_SHUTTER) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       const auto &c = config.channels[i];
-      const auto type = channelBase(c.type);
+      const auto type = c.type;
       if (c.group == group && c.suplaChannelNumber != 0xFF &&
           (type == CHANNEL_ROLLER_SHUTTER_MOTOR_UP || type == CHANNEL_ROLLER_SHUTTER_MOTOR_DOWN)) {
-        candidate = c.suplaChannelNumber;
-        shared = true;
-        break;
+        return c.suplaChannelNumber;
       }
     }
+    candidate = static_cast<uint16_t>(base) + 2u * (group - 1);
+    if (candidate + 2 > rangeEnd(base) || !isSuplaChannelRangeAvailable(candidate, 2))
+      return findLowestFreeSuplaChannel(base);
+    return static_cast<uint8_t>(candidate);
   }
 #endif
-  if (!shared && candidate >= rangeEnd(base))
+  if (candidate >= rangeEnd(base))
     return findLowestFreeSuplaChannel(base);
+#ifdef SUPLA_RF433
+  if (Rf433::isChannelUsed(candidate))
+    return findLowestFreeSuplaChannel(base);
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
   if (VirtualRelays::isChannelUsed(candidate))
+    return findLowestFreeSuplaChannel(base);
+#endif
+#ifdef SUPLA_WAKE_ON_LAN
+  if (WakeOnLan::isChannelUsed(candidate))
     return findLowestFreeSuplaChannel(base);
 #endif
 
@@ -516,7 +656,7 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     auto &c = config.channels[i];
 
-    auto f = getFunctionByType(base == BASE_ROLLER_SHUTTER ? channelBase(c.type) : c.type);
+    auto f = getFunctionByType(c.type);
     if (!f.name)
       continue;
 

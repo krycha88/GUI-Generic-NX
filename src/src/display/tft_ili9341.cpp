@@ -13,10 +13,13 @@
 #include "../html/device_parameter.h"
 #include "../html/web_message.h"
 #include <supla/control/button.h>
+#include <supla/control/relay.h>
 #include <supla/sensor/therm_hygro_press_meter.h>
 #include "../device/gpio_board_profiles.h"
 #include "../network/lan_config.h"
 #include <Adafruit_ILI9341.h>
+#include <Adafruit_ST7796S.h>
+#include <Adafruit_ST7789.h>
 #include <Fonts/FreeSans18pt7b.h>
 #include <Fonts/FreeSans24pt7b.h>
 #include <Fonts/FreeSans12pt7b.h>
@@ -36,6 +39,20 @@
 extern ChannelManager cm;
 
 namespace {
+class CydST7789 : public Adafruit_ST7789 {
+ public:
+  using Adafruit_ST7789::Adafruit_ST7789;
+  void setRotation(uint8_t rotation) override {
+    Adafruit_ST7789::setRotation(rotation);
+    // CYD v3 needs BGR color order, including after runtime rotation changes.
+    const uint8_t orientations[] = {ST77XX_MADCTL_MX | ST77XX_MADCTL_MY,
+                                   ST77XX_MADCTL_MY | ST77XX_MADCTL_MV, 0,
+                                   ST77XX_MADCTL_MX | ST77XX_MADCTL_MV};
+    const uint8_t madctl = orientations[rotation & 3] | 0x08;
+    sendCommand(ST77XX_MADCTL, &madctl, 1);
+  }
+};
+
 TftIli9341* activeTft = nullptr;
 constexpr uint16_t kCustomBackground = 0x0000;
 constexpr uint16_t kCustomTile = 0x1082;
@@ -55,7 +72,21 @@ constexpr uint16_t kMuted = 0xAD96;
 constexpr uint16_t kAccent = 0x35B8;
 constexpr uint16_t kSelection = 0x1B4B;
 
-void drawMeasurementIcon(Adafruit_ILI9341* tft, bool humidity, int16_t x, int16_t y,
+void drawTileUnit(Adafruit_SPITFT* tft, const char* unit, bool celsius, int16_t x, int16_t y,
+                  uint8_t scale, uint16_t color) {
+  tft->setFont();
+  tft->setTextSize(scale);
+  tft->setTextColor(color);
+  if (celsius) {
+    tft->drawCircle(x + 3 * scale, y + 2 * scale, 2 * scale, color);
+    x += 6 * scale;
+  }
+  tft->setCursor(x, y);
+  tft->print(celsius ? "C" : unit);
+  tft->setTextSize(1);
+}
+
+void drawMeasurementIcon(Adafruit_SPITFT* tft, bool humidity, int16_t x, int16_t y,
                          float scale, uint16_t color, uint16_t background) {
   if (!humidity) {
     const auto coverage = [](float distance) -> float {
@@ -128,13 +159,82 @@ void drawMeasurementIcon(Adafruit_ILI9341* tft, bool humidity, int16_t x, int16_
   }
 }
 
+enum BinaryIcon : uint8_t { ContactIcon, DoorIcon, WindowIcon, BellIcon, MailboxIcon };
+
+void drawBinaryIcon(Adafruit_SPITFT* tft, uint8_t icon, int16_t x, int16_t y,
+                    int16_t radius, uint16_t color, uint16_t background, bool active) {
+  const int16_t half = radius / 2;
+  const int16_t pen = (radius + 1) / 5;
+  switch (icon) {
+    case DoorIcon: {
+      const int16_t side = radius - pen;
+      tft->fillRect(x - side, y - radius, 2 * side + 1, 2 * radius + 1, color);
+      tft->fillRect(x - side + pen, y - radius + pen, 2 * (side - pen) + 1,
+                    2 * (radius - pen) + 1, background);
+      if (active) {
+        const int16_t hinge = x - side + pen;
+        tft->fillTriangle(hinge, y - radius + pen, x, y - half, hinge, y + radius - pen, color);
+        tft->fillTriangle(x, y - half, x, y + half, hinge, y + radius - pen, color);
+      } else {
+        tft->fillRect(x + 1, y, half, pen, color);
+      }
+      break;
+    }
+    case WindowIcon: {
+      const int16_t top = y - radius + pen;
+      const int16_t height = 2 * (radius - pen) + 1;
+      tft->fillRect(x - radius, top, 2 * radius + 1, height, color);
+      const int16_t pane = active ? half : radius - pen - 1;
+      tft->fillRect(x - radius + pen, top + pen, pane, height - 2 * pen, background);
+      tft->fillRect(x + radius - pen - pane + 1, top + pen, pane, height - 2 * pen, background);
+      if (active)
+        tft->fillRect(x - 1, top, 3, height, background);
+      tft->drawFastHLine(x - radius, top + height, 2 * radius + 1, color);
+      break;
+    }
+    case BellIcon: {
+      const int16_t dome = radius - 2 * pen;
+      tft->fillCircle(x, y - 1, dome, color);
+      tft->fillCircle(x, y - 1, dome - pen, background);
+      tft->fillRect(x - dome, y - 1, 2 * dome + 1, half + 1, color);
+      tft->fillRect(x - dome + pen, y - 1, 2 * (dome - pen) + 1, half + 1, background);
+      tft->fillRoundRect(x - dome - pen, y + half, 2 * (dome + pen) + 1, pen, 1, color);
+      tft->fillRect(x - 1, y + half + pen + 1, 3, pen, color);
+      if (active) {
+        tft->drawLine(x - radius, y - 2, x - radius + pen, y - half - pen, color);
+        tft->drawLine(x + radius, y - 2, x + radius - pen, y - half - pen, color);
+      }
+      break;
+    }
+    case MailboxIcon: {
+      const int16_t top = active ? y - half + 1 : y - radius + pen;
+      if (active) {
+        tft->fillRect(x - half - 1, y - radius, 2 * half + 3, top - y + radius + pen, color);
+        tft->drawLine(x - half, y - radius + 1, x, top - 1, background);
+        tft->drawLine(x, top - 1, x + half, y - radius + 1, background);
+      }
+      tft->fillRoundRect(x - radius, top, 2 * radius + 1, y + radius - top, pen, color);
+      tft->fillRect(x - radius + pen, top + pen, 2 * (radius - pen) + 1,
+                    y + radius - top - 2 * pen, background);
+      tft->fillRect(x - half - 1, top + 2 * pen, 2 * half + 3, pen, color);
+      break;
+    }
+  }
+}
+
 struct __attribute__((packed)) TftConfigBlob {
   uint8_t versionAndLayout = 1;
   uint8_t rotation = 0;
 };
 static_assert(sizeof(TftConfigBlob) == 2, "Unexpected TFT configuration size");
 TftConfigBlob tftConfig;
-constexpr uint8_t kRotationReserved = 0x40;
+uint8_t tftOptions = 0;
+bool screenNumberEnabled() { return tftOptions & 0x80; }
+uint8_t idleBrightness() {
+  const uint16_t level = ((tftOptions & 0x7F) * 255U + 50) / 100;
+  return level < oledConfig.brightness ? level : oledConfig.brightness;
+}
+constexpr uint8_t kOptionsPresent = 0x40;
 constexpr uint8_t kTouchEnabled = 0x08;
 constexpr uint8_t kTouchSwipeDisabled = 0x10;
 constexpr uint8_t kTouchInverted = 0x20;
@@ -244,8 +344,12 @@ int validatePages(const uint8_t* data, uint16_t size, uint8_t version) {
     pos += 2;
     for (uint8_t slot = 0; slot < tiles; ++slot) {
       if (!(mask & (1U << slot))) continue;
-      if (pos + 3 > size || ++sources > TFT_MAX_FRAMES ||
-          !validSource(data[pos], data[pos + 1] | (uint16_t(data[pos + 2]) << 8))) return -1;
+      if (pos + 3 > size || ++sources > TFT_MAX_FRAMES) return -1;
+      const uint8_t kind = data[pos] & 31;
+      const uint8_t icon = data[pos] >> 5;
+      if (!validSource(kind, data[pos + 1] | (uint16_t(data[pos + 2]) << 8)) ||
+          icon > MailboxIcon ||
+          (icon && (version != 3 || (kind & 15) != uint8_t(DisplayKind::Binary)))) return -1;
       pos += 3;
     }
   }
@@ -297,10 +401,11 @@ bool saveTftConfig() {
   int size = pagesEnabled ? int(sizeof(TftConfigBlob)) + pageBytes + (screenNamesSize ? screenNamesSize + 3 : 0) :
                            cfg->getBlobSize("tftConfig");
   if (size < int(sizeof(TftConfigBlob))) size = sizeof(TftConfigBlob);
-  if (size > int(sizeof(TftConfigBlob) + kMaxPageBytes + 3 + kMaxNamesSize)) return false;
-  std::unique_ptr<char[]> data(new (std::nothrow) char[size]);
+  if (size > int(sizeof(TftConfigBlob) + kMaxPageBytes + 3 + kMaxNamesSize + 1)) return false;
+  std::unique_ptr<char[]> data(new (std::nothrow) char[size + 1]);
   if (!data || (!pagesEnabled && size > int(sizeof(TftConfigBlob)) &&
                 !cfg->getBlob("tftConfig", data.get(), size))) return false;
+  if (!pagesEnabled && size > int(sizeof(tftConfig)) && (data[1] & kOptionsPresent)) --size;
   memcpy(data.get(), &tftConfig, sizeof(tftConfig));
   if (pagesEnabled) {
     memcpy(data.get() + sizeof(tftConfig), pageData, pageBytes);
@@ -311,6 +416,10 @@ bool saveTftConfig() {
       data[pos + 2] = screenNamesSize >> 8;
       memcpy(data.get() + pos + 3, screenNames.get(), screenNamesSize);
     }
+  }
+  if (tftOptions) {
+    data[1] |= kOptionsPresent;
+    data[size++] = tftOptions;
   }
   if (!cfg->setBlob("tftConfig", data.get(), size)) return false;
   cfg->saveWithDelay(1000);
@@ -338,14 +447,14 @@ bool readTftPins(int8_t (&pins)[6]) {
   for (uint8_t i = 0; i < 6; i++) {
     pins[i] = -1;
     for (uint8_t j = 0; j < config.channelCount; j++) {
-      if (channelBase(config.channels[j].type) != pinTypes[i])
+      if (config.channels[j].type != pinTypes[i])
         continue;
-      if (pins[i] != -1 || config.channels[j].type != pinTypes[i] || config.channels[j].gpio < 0)
+      if (pins[i] != -1 || config.channels[j].flags != 0 || config.channels[j].gpio < 0)
         return false;
       pins[i] = config.channels[j].gpio;
     }
     const int pin = pins[i];
-    if (i == 5 && pin == -1)
+    if ((i == 4 || i == 5) && pin == -1)
       continue;
     if (!TftIli9341::validGpio(pinTypes[i], pin))
       return false;
@@ -359,17 +468,18 @@ bool readTftPins(int8_t (&pins)[6]) {
         return false;
     }
   }
-  return (tftConfig.rotation & kRotationReserved) == 0;
+  return true;
 }
-bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso) {
-  cs = irq = miso = -1;
-  const ChannelType types[] = {CHANNEL_TOUCH_CS, CHANNEL_TOUCH_IRQ, CHANNEL_SPI_MISO};
-  int8_t* values[] = {&cs, &irq, &miso};
-  for (uint8_t role = 0; role < 3; ++role) {
+bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso, int8_t& mosi, int8_t& sck) {
+  cs = irq = miso = mosi = sck = -1;
+  const ChannelType types[] = {CHANNEL_TOUCH_CS, CHANNEL_TOUCH_IRQ, CHANNEL_SPI_MISO,
+                               CHANNEL_TOUCH_MOSI, CHANNEL_TOUCH_SCK};
+  int8_t* values[] = {&cs, &irq, &miso, &mosi, &sck};
+  for (uint8_t role = 0; role < 5; ++role) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       const auto& channel = config.channels[i];
-      if (channelBase(channel.type) != types[role]) continue;
-      if (*values[role] >= 0 || channel.type != types[role] || channel.gpio < 0 ||
+      if (channel.type != types[role]) continue;
+      if (*values[role] >= 0 || channel.flags != 0 || channel.gpio < 0 ||
           !TftIli9341::validGpio(types[role], channel.gpio)) return false;
       for (uint8_t j = 0; j < config.channelCount; ++j)
         if (j != i && config.channels[j].type != CHANNEL_NONE && config.channels[j].gpio == channel.gpio)
@@ -377,28 +487,31 @@ bool readTouchPins(int8_t& cs, int8_t& irq, int8_t& miso) {
       *values[role] = channel.gpio;
     }
   }
-  return cs >= 0 && miso >= 0;
+  return cs >= 0 && miso >= 0 && ((mosi >= 0) == (sck >= 0));
 }
 }
 
 bool TftIli9341::gpioRoleAvailable(ChannelType type, int pin) {
-  type = channelBase(type);
   const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
-  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ;
+  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ ||
+                         type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK;
   if (!tftRole && !touchRole)
     return true;
   for (uint8_t i = 0; i < config.channelCount; i++) {
-    if (config.channels[i].gpio != pin && channelBase(config.channels[i].type) == type)
+    if (config.channels[i].gpio != pin && config.channels[i].type == type)
       return false;
   }
   return true;
 }
 
 bool TftIli9341::validGpio(ChannelType type, int pin) {
-  type = channelBase(type);
   const bool tftRole = type >= CHANNEL_SPI_MOSI && type <= CHANNEL_TFT_BL;
-  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ;
+  const bool touchRole = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_CS || type == CHANNEL_TOUCH_IRQ ||
+                         type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK;
   const bool input = type == CHANNEL_SPI_MISO || type == CHANNEL_TOUCH_IRQ;
+#ifndef CONFIG_IDF_TARGET_ESP32
+  if (type == CHANNEL_TOUCH_MOSI || type == CHANNEL_TOUCH_SCK) return false;
+#endif
   if (!tftRole && !touchRole)
     return true;
   if (pin < 0 || pin >= GPIO_NUM_MAX ||
@@ -533,9 +646,10 @@ void TftIli9341::preparePage() {
         customScreens[slot] = {};
         customScreens[slot].screenIndex = 255;
         if (!(mask & (1U << slot))) continue;
-        const uint32_t source = (uint32_t(pageData[pos]) << 16) | pageData[pos + 1] |
+        const uint32_t source = (uint32_t(pageData[pos] & 31) << 16) | pageData[pos + 1] |
                                 (uint32_t(pageData[pos + 2]) << 8);
         resolveSource(source, customScreens[slot]);
+        customScreens[slot].binaryIcon = pageData[pos] >> 5;
         customScreens[slot].screenIndex = sourceIndex++;
         pos += 3;
       }
@@ -552,28 +666,68 @@ void TftIli9341::onInit() {
   touchTracker = TftTouch::Tracker(touchCalibration);
   tilesPerPage = configuredTiles();
   clockMode = configuredClock();
-  clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() ? 24 : 0;
   if (!readTftPins(pins)) {
     SUPLA_LOG_ERROR("TFT: invalid, duplicate or occupied GPIO");
     return;
   }
   collectScreens();
-  int8_t touchCs = -1, touchMiso = -1;
+  clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
+  int8_t touchCs = -1, touchMiso = -1, touchMosi = -1, touchSck = -1;
+  bool validTouchPins = false;
+  touchReady = false;
+  touchSharesSpi = false;
   if (touchEnabled()) {
-    touchReady = readTouchPins(touchCs, touchIrq, touchMiso);
-    if (touchReady) {
+    validTouchPins = readTouchPins(touchCs, touchIrq, touchMiso, touchMosi, touchSck);
+    if (validTouchPins) {
       pinMode(touchCs, OUTPUT);
       digitalWrite(touchCs, HIGH);
       if (touchIrq >= 0) pinMode(touchIrq, INPUT);
     } else {
       touchMiso = -1;
-      SUPLA_LOG_WARNING("TFT touch: configure valid Touch CS and SPI MISO GPIO");
+      SUPLA_LOG_WARNING("TFT touch: invalid GPIO; separate SPI requires both Touch MOSI/SCK on ESP32");
     }
   }
-  tft = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
-  SPI.begin(pins[1], touchMiso, pins[0], pins[2]);
-  if (touchReady) touchReader.begin(SPI, touchCs);
-  tft->begin(20000000);
+  const bool separateTouch = validTouchPins && touchMosi >= 0;
+  SPI.begin(pins[1], separateTouch ? -1 : touchMiso, pins[0], pins[2]);
+  if (validTouchPins) {
+#ifdef CONFIG_IDF_TARGET_ESP32
+    if (separateTouch) {
+#ifdef SUPLA_LAN_W5500
+      SUPLA_LOG_ERROR("TFT touch: separate SPI unavailable, W5500 uses SPI2");
+#else
+      if (touchSpi.begin(touchSck, touchMiso, touchMosi, touchCs)) {
+        touchReader.begin(touchSpi, touchCs);
+        touchReady = true;
+      } else {
+        SUPLA_LOG_ERROR("TFT touch: SPI initialization failed");
+      }
+#endif
+    } else
+#endif
+    {
+      touchReader.begin(SPI, touchCs);
+      touchReady = true;
+      touchSharesSpi = true;
+    }
+  }
+  if (oledConfig.type == TFT_ST7796_4_0) {
+    auto display = new Adafruit_ST7796S(&SPI, pins[2], pins[3], pins[4]);
+    display->init(320, 480, 0, 0, ST7796S_BGR);
+    display->setSPISpeed(20000000);
+    // Adafruit_ST7796S sends INVON for false and INVOFF for true.
+    display->invertDisplay(!(oledConfig.channelView & ST7796_INVERT_COLORS));
+    tft = display;
+  } else if (oledConfig.type == TFT_ST7789_2_8) {
+    auto display = new CydST7789(&SPI, pins[2], pins[3], pins[4]);
+    display->init(240, 320, SPI_MODE3);
+    display->setSPISpeed(20000000);
+    display->invertDisplay(false);
+    tft = display;
+  } else {
+    auto display = new Adafruit_ILI9341(&SPI, pins[3], pins[2], pins[4]);
+    display->begin(20000000);
+    tft = display;
+  }
   tft->setRotation(tftConfig.rotation & 3);
   tft->fillScreen(kBackground);
   width = tft->width() / 2;
@@ -599,7 +753,15 @@ void TftIli9341::drawClockBar() {
       (WiFi.status() == WL_CONNECTED ? 1 : 0) |
       (SuplaDevice.getCurrentStatus() == STATUS_REGISTERED_AND_READY ? 2 : 0) : 0) |
       (touchReady && touchEnabled() && (panelState == PanelState::Browse || panelState == PanelState::Screens) ? 8 : 0);
-  if (clockMinute == minute && connectionState == status) return;
+  uint8_t page = 0, total = 0;
+  if (screenNumberEnabled()) {
+    for (uint8_t frame = 0; frame < count; frame += pageSize(frame)) {
+      ++total;
+      if (frame <= currentFrame) page = total;
+    }
+  }
+  const uint16_t counter = (uint16_t(total) << 8) | page;
+  if (clockMinute == minute && connectionState == status && screenCounter == counter) return;
   char text[6];
   if (ready) snprintf(text, sizeof(text), "%02d:%02d", clock->getHour(), clock->getMin());
   else snprintf(text, sizeof(text), "--:--");
@@ -618,6 +780,12 @@ void TftIli9341::drawClockBar() {
   }
   tft->setFont();
   tft->setTextWrap(true);
+  if (total) {
+    char number[6];
+    snprintf(number, sizeof(number), "%u/%u", page, total);
+    tft->setCursor(status & 8 ? 34 : 6, (clockBarHeight - 8) / 2);
+    tft->print(number);
+  }
   if (status & 8) {
     constexpr float gearX[] = {1.0f, 0.7071068f, 0.0f, -0.7071068f};
     constexpr float gearY[] = {0.0f, 0.7071068f, 1.0f, 0.7071068f};
@@ -667,15 +835,19 @@ void TftIli9341::drawClockBar() {
   }
   clockMinute = minute;
   connectionState = status;
+  screenCounter = counter;
 }
 
 void TftIli9341::power(bool on) {
-  tft->sendCommand(on ? ILI9341_DISPON : ILI9341_DISPOFF);
-  if (pins[5] >= 0)
-    analogWrite(pins[5], on ? oledConfig.brightness : 0);
-  enabled = on;
-  if (on)
-    lastFrame = millis();
+  const uint8_t level = on ? oledConfig.brightness : pins[5] >= 0 ? idleBrightness() : 0;
+  const bool displayOn = on || level > 0;
+  if (displayOn != enabled)
+    tft->sendCommand(displayOn ? ILI9341_DISPON : ILI9341_DISPOFF);
+  if (pins[5] >= 0 && backlightLevel != level)
+    analogWrite(pins[5], level);
+  backlightLevel = level;
+  enabled = displayOn;
+  idle = !on;
 }
 
 int16_t TftIli9341::textWidth(const char* text, const uint8_t* font) {
@@ -692,9 +864,12 @@ int16_t TftIli9341::textWidth(const char* text, const uint8_t* font) {
   return result;
 }
 
-void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int16_t left, int16_t available) {
-  if (available < 0 || available > width - left - 4)
-    available = width - left - 4;
+void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int16_t left, int16_t available,
+                          int16_t stride) {
+  const bool tileTitle = stride != 0;
+  if (!stride) stride = width;
+  if (available < 0 || available > stride - left - 4)
+    available = stride - left - 4;
   const uint8_t first = pgm_read_byte(font + 2);
   const uint16_t chars = pgm_read_byte(font + 3);
   const uint8_t glyphHeight = pgm_read_byte(font + 1);
@@ -742,8 +917,8 @@ void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int1
         for (uint8_t bit = 0; bit < 8; bit++) {
           const int16_t py = y + (i % pages) * 8 + bit;
           if ((bits & (1U << bit)) && px >= left && px < left + available &&
-              py >= (list ? 0 : 4) && py < (list ? height : height - 4))
-            scratch[px + (py / 8) * width] |= 1U << (py & 7);
+              py >= (list || tileTitle ? 0 : 4) && py < (tileTitle ? glyphHeight : list ? height : height - 4))
+            scratch[px + (py / 8) * stride] |= 1U << (py & 7);
         }
       }
     }
@@ -787,11 +962,12 @@ TftIli9341::ThermostatGeometry TftIli9341::thermostatGeometry(uint8_t tile, bool
       (compact ? tileFooterHeight(tile) : thermostatMenuEnabled() ? 40 : 12);
   const int16_t contentTop = tileTop + (compact ? 12 : 17 + titleHeight);
   const int16_t maxRadius = compact ? (tft->width() / 2 - 24) / 2 :
-      landscape ? (tft->width() * 3 / 5 - 24) / 2 : (tft->width() - 40) / 2;
+      landscape ? (oledConfig.type == TFT_ST7796_4_0 ? 116 : (tft->width() * 3 / 5 - 24) / 2) :
+      (tft->width() - 40) / 2;
   const bool landscapeTouch = !compact && landscape && touchReady && touchEnabled();
   const int16_t availableRadius = (toolbarY - contentTop - (compact || landscapeTouch ? 8 : landscape ? 24 : 62)) * 100 / 164;
   const int16_t radius = maxRadius < availableRadius ? maxRadius : availableRadius;
-  const int16_t cx = compact ? radius + 20 : landscape ? radius + 18 : tft->width() / 2;
+  const int16_t cx = compact ? tft->width() / 4 : landscape ? radius + 18 : tft->width() / 2;
   const int16_t cy = compact ? contentTop + (toolbarY - contentTop + radius * 35 / 100) / 2 :
       contentTop + radius - (landscapeTouch ? 2 : 0);
   return {toolbarY, radius, cx, cy};
@@ -853,7 +1029,8 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active, bool stacked) {
                          icon == 1 || icon == 6 ? ILI9341_ORANGE :
                          icon == 2 ? 0x349F : icon == 4 ? 0xA55F : icon == 5 ? ILI9341_YELLOW : kAccent;
   const bool compact = tilesPerPage == 4 && stacked;
-  const uint32_t key = (uint32_t(icon) << 16) | color | (compact ? 0x1000000UL : 0);
+  const uint32_t key = (uint32_t(icon) << 16) | color | (compact ? 0x1000000UL : 0) |
+                       (uint32_t(screen.binaryIcon) << 25);
   const bool repositioned = iconValid[row] && ((iconKeys[row] ^ key) & 0x1000000UL);
   if (iconValid[row] && iconKeys[row] == key)
     return;
@@ -883,6 +1060,15 @@ void TftIli9341::drawIcon(const oledStruct& screen, bool active, bool stacked) {
     const float stateScale = tilesPerPage == 2 && (icon == 7 || icon == 8) ? 2 : tilesPerPage == 4 ? 1.5f : 1;
     const float symbolScale = tilesPerPage == 2 ? 2 : tilesPerPage == 4 ? 1.5f : 1;
     const int16_t stateY = y + 20;
+    if (icon == 8 && screen.binaryIcon) {
+      const int16_t iconRadius = portrait ? 23 : compact ? 17 : radius;
+      const int16_t centerY = portrait
+          ? clockBarHeight + (row / columns) * (viewHeight() / rows) + 32 : stateY;
+      const int16_t diameter = 2 * iconRadius + 1;
+      tft->fillRect(x - iconRadius, centerY - iconRadius, diameter, diameter, background);
+      drawBinaryIcon(tft, screen.binaryIcon, x, centerY, iconRadius, color, background, active);
+      return;
+    }
     if (compact)
       tft->fillRect(x - 34, clockBarHeight + (row / columns) * (viewHeight() / rows) + 8,
                      68, portrait ? 46 : 36, background);
@@ -1017,9 +1203,12 @@ bool TftIli9341::drawValue(const char* value, const char* unit, uint16_t valueCo
   tft->setFont();
   tft->getTextBounds(celsius ? "C" : unit, 0, 0, &ux, &uy, &uw, &uh);
   if (celsius) uw += 6;
-  uy = -int16_t(uh);
-  if (!unit[0]) ux = uy = 0;
   const bool unitBelow = meter && (tilesPerPage == 2 || (compact && portrait)) && !meterStatus && unit[0];
+  const uint8_t unitScale = availableHeight >= (unitBelow ? 32 : 16) &&
+      2 * uw <= (unitBelow ? valueWidth : valueWidth - 24) ? 2 : 1;
+  uw *= unitScale;
+  uh *= unitScale;
+  uy = -int16_t(uh);
   const int16_t unitWidth = unitBelow ? 0 : uw;
   const int16_t gap = unitBelow ? 0 : unit[0] ? 8 : 0;
   const int16_t numberHeight = availableHeight - (unitBelow ? uh + 5 : 0);
@@ -1068,14 +1257,9 @@ bool TftIli9341::drawValue(const char* value, const char* unit, uint16_t valueCo
     tft->setTextColor(valueColor);
     tft->setCursor(x - vx, baseline + (font ? 0 : vy));
     tft->print(value);
-    tft->setTextSize(1);
-    tft->setFont();
-    tft->setTextColor(kCustomUnit);
     const int16_t unitX = unitBelow ? left + (valueWidth - uw) / 2 : x + vw + gap;
     const int16_t unitY = unitBelow ? baseline + maxY + 5 : baseline + uy;
-    if (celsius) tft->drawCircle(unitX + 3, unitY + 2, 2, kCustomUnit);
-    tft->setCursor(unitX - ux + (celsius ? 6 : 0), unitY);
-    tft->print(celsius ? "C" : unit);
+    drawTileUnit(tft, unit, celsius, unitX, unitY, unitScale, kCustomUnit);
     valueHashes[row] = hash;
   }
   nativeValues |= 1U << row;
@@ -1198,7 +1382,7 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
         }
       } else DisplayCommon::readScreen(*screen, reading);
       double number = reading.count > 1 ? reading.aggregate : reading.numbers[0];
-      const char* unit = "";
+      const char* unit = reading.unit;
       uint8_t precision = 1;
       switch (screen->kind) {
         case DisplayKind::Temperature: unit = "°C"; break;
@@ -1237,15 +1421,10 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
   const uint8_t* nameFont = pgm_read_byte(ArialMT_Win1250_Plain_24 + 1) <= height ?
                               ArialMT_Win1250_Plain_24 : ArialMT_Win1250_Plain_16;
   const int16_t measuredName = textWidth(name, nameFont);
-  const int16_t maxNameWidth = width - 32 - 8 - 4 - 80;
-  const int16_t reservedNameWidth = measuredName < 56 ? 56 : measuredName > maxNameWidth ? maxNameWidth : measuredName;
-  int16_t maxValueWidth = width - 32 - 8 - 4 - reservedNameWidth;
+  const int16_t reservedName = measuredName < width / 4 ? measuredName : width / 4;
+  const int16_t maxValueWidth = width - 32 - 8 - 4 - reservedName;
   if (compact[0] && textWidth(value, ArialMT_Win1250_Plain_10) > maxValueWidth)
     strlcpy(value, compact, sizeof(value));
-  const int16_t minValueWidth = textWidth(value, ArialMT_Win1250_Plain_10);
-  const int16_t valueWidthLimit = width - 32 - 8 - 4 - 56;
-  if (minValueWidth > maxValueWidth)
-    maxValueWidth = minValueWidth < valueWidthLimit ? minValueWidth : valueWidthLimit;
   const uint8_t* valueFont = ArialMT_Win1250_Plain_10;
   for (const auto* font : {ArialMT_Win1250_Plain_24, ArialMT_Win1250_Plain_16, ArialMT_Win1250_Plain_10}) {
     if (pgm_read_byte(font + 1) <= height && textWidth(value, font) <= maxValueWidth) {
@@ -1256,13 +1435,15 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
   if (textWidth(value, valueFont) > maxValueWidth) strlcpy(value, "--", sizeof(value));
   const int16_t valueWidth = textWidth(value, valueFont);
   listValueLeft = width - 4 - valueWidth;
-  drawText((rowHeight - pgm_read_byte(valueFont + 1)) / 2, value, valueFont, listValueLeft, valueWidth);
+  const int16_t textHeight = rowHeight < height ? rowHeight : height;
+  drawText((textHeight - pgm_read_byte(valueFont + 1)) / 2, value, valueFont, listValueLeft, valueWidth);
   const int16_t nameWidth = listValueLeft - 8 - 32;
-  drawText((rowHeight - pgm_read_byte(nameFont + 1)) / 2, name, nameFont, 32,
+  drawText((textHeight - pgm_read_byte(nameFont + 1)) / 2, name, nameFont, 32,
             measuredName < nameWidth ? measuredName : nameWidth);
 
   const uint32_t iconKey = (uint32_t(screen->kind) << 16) | iconColor |
-                           (uint32_t(on) << 24) | (uint32_t(heating) << 25) | (uint32_t(cooling) << 26);
+                           (uint32_t(on) << 24) | (uint32_t(heating) << 25) | (uint32_t(cooling) << 26) |
+                           (uint32_t(screen->binaryIcon) << 27);
   if (iconValid[row] && iconKeys[row] == iconKey) return;
   tft->fillRect(0, top, 28, rowHeight, background);
   const int16_t x = 13, y = top + rowHeight / 2;
@@ -1280,6 +1461,11 @@ void TftIli9341::drawListRow(const oledStruct* screen) {
       tft->fillCircle(x + (on ? 5 : -5), y, 3, on ? ILI9341_WHITE : iconColor);
       break;
     case DisplayKind::Binary:
+      if (screen->binaryIcon) {
+        const int16_t iconRadius = rowHeight >= 27 ? 12 : (rowHeight - 3) / 2;
+        drawBinaryIcon(tft, screen->binaryIcon, x, y, iconRadius, iconColor, background, on);
+        break;
+      }
       tft->drawFastHLine(x - 10, y, 5, iconColor);
       tft->drawFastHLine(x + 5, y, 5, iconColor);
       tft->drawCircle(x - 4, y, 2, iconColor);
@@ -1329,11 +1515,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     else snprintf(name, sizeof(name), "%s #%u", metric, screen.channelSensor);
     title = name;
   }
-  const uint8_t* titleFont = ArialMT_Win1250_Plain_10;
-  if (tilesPerPage == 4 || (screen.kind == DisplayKind::Thermostat && tilesPerPage == 1))
-    titleFont = textWidth(title, ArialMT_Win1250_Plain_16) <= width - 12 ?
-                  ArialMT_Win1250_Plain_16 : ArialMT_Win1250_Plain_10;
-  drawText(5, title, titleFont, 6, width - 12);
+  const int16_t titleWidth = width * pixelScale;
+  drawText(0, title, ArialMT_Win1250_Plain_16, 12, titleWidth - 24, titleWidth);
   if (screen.kind == DisplayKind::ElectricitySummary) {
     const bool offline = rowModes[row] == kOfflineMode;
     const uint8_t columns = tilesPerPage == 4 ? 2 : 1;
@@ -1343,9 +1526,10 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     const int16_t valueWidth = tileWidth - 24;
     const int16_t left = (row % columns) * tileWidth + 12;
     const int16_t top = clockBarHeight + (row / columns) * (viewHeight() / rows) + 12;
-    const int16_t labelWidth = 24;
     const int16_t headerHeight = 10;
     const int16_t metricHeight = (bodyHeight - headerHeight) / 4;
+    const uint8_t unitScale = metricHeight >= 18 && valueWidth >= 180 ? 2 : 1;
+    const int16_t labelWidth = 18 * unitScale + 6;
     const uint8_t phaseCount = (!screen.channel ||
         (screen.channel->getFlags() & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED))) ? 1 : 3;
     const uint32_t flags[] = {EM_VAR_POWER_ACTIVE, EM_VAR_FORWARD_ACTIVE_ENERGY, EM_VAR_VOLTAGE, EM_VAR_CURRENT};
@@ -1428,10 +1612,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       for (uint8_t i = 0; i < 4; ++i) {
         const int16_t lineTop = top + headerHeight + i * (bodyHeight - headerHeight) / 4;
         const int16_t lineHeight = (i + 1) * (bodyHeight - headerHeight) / 4 - i * (bodyHeight - headerHeight) / 4;
-        tft->setFont();
-        tft->setTextColor(offline ? kBorder : kCustomUnit);
-        tft->setCursor(left, lineTop + (lineHeight - 8) / 2);
-        tft->print(units[i]);
+        drawTileUnit(tft, units[i], false, left, lineTop + (lineHeight - 8 * unitScale) / 2,
+                     unitScale, offline ? kBorder : kCustomUnit);
         const uint8_t cells = i == 1 ? 1 : phaseCount;
         const int16_t cellWidth = (valueWidth - labelWidth) / cells;
         tft->setFont(fonts[metricFont]);
@@ -1489,7 +1671,9 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const uint8_t iconScale = pairHeight >= 64 && pairWidth >= 140 ? 2 : 1;
       const int16_t iconWidth = 18 * iconScale;
       const int16_t unitGap = offline ? 0 : 5;
-      const int16_t availableWidth = pairWidth - iconWidth - 9 - (offline ? 0 : 12 + unitGap);
+      const uint8_t unitScale = pairHeight >= 20 ? 2 : 1;
+      const int16_t availableWidth = pairWidth - iconWidth - 9 - unitGap;
+      const int16_t unitWidths[] = {int16_t(offline ? 0 : 12 * unitScale), int16_t(offline ? 0 : 6 * unitScale)};
       const uint16_t background = offline ? kOfflineTile : customStyle ? kCustomTile : kTile;
       tft->fillRect(left, top, bodyWidth, bodyHeight, background);
       tft->setTextWrap(false);
@@ -1500,11 +1684,11 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->setFont(font);
         tft->setTextSize(1);
         bool fits = true;
-        for (const char* value : {temperature, humidity}) {
+        for (uint8_t i = 0; i < 2; ++i) {
           int16_t x, y;
           uint16_t w, h;
-          tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
-          fits &= w <= availableWidth && h <= pairHeight - 8;
+          tft->getTextBounds(i ? humidity : temperature, 0, 0, &x, &y, &w, &h);
+          fits &= w + unitWidths[i] <= availableWidth && h <= pairHeight - 8;
         }
         if (fits) break;
       }
@@ -1514,14 +1698,13 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         int16_t x, y;
         uint16_t w, h;
         tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
-        if (w > availableWidth || h > pairHeight - 8) {
+        if (w + unitWidths[i] > availableWidth || h > pairHeight - 8) {
           value = "--";
           tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
         }
         const int16_t pairLeft = left + (horizontal ? i * pairWidth : 0);
         const int16_t pairTop = top + (horizontal ? 0 : i * pairHeight);
-        const int16_t unitWidth = offline ? 0 : i ? 6 : 12;
-        const int16_t iconX = pairLeft + (pairWidth - iconWidth - 9 - w - unitGap - unitWidth) / 2 + iconWidth / 2;
+        const int16_t iconX = pairLeft + (availableWidth - w - unitWidths[i]) / 2 + iconWidth / 2;
         const int16_t centerY = pairTop + pairHeight / 2;
         const uint16_t color = offline ? kBorder : i ? uint16_t(0x349F) : ILI9341_ORANGE;
         drawMeasurementIcon(tft, i != 0, iconX, centerY, iconScale, color, background);
@@ -1531,12 +1714,8 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->print(value);
         if (!offline) {
           const int16_t unitX = iconX + iconWidth / 2 + 9 + w + unitGap;
-          const int16_t unitY = pairTop + (pairHeight + h) / 2 - 8;
-          tft->setFont();
-          tft->setTextColor(kCustomUnit);
-          if (!i) tft->drawCircle(unitX + 3, unitY + 2, 2, kCustomUnit);
-          tft->setCursor(unitX + (i ? 0 : 6), unitY);
-          tft->print(i ? "%" : "C");
+          const int16_t unitY = centerY + (h > 8 * unitScale ? h : 8 * unitScale) / 2 - 8 * unitScale;
+          drawTileUnit(tft, i ? "%" : "C", !i, unitX, unitY, unitScale, kCustomUnit);
         }
       }
       tft->setFont();
@@ -1553,6 +1732,25 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
   if (rowModes[row] != kOfflineMode && screen.kind == DisplayKind::Thermostat && screen.hvac) {
     DisplayThermostat reading;
     DisplayCommon::readThermostat(screen.hvac, reading);
+    int16_t minimum = screen.hvac->getTemperatureMainMin();
+    int16_t maximum = screen.hvac->getTemperatureMainMax();
+    if (minimum == INT16_MIN || maximum == INT16_MIN || minimum >= maximum) {
+      minimum = 500;
+      maximum = 4000;
+    }
+    const uint32_t limitsKey = (uint32_t(uint16_t(minimum)) << 16) | uint16_t(maximum);
+    if (thermostatLimits[row] != limitsKey) {
+      thermostatLimits[row] = limitsKey;
+      iconValid[row] = valid[row] = false;
+    }
+    const auto dialStep = [&](float temperature) -> int16_t {
+      const float low = minimum * 0.01f, high = maximum * 0.01f;
+      return temperature <= low ? 0 : temperature >= high ? 260 :
+          lroundf((temperature - low) * (260.0f / (high - low)));
+    };
+    const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
+    const int16_t currentStep = hasCurrent ? dialStep(reading.current) : -1;
+    const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : dialStep(reading.setpoint * 0.01f);
     if ((tilesPerPage == 1 || tilesPerPage == 2) && gridLayout) {
       constexpr uint16_t tileBackground = 0x1082;
       constexpr uint16_t dialBackground = tileBackground;
@@ -1573,18 +1771,14 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const int16_t thickness = compact ? 5 : radius >= 80 ? 10 : 8;
       const int16_t currentAreaLeft = cx + radius + 14;
       const int16_t currentAreaWidth = tft->width() - currentAreaLeft - 16;
-      const int16_t targetCenter = compact || landscape ? (currentAreaLeft + tft->width() - 16) / 2 + (compact ? 10 : 0) : 76;
+      const int16_t targetCenter = compact ? tft->width() * 3 / 4 + 10 :
+          landscape ? (currentAreaLeft + tft->width() - 16) / 2 : 76;
       const auto channel = screen.hvac->getChannel();
       const bool heating = channel && channel->isHvacFlagHeating();
       const bool cooling = channel && channel->isHvacFlagCooling();
       const uint8_t activity = heating ? 2 : cooling ? 3 : reading.mode == SUPLA_HVAC_MODE_OFF ? 0 : 1;
       const uint16_t accent = activity == 0 ? trackColor : cooling || reading.mode == SUPLA_HVAC_MODE_COOL ?
                                 0x3DDF : reading.weekly ? 0x4EE8 : 0xFC20;
-      const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
-      const int16_t currentStep = !hasCurrent ? -1 : reading.current <= 5 ? 0 :
-                                  reading.current >= 40 ? 260 : lroundf((reading.current - 5) * (260.0f / 35));
-      const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : reading.setpoint <= 500 ? 0 :
-                                 reading.setpoint >= 4000 ? 260 : lroundf((reading.setpoint - 500) * (260.0f / 3500));
       const uint32_t arcKey = (uint32_t(activity) << 18) | (uint32_t(reading.mode == SUPLA_HVAC_MODE_COOL) << 20) |
                               (uint32_t(reading.weekly) << 21) |
                               (uint32_t(currentStep + 1) << 9) | uint32_t(targetStep + 1);
@@ -1632,7 +1826,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         const int16_t extent = radius + 3;
         const int16_t bottom = ceilf(startY * midRadius + markerRadius + 0.5f);
         const float inner = midRadius - markerRadius - 1.0f;
-        uint16_t pixels[208];
+        uint16_t pixels[320];
         tft->startWrite();
         for (int16_t dy = -extent; dy <= bottom; ++dy) {
           int16_t runStart = -1;
@@ -1690,8 +1884,11 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         if (!compact) {
           const bool landscapeTouch = landscape && touchReady && touchEnabled();
           const int16_t limitsY = cy + radius * (landscapeTouch ? 64 : 72) / 100 + (landscapeTouch ? 0 : 4);
-          tft->setCursor(cx - radius * 77 / 100 - (landscapeTouch ? 18 : 9), limitsY); tft->print("5.0");
-          tft->setCursor(cx + radius * 77 / 100 - (landscapeTouch ? 0 : 12), limitsY); tft->print("40.0");
+          char minimumText[12], maximumText[12];
+          snprintf(minimumText, sizeof(minimumText), "%.1f", minimum * 0.01);
+          snprintf(maximumText, sizeof(maximumText), "%.1f", maximum * 0.01);
+          tft->setCursor(cx - radius * 77 / 100 - strlen(minimumText) * 3, limitsY); tft->print(minimumText);
+          tft->setCursor(cx + radius * 77 / 100 - strlen(maximumText) * 3, limitsY); tft->print(maximumText);
           if (touchReady && touchEnabled()) {
             for (uint8_t button = 0; button < 2; ++button) {
               const auto bounds = thermostatButtonBounds(geometry, button, tft->width(), tft->height());
@@ -1794,10 +1991,16 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
         tft->setCursor(numberLeft + w + unitTextOffset, unitY); tft->print("C");
         const int16_t targetY = compact ? cy - 13 : landscape ? cy - 9 : toolbarY - 27;
         const int16_t targetWidth = compact ? currentAreaWidth - 22 : landscape ? currentAreaWidth : 90;
-        tft->fillRect(compact ? currentAreaLeft : targetCenter - targetWidth / 2, targetY - 16,
-                      compact ? currentAreaWidth : targetWidth, 32, tileBackground);
-        tft->setFont(compact || landscape ? &FreeSans18pt7b : &FreeSans12pt7b);
+        const bool largeReading = !compact && landscape && oledConfig.type == TFT_ST7796_4_0;
+        const int16_t targetHeight = largeReading ? 40 : 32;
+        tft->fillRect(compact ? currentAreaLeft : targetCenter - targetWidth / 2, targetY - targetHeight / 2,
+                      compact ? currentAreaWidth : targetWidth, targetHeight, tileBackground);
+        tft->setFont(largeReading ? &FreeSans24pt7b : compact || landscape ? &FreeSans18pt7b : &FreeSans12pt7b);
         tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
+        if (largeReading && w + unitWidth > targetWidth) {
+          tft->setFont(&FreeSans18pt7b);
+          tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
+        }
         if (w + unitWidth > targetWidth) {
           tft->setFont(&FreeSans12pt7b);
           tft->getTextBounds(current, 0, 0, &x, &y, &w, &h);
@@ -1958,11 +2161,6 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       const int16_t cy = top + (portrait ? 56 : 12) + bodyHeight / 2;
       const int16_t iconY = portrait ? top + 32 : cy;
       const int16_t valueLeft = portrait ? left + 12 : cx + radius + 6;
-      const bool hasCurrent = reading.current >= -273.15f && reading.current <= 1000.0f;
-      const int16_t currentStep = !hasCurrent ? -1 : reading.current <= 5 ? 0 :
-                                  reading.current >= 40 ? 260 : lroundf((reading.current - 5) * (260.0f / 35));
-      const int16_t targetStep = reading.setpoint == INT16_MIN ? -1 : reading.setpoint <= 500 ? 0 :
-                                 reading.setpoint >= 4000 ? 260 : lroundf((reading.setpoint - 500) * (260.0f / 3500));
       const uint32_t iconKey = 0xA0000000UL | uint32_t(currentStep + 1) |
                                (uint32_t(targetStep + 1) << 9) | (uint32_t(activity) << 18) |
                                (uint32_t(reading.mode == SUPLA_HVAC_MODE_COOL) << 20);
@@ -2100,7 +2298,7 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     reading.error = "--";
   const bool stateScreen = screen.kind == DisplayKind::Relay || screen.kind == DisplayKind::Binary;
   drawIcon(screen, !stateScreen || reading.numbers[0] != 0, reading.count == 1);
-  const char* unit = "";
+  const char* unit = reading.unit;
   uint8_t precision = 1;
   switch (screen.kind) {
     case DisplayKind::Temperature: unit = "°C"; break;
@@ -2167,20 +2365,31 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
       tft->fillRect(left, top, valueWidth, bodyHeight,
                     rowModes[row] == kOfflineMode ? kOfflineTile : customStyle ? kCustomTile : kTile);
       tft->setTextSize(1); tft->setTextWrap(false); tft->setTextColor(color);
+      const bool celsius = screen.kind == DisplayKind::Temperature && unit[0];
+      const int16_t baseUnitWidth = celsius ? 12 : strlen(unit) * 6;
+      const uint8_t unitScale = lineHeight >= 18 && 2 * baseUnitWidth + 24 <= valueWidth ? 2 : 1;
+      const int16_t unitWidth = baseUnitWidth * unitScale;
+      const int16_t unitHeight = unitWidth ? 8 * unitScale : 0;
+      const int16_t gap = unitWidth ? 5 : 0;
+      const int16_t numberWidth = valueWidth - unitWidth - gap;
+      const GFXfont* valueFont = nullptr;
+      for (const auto* font : {&FreeSans18pt7b, &FreeSans12pt7b}) {
+        tft->setFont(font);
+        bool fits = true;
+        for (uint8_t i = 0; i < reading.count; ++i) {
+          int16_t x, y;
+          uint16_t w, h;
+          tft->getTextBounds(text[i], 0, 0, &x, &y, &w, &h);
+          fits &= w <= numberWidth && h <= lineHeight - 2;
+        }
+        if (fits) { valueFont = font; break; }
+      }
       for (uint8_t i = 0; i < reading.count; ++i) {
         strlcpy(value, text[i], sizeof(value));
-        const bool celsius = screen.kind == DisplayKind::Temperature && unit[0];
-        const int16_t unitWidth = celsius ? 12 : strlen(unit) * 6;
-        const int16_t gap = unitWidth ? 5 : 0;
-        const int16_t numberWidth = valueWidth - unitWidth - gap;
         int16_t x, y;
         uint16_t w, h;
-        const GFXfont* fonts[] = {&FreeSans18pt7b, &FreeSans12pt7b, nullptr};
-        for (const auto* font : fonts) {
-          tft->setFont(font);
-          tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
-          if (w <= numberWidth && h <= lineHeight - 2) break;
-        }
+        tft->setFont(valueFont);
+        tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
         if (w > numberWidth && reading.available && !reading.error) {
           snprintf(value, sizeof(value), "%.3g", reading.numbers[i]);
           tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
@@ -2190,17 +2399,13 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
           tft->getTextBounds(value, 0, 0, &x, &y, &w, &h);
         }
         const int16_t textLeft = left + (valueWidth - w - gap - unitWidth) / 2;
-        const int16_t bandHeight = h < 8 ? 8 : h;
+        const int16_t bandHeight = h < unitHeight ? unitHeight : h;
         const int16_t baseline = top + i * lineHeight + (lineHeight - bandHeight) / 2 + bandHeight;
         tft->setTextColor(color);
         tft->setCursor(textLeft - x, baseline - h - y);
         tft->print(value);
-        tft->setFont();
-        tft->setTextColor(rowModes[row] == kOfflineMode ? kBorder : kCustomUnit);
-        if (celsius) tft->drawCircle(textLeft + w + gap + 3, baseline - 6, 2,
-                                    rowModes[row] == kOfflineMode ? kBorder : kCustomUnit);
-        tft->setCursor(textLeft + w + gap + (celsius ? 6 : 0), baseline - 8);
-        tft->print(celsius ? "C" : unit);
+        drawTileUnit(tft, unit, celsius, textLeft + w + gap, baseline - unitHeight, unitScale,
+                     rowModes[row] == kOfflineMode ? kBorder : kCustomUnit);
       }
       tft->setFont(); tft->setTextWrap(true);
       valueHashes[row] = contentKey;
@@ -2265,24 +2470,10 @@ void TftIli9341::drawPanel() {
   if (panelState == PanelState::Menu && tft->height() > tft->width()) {
     const uint8_t* menuFont = ArialMT_Win1250_Plain_16;
     drawText(6, title, menuFont);
-    char label[96];
-    snprintf(label, sizeof(label), "%s", value);
-    char* split = nullptr;
-    if (textWidth(label, menuFont) > width - 8) {
-      for (char* cursor = label; *cursor; ++cursor) {
-        if (*cursor != ' ') continue;
-        *cursor = 0;
-        if (textWidth(label, menuFont) <= width - 8) split = cursor;
-        *cursor = ' ';
-      }
-    }
-    if (split) {
-      *split = 0;
-      drawText(30, label, menuFont);
-      drawText(30 + pgm_read_byte(menuFont + 1) + 2, split + 1, menuFont);
-    } else {
-      drawText(30, label, menuFont);
-    }
+    if (textWidth(value, menuFont) > width - 8 ||
+        30 + pgm_read_byte(menuFont + 1) > height - 19)
+      menuFont = ArialMT_Win1250_Plain_10;
+    drawText(30, value, menuFont);
     drawText(height - 17, hint, ArialMT_Win1250_Plain_10);
     return;
   }
@@ -2330,7 +2521,8 @@ void TftIli9341::changePage(int direction) {
 }
 
 void TftIli9341::drawRow() {
-  memset(scratch, 0, sizeof(scratch));
+  const size_t scratchSize = oledConfig.type == TFT_ST7796_4_0 ? sizeof(scratch) : 1200;
+  memset(scratch, 0, scratchSize);
   const bool rotationChanged = tft->getRotation() != (tftConfig.rotation & 3);
   if (rotationChanged)
     tft->setRotation(tftConfig.rotation & 3);
@@ -2345,9 +2537,9 @@ void TftIli9341::drawRow() {
   const bool panel = panelState != PanelState::Browse && panelState != PanelState::Screens;
   const bool style = custom && !configMode && !panel;
   const bool list = tiles == 8 && !configMode && !panel && count;
-  const uint16_t regionHeight = list ? (viewHeight() / 8) & ~7 :
+  const uint16_t regionHeight = list ? (tileBounds(7, 8).height + 7) & ~7 :
       (viewHeight() / ((gridLayout && tilesPerPage == 1 ? 1 : 2) * pixelScale)) & ~7;
-  const uint16_t maxHeight = (sizeof(scratch) * 8 / width) & ~7;
+  const uint16_t maxHeight = (scratchSize * 8 / width) & ~7;
   const uint16_t expectedHeight = (style || gridLayout) && regionHeight > maxHeight ? maxHeight : regionHeight;
   const bool layoutChanged = rotationChanged || customStyle != style || tilesPerPage != tiles || height != expectedHeight ||
       ((style || gridLayout) && pixelScale != (list ? 1 : 2));
@@ -2370,9 +2562,9 @@ void TftIli9341::drawRow() {
     const uint8_t columns = gridLayout && tilesPerPage == 4 ? 2 : 1;
     const uint8_t rows = list ? 8 : gridLayout && tilesPerPage == 1 ? 1 : 2;
     width = tft->width() / (columns * pixelScale);
-    height = (viewHeight() / (rows * pixelScale)) & ~7;
-    if (gridLayout && height > ((sizeof(scratch) * 8 / width) & ~7))
-      height = (sizeof(scratch) * 8 / width) & ~7;
+    height = list ? regionHeight : (viewHeight() / (rows * pixelScale)) & ~7;
+    if (gridLayout && height > ((scratchSize * 8 / width) & ~7))
+      height = (scratchSize * 8 / width) & ~7;
     for (uint8_t i = 0; i < 8; ++i) {
       valid[i] = iconValid[i] = false;
       rowModes[i] = 255;
@@ -2497,7 +2689,9 @@ void TftIli9341::drawRow() {
 
 void TftIli9341::queueRow() {
   uint32_t hash = 2166136261UL;
-  for (uint16_t i = 0; i < width * height / 8; i++)
+  const uint16_t bytes = gridLayout && tilesPerPage != 8 ?
+      width * pixelScale * ((pgm_read_byte(ArialMT_Win1250_Plain_16 + 1) + 7) / 8) : width * height / 8;
+  for (uint16_t i = 0; i < bytes; i++)
     hash = (hash ^ scratch[i]) * 16777619UL;
   if (gridLayout && tilesPerPage == 8) {
     hash = (hash ^ listValueLeft) * 16777619UL;
@@ -2515,23 +2709,25 @@ void TftIli9341::queueRow() {
 bool TftIli9341::flush() {
   if (!pending)
     return false;
-  uint16_t pixels[320];
+  uint16_t pixels[480];
   tft->startWrite();
   if (gridLayout && tilesPerPage == 8) {
     const uint16_t background = rowModes[pendingRow] == kOfflineMode ? kOfflineTile :
                                 pendingRow & 1 ? kBackground : kCustomTile;
     const uint16_t nameColor = rowModes[pendingRow] == kOfflineMode ? kBorder : kCustomLabel;
-    const uint16_t end = scanLine + 4 < height ? scanLine + 4 : height;
+    const auto bounds = tileBounds(pendingRow, 8);
+    const uint16_t listHeight = bounds.height < height ? bounds.height : height;
+    const uint16_t end = scanLine + 4 < listHeight ? scanLine + 4 : listHeight;
     for (; scanLine < end; ++scanLine) {
       for (uint16_t x = 28; x < width - 4; ++x) {
         const bool on = scratch[x + (scanLine / 8) * width] & (1U << (scanLine & 7));
         pixels[x - 28] = on ? (x >= listValueLeft ? listValueColor : nameColor) : background;
       }
-      tft->setAddrWindow(28, clockBarHeight + pendingRow * viewHeight() / 8 + scanLine, width - 32, 1);
+      tft->setAddrWindow(28, bounds.y + scanLine, width - 32, 1);
       tft->writePixels(pixels, width - 32);
     }
     tft->endWrite();
-    pending = scanLine < height;
+    pending = scanLine < listHeight;
     return true;
   }
   const bool touchConfirm = panelState == PanelState::ConfirmOff && touchReady && touchEnabled();
@@ -2547,14 +2743,15 @@ bool TftIli9341::flush() {
     const bool thermostat = customStyle ? customScreens[pendingRow].kind == DisplayKind::Thermostat :
                             gridLayout && firstFrame < count && screens[firstFrame].kind == DisplayKind::Thermostat;
     const bool portrait = tft->height() > tft->width() && tilesPerPage != 1;
-    const uint8_t titleEnd = tilesPerPage == 4 || (thermostat && single) ?
-                               5 + pgm_read_byte(ArialMT_Win1250_Plain_16 + 1) : 18;
+    const uint8_t titleEnd = 5 + pgm_read_byte(ArialMT_Win1250_Plain_16 + 1);
     if (gridLayout && scanLine >= 5 && scanLine < titleEnd) {
       if (!(namedTiles & (1U << pendingRow))) continue;
-      const uint16_t lineWidth = width - 12;
-      for (uint16_t x = 6; x < width - 6; ++x) {
-        const bool on = scratch[x + (scanLine / 8) * width] & (1U << (scanLine & 7));
-        pixels[x - 6] = on ? (offline ? kBorder : thermostat && single ? ILI9341_WHITE : kCustomLabel) :
+      const uint16_t titleWidth = width * pixelScale;
+      const uint16_t lineWidth = titleWidth - 24;
+      const uint8_t titleLine = scanLine - 5;
+      for (uint16_t x = 12; x < titleWidth - 12; ++x) {
+        const bool on = scratch[x + (titleLine / 8) * titleWidth] & (1U << (titleLine & 7));
+        pixels[x - 12] = on ? (offline ? kBorder : thermostat && single ? ILI9341_WHITE : kCustomLabel) :
                             thermostat && single ? uint16_t(0x1082) : background;
       }
       const uint8_t columns = tilesPerPage == 4 ? 2 : 1;
@@ -2562,7 +2759,7 @@ bool TftIli9341::flush() {
       const uint16_t x = (pendingRow % columns) * (tft->width() / columns) +
                          (tft->width() / columns - lineWidth) / 2;
       const uint16_t y = clockBarHeight + (pendingRow / columns) * (viewHeight() / rows) +
-                         (thermostat && single ? 12 : viewHeight() / rows - (tilesPerPage == 4 ? 27 : 21)) + scanLine - 5;
+                         (thermostat && single ? 12 : viewHeight() / rows - 27) + titleLine;
       tft->setAddrWindow(x, y, lineWidth, 1);
       tft->writePixels(pixels, lineWidth);
       continue;
@@ -2695,19 +2892,26 @@ bool TftIli9341::handleTouchTap(const TouchEvent& event) {
   if (event.tile >= (custom ? tilesPerPage : pageSize(currentFrame))) return false;
   const auto& screen = custom ? customScreens[event.tile] : screens[currentFrame + event.tile];
   if (screen.screenIndex != event.screen || !screen.channel || !screen.channel->isStateOnline()) return false;
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
   if (screen.kind == DisplayKind::Relay) {
     if (touchRelayMoved) return false;
-    const auto relay = cm.relays.find(screen.channel->getChannelNumber());
-    auto *target = relay != cm.relays.end() ? relay->second.ptr : nullptr;
-#ifdef SUPLA_VIRTUAL_RELAY
-    if (!target && VirtualRelays::isChannelUsed(screen.channel->getChannelNumber()))
-      target = static_cast<Supla::Control::Relay *>(
-          Supla::Element::getElementByChannelNumber(screen.channel->getChannelNumber()));
+    const auto channel = screen.channel->getChannelNumber();
+    bool localRelay = false;
+#ifdef SUPLA_RELAY
+    const auto relay = cm.relays.find(channel);
+    localRelay = relay != cm.relays.end() && relay->second.ptr;
 #endif
-    if (!target) return false;
+#ifdef SUPLA_VIRTUAL_RELAY
+    localRelay = localRelay || VirtualRelays::isChannelUsed(channel);
+#endif
+#ifdef SUPLA_DIGITAL_IO_EXPANDER
+    localRelay = localRelay || Supla::IoExpander::getOutputFlags(channel);
+#endif
+    if (!localRelay) return false;
+    auto *element = Supla::Element::getElementByChannelNumber(channel);
+    if (!element || element->getChannel() != screen.channel) return false;
     touchLastAction = "RELAY: TOGGLE";
-    target->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
+    static_cast<Supla::Control::Relay *>(element)->handleAction(Supla::ON_PRESS, Supla::TOGGLE);
     return true;
   }
 #endif
@@ -2807,10 +3011,13 @@ void TftIli9341::pollTouch() {
   TftTouch::RawPoint raw = {};
   bool down = false;
   if (touchIrq < 0 || digitalRead(touchIrq) == LOW) {
+    // End RAMWR before the shared bus carries XPT2046 bytes.
+    if (touchSharesSpi && oledConfig.type == TFT_ST7796_4_0)
+      tft->sendCommand(ST77XX_NOP);
     digitalWrite(pins[2], HIGH);
     down = touchReader.read(raw);
   }
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
   const bool startRelayTouch = down && !touchDown && !touchTracker.isPressed();
 #endif
   touchDown = down;
@@ -2820,7 +3027,7 @@ void TftIli9341::pollTouch() {
     touchWidth = tft->width();
     touchHeight = tft->height();
     touchPosition = TftTouch::mapPoint(raw, touchRotation, touchWidth, touchHeight, touchCalibration);
-#ifdef SUPLA_RELAY
+#ifdef SUPLA_TFT_RELAY_TOUCH
     if (startRelayTouch) {
       touchRelayStart = touchPosition;
       touchRelayMoved = false;
@@ -2832,6 +3039,17 @@ void TftIli9341::pollTouch() {
 #endif
     touchSampleAt = now;
     ++touchSamples;
+  }
+  if (down && idle) {
+    touchLastAction = "WAKE";
+    power(true);
+    lastInput = lastFrame = now;
+    touchTracker.reset();
+#ifdef SUPLA_HVAC
+    touchTemperatureButton.pressed = false;
+    touchHoldAction = 0;
+#endif
+    return;
   }
   if (orderRevision != screenOrderRevision || hiddenScreens != oledConfig.hiddenScreens ||
       firstFrame != currentFrame || tft->getRotation() != (tftConfig.rotation & 3) ||
@@ -2890,7 +3108,7 @@ void TftIli9341::pollTouch() {
 #ifdef SUPLA_HVAC
     touchHoldAction = 0;
     touchHoldRepeated = false;
-    if (enabled && (panelState == PanelState::Browse || panelState == PanelState::Thermostat)) {
+    if (!idle && (panelState == PanelState::Browse || panelState == PanelState::Thermostat)) {
       for (uint8_t button = 0; button < 2; ++button) {
         TileBounds bounds = {};
         if (panelState == PanelState::Browse) {
@@ -2916,12 +3134,6 @@ void TftIli9341::pollTouch() {
     event.screen = touchScreen;
   }
   touchEvent = event;
-  if (update.has(TftTouch::Event::Press) && !enabled) {
-    touchLastAction = "WAKE";
-    power(true);
-    touchTracker.reset();
-    return;
-  }
   if (update.has(TftTouch::Event::Tap)
 #ifdef SUPLA_HVAC
       && !touchHoldRepeated
@@ -2967,12 +3179,12 @@ void TftIli9341::iterateAlways() {
   pollTouch();
   const bool flushing = flush();
   if (flushing) return;
-  const uint8_t barHeight = configuredClock() == 2 || connectionIndicatorEnabled() ? 24 : 0;
+  const uint8_t barHeight = configuredClock() == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
   if (hiddenScreens != oledConfig.hiddenScreens || clockMode != configuredClock() ||
       clockBarHeight != barHeight || orderRevision != screenOrderRevision) {
     clockMode = configuredClock();
-    clockBarHeight = barHeight;
     collectScreens();
+    clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
     currentFrame = firstFrame = row = 0;
     panelState = PanelState::Browse;
     panelActive = panelConfirm = panelError = false;
@@ -3000,12 +3212,10 @@ void TftIli9341::iterateAlways() {
   if (configMode) {
     panelState = PanelState::Browse;
     panelActive = false;
-    if (!enabled)
-      power(true);
   }
-  else if (!panelActive && oledConfig.backlightTime && now - lastInput >= uint32_t(oledConfig.backlightTime) * 1000 && enabled) {
-    power(false);
-  }
+  const bool awake = configMode || panelActive || !oledConfig.backlightTime ||
+                     now - lastInput < uint32_t(oledConfig.backlightTime) * 1000;
+  power(awake);
   if (!enabled)
     return;
   if (!configMode && row == 0 && !panelActive && count && oledConfig.screenTime && now - lastFrame >= uint32_t(oledConfig.screenTime) * 1000) {
@@ -3033,24 +3243,31 @@ void TftIli9341::handleAction(int event, int action) {
   if (action >= DISPLAY_PANEL_MINUS && action <= DISPLAY_PANEL_OK_SHORT) {
     if (SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE)
       return;
-    if (!enabled) {
+    if (idle) {
       power(true);
-      lastInput = millis();
+      lastInput = lastFrame = millis();
       return;
     }
     handlePanelAction(event, action);
     power(true);
-    lastInput = millis();
+    lastInput = lastFrame = millis();
     return;
   }
-  if (action == DISPLAY_NEXT_FRAME && count) {
-    changePage(1);
+  if (action == DISPLAY_NEXT_FRAME) {
+    const bool waking = idle;
+    power(true);
+    lastInput = lastFrame = millis();
+    if (!waking && count) changePage(1);
     return;
   }
 #ifdef SUPLA_HVAC
   auto hvac = selectedHvac();
   if (hvac && (action == Supla::DECREASE_TEMPERATURE || action == Supla::INCREASE_TEMPERATURE ||
                action == Supla::TOGGLE || action == Supla::TOGGLE_MANUAL_WEEKLY_SCHEDULE_MODES)) {
+    const bool waking = idle;
+    power(true);
+    lastInput = lastFrame = millis();
+    if (waking) return;
     if (action == Supla::DECREASE_TEMPERATURE || action == Supla::INCREASE_TEMPERATURE)
       hvac->setButtonTemperatureStep(10);
     hvac->handleAction(0, action);
@@ -3060,6 +3277,8 @@ void TftIli9341::handleAction(int event, int action) {
 
 void TftIli9341::sendOption(Supla::WebSender* sender) {
   sender->selectOption(TFT_ILI9341_2_8, "TFT ILI9341 — SPI", oledConfig.type == TFT_ILI9341_2_8);
+  sender->selectOption(TFT_ST7796_4_0, "TFT ST7796 — SPI", oledConfig.type == TFT_ST7796_4_0);
+  sender->selectOption(TFT_ST7789_2_8, "TFT ST7789 — SPI (CYD v3)", oledConfig.type == TFT_ST7789_2_8);
 }
 
 void TftIli9341::sendTouchDiagnostics(Supla::WebSender* sender) {
@@ -3180,6 +3399,30 @@ document.getElementById('tft_touch_diagnostics').replaceWith(data);
 void TftIli9341::sendConfig(Supla::WebSender* sender) {
   auto spi = sender->tag("fieldset");
   spi.attr("id", "tft_spi").attr("style", "border:0;padding:0;margin:0").close();
+  auto colors = sender->tag("fieldset");
+  colors.attr("id", "st7796_colors").attr("style", "border:0;padding:0;margin:0").close();
+  labeledFieldP(sender, "st7796_invert_colors", PSTR(S_TFT_INVERT_COLORS), [&]() {
+    sender->selectInput("st7796_invert_colors", "st7796_invert_colors", [&]() {
+      const bool inverted = oledConfig.channelView & ST7796_INVERT_COLORS;
+      selectOptionP(sender, 0, PSTR(S_NO), !inverted);
+      selectOptionP(sender, 1, PSTR(S_YES), inverted);
+    });
+  });
+  colors.end();
+  int8_t configuredPins[6];
+  if (readTftPins(configuredPins) && configuredPins[5] >= 0) {
+    labeledFieldP(sender, "tft_idle_brightness", PSTR(S_TFT_IDLE_BRIGHTNESS), [&]() {
+      const uint8_t maximum = (oledConfig.brightness * 100U + 127) / 255;
+      const uint8_t value = tftOptions & 0x7F;
+      sender->numberInput("tft_idle_brightness", {0, maximum, value < maximum ? value : maximum, 1});
+    });
+    sender->tag("p").body(flashText(sender, PSTR(S_TFT_IDLE_HINT)));
+  }
+  labeledFieldP(sender, "tft_number_enabled", PSTR(S_TFT_SCREEN_NUMBER), [&]() {
+    sender->checkboxInput(nullptr, "tft_number_enabled", screenNumberEnabled());
+  });
+  sender->voidTag("input").attr("type", "hidden").attr("name", "tft_number")
+      .attr("id", "tft_number_value").attr("value", screenNumberEnabled() ? "1" : "0").finish();
   labeledFieldP(sender, "tft_rotation", PSTR(S_ORIENTATION), [&]() {
     sender->selectInput("tft_rotation", "tft_rotation", [&]() {
       selectOptionP(sender, 0, PSTR("0° - " S_PORTRAIT), (tftConfig.rotation & 3) == 0);
@@ -3243,18 +3486,24 @@ void TftIli9341::sendConfig(Supla::WebSender* sender) {
     sender->send(R"JS((()=>{
 const enabled=document.getElementById('tft_touch_enabled'),settings=document.getElementById('tft_touch_settings');
 const swipe=document.getElementById('tft_touch_swipe_enabled');
+const normal=document.getElementById('tft_brightness')||document.getElementById('oled_brightness'),idle=document.getElementById('tft_idle_brightness'),number=document.getElementById('tft_number_enabled');
 const update=()=>{settings.hidden=!enabled.checked;settings.disabled=!enabled.checked;
 document.getElementById('tft_touch_value').value=enabled.checked?'1':'0';
-document.getElementById('tft_touch_swipe_value').value=swipe.checked?'1':'0'};
-enabled.addEventListener('change',update);swipe.addEventListener('change',update);update();
+document.getElementById('tft_touch_swipe_value').value=swipe.checked?'1':'0';
+document.getElementById('tft_number_value').value=number.checked?'1':'0';
+if(idle){idle.max=normal.id==='tft_brightness'?Number(normal.value):Math.round(Number(normal.value)*100/255);if(Number(idle.value)>Number(idle.max))idle.value=idle.max}};
+enabled.addEventListener('change',update);swipe.addEventListener('change',update);
+number.addEventListener('change',update);normal.addEventListener('input',update);update();
 })())JS");
   });
   if (pagesEnabled) sender->tag("p").body(S_TFT_LAYOUT_HINT);
   sender->tag("p").body(flashText(sender, PSTR(S_TFT_GPIO_HINT)));
   spi.end();
   sender->tag("script").body([&]() {
-    sender->send("(()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');"
-                 "const u=()=>{s.hidden=t.value!='4';s.disabled=s.hidden};t.addEventListener('change',u);u()})()");
+    sender->send(R"JS((()=>{const t=document.getElementById('oled_type'),s=document.getElementById('tft_spi');
+const c=document.getElementById('st7796_colors');
+const u=()=>{s.hidden=t.value!='4'&&t.value!='5'&&t.value!='6';s.disabled=s.hidden;
+c.hidden=t.value!='5';c.disabled=c.hidden};t.addEventListener('change',u);u()})())JS");
   });
 }
 
@@ -3265,6 +3514,9 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
   sender->tag("p").body(S_TFT_PAGES_HINT);
   if (!pagesEnabled)
     sender->tag("p").body(S_TFT_LEGACY_HINT);
+  sender->send("<style>#tft_pages_editor .form-field{border-top:0}"
+               "#tft_pages_editor .tft-tiles>div+div>.form-field:first-child{"
+               "border-top:1px solid #00d150}</style>");
   sender->tag("template").attr("id", "tft_sources").body([&]() {
     sender->send("<div><div><label>" S_SOURCE "</label>");
     sender->selectInput(nullptr, nullptr, [&]() {
@@ -3290,7 +3542,16 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
       }
     });
     sender->send("</div><div><label>" S_NAME "</label>"
-                 "<input type=\"text\" maxlength=\"48\"></div></div>");
+                 "<input type=\"text\" maxlength=\"48\"></div>"
+                 "<div class='tft-binary-icon' hidden><label>" S_TFT_BINARY_ICON "</label>");
+    sender->selectInput(nullptr, nullptr, [&]() {
+      sender->selectOption(ContactIcon, S_TFT_BINARY_ICON_CONTACT, true);
+      sender->selectOption(DoorIcon, S_TFT_BINARY_ICON_DOOR, false);
+      sender->selectOption(WindowIcon, S_TFT_BINARY_ICON_WINDOW, false);
+      sender->selectOption(BellIcon, S_TFT_BINARY_ICON_BELL, false);
+      sender->selectOption(MailboxIcon, S_TFT_BINARY_ICON_MAILBOX, false);
+    });
+    sender->send("</div></div>");
   });
   sender->tag("template").attr("id", "tft_page_template").body([&]() {
     sender->send(R"HTML(<div class="button-settings" style="margin:0 -10px;padding:0 10px"><h4></h4>
@@ -3314,12 +3575,15 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
     page.attr("data-layout", layout).attr("data-show", header & 32 ? "0" : "1").close();
     for (uint8_t slot = 0; slot < pageTiles(header); ++slot) {
       if (!(mask & (1U << slot))) continue;
-      const uint32_t source = (uint32_t(pageData[pos]) << 16) | pageData[pos + 1] | (uint32_t(pageData[pos + 2]) << 8);
+      const uint32_t source = (uint32_t(pageData[pos] & 31) << 16) | pageData[pos + 1] | (uint32_t(pageData[pos + 2]) << 8);
+      const uint8_t icon = pageData[pos] >> 5;
       pos += 3;
-      char slotText[4], sourceText[12];
+      char slotText[4], sourceText[12], iconText[4];
       snprintf(slotText, sizeof(slotText), "%u", slot);
       snprintf(sourceText, sizeof(sourceText), "%lu", static_cast<unsigned long>(source));
+      snprintf(iconText, sizeof(iconText), "%u", icon);
       sender->tag("span").attr("data-slot", slotText).attr("data-source", sourceText)
+          .attr("data-icon", iconText)
           .attr("data-name", screenName(sourceIndex++)).body("");
     }
     page.end();
@@ -3335,6 +3599,7 @@ const clone=id=>document.getElementById(id).content.firstElementChild.cloneNode(
 const addButton=document.getElementById('tft_page_add'),counter=document.getElementById('tft_pages_count');
 let dirty=false,fieldId=0;
 const pages=()=>[...root.children];
+const isBinary=source=>source.value!='-1'&&((Number(source.value)>>>16)&15)===10;
 const refresh=()=>{
   let count=0;
   pages().forEach((page,index)=>{
@@ -3344,6 +3609,8 @@ const refresh=()=>{
       tile.box.hidden=slot>=+page.layout.value;
       if(!tile.box.hidden&&tile.source.value!='-1')count++;
       tile.name.disabled=tile.source.value=='-1';
+      tile.icon.disabled=!isBinary(tile.source);
+      tile.icon.parentElement.style.display=tile.icon.disabled?'none':'';
     });
     page.querySelector('[data-action="up"]').disabled=index===0;
     page.querySelector('[data-action="down"]').disabled=index===root.children.length-1;
@@ -3359,13 +3626,14 @@ const add=(layout=1,show=true,saved=[])=>{
   page.visible=page.querySelector('.tft-visibility');page.visible.value=show?1:0;page.tiles=[];
   for(let slot=0;slot<8;slot++){
     const box=clone('tft_sources'),source=box.querySelector('select'),name=box.querySelector('input');
+    const icon=box.querySelector('.tft-binary-icon select');icon.parentElement.hidden=false;
     const old=saved.find(tile=>+tile.slot===slot);
     if(old){
-      source.value=old.source;name.value=old.name;
+      source.value=old.source;name.value=old.name;icon.value=old.icon;
       if(source.value!==old.source)source.add(new Option(')JS" S_UNAVAILABLE R"JS(',old.source,true,true));
     }
     box.querySelectorAll('label').forEach(label=>label.textContent=')JS" S_TILE R"JS( '+(slot+1)+' - '+label.textContent);
-    page.querySelector('.tft-tiles').append(box);page.tiles.push({box,source,name});
+    page.querySelector('.tft-tiles').append(box);page.tiles.push({box,source,name,icon});
   }
   page.querySelectorAll('label').forEach(label=>{
     label.parentElement.className='form-field button-settings-field';
@@ -3400,7 +3668,8 @@ input.form.addEventListener('submit',event=>{
     bytes.push(id|(+page.visible.value?0:32)|({1:0,2:64,4:128,8:192}[+page.layout.value]),mask);
     tiles.forEach(tile=>{
       if(tile.source.value=='-1')return;
-      const source=+tile.source.value;bytes.push((source>>>16)&31,source&255,(source>>>8)&255);
+      const source=+tile.source.value,icon=isBinary(tile.source)?+tile.icon.value:0;
+      bytes.push(((source>>>16)&31)|(icon<<5),source&255,(source>>>8)&255);
       const name=encoder.encode([...tile.name.value].slice(0,24).join(''));
       if(name.length)names.push(index,name.length,...name,0);index++;
     });
@@ -3419,7 +3688,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
   const bool touchSwipe = strcmp(key, "tft_touch_swipe") == 0;
   const bool touchInverted = strcmp(key, "tft_touch_inverted") == 0;
   if (touchCs || touchIrqPin || touchEnable || touchSwipe || touchInverted) {
-    if (oledConfig.type != TFT_ILI9341_2_8) return false;
+    if (!isSupported(oledConfig.type)) return false;
     char* end = nullptr;
     const long number = strtol(value, &end, 10);
     if (end == value || *end) return false;
@@ -3429,8 +3698,8 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     }
     if (number != 0 && number != 1) return false;
     if (touchEnable && number) {
-      int8_t cs, irq, miso;
-      if (!readTouchPins(cs, irq, miso)) {
+      int8_t cs, irq, miso, mosi, sck;
+      if (!readTouchPins(cs, irq, miso, mosi, sck)) {
         WebMessage::error(PSTR(S_ERR_INVALID_TFT_GPIO));
         return false;
       }
@@ -3451,7 +3720,7 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     return true;
   }
   if (strcmp(key, "tft_pages") == 0) {
-    if (oledConfig.type != TFT_ILI9341_2_8) return false;
+    if (!isSupported(oledConfig.type)) return false;
     const size_t length = strlen(value);
     if ((length & 1) || length > 2 * (kMaxPageBytes + kMaxNamesSize + 3)) return false;
     const uint16_t size = length / 2;
@@ -3478,12 +3747,16 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
     if (namesSize && !names) return false;
     if (namesSize) memcpy(names.get(), data.get() + bytes + 3, namesSize);
     auto cfg = Supla::Storage::ConfigInstance();
-    std::unique_ptr<char[]> stored(new (std::nothrow) char[size + 2]);
+    std::unique_ptr<char[]> stored(new (std::nothrow) char[size + 2 + (tftOptions != 0)]);
     if (!cfg || !stored) return false;
     stored[0] = (tftConfig.versionAndLayout & 0xC0) | 3;
     stored[1] = tftConfig.rotation;
     memcpy(stored.get() + 2, data.get(), size);
-    if (!cfg->setBlob("tftConfig", stored.get(), size + 2)) return false;
+    if (tftOptions) {
+      stored[1] |= kOptionsPresent;
+      stored[size + 2] = tftOptions;
+    }
+    if (!cfg->setBlob("tftConfig", stored.get(), size + 2 + (tftOptions != 0))) return false;
     memcpy(pageData, data.get(), bytes);
     pageBytes = bytes;
     pagesEnabled = true;
@@ -3497,20 +3770,31 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
   const bool layout = strcmp(key, "tft_layout") == 0;
   const bool clock = strcmp(key, "tft_clock") == 0;
   const bool connection = strcmp(key, "tft_connection") == 0;
+  const bool idleBrightnessField = strcmp(key, "tft_idle_brightness") == 0;
+  const bool screenNumberField = strcmp(key, "tft_number") == 0;
 #ifdef SUPLA_HVAC
   const bool thermostatMenu = strcmp(key, "tft_thermostat_menu") == 0;
 #else
   constexpr bool thermostatMenu = false;
 #endif
-  if (layout || clock || connection || thermostatMenu || strcmp(key, "tft_rotation") == 0) {
-    if (oledConfig.type != TFT_ILI9341_2_8)
+  if (layout || clock || connection || thermostatMenu || idleBrightnessField || screenNumberField || strcmp(key, "tft_rotation") == 0) {
+    if (!isSupported(oledConfig.type))
       return false;
     char* end = nullptr;
     const long number = strtol(value, &end, 10);
-    if (end == value || *end || (layout ? number != 1 && number != 2 && number != 4 : number < 0 || number > (connection || thermostatMenu ? 1 : clock ? 2 : 3)))
+    const long maximum = idleBrightnessField ? 100 : connection || thermostatMenu || screenNumberField ? 1 : clock ? 2 : 3;
+    if (end == value || *end || (layout ? number != 1 && number != 2 && number != 4 : number < 0 || number > maximum))
       return false;
-    const uint8_t previousRotation = tftConfig.rotation;
-    if (connection)
+    const auto previous = tftConfig;
+    const uint8_t previousOptions = tftOptions;
+    if (idleBrightnessField) {
+      int8_t configuredPins[6];
+      if (!readTftPins(configuredPins) || configuredPins[5] < 0) return false;
+      const uint8_t limit = (oledConfig.brightness * 100U + 127) / 255;
+      tftOptions = (tftOptions & 0x80) | (number < limit ? number : limit);
+    } else if (screenNumberField)
+      tftOptions = (tftOptions & 0x7F) | (number ? 0x80 : 0);
+    else if (connection)
       tftConfig.rotation = (tftConfig.rotation & 0x7F) | (number ? 0 : 0x80);
     else if (thermostatMenu)
       tftConfig.rotation = (tftConfig.rotation & 0xFB) | (number ? 0x04 : 0);
@@ -3522,19 +3806,22 @@ bool TftIli9341::handleConfig(const char* key, const char* value) {
       return true;
     else
       tftConfig.rotation = (tftConfig.rotation & 0xFC) | number;
-    if (thermostatMenu && previousRotation == tftConfig.rotation) return true;
-    const bool saved = saveTftConfig();
-    if (thermostatMenu) {
-      if (saved) ++screenOrderRevision;
-      else tftConfig.rotation = previousRotation;
+    if (memcmp(&previous, &tftConfig, sizeof(previous)) == 0 && previousOptions == tftOptions) return true;
+    if (!saveTftConfig()) {
+      tftConfig = previous;
+      tftOptions = previousOptions;
+      return false;
     }
-    return saved;
+    if (thermostatMenu) ++screenOrderRevision;
+    return true;
   }
   return false;
 }
 
 void TftIli9341::loadConfig() {
   auto cfg = Supla::Storage::ConfigInstance();
+  tftConfig = {};
+  tftOptions = 0;
   screenNames.reset();
   screenNamesSize = 0;
   screenOrderCount = 0;
@@ -3545,16 +3832,22 @@ void TftIli9341::loadConfig() {
   pageBytes = 0;
   for (auto& source : customSources) source = kEmptySource;
   if (!cfg) return;
-  const int size = cfg->getBlobSize("tftConfig");
-  if (size < 2 || size > int(sizeof(TftConfigBlob) + kMaxPageBytes + 3 + kMaxNamesSize)) return;
+  int size = cfg->getBlobSize("tftConfig");
+  if (size < 2 || size > int(sizeof(TftConfigBlob) + kMaxPageBytes + 3 + kMaxNamesSize + 1)) return;
   std::unique_ptr<uint8_t[]> data(new (std::nothrow) uint8_t[size]);
   if (!data || !cfg->getBlob("tftConfig", reinterpret_cast<char*>(data.get()), size)) return;
+  uint8_t options = 0;
+  if (data[1] & kOptionsPresent) {
+    if (size < 3) return;
+    options = data[--size];
+    if ((options & 0x7F) > 100) return;
+    data[1] &= ~kOptionsPresent;
+  }
   TftConfigBlob stored;
   memcpy(&stored, data.get(), sizeof(stored));
   const uint8_t version = stored.versionAndLayout & 0x0F;
   if (version == 2 || version == 3) {
-    if ((stored.versionAndLayout & 0x30) || (stored.versionAndLayout & 0xC0) == 0xC0 ||
-        (stored.rotation & kRotationReserved)) return;
+    if ((stored.versionAndLayout & 0x30) || (stored.versionAndLayout & 0xC0) == 0xC0) return;
     const int bytes = validatePages(data.get() + 2, size - 2, version);
     if (bytes < 0) return;
     const uint16_t namesSize = bytes + 2 < size ? size - bytes - 5 : 0;
@@ -3566,11 +3859,12 @@ void TftIli9341::loadConfig() {
     screenNames = std::move(names);
     screenNamesSize = namesSize;
     tftConfig = stored;
+    tftOptions = options;
     pagesEnabled = true;
     return;
   }
   if ((stored.versionAndLayout & 0x0F) != 1 || (stored.versionAndLayout & 0x30) == 0x30 ||
-      (stored.versionAndLayout & 0xC0) == 0xC0 || (stored.rotation & kRotationReserved) != 0) return;
+      (stored.versionAndLayout & 0xC0) == 0xC0) return;
   int orderEnd = sizeof(stored);
   for (; orderEnd < size && data[orderEnd] != 254 && data[orderEnd] != 253; ++orderEnd) {}
   if (orderEnd - int(sizeof(stored)) > TFT_MAX_FRAMES + 2) return;
@@ -3632,6 +3926,7 @@ void TftIli9341::loadConfig() {
   screenNames = std::move(names);
   screenNamesSize = namesSize;
   tftConfig = stored;
+  tftOptions = options;
   screenOrderCount = orderEnd - sizeof(stored);
   memcpy(screenOrder, data.get() + sizeof(stored), screenOrderCount);
   customSettings = settings;
@@ -3664,8 +3959,7 @@ void TftIli9341::bindButtons() {
   bool panelBound[3] = {};
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto& channel = config.channels[i];
-    if (channel.type != CHANNEL_BUTTON && channel.type != CHANNEL_BUTTON_INVERTED && channel.type != CHANNEL_BUTTON_NOPULLUP &&
-        channel.type != CHANNEL_BUTTON_INVERTED_NOPULLUP)
+    if (channel.type != CHANNEL_BUTTON)
       continue;
 
     auto function = getButtonFunction(channel.gpio);

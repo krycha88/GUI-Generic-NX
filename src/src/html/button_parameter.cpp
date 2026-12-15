@@ -40,8 +40,7 @@ static void sendResistorLadderParameters(Supla::WebSender *sender);
 bool ButtonParameter::isAvailable() {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto type = config.channels[i].type;
-    if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED || type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
-        type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+    if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_RESISTOR_LADDER) {
       return true;
     }
   }
@@ -55,8 +54,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   // Sprawdzamy, czy w konfiguracji są jakieś przyciski
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto type = config.channels[i].type;
-    if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED || type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP ||
-        type == CHANNEL_BUTTON_RESISTOR_LADDER) {
+    if (type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_RESISTOR_LADDER) {
       anyButton = true;
       if (type != CHANNEL_BUTTON_RESISTOR_LADDER)
         anyNormalButton = true;
@@ -80,21 +78,18 @@ void ButtonParameter::send(Supla::WebSender *sender) {
       const auto g = getGpioInfo(i);
 
       // Szukamy typ kanału w konfiguracji dla tego GPIO
-      ::ChannelType selectedType = CHANNEL_NONE;
-      uint8_t selectedButtonType = 0;
+      const ChannelConfig *selected = nullptr;
 
       for (uint8_t j = 0; j < config.channelCount; j++) {
         auto &ch = config.channels[j];
         if (ch.gpio == g.gpio && ch.group == group) {
-          selectedType = ch.type;
-          selectedButtonType = ch.buttonType;
+          selected = &ch;
           break;
         }
       }
 
       // Interesują nas tylko przyciski
-      if (selectedType == CHANNEL_BUTTON || selectedType == CHANNEL_BUTTON_INVERTED || selectedType == CHANNEL_BUTTON_NOPULLUP ||
-          selectedType == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
+      if (selected && selected->type == CHANNEL_BUTTON) {
         auto buttonSettings = sender->tag("div");
         buttonSettings.attr("class", "button-settings").attr("data-io-group", group);
         char anchor[24];
@@ -104,10 +99,10 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 
         char labelBuf[64];
         snprintf(labelBuf, sizeof(labelBuf), "GPIO %d", g.gpio);
-        sender->tag("h4").body(labelBuf);
+        sender->tag("h5").body(labelBuf);
 
-        const bool useConfigMode = (selectedButtonType & BUTTON_CONFIG_DISABLED) == 0;
-        selectedButtonType &= BUTTON_TYPE_MASK;
+        const bool useConfigMode = (selected->buttonType & BUTTON_CONFIG_DISABLED) == 0;
+        const uint8_t selectedButtonType = selected->buttonType & BUTTON_TYPE_MASK;
         char name[20];
 
         snprintf(name, sizeof(name), "btnLevel%d", g.gpio);
@@ -115,8 +110,8 @@ void ButtonParameter::send(Supla::WebSender *sender) {
             name, PSTR(S_ACTIVE_STATE),
             [&]() {
               sender->selectInput(name, name, [&]() {
-                selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !channelIsInverted(selectedType));
-                selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), channelIsInverted(selectedType));
+                selectOptionP(sender, 0, PSTR(S_ACTIVE_LOW), !selected->isInverted());
+                selectOptionP(sender, 1, PSTR(S_ACTIVE_HIGH), selected->isInverted());
               });
             },
             "form-field button-settings-field");
@@ -126,8 +121,8 @@ void ButtonParameter::send(Supla::WebSender *sender) {
             name, PSTR(S_INTERNAL_PULLUP),
             [&]() {
               sender->selectInput(name, name, [&]() {
-                selectOptionP(sender, 1, PSTR(S_ENABLED), channelUsesPullup(selectedType));
-                selectOptionP(sender, 0, PSTR(S_DISABLED), !channelUsesPullup(selectedType));
+                selectOptionP(sender, 1, PSTR(S_ENABLED), selected->usesPullup());
+                selectOptionP(sender, 0, PSTR(S_DISABLED), !selected->usesPullup());
               });
             },
             "form-field button-settings-field");
@@ -372,14 +367,12 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     gpio = atoi(key + (isLevel ? 8 : 9));
     for (uint8_t i = 0; i < config.channelCount; ++i) {
       auto &channel = config.channels[i];
-      if (channel.gpio != gpio || channelBase(channel.type) != CHANNEL_BUTTON)
+      if (channel.gpio != gpio || channel.type != CHANNEL_BUTTON)
         continue;
-      uint8_t flags = static_cast<uint8_t>(channel.type) & ~CHANNEL_TYPE_MASK;
       if ((isLevel && atoi(value) != 0) || (!isLevel && atoi(value) == 0))
-        flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
+        channel.flags |= isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP;
       else
-        flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
-      channel.type = makeChannelType(CHANNEL_BUTTON, flags);
+        channel.flags &= ~(isLevel ? CHANNEL_FLAG_INVERTED : CHANNEL_FLAG_NO_PULLUP);
       saveChannels();
       return true;
     }
@@ -468,8 +461,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
       return true;
     for (uint8_t i = 0; i < config.channelCount; i++) {
       auto &channel = config.channels[i];
-      if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
-                                   channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
+      if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
         return setButtonFunctionByChannel(channel.suplaChannelNumber, function);
       }
     }
@@ -480,8 +472,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     const bool useConfigMode = atoi(value) != 0;
     for (uint8_t i = 0; i < config.channelCount; i++) {
       auto &channel = config.channels[i];
-      if (channel.gpio == gpio && (channel.type == CHANNEL_BUTTON || channel.type == CHANNEL_BUTTON_INVERTED ||
-                                   channel.type == CHANNEL_BUTTON_NOPULLUP || channel.type == CHANNEL_BUTTON_INVERTED_NOPULLUP)) {
+      if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
         if (useConfigMode)
           channel.buttonType &= ~BUTTON_CONFIG_DISABLED;
         else
@@ -500,8 +491,7 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
 
   for (uint8_t i = 0; i < config.channelCount; i++) {
     if (config.channels[i].gpio == gpio) {
-      if (config.channels[i].type == CHANNEL_BUTTON || config.channels[i].type == CHANNEL_BUTTON_INVERTED ||
-          config.channels[i].type == CHANNEL_BUTTON_NOPULLUP || config.channels[i].type == CHANNEL_BUTTON_INVERTED_NOPULLUP) {
+      if (config.channels[i].type == CHANNEL_BUTTON) {
         if (btnType >= 0 && btnType <= 2)
           config.channels[i].buttonType = (config.channels[i].buttonType & ~BUTTON_TYPE_MASK) | btnType;
         else

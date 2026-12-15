@@ -7,7 +7,7 @@
 
 #include <SuplaDevice.h>
 #include <supla/device/register_device.h>
-#include <supla/network/esp_wifi.h>
+#include "device_wifi.h"
 #include <supla/network/network.h>
 #include <supla/network/wifi_scan_result.h>
 #include <supla/storage/config.h>
@@ -19,8 +19,6 @@
 #ifdef ARDUINO_ARCH_ESP8266
 #include "../device/device_utils.h"
 #endif
-
-extern Supla::ESPWifi wifi;
 
 namespace DeviceUtils {
 
@@ -201,7 +199,7 @@ void ImprovSerial::handleRpc(const uint8_t *data, uint8_t size) {
         WiFi.scanDelete();
         WiFi.scanNetworks(true, true);
       } else {
-        wifi.startConfigModeScan();
+        wifi.Supla::ESPWifi::startConfigModeScan();
       }
       break;
     default:

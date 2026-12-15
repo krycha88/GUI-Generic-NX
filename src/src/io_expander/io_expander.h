@@ -21,9 +21,11 @@ Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int device = -1);
 class ChannelManager;
 
 namespace Supla {
+class ActionHandler;
 namespace Control {
 class ActionTrigger;
 class Button;
+class LightingPwmBase;
 }
 namespace IoExpander {
 
@@ -33,6 +35,7 @@ enum DeviceType : uint8_t {
   DEVICE_MCP23017,
   DEVICE_PCA9685,
   DEVICE_PCF8575,
+  DEVICE_PCA9535,
 };
 
 enum PinFunction : uint8_t {
@@ -85,11 +88,18 @@ bool importJson(const char *json);
 bool sendJson(Supla::WebSender *sender, bool embedded = false);
 bool isJsonRestartPending();
 const char *configuredDeviceName(uint8_t address, uint8_t bus = 0);
-#if defined(SUPLA_HVAC) && (defined(SUPLA_PCF8574) || defined(SUPLA_MCP23017) || defined(SUPLA_PCF8575))
+#ifdef SUPLA_HVAC
 uint8_t hvacCount();
 #endif
 const PinConfig *getPinConfig(uint8_t index);
+unsigned outputNumber(const PinConfig &pin);
 bool hasDevices();
+#if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
+bool isPca9685(uint8_t slot);
+#ifdef SUPLA_LUA
+Supla::Control::LightingPwmBase *getDimmer(const PinConfig &pin);
+#endif
+#endif
 uint8_t firstUnusedChannel(SuplaBase base);
 uint8_t *getOutputFlags(uint8_t channel);
 bool saveOutputParameters();
@@ -100,6 +110,7 @@ Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);
 bool usesConfigHold(Supla::Control::Button *button);
 #endif
 bool isChannelUsed(uint8_t channel);
+Supla::ActionHandler *getRelayByChannelNumber(uint8_t channel);
 bool attachButtonToTargets(uint8_t group,
                            uint8_t function,
                            Supla::Control::Button *button,

@@ -11,12 +11,17 @@
 #include <SuplaDevice.h>
 #include <supla/io/io_pin.h>
 
+#if defined(SUPLA_ZIGBEE) || defined(SUPLA_RF433)
+#define SUPLA_LOCAL_ACTION_TARGETS
+#endif
+
 #ifdef SUPLA_RELAY
 #include <supla/control/relay.h>
 #include <supla/control/pin_status_led.h>
 #endif
 
-#ifdef SUPLA_BUTTON
+#if defined(SUPLA_BUTTON) || defined(SUPLA_RF433)
+#define SUPLA_BUTTON_TARGETS
 #include <supla/control/button.h>
 #include <supla/control/action_trigger.h>
 #endif
@@ -25,22 +30,12 @@
 #include <supla/control/roller_shutter.h>
 #include <supla/control/button.h>
 #include <supla/actions.h>
-#include <supla/storage/config.h>
-#include <supla/storage/storage.h>
-
-inline bool rollerButtonsHeld(int channel) {
-  char key[16];
-  Supla::Config::generateKey(key, channel, "rs_btn");
-  uint8_t mode = 0;
-  auto cfg = Supla::Storage::ConfigInstance();
-  if (cfg) cfg->getUInt8(key, &mode);
-  return mode == 1;
-}
 
 inline void attachRollerButton(Supla::Control::RollerShutter *roller,
-                              Supla::Control::Button *button, bool up) {
+                               Supla::Control::Button *button, bool up) {
   roller->attach(button, up, true);
 }
+
 #endif
 
 #ifdef SUPLA_RGBW
@@ -50,7 +45,7 @@ inline void attachRollerButton(Supla::Control::RollerShutter *roller,
 #endif
 
 #ifdef SUPLA_DS18B20
-#include <supla/sensor/multi_ds_handler.h>
+#include "../sensor/multi_ds_handler.h"
 #endif
 
 #ifdef SUPLA_HVAC
@@ -68,6 +63,10 @@ inline void attachRollerButton(Supla::Control::RollerShutter *roller,
 
 #ifdef SUPLA_LM75
 #include "../sensor/LM75.h"
+#endif
+
+#ifdef SUPLA_TMP102
+#include "../sensor/TMP102.h"
 #endif
 
 #ifdef SUPLA_SHT4X

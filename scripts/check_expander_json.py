@@ -12,7 +12,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FUNCTIONS = dict(relay=1, button=2, binary=3, roller_up=4, roller_down=5,
                  rgb_r=7, rgb_g=8, rgb_b=9, cct_warm=14, cct_cold=15, hvac=16)
-TYPES = dict(PCF8574=1, MCP23017=2, PCA9685=3, PCF8575=4)
+TYPES = dict(PCF8574=1, MCP23017=2, PCA9685=3, PCF8575=4, PCA9535=5)
 PWM = {"rgb_r", "rgb_g", "rgb_b", "cct_warm", "cct_cold"}
 ROLLER = {"roller_up", "roller_down"}
 
@@ -35,7 +35,7 @@ def pairs(items):
     return result
 
 
-def model(text, occupied=(), enabled=("PCF8574", "MCP23017", "PCA9685", "PCF8575"), second_bus=True):
+def model(text, occupied=(), enabled=("PCF8574", "MCP23017", "PCA9685", "PCF8575", "PCA9535"), second_bus=True):
     quoted = False
     content = []
     for char in text:
@@ -57,6 +57,8 @@ def model(text, occupied=(), enabled=("PCF8574", "MCP23017", "PCA9685", "PCF8575
     slots, addresses, pins = set(), set(), []
     for device in devices:
         require(type(device) is dict and {"slot", "type", "address", "pins"} <= set(device) <= {"slot", "type", "address", "pins", "bus"}, "device fields")
+        if device["type"] == "XL9535":
+            device["type"] = "PCA9535"
         bus = integer(device.get("bus", 0), 1)
         require(bus == 0 or second_bus, "second bus unavailable")
         slot = integer(device["slot"], 4)

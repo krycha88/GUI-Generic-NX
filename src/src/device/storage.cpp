@@ -14,7 +14,41 @@ bool loadChannels() {
   if (!cfg)
     return false;
 
-  const bool loaded = cfg->getBlob("cfg", reinterpret_cast<char *>(&config), sizeof(ConfigData));
+  struct LegacyChannel {
+    int8_t gpio;
+    uint8_t type, group, buttonType, suplaChannelNumber;
+  };
+  struct LegacyConfig {
+    uint8_t channelCount;
+    LegacyChannel channels[MAX_CHANNELS];
+    uint8_t i2cSensorCount;
+    I2CSensorConfig i2cSensors[MAX_I2C_SENSORS];
+  };
+  static_assert(sizeof(LegacyChannel) == 5 && sizeof(ChannelConfig) == 6, "Unexpected GPIO record size");
+  const int size = cfg->getBlobSize("cfg");
+  bool loaded = false;
+  if (size == sizeof(ConfigData)) {
+    loaded = cfg->getBlob("cfg", reinterpret_cast<char *>(&config), sizeof(config));
+  } else if (size == sizeof(LegacyConfig)) {
+    LegacyConfig old;
+    loaded = cfg->getBlob("cfg", reinterpret_cast<char *>(&old), sizeof(old));
+    if (loaded) {
+      config.channelCount = old.channelCount;
+      for (uint8_t i = 0; i < MAX_CHANNELS; ++i) {
+        const auto &ch = old.channels[i];
+        uint8_t type = ch.type;
+        uint8_t flags = 0;
+        if (type < 0xE0) {
+          flags = type >> 6;
+          type &= 0x3F;
+        }
+        config.channels[i] = {ch.gpio, static_cast<ChannelType>(type), ch.group,
+                              ch.buttonType, ch.suplaChannelNumber, flags};
+      }
+      config.i2cSensorCount = old.i2cSensorCount;
+      memcpy(config.i2cSensors, old.i2cSensors, sizeof(old.i2cSensors));
+    }
+  }
   if (!loaded) {
     memset(&config, 0, sizeof(ConfigData));
   }
@@ -28,20 +62,18 @@ bool loadChannels() {
   return loaded;
 }
 
-void saveChannels() {
+bool saveChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
-  if (!cfg)
-    return;
-
-  cfg->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(ConfigData));
-
+  if (!cfg || !cfg->setBlob("cfg", reinterpret_cast<const char *>(&config), sizeof(ConfigData)))
+    return false;
   cfg->saveWithDelay(5000);
+  return true;
 }
 
 void cleanupChannelsAndI2C() {
   // --- Kanały ---
   for (uint8_t i = 0; i < MAX_CHANNELS; i++) {
-    config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
+    config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0, 0};
   }
   config.channelCount = 0;
 
@@ -165,16 +197,11 @@ bool isButtonFunctionValid(int32_t value) {
 }
 
 namespace {
-bool isNativeButton(ChannelType type) {
-  return type == CHANNEL_BUTTON || type == CHANNEL_BUTTON_INVERTED ||
-         type == CHANNEL_BUTTON_NOPULLUP || type == CHANNEL_BUTTON_INVERTED_NOPULLUP;
-}
-
 #ifdef SUPLA_BUTTON
 ChannelConfig *findButtonByChannel(uint8_t number) {
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &channel = config.channels[i];
-    if (isNativeButton(channel.type) && channel.suplaChannelNumber == number)
+    if (channel.type == CHANNEL_BUTTON && channel.suplaChannelNumber == number)
       return &channel;
     if (channel.type == CHANNEL_BUTTON_RESISTOR_LADDER &&
         number >= channel.suplaChannelNumber &&
@@ -237,7 +264,7 @@ bool setButtonFunction(int gpio, uint8_t function) {
   if (!isButtonFunctionValid(function)) return false;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     auto &channel = config.channels[i];
-    if (channel.gpio == gpio && isNativeButton(channel.type)) {
+    if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
       channel.buttonType = (channel.buttonType & ~BUTTON_FUNCTION_MASK) | (function << BUTTON_FUNCTION_SHIFT);
       saveChannels();
       return true;
@@ -249,7 +276,7 @@ bool setButtonFunction(int gpio, uint8_t function) {
 ButtonFunction getButtonFunction(int gpio) {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto &channel = config.channels[i];
-    if (channel.gpio == gpio && isNativeButton(channel.type)) {
+    if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
       const uint8_t value = (channel.buttonType & BUTTON_FUNCTION_MASK) >> BUTTON_FUNCTION_SHIFT;
       return isButtonFunctionValid(value) ? static_cast<ButtonFunction>(value) : BUTTON_FUNCTION_LEGACY;
     }

@@ -208,7 +208,7 @@ void sendWifiNetworkAddress(Supla::WebSender* sender) {
   sendNetworkAddress(sender, Supla::ConfigTag::WifiNetifCfgTag, "wifi");
 }
 
-#if defined(ARDUINO_ARCH_ESP32) && (defined(SUPLA_LAN_W5500) || defined(SUPLA_LAN_RMII))
+#ifdef SUPLA_ETHERNET_SETTINGS
 void sendEthernetNetworkAddress(Supla::WebSender* sender) {
   sendNetworkAddress(sender, Supla::ConfigTag::EthNetifCfgTag, "eth");
 }

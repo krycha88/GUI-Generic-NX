@@ -10,6 +10,11 @@
 #endif
 
 #include "../device/device_config.h"
+#ifdef SUPLA_RF433
+#include "../rf/rf433.h"
+#endif
+#include "../display/tm1621.h"
+#include "../sensor/wts01.h"
 #include "../device/gpio_board_profiles.h"
 #include "../device/storage.h"
 #include "../sensor/i2c_sensor_parameter.h"
@@ -21,6 +26,8 @@
 #include "../io_expander/io_expander.h"
 
 #include <Arduino.h>
+#include <memory>
+#include <new>
 #include <SuplaDevice.h>
 #include <supla/log_wrapper.h>
 
@@ -32,29 +39,66 @@ namespace {
 #ifdef SUPLA_I2C_SENSOR_UI
 const char *i2cTemplateName(I2CSensorType type) {
   switch (type) {
+#ifdef SUPLA_LM75
     case I2C_SENSOR_LM75: return "LM75";
+#endif
+#ifdef SUPLA_TMP102
+    case I2C_SENSOR_TMP102: return "TMP102";
+#endif
+#ifdef SUPLA_VL53L0X
     case I2C_SENSOR_VL53L0X: return "VL53L0X";
+#endif
+#ifdef SUPLA_BMP280
     case I2C_SENSOR_BMP280: return "BMP280";
+#endif
+#ifdef SUPLA_BMP180
     case I2C_SENSOR_BMP180: return "BMP180";
+#endif
+#ifdef SUPLA_BME280
     case I2C_SENSOR_BME280: return "BME280";
+#endif
+#ifdef SUPLA_SHT4X
     case I2C_SENSOR_SHT4X: return "SHT4X";
+#endif
+#ifdef SUPLA_SHT3X
     case I2C_SENSOR_SHT3X: return "SHT3X";
+#endif
+#ifdef SUPLA_AHT10
     case I2C_SENSOR_AHT10: return "AHT10";
+#endif
+#ifdef SUPLA_BH1750
     case I2C_SENSOR_BH1750: return "BH1750";
+#endif
+#ifdef SUPLA_INA219
     case I2C_SENSOR_INA219: return "INA219";
+#endif
+#ifdef SUPLA_OLED
     case I2C_OLED: return "OLED";
+#endif
     default: return nullptr;
   }
 }
 #endif
 
+const char *templateValue(const char *board, const char *key) {
+  const size_t length = strlen(key);
+  for (const char *field = strstr(board, key); field; field = strstr(field + length, key)) {
+    const char *colon = field + length;
+    colon += strspn(colon, " \t\r\n");
+    if (*colon == ':') {
+      const char *value = colon + 1;
+      return value + strspn(value, " \t\r\n");
+    }
+  }
+  return nullptr;
+}
+
 bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
                      uint8_t &count, bool &present) {
-  const char *cursor = strstr(board, "\"I2C_SENSORS\"");
+  const char *cursor = templateValue(board, "\"I2C_SENSORS\"");
   present = cursor != nullptr;
   count = 0;
   if (!present) return true;
-  cursor += 13;
   const auto consume = [&cursor](char token) {
     cursor += strspn(cursor, " \t\r\n");
     if (*cursor != token) return false;
@@ -75,7 +119,7 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
 #else
   (void)sensors;
 #endif
-  if (!consume(':') || !consume('[')) return false;
+  if (!consume('[')) return false;
   cursor += strspn(cursor, " \t\r\n");
   if (*cursor == ']') return true;
 #ifdef SUPLA_I2C_SENSOR_UI
@@ -129,12 +173,10 @@ const char *const templateButtonFunctionCodes[] = {
 
 bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
                         uint8_t &count) {
-  const char *cursor = strstr(board, "\"BUTTONS\"");
+  const char *cursor = templateValue(board, "\"BUTTONS\"");
   count = 0;
   if (!cursor) return true;
-  cursor = strchr(cursor + 9, '[');
-  if (!cursor) return false;
-  ++cursor;
+  if (*cursor++ != '[') return false;
   while (count < MAX_CHANNELS) {
     cursor += strspn(cursor, " \t\r\n");
     if (*cursor == ']') return true;
@@ -163,16 +205,6 @@ bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
 }
 #endif
 
-bool containsExpanderField(const char *board) {
-  if (!board) return false;
-  for (const char *field = strstr(board, "\"EXPANDERS\""); field;
-       field = strstr(field + 11, "\"EXPANDERS\"")) {
-    const char *value = field + 11;
-    value += strspn(value, " \t\r\n");
-    if (*value == ':') return true;
-  }
-  return false;
-}
 #if defined(CONFIG_IDF_TARGET_ESP32C3) || defined(ARDUINO_ESP32C3_DEV)
 constexpr uint8_t kGpioSlots = 22;
 #elif defined(CONFIG_IDF_TARGET_ESP32C5) || defined(ARDUINO_ESP32C5_DEV)
@@ -206,32 +238,32 @@ void sendTemplateName(Supla::WebSender *sender) {
   sender->send("\",\"GPIO\":[");
 }
 
-void importTemplateName(const char *board) {
-  const char *name = strstr(board, "\"NAME\":\"");
-  if (!name)
-    return;
-
-  name += 8;
-  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
-  size_t length = 0;
-  while (*name && *name != '"') {
-    if (length >= sizeof(deviceName) - 1)
-      return;
-    if (*name == '\\' && name[1]) {
-      ++name;
-      switch (*name) {
-        case 'n': deviceName[length++] = '\n'; break;
-        case 'r': deviceName[length++] = '\r'; break;
-        case 't': deviceName[length++] = '\t'; break;
-        default: deviceName[length++] = *name; break;
-      }
-      ++name;
-      continue;
+bool readTemplateString(const char *&cursor, size_t capacity, char *out = nullptr,
+                        bool allowWhitespaceEscapes = false) {
+  cursor += strspn(cursor, " \t\r\n");
+  if (*cursor++ != '"') return false;
+  for (; *cursor && *cursor != '"'; ++cursor) {
+    if (--capacity == 0 || static_cast<unsigned char>(*cursor) < 32) return false;
+    char ch = *cursor;
+    if (ch == '\\') {
+      ch = *++cursor;
+      if (allowWhitespaceEscapes && ch == 'n') ch = '\n';
+      else if (allowWhitespaceEscapes && ch == 'r') ch = '\r';
+      else if (allowWhitespaceEscapes && ch == 't') ch = '\t';
+      else if (ch != '"' && ch != '\\' && ch != '/') return false;
     }
-    deviceName[length++] = *name++;
+    if (out) *out++ = ch;
   }
+  if (*cursor != '"') return false;
+  if (out) *out = 0;
+  ++cursor;
+  return true;
+}
 
-  if (*name != '"' || length == 0)
+void importTemplateName(const char *board) {
+  const char *name = templateValue(board, "\"NAME\"");
+  char deviceName[SUPLA_DEVICE_NAME_MAXSIZE] = {};
+  if (!name || !readTemplateString(name, sizeof(deviceName), deviceName, true) || !deviceName[0])
     return;
 
   auto cfg = Supla::Storage::ConfigInstance();
@@ -240,6 +272,121 @@ void importTemplateName(const char *board) {
     cfg->saveWithDelay(1000);
   }
 }
+
+struct TemplateConnection {
+  const char *ssid = nullptr;
+  const char *password = nullptr;
+  const char *server = nullptr;
+  const char *email = nullptr;
+
+  bool read(const char *board, char *filtered);
+  bool readSection(const char *&cursor, bool wifi);
+  bool save() const;
+};
+
+bool TemplateConnection::read(const char *board, char *filtered) {
+  bool wifiSeen = false, suplaSeen = false;
+  int depth = 0;
+  const char *start = board;
+  char *out = filtered;
+  for (const char *p = board; *p;) {
+    if (*p != '"') {
+      if (*p == '{' || *p == '[') ++depth;
+      if (*p == '}' || *p == ']') --depth;
+      ++p;
+      continue;
+    }
+    const char *key = p++;
+    for (; *p && *p != '"'; ++p)
+      if (*p == '\\' && p[1]) ++p;
+    if (!*p) return false;
+    ++p;
+    if (depth != 1) continue;
+    const bool wifi = !strncmp(key, "\"WIFI\"", 6);
+    if (!wifi && strncmp(key, "\"SUPLA\"", 7)) continue;
+    p += strspn(p, " \t\r\n");
+    if (*p != ':') continue;
+    ++p;
+    bool &seen = wifi ? wifiSeen : suplaSeen;
+    if (seen || !readSection(p, wifi)) return false;
+    seen = true;
+    p += strspn(p, " \t\r\n");
+    if (*p != ',' && *p != '}') return false;
+    if (out) {
+      memcpy(out, start, key - start);
+      out += key - start;
+      if (*p == ',') {
+        ++p;
+      } else {
+        for (; out > filtered && strchr(" \t\r\n", out[-1]); --out) {}
+        if (out > filtered && out[-1] == ',') --out;
+      }
+      start = p;
+    }
+  }
+  if (out) memcpy(out, start, strlen(start) + 1);
+  return true;
+}
+
+bool TemplateConnection::readSection(const char *&cursor, bool wifi) {
+  auto take = [&](char ch) {
+    cursor += strspn(cursor, " \t\r\n");
+    if (*cursor != ch) return false;
+    ++cursor;
+    return true;
+  };
+  auto readField = [&](const char *&field, size_t capacity) {
+    if (field) return false;
+    field = cursor;
+    return readTemplateString(cursor, capacity);
+  };
+  if (!take('{')) return false;
+  if (take('}')) return true;
+  for (;;) {
+    char key[9];
+    if (!readTemplateString(cursor, sizeof(key), key) || !take(':')) return false;
+    bool valid;
+    if (wifi && !strcmp(key, "SSID")) valid = readField(ssid, MAX_SSID_SIZE);
+    else if (wifi && !strcmp(key, "PASSWORD")) valid = readField(password, MAX_WIFI_PASSWORD_SIZE);
+    else if (!wifi && !strcmp(key, "SERVER")) valid = readField(server, SUPLA_SERVER_NAME_MAXSIZE);
+    else if (!wifi && !strcmp(key, "EMAIL")) valid = readField(email, SUPLA_EMAIL_MAXSIZE);
+    else return false;
+    if (!valid) return false;
+    if (take('}')) return true;
+    if (!take(',')) return false;
+  }
+}
+
+bool TemplateConnection::save() const {
+  if (!ssid && !password && !server && !email) return true;
+  auto cfg = Supla::Storage::ConfigInstance();
+  bool changed = false;
+  auto update = [&](const char *cursor, bool (Supla::Config::*get)(char *),
+                    bool (Supla::Config::*set)(const char *)) {
+    if (!cursor) return true;
+    char value[SUPLA_EMAIL_MAXSIZE];
+    char current[SUPLA_EMAIL_MAXSIZE] = {};
+    if (!readTemplateString(cursor, sizeof(value), value)) return false;
+    if (!value[0] || ((cfg->*get)(current) && !strcmp(value, current))) return true;
+    if (!(cfg->*set)(value)) return false;
+    changed = true;
+    return true;
+  };
+  if (!cfg ||
+      !update(ssid, &Config::getWiFiSSID, &Config::setWiFiSSID) ||
+      !update(password, &Config::getWiFiPassword, &Config::setWiFiPassword) ||
+      !update(server, &Config::getSuplaServer, &Config::setSuplaServer) ||
+      !update(email, &Config::getEmail, &Config::setEmail)) {
+    WebMessage::error(PSTR(S_SAVE_FAILED));
+    return false;
+  }
+  if (changed) {
+    cfg->saveWithDelay(1000);
+    WebMessage::requireRestart();
+  }
+  return true;
+}
+
 }  // namespace
 
 uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
@@ -279,7 +426,16 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
   return gpio;
 }
 
-GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
+GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
+  flags = 0;
+#ifdef SUPLA_IMPULSE_COUNTER
+  if (id >= NewCounter1 && id < NewCounter1 + 4)
+    return getFunctionByType(CHANNEL_IMPULSE_COUNTER);
+  if (id >= NewCounter1n && id < NewCounter1n + 4) {
+    flags = CHANNEL_FLAG_NO_PULLUP;
+    return getFunctionByType(CHANNEL_IMPULSE_COUNTER);
+  }
+#endif
 #ifdef SUPLA_THERMOCOUPLE
   if (id >= NewMax31855Cs && id < NewMax31855Cs + 32)
     return getFunctionByType(CHANNEL_MAX31855_CS);
@@ -301,6 +457,21 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     return getFunctionByType(CHANNEL_ADE7953_IRQ);
 #endif
   switch (id) {
+#ifdef SUPLA_RF433
+    case SuplaRf433Data: return getFunctionByType(CHANNEL_RF433_DATA);
+    case SuplaRf433Rx: return getFunctionByType(CHANNEL_RF433_RX);
+    case SuplaRf433Tx: return getFunctionByType(CHANNEL_RF433_TX);
+#endif
+#ifdef SUPLA_TM1621
+    case NewTm1621Cs: return getFunctionByType(CHANNEL_TM1621_CS);
+    case NewTm1621Wr: return getFunctionByType(CHANNEL_TM1621_WR);
+    case NewTm1621Rd: return getFunctionByType(CHANNEL_TM1621_RD);
+    case NewTm1621Dat: return getFunctionByType(CHANNEL_TM1621_DAT);
+#endif
+#ifdef SUPLA_WTS01
+    case SuplaWts01Rx: return getFunctionByType(CHANNEL_WTS01_RX);
+    case SuplaWts01Power: return getFunctionByType(CHANNEL_WTS01_POWER);
+#endif
 #ifdef SUPLA_SPI_GPIO
     case SuplaSpiMosi: return getFunctionByType(CHANNEL_SPI_MOSI);
     case SuplaSpiSck: return getFunctionByType(CHANNEL_SPI_SCK);
@@ -313,6 +484,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case SuplaTftBl: return getFunctionByType(CHANNEL_TFT_BL);
     case SuplaTouchCs: return getFunctionByType(CHANNEL_TOUCH_CS);
     case SuplaTouchIrq: return getFunctionByType(CHANNEL_TOUCH_IRQ);
+    case SuplaTouchMosi: return getFunctionByType(CHANNEL_TOUCH_MOSI);
+    case SuplaTouchSck: return getFunctionByType(CHANNEL_TOUCH_SCK);
 #endif
     case NewRelay1:
     case NewRelay2:
@@ -322,7 +495,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewRelay6:
     case NewRelay7:
     case NewRelay8:
-      return getFunctionByType(CHANNEL_RELAY_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_RELAY);
 
     case NewRelay1i:
     case NewRelay2i:
@@ -363,19 +537,22 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewSwitch5n:
     case NewSwitch6n:
     case NewSwitch7n:
-      return getFunctionByType(CHANNEL_BUTTON_NOPULLUP);
+      flags = CHANNEL_FLAG_NO_PULLUP;
+      return getFunctionByType(CHANNEL_BUTTON);
 
     case NewButton1i:
     case NewButton2i:
     case NewButton3i:
     case NewButton4i:
-      return getFunctionByType(CHANNEL_BUTTON_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_BUTTON);
 
     case NewButton1in:
     case NewButton2in:
     case NewButton3in:
     case NewButton4in:
-      return getFunctionByType(CHANNEL_BUTTON_INVERTED_NOPULLUP);
+      flags = CHANNEL_FLAG_INVERTED | CHANNEL_FLAG_NO_PULLUP;
+      return getFunctionByType(CHANNEL_BUTTON);
 
     case NewLed1:
     case NewLed2:
@@ -390,10 +567,12 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
     case NewLed2i:
     case NewLed3i:
     case NewLed4i:
-      return getFunctionByType(CHANNEL_LED_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_LED);
 
     case NewLedLinki:
-      return getFunctionByType(CHANNEL_STATUS_LED_INVERTED);
+      flags = CHANNEL_FLAG_INVERTED;
+      return getFunctionByType(CHANNEL_STATUS_LED);
 
     case NewDS18x20:
       return getFunctionByType(CHANNEL_DS18X20);
@@ -431,6 +610,8 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
       return getFunctionByType(CHANNEL_CSE7761_TX);
     case NewCSE7761Rx:
       return getFunctionByType(CHANNEL_CSE7761_RX);
+    case NewCSE7761RxPowCt:
+      return getFunctionByType(CHANNEL_CSE7761_RX_POWCT);
     case SuplaCse7761RxDualR3:
       return getFunctionByType(CHANNEL_CSE7761_RX_DUAL_R3);
 #endif
@@ -470,18 +651,33 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id) {
 
 int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
   const uint8_t group = channel.group ? channel.group : 1;
-  const ::ChannelType type = channelBase(channel.type);
-  const bool inverted = channelIsInverted(channel.type);
+  const ::ChannelType type = channel.type;
+  const bool inverted = channel.isInverted();
 #ifdef SUPLA_THERMOCOUPLE
   if (type == CHANNEL_SPI_SCK || type == CHANNEL_SPI_MISO) {
     for (uint8_t i = 0; i < config.channelCount; ++i) {
-      const auto owner = channelBase(config.channels[i].type);
+      const auto owner = config.channels[i].type;
       if (owner == CHANNEL_MAX6675_CS || owner == CHANNEL_MAX31855_CS)
         return type == CHANNEL_SPI_SCK ? NewMax31855Clk : NewMax31855Do;
     }
   }
 #endif
   switch (type) {
+#ifdef SUPLA_RF433
+    case CHANNEL_RF433_DATA: return SuplaRf433Data;
+    case CHANNEL_RF433_RX: return SuplaRf433Rx;
+    case CHANNEL_RF433_TX: return SuplaRf433Tx;
+#endif
+#ifdef SUPLA_TM1621
+    case CHANNEL_TM1621_CS: return NewTm1621Cs;
+    case CHANNEL_TM1621_WR: return NewTm1621Wr;
+    case CHANNEL_TM1621_RD: return NewTm1621Rd;
+    case CHANNEL_TM1621_DAT: return NewTm1621Dat;
+#endif
+#ifdef SUPLA_WTS01
+    case CHANNEL_WTS01_RX: return SuplaWts01Rx;
+    case CHANNEL_WTS01_POWER: return SuplaWts01Power;
+#endif
 #ifdef SUPLA_THERMOCOUPLE
     case CHANNEL_MAX6675_CS: return group <= 64 ? SuplaMax6675Cs + group - 1 : NewNone;
     case CHANNEL_MAX31855_CS:
@@ -501,17 +697,24 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_TFT_BL: return SuplaTftBl;
     case CHANNEL_TOUCH_CS: return SuplaTouchCs;
     case CHANNEL_TOUCH_IRQ: return SuplaTouchIrq;
+    case CHANNEL_TOUCH_MOSI: return SuplaTouchMosi;
+    case CHANNEL_TOUCH_SCK: return SuplaTouchSck;
 #endif
     case CHANNEL_RELAY:
       return group <= 8 ? (inverted ? NewRelay1 : NewRelay1i) + group - 1 : NewNone;
+#ifdef SUPLA_IMPULSE_COUNTER
+    case CHANNEL_IMPULSE_COUNTER:
+      if (group > 4 || inverted) return NewNone;
+      return (channel.usesPullup() ? NewCounter1 : NewCounter1n) + group - 1;
+#endif
     case CHANNEL_BUTTON:
-      if (!inverted && channelUsesPullup(channel.type))
+      if (!inverted && channel.usesPullup())
         return group <= 8 ? NewButton1 + group - 1 : NewNone;
       if (group > 4)
         return NewNone;
       if (!inverted)
         return NewButton1n + group - 1;
-      return (channelUsesPullup(channel.type) ? NewButton1i : NewButton1in) + group - 1;
+      return (channel.usesPullup() ? NewButton1i : NewButton1in) + group - 1;
     case CHANNEL_LED:
       return group <= 4 ? (inverted ? NewLed1i : NewLed1) + group - 1 : NewNone;
     case CHANNEL_STATUS_LED:
@@ -538,6 +741,8 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       return NewCSE7761Tx;
     case CHANNEL_CSE7761_RX:
       return NewCSE7761Rx;
+    case CHANNEL_CSE7761_RX_POWCT:
+      return NewCSE7761RxPowCt;
     case CHANNEL_CSE7761_RX_DUAL_R3:
       return SuplaCse7761RxDualR3;
 #endif
@@ -583,7 +788,7 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
       bool hasRgb = false;
       for (uint8_t i = 0; i < config.channelCount; ++i) {
         const auto &candidate = config.channels[i];
-        const ::ChannelType candidateType = channelBase(candidate.type);
+        const ::ChannelType candidateType = candidate.type;
         if (candidate.group == channel.group &&
             (candidateType == CHANNEL_RGB_R ||
              candidateType == CHANNEL_RGB_G ||
@@ -632,13 +837,22 @@ void TemplateParameter::configureDefaultLadder(int gpio) {
 bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   int gpio[kGpioSlots] = {};
   bool unsupported = false;
+#ifdef SUPLA_IMPULSE_COUNTER
+  uint8_t counterNumber = 0;
+#endif
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   int ladderGpio = -1;
   uint8_t ladderCount = 0;
 #endif
 
   for (uint8_t channelIndex = 0; channelIndex < config.channelCount; ++channelIndex) {
+#ifdef SUPLA_IMPULSE_COUNTER
+    auto channel = config.channels[channelIndex];
+    if (channel.type == CHANNEL_IMPULSE_COUNTER && !channel.isInverted())
+      channel.group = ++counterNumber;
+#else
     const auto &channel = config.channels[channelIndex];
+#endif
     const int function = mapFunctionToTemplate(channel);
     bool found = false;
     for (size_t slot = 0; slot < kGpioSlots; ++slot) {
@@ -671,7 +885,7 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   bool firstButton = true;
   for (uint8_t i = 0; i < config.channelCount; ++i) {
     const auto &channel = config.channels[i];
-    if (channelBase(channel.type) != CHANNEL_BUTTON) continue;
+    if (channel.type != CHANNEL_BUTTON) continue;
     const uint8_t function = getButtonFunction(channel.gpio);
     if (function == BUTTON_FUNCTION_LEGACY) continue;
     sender->send(firstButton ? ",\"BUTTONS\":[" : ",");
@@ -690,6 +904,9 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
     const auto &sensor = config.i2cSensors[i];
     if (sensor.type == I2C_SENSOR_NONE) continue;
+#ifdef SUPLA_TMP102
+    if (configuredI2CSensorLocation(sensor).bus) { unsupported = true; continue; }
+#endif
     const I2CSensorDesc *desc = nullptr;
     for (uint8_t j = 0; j < i2cSensorListCount; ++j)
       if (i2cSensorList[j].type == sensor.type) desc = &i2cSensorList[j];
@@ -798,7 +1015,7 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     SUPLA_WEB_SNPRINTF(message, sizeof(message), S_TPL_SLOTS_FMT, count, kGpioSlots);
     return fail(message);
   }
-  for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0};
+  for (uint8_t i = 0; i < MAX_CHANNELS; ++i) config.channels[i] = {-1, CHANNEL_NONE, 0, 0, 0, 0};
   config.channelCount = 0;
 #ifdef SUPLA_BL0942
   bool bl0942Template = false;
@@ -816,7 +1033,18 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     bool available = false;
     for (size_t i = 0; i < gpioListSize; ++i)
       if (getGpioInfo(i).gpio == gpio) available = true;
-    auto function = mapTemplateToFunction(id);
+    uint8_t flags;
+    auto function = mapTemplateToFunction(id, flags);
+#ifdef SUPLA_IMPULSE_COUNTER
+    if (function.type == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) function = {};
+#endif
+#ifdef SUPLA_TM1621
+    if (!Tm1621::validAssignment(function.type, gpio)) return fail(PSTR("Invalid TM1621 GPIO"));
+#endif
+#ifdef SUPLA_WTS01
+    if (!Supla::Sensor::Wts01::validAssignment(function.type, gpio))
+      return fail(PSTR("Invalid WTS01 GPIO"));
+#endif
 #ifdef SUPLA_BL0942
     if (bl0942Template && id == NewBL0939Tx) function = getFunctionByType(CHANNEL_BL0942_TX);
 #endif
@@ -836,21 +1064,32 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     }
     auto &channel = config.channels[config.channelCount];
     channel = {static_cast<int8_t>(gpio), function.type,
-               static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0};
+               static_cast<uint8_t>(getFunctionIndexFromEnum(id)), 0, 0, flags};
     const ChannelConfig *old = nullptr;
-    for (uint8_t i = 0; i < previous.channelCount; ++i)
-      if (previous.channels[i].gpio == gpio && previous.channels[i].type == channel.type &&
-          previous.channels[i].group == channel.group) old = &previous.channels[i];
+    for (uint8_t i = 0; i < previous.channelCount; ++i) {
+      const auto &pin = previous.channels[i];
+      if (pin.gpio != gpio || pin.type != channel.type || pin.flags != channel.flags)
+        continue;
+      if (pin.group == channel.group
+#ifdef SUPLA_IMPULSE_COUNTER
+          || channel.type == CHANNEL_IMPULSE_COUNTER
+#endif
+      ) old = &pin;
+    }
     if (old) channel = *old;
-    else if (function.grouped)
-      channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base);
-    else
+    if (function.grouped && (!old || function.sharedChannel != CHANNEL_NONE))
+      channel.suplaChannelNumber = assignGroupedSuplaChannel(channel.group, function.base,
+                                                            function.sharedChannel, &previous);
+    else if (!old)
       channel.suplaChannelNumber = getReservedChannelSpan(function.type) > 1 ?
           findFreeSensorChannel(function.base, getReservedChannelSpan(function.type)) :
           findLowestFreeSuplaChannel(function.base);
     if (function.base != BASE_NONE && channel.suplaChannelNumber == 0xFF) return fail(PSTR(S_TPL_NO_CHANNEL));
     ++config.channelCount;
   }
+#ifdef SUPLA_RF433
+  if (!Rf433::validateConfiguration(config.channels, config.channelCount)) return false;
+#endif
   for (uint8_t i = 0; i < previous.channelCount; ++i) {
     const auto type = previous.channels[i].type;
     if (type != CHANNEL_I2C_SDA && type != CHANNEL_I2C_SCL) continue;
@@ -869,8 +1108,11 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
       if (fb.base == BASE_NONE) continue;
       const uint16_t otherEnd = static_cast<uint16_t>(b.suplaChannelNumber) + getReservedChannelSpan(b.type);
       if (a.suplaChannelNumber >= otherEnd || b.suplaChannelNumber >= end) continue;
-      if (!(fa.grouped && fb.grouped && fa.base == fb.base && a.group && a.group == b.group &&
-            a.suplaChannelNumber == b.suplaChannelNumber)) return fail(PSTR(S_TPL_OVERLAP));
+      if (a.suplaChannelNumber == b.suplaChannelNumber && fa.grouped && fb.grouped &&
+          fa.sharedChannel == fb.sharedChannel &&
+          (fa.sharedChannel != CHANNEL_NONE || (fa.base == fb.base && a.group && a.group == b.group)))
+        continue;
+      return fail(PSTR(S_TPL_OVERLAP));
     }
   }
   return true;
@@ -878,6 +1120,25 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
 #endif
 
 void TemplateParameter::applyTemplateToChannels(const char *board) {
+  TemplateConnection connection;
+  const bool expanders = templateValue(board, "\"EXPANDERS\"") != nullptr;
+  std::unique_ptr<char[]> filtered;
+  if (templateValue(board, "\"WIFI\"") || templateValue(board, "\"SUPLA\"")) {
+#ifdef SUPLA_IO_EXPANDER
+    if (expanders) {
+      filtered.reset(new (std::nothrow) char[strlen(board) + 1]);
+      if (!filtered) {
+        WebMessage::error(PSTR(S_EJ_MEMORY));
+        return;
+      }
+    }
+#endif
+    if (!connection.read(board, filtered.get())) {
+      WebMessage::error(PSTR(S_TPL_INVALID_JSON));
+      return;
+    }
+    if (filtered) board = filtered.get();
+  }
 #ifdef SUPLA_BUTTON
   TemplateButtonConfig importedButtons[MAX_CHANNELS] = {};
   uint8_t importedButtonCount = 0;
@@ -890,7 +1151,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   uint8_t importedCount = 0;
   bool i2cPresent = false;
   if (!parseI2cSensors(board, importedSensors, importedCount, i2cPresent) ||
-      (i2cPresent && containsExpanderField(board))) {
+      (i2cPresent && expanders)) {
     WebMessage::error("Invalid or unsupported I2C_SENSORS settings");
     return;
   }
@@ -928,23 +1189,23 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
-  if (containsExpanderField(board)) {
+  if (expanders) {
 #ifdef SUPLA_IO_EXPANDER
-    Supla::IoExpander::importJson(board);
+    if (Supla::IoExpander::importJson(board)) connection.save();
 #else
     WebMessage::error(PSTR(S_TPL_NO_EXPANDERS));
 #endif
     return;
   }
   // -------- FIND GPIO ARRAY --------
-  const char *gpioStart = strstr(board, "\"GPIO\":[");
-  if (!gpioStart) {
+  const char *gpioStart = templateValue(board, "\"GPIO\"");
+  if (!gpioStart || *gpioStart != '[') {
     SUPLA_LOG_WARNING("[TPL] GPIO array not found");
     WebMessage::info("No supported functions found");
     return;
   }
 
-  gpioStart += 8;  // skip '"GPIO":['
+  ++gpioStart;
   const char *gpioEnd = strchr(gpioStart, ']');
   if (!gpioEnd) {
     WebMessage::error(PSTR(S_TPL_BAD_GPIO));
@@ -961,18 +1222,11 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   size_t lanSlot = 0;
 #endif
 
+  uint8_t btnAdcCount = 0;
 #if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
   uint16_t btnAdcValues[MAX_LADDER_BUTTONS] = {};
-  uint8_t btnAdcCount = 0;
-  const char *btnAdc = strstr(board, "\"BTNADC\"");
+  const char *btnAdc = templateValue(board, "\"BTNADC\"");
   if (btnAdc) {
-    btnAdc += 8;
-    btnAdc += strspn(btnAdc, " \t\r\n");
-    if (*btnAdc++ != ':') {
-      WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
-      return;
-    }
-    btnAdc += strspn(btnAdc, " \t\r\n");
     if (*btnAdc++ != '[') {
       WebMessage::error(PSTR(S_TPL_BAD_BTNADC));
       return;
@@ -1112,19 +1366,16 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
-  importTemplateName(board);
   // -------- RESET CONFIG --------
-#ifdef SUPLA_I2C_SENSOR_UI
   const ConfigData previousConfig = config;
+  bool restartRequired = i2cPresent;
+#ifdef SUPLA_RF433
+  const bool hadRf = Rf433::configured();
 #endif
   cleanupChannelsAndI2C();
   for (uint8_t i = 0; i < importedCount; ++i)
     config.i2cSensors[i] = importedSensors[i];
   config.i2cSensorCount = importedCount;
-#ifdef SUPLA_ADC
-  Adc::clear();
-#endif
-
   size_t index = 0;
   char unsupportedList[128] = {0};
   bool unsupportedFound = false;
@@ -1158,6 +1409,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         gpioAvailable = false;
 
       GpioFunction func{};
+      uint8_t flags = 0;
       if (gpioAvailable && gpioJSON >= NewPWM1 && gpioJSON <= NewPWM5) {
 #ifdef SUPLA_RGBW
         if (pwmCount == 1 && gpioJSON == NewPWM1)
@@ -1201,7 +1453,16 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
       }
       else if (gpioAvailable) {
-        func = mapTemplateToFunction(gpioJSON);
+        func = mapTemplateToFunction(gpioJSON, flags);
+#ifdef SUPLA_IMPULSE_COUNTER
+        if (func.type == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) func = {};
+#endif
+#ifdef SUPLA_TM1621
+        if (!Tm1621::validAssignment(func.type, gpio)) func = {};
+#endif
+#ifdef SUPLA_WTS01
+        if (!Supla::Sensor::Wts01::validAssignment(func.type, gpio)) func = {};
+#endif
 #ifdef SUPLA_BL0942
         if (bl0942Template && gpioJSON == NewBL0939Tx) func = getFunctionByType(CHANNEL_BL0942_TX);
 #endif
@@ -1237,35 +1498,58 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
         ChannelConfig &ch = config.channels[config.channelCount];
         ch.gpio = gpio;
         ch.type = func.type;
+        ch.flags = flags;
         ch.group = group;
 #ifdef SUPLA_ADC
-        if (channelBase(ch.type) == CHANNEL_ADC) ch.group = 0;
+        if (ch.type == CHANNEL_ADC) ch.group = 0;
 #endif
         ch.buttonType = 0;
 
-        if (func.grouped) {
-          ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base);
-        }
-        else {
-          ch.suplaChannelNumber = getReservedChannelSpan(func.type) > 1 ?
-              findFreeSensorChannel(func.base, getReservedChannelSpan(func.type)) :
-              findLowestFreeSuplaChannel(func.base);
+        ch.suplaChannelNumber = 0xFF;
+        const uint8_t span = getReservedChannelSpan(ch.type);
+        if (func.base != BASE_NONE && func.sharedChannel == CHANNEL_NONE) {
+          const uint8_t width = func.base == BASE_ROLLER_SHUTTER ? 2 : span;
+          for (uint8_t i = 0; i < previousConfig.channelCount; ++i) {
+            const auto &old = previousConfig.channels[i];
+            if (old.gpio != ch.gpio || old.type != ch.type)
+              continue;
+            if (old.group != ch.group
+#ifdef SUPLA_IMPULSE_COUNTER
+                && ch.type != CHANNEL_IMPULSE_COUNTER
+#endif
+            )
+              continue;
+            const uint16_t end = static_cast<uint16_t>(old.suplaChannelNumber) + width;
+            if (end > SUPLA_CHANNELMAXCOUNT) break;
+
+            // The running channel may belong to this same GPIO assignment.
+            uint16_t number = old.suplaChannelNumber;
+            for (; number < end; ++number)
+              if (isSuplaChannelConfigured(number)) break;
+            if (number == end) ch.suplaChannelNumber = old.suplaChannelNumber;
+            break;
+          }
         }
 
         if (func.base != BASE_NONE && ch.suplaChannelNumber == 0xFF) {
-          unsupportedFound = true;
-          continue;
+          if (func.grouped) {
+            ch.suplaChannelNumber = assignGroupedSuplaChannel(group, func.base, func.sharedChannel,
+                                                             &previousConfig);
+            if (func.sharedChannel != CHANNEL_NONE) restartRequired = true;
+          }
+          else {
+            ch.suplaChannelNumber = span > 1 ? findFreeSensorChannel(func.base, span) :
+                                               findLowestFreeSuplaChannel(func.base);
+          }
+          if (ch.suplaChannelNumber == 0xFF) {
+            config = previousConfig;
+            WebMessage::error(PSTR(S_TPL_NO_CHANNEL));
+            return;
+          }
         }
 
         SUPLA_LOG_DEBUG("[TPL] GPIO=%d JSON=%d TYPE=%d GROUP=%u SUPLA=%u", gpio, gpioJSON, ch.type, ch.group, ch.suplaChannelNumber);
-
         config.channelCount++;
-        if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER
-#if defined(SUPLA_BTNADC) && defined(SUPLA_BUTTON)
-            && !btnAdcCount
-#endif
-        )
-          configureDefaultLadder(ch.gpio);
       }
     }
 
@@ -1278,13 +1562,31 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     index++;
   }
 
+#ifdef SUPLA_RF433
+  if (!Rf433::validateConfiguration(config.channels, config.channelCount)) {
+    config = previousConfig;
+    return;
+  }
+  if ((hadRf || Rf433::configured()) &&
+      (config.channelCount != previousConfig.channelCount ||
+       memcmp(config.channels, previousConfig.channels,
+              config.channelCount * sizeof(ChannelConfig)) != 0))
+    restartRequired = true;
+#endif
+  if (!btnAdcCount) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto &ch = config.channels[i];
+      if (ch.type == CHANNEL_BUTTON_RESISTOR_LADDER) configureDefaultLadder(ch.gpio);
+    }
+  }
+
 #ifdef SUPLA_BUTTON
   for (uint8_t i = 0; i < importedButtonCount; ++i) {
     bool configured = false;
     for (uint8_t channel = 0; channel < config.channelCount; ++channel) {
       auto &ch = config.channels[channel];
       if (ch.gpio != importedButtons[i].gpio ||
-          channelBase(ch.type) != CHANNEL_BUTTON) continue;
+          ch.type != CHANNEL_BUTTON) continue;
       ch.buttonType = (ch.buttonType & ~BUTTON_FUNCTION_MASK) |
                       (importedButtons[i].function << BUTTON_FUNCTION_SHIFT);
       configured = true;
@@ -1303,6 +1605,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
       ChannelConfig &ch = config.channels[config.channelCount];
       ch.gpio = ladderGpio;
       ch.type = CHANNEL_BUTTON_RESISTOR_LADDER;
+      ch.flags = 0;
       ch.group = 1;
       ch.buttonType = 0;
       ch.suplaChannelNumber = assignGroupedSuplaChannel(ch.group, BASE_BUTTON);
@@ -1330,6 +1633,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
 
 #ifdef SUPLA_ADC
+  Adc::clear();
   if (!Adc::importJson(board, true)) {
     WebMessage::error(PSTR(S_TPL_ADC_MISMATCH));
     return;
@@ -1350,8 +1654,13 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
     return;
   }
 #endif
-  saveChannels();
-  if (i2cPresent) WebMessage::requireRestart();
+  if (!saveChannels()) {
+    WebMessage::error(PSTR(S_SAVE_FAILED));
+    return;
+  }
+  if (!connection.save()) return;
+  importTemplateName(board);
+  if (restartRequired) WebMessage::requireRestart();
 
   // -------- UI MESSAGE --------
   if (unsupportedFound) {
@@ -1367,6 +1676,10 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 }
 
 int TemplateParameter::convertOldToNew(int oldId) {
+#ifdef SUPLA_IMPULSE_COUNTER
+  if (oldId >= Counter1 && oldId < Counter1 + 4) return NewCounter1 + oldId - Counter1;
+  if (oldId >= Counter1n && oldId < Counter1n + 4) return NewCounter1n + oldId - Counter1n;
+#endif
   switch (oldId) {
 #ifdef SUPLA_THERMOCOUPLE
     case 119: return NewMax31855Cs;
@@ -1533,7 +1846,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
 }
 
 void TemplateParameter::send(Supla::WebSender *sender) {
-  Supla::sendFlash(sender, PSTR("<form method='POST' action='/tools' onsubmit='"
+  Supla::sendFlash(sender, PSTR("<form data-nx-page='import' method='POST' action='/tools' onsubmit='"
       "try{var t=this.elements.applyTemplateToChannels;t.value=JSON.stringify(JSON.parse(t.value));}"
       "catch(e){alert(\"" S_TPL_INVALID_JSON ": \"+e.message);return false;}'>"));
   Supla::sendFlash(sender, PSTR("<div class=\"box\">"));
@@ -1561,16 +1874,37 @@ void TemplateParameter::send(Supla::WebSender *sender) {
       "placeholder='" S_EXAMPLE ": {\"NAME\":\"Sonoff Basic R2\",\"GPIO\":[...]}'>"));
 #endif
 
-  Supla::sendFlash(sender, PSTR("</textarea>"));
-  Supla::sendFlash(sender, PSTR("<h3>" S_TPL_CURRENT "</h3><textarea rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
+  Supla::sendFlash(sender, PSTR("</textarea><button type='submit'>" S_TPL_APPLY "</button></div></form>"));
+  Supla::sendFlash(sender, PSTR("<div class='box' data-nx-page='export' hidden><h3>" S_TPL_CURRENT "</h3>"));
+  auto cfg = Supla::Storage::ConfigInstance();
+  if (cfg) {
+    char value[SUPLA_EMAIL_MAXSIZE] = {};
+    Supla::sendFlash(sender, PSTR("<label>"));
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "tplWifi")
+        .attr("data-ssid", cfg->getWiFiSSID(value) ? value : "").finish();
+    Supla::sendFlash(sender, PSTR(" " S_WIFI_SETTINGS "</label><label>"));
+    sender->voidTag("input").attr("type", "checkbox").attr("id", "tplSupla")
+        .attr("data-server", cfg->getSuplaServer(value) ? value : "")
+        .attr("data-email", cfg->getEmail(value) ? value : "").finish();
+    Supla::sendFlash(sender, PSTR(" " S_SUPLA_SETTINGS "</label>"));
+  }
+  Supla::sendFlash(sender, PSTR("<textarea id='tplCurrent' rows=\"6\" readonly style=\"width:100%; font-family:monospace;\">"));
   const bool unsupported = sendTemplateJson(sender);
   Supla::sendFlash(sender, PSTR("</textarea>"));
+  if (cfg) {
+    Supla::sendFlash(sender, PSTR("<script>(function(){"
+        "var w=document.getElementById('tplWifi'),s=document.getElementById('tplSupla'),"
+        "t=document.getElementById('tplCurrent');"
+        "w.onchange=s.onchange=function(){var j=JSON.parse(t.defaultValue);"
+        "if(w.checked)j.WIFI={SSID:w.dataset.ssid,PASSWORD:''};"
+        "if(s.checked)j.SUPLA={SERVER:s.dataset.server,EMAIL:s.dataset.email};"
+        "t.value=JSON.stringify(j);};})();</script>"));
+  }
   if (unsupported) {
     sender->tag("div").attr("class", "info")
         .body(flashText(sender, PSTR(S_TPL_UNSUPPORTED)));
   }
-  Supla::sendFlash(sender, PSTR("<button type='submit'>" S_TPL_APPLY "</button></div></form>"));
-
+  Supla::sendFlash(sender, PSTR("</div>"));
 }
 bool TemplateParameter::handleResponse(const char *key, const char *value) {
   if (strcmp(key, "applyTemplateToChannels") != 0)

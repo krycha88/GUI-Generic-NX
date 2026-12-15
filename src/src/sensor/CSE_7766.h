@@ -25,6 +25,7 @@
 // https://github.com/ingeniuske/CSE7766
 #include <CSE7766.h>
 #include <supla/sensor/one_phase_electricity_meter.h>
+#include "../device/meter_state_eeprom.h"
 #include <supla/storage/storage.h>
 
 namespace Supla {
@@ -53,6 +54,7 @@ class CSE_7766 : public OnePhaseElectricityMeter {
   void iterateAlways();
   void unblockingDelay(unsigned long mseconds);
   void calibrate(double calibPower, double calibVoltage);
+  bool calibratePower(double reference);
 
  protected:
   CSE7766 sensor;
@@ -62,6 +64,7 @@ class CSE_7766 : public OnePhaseElectricityMeter {
   double powerMultiplier;
 
   unsigned _supla_int64_t energy = 0;
+  uint64_t savedEnergy[2] = {0, 0};
   unsigned _supla_int64_t _energy =
       0;  // energy value read from memory at startup
 };

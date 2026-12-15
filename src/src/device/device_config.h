@@ -22,6 +22,10 @@ extern ConfigData config;
 GpioFunction getGpioFunction(uint8_t index);
 extern const uint8_t gpioFunctionsCount;
 
+#ifdef SUPLA_IMPULSE_COUNTER
+bool isImpulseCounterGpio(int gpio);
+#endif
+
 // ===================== DEKLARACJE FUNKCJI =====================
 uint8_t findLowestFreeSuplaChannel(SuplaBase base);
 #ifdef SUPLA_IO_EXPANDER
@@ -37,6 +41,12 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width = 1,
                               uint8_t excluded = 0xFF,
                               uint8_t secondExcluded = 0xFF);
 bool isSuplaChannelConfigured(uint8_t channel);
-uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base);
+#ifdef SUPLA_IO_EXPANDER
+bool isSuplaChannelConfiguredOutsideExpanders(uint8_t channel);
+#endif
+uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
+                                  ChannelType sharedChannel = CHANNEL_NONE,
+                                  const ConfigData *previous = nullptr,
+                                  bool *changed = nullptr);
 GpioFunction getFunctionByType(ChannelType type);
 uint8_t getChannelGpio(ChannelType type, uint8_t group);
