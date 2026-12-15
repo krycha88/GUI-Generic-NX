@@ -109,7 +109,7 @@ bool Vm::call(int ref) {
 
 bool Vm::step(const Sample *samples, size_t count) {
   if (!state_ || error_[0] || count > MaxSamples) return false;
-  bool changed[8]{};
+  bool changed[MaxSubscriptions]{};
   for (size_t i = 0; i < callbackCount_; ++i) {
     for (size_t j = 0; j < count; ++j) {
       const auto &s = samples[j];
@@ -240,7 +240,7 @@ int Vm::protect(lua_State *state) {
       return luaL_error(state, "duplicate protected output");
   const auto count = lua_rawlen(state, 2);
   luaL_argcheck(state, count > 0 && count <= MaxBindings, 2, "invalid dependencies");
-  uint8_t dependencies = 0;
+  uint16_t dependencies = 0;
   for (size_t i = 1; i <= count; ++i) {
     lua_rawgeti(state, 2, i);
     dependencies |= 1U << bindingIndex(state, -1);
@@ -299,7 +299,7 @@ int Vm::on(lua_State *state) {
   const auto &binding = vm.bindings_[bindingIndex(state, 1)];
   luaL_argcheck(state, !strcmp(luaL_checkstring(state, 2), "change"), 2, "unknown event");
   luaL_checktype(state, 3, LUA_TFUNCTION);
-  if (vm.callbackCount_ == 8) return luaL_error(state, "subscription limit");
+  if (vm.callbackCount_ >= MaxSubscriptions) return luaL_error(state, "subscription limit");
   lua_pushvalue(state, 3);
   const int ref = luaL_ref(state, LUA_REGISTRYINDEX);
   vm.callbacks_[vm.callbackCount_++] = {ref, binding.channel, binding.identity};

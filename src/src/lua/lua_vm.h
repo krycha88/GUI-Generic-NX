@@ -11,8 +11,9 @@ struct lua_Debug;
 
 namespace NxLua {
 
-constexpr size_t MaxBindings = 8;
-static_assert(MaxBindings <= 8, "Binding dependencies must fit in one byte");
+constexpr size_t MaxBindings = 16;
+constexpr size_t MaxSubscriptions = 16;
+static_assert(MaxBindings <= 16, "Binding dependencies must fit in 16 bits");
 constexpr size_t MaxSamples = MaxBindings * 9;
 constexpr size_t MaxActions = 4;
 struct Limits {
@@ -100,7 +101,7 @@ class Vm {
   struct Protection {
     int ref;
     uint8_t binding;
-    uint8_t dependencies;
+    uint16_t dependencies;
   };
 
   static Vm &self(lua_State *state);
@@ -138,14 +139,14 @@ class Vm {
   unsigned instructions_ = 0;
   bool initializing_ = true;
   bool evaluating_ = false;
-  uint8_t dependencies_ = 0;
+  uint16_t dependencies_ = 0;
   Binding bindings_[MaxBindings]{};
   size_t bindingCount_ = 0;
   Protection protection_[4]{};
   Decision decisions_[4]{};
   size_t protectionCount_ = 0;
   int startRef_ = 0;
-  Callback callbacks_[8]{};
+  Callback callbacks_[MaxSubscriptions]{};
   size_t callbackCount_ = 0;
   Timer timers_[2]{};
   Sample samples_[MaxSamples]{};

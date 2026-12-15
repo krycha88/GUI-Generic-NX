@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.15.3
+
+<!-- codex-changelog: 31a78da4299946136953bf8461858762b6679bc5..10ed18d2b29757b39ac550c8bb98119910f900df -->
+<!-- Commit 10ed18d2 opisano w NX26.12.15.2. Uwzględniono lokalne zmiany limitów Lua, komunikatów, instrukcji i BUILD_VERSION. Pominięto lokalne zmiany przekaźników wirtualnych i flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 z włączoną opcją `SUPLA_LUA` zwiększono limity jednego skryptu z 8 do 16 aliasów i z 8 do 16 subskrypcji zmian.
+
 ## NX26.12.15.2
 
 <!-- codex-changelog: 96e5ea938babac23c51ac59b76b6df09f291392b..31a78da4299946136953bf8461858762b6679bc5 -->

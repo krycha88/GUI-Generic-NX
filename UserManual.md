@@ -1624,7 +1624,7 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    Lista zawiera nazwy, pola, uprawnienia i powiązania, bez bieżących pomiarów.
    Tekst zawiera też zasady pisania skryptów, przykłady symulacji i dziewięć
    przykładów Lua w komentarzach. Wklej go do ChatGPT i opisz, co ma robić skrypt.
-   W jednym skrypcie użyj najwyżej 8 powiązań i 8 subskrypcji zmian.
+   W jednym skrypcie użyj najwyżej 16 powiązań i 16 subskrypcji zmian.
    Aby użyć pojedynczego kanału, rozwiń wiersz i wybierz **Wstaw do edytora** lub **Kopiuj
    odwołanie**. Wstawianie dodaje `nx.bind` na początku skryptu. Dopasuj nazwę
    aliasu do skryptu. Czwarty argument `true` daje skryptowi prawo wysłania

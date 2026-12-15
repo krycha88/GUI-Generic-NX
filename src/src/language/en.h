@@ -3643,7 +3643,7 @@
 #define S_LUA_COPY_ALL "Copy channels and examples for ChatGPT"
 #define S_LUA_COPIED "Copied"
 #define S_LUA_MANUAL_COPY "Copy the selected text manually."
-#define S_LUA_EXPORT "SUPLA Generic NX Lua — select only the channels you need. Keep their nx.bind calls. Limit of 8 aliases, 8 subscriptions and 2 timers. Missing data is nil."
+#define S_LUA_EXPORT "SUPLA Generic NX Lua — select only the channels you need. Keep their nx.bind calls. Limit of 16 aliases, 16 subscriptions and 2 timers. Missing data is nil."
 #define S_LUA_EXPORT_RULES "Use only listed fields. Control only outputs bound with true. One nx.on_start per script. One push attempt per minute. nx.protect is simulation only."
 #define S_LUA_EXPORT_EXAMPLES "Independent examples. Replace sample aliases with matching aliases from the list above. Ask the user if a channel is missing."
 #define S_LUA_EXPORT_TEST "Provide separate simulation data as alias field phase value. Use 0 for non-phase fields and 1–3 for meters. Test nil too."

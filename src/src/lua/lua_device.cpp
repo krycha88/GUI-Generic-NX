@@ -47,7 +47,7 @@ namespace {
 constexpr char PendingPath[] = "/nx-lua.tmp";
 constexpr uint32_t FileFormat = 0x31584c4e;
 constexpr uint32_t ManualStart = 0x80000000U;
-constexpr uint32_t TaskStack = 10 * 1024;
+constexpr uint32_t TaskStack = 11 * 1024 + 512;
 constexpr uint32_t InternalReserve = 12 * 1024;
 constexpr uint32_t VmStartupBytes = 4 * 1024;
 constexpr uint32_t TaskCleanupInterval = 50;
