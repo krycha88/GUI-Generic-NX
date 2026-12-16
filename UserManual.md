@@ -1628,7 +1628,8 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    Aby użyć pojedynczego kanału, rozwiń wiersz i wybierz **Wstaw do edytora** lub **Kopiuj
    odwołanie**. Wstawianie dodaje `nx.bind` na początku skryptu. Dopasuj nazwę
    aliasu do skryptu. Czwarty argument `true` daje skryptowi prawo wysłania
-   polecenia do wskazanego przekaźnika GPIO lub ekspandera. Na ekspanderach
+   polecenia do wskazanego przekaźnika GPIO, ekspandera lub przekaźnika
+   wirtualnego (`SUPLA_VIRTUAL_RELAY`). Na ekspanderach
    Lua obsługuje przekaźniki (`state`, odczyt i sterowanie) oraz wejścia
    binarne (`open`, tylko odczyt). Przy `SUPLA_RGBW` skrypt odczytuje także
    `state` lokalnych ściemniaczy i kanałów RGBW na GPIO lub PCA9685

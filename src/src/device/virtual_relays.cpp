@@ -31,6 +31,10 @@ constexpr uint8_t relaySlots = BASE_BUTTON - BASE_RELAY;
 constexpr uint8_t capacity = relaySlots + BASE_RGBW - BASE_SENSOR_COMMON;
 static_assert(capacity <= 32, "Virtual relay index must fit in five bits");
 uint8_t *data = nullptr;
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+Supla::Control::VirtualRelay *runtimeRelays = nullptr;
+uint8_t runtimeRelayCount = 0;
+#endif
 uint8_t count = 0;
 bool unavailable = false;
 
@@ -106,7 +110,19 @@ void VirtualRelays::initialize() {
     OutputProtection::registerOutput(channel(data[i]), relay);
 #endif
   }
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+  runtimeRelays = relays;
+  runtimeRelayCount = count;
+#endif
 }
+
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+Supla::ActionHandler *VirtualRelays::findRelayActionHandler(uint8_t channel) {
+  for (uint8_t i = 0; i < runtimeRelayCount; ++i)
+    if (runtimeRelays[i].getChannel()->getChannelNumber() == channel) return &runtimeRelays[i];
+  return nullptr;
+}
+#endif
 
 void VirtualRelays::send(Supla::WebSender *sender) {
   auto box = sender->tag("div");

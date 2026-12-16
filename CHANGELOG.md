@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.16.1
+
+<!-- codex-changelog: 10ed18d2b29757b39ac550c8bb98119910f900df..d4828ef63bcafbd234c7346aa23fe9002902830f -->
+<!-- Commit d4828ef6 opisano w NX26.12.15.3. Wpis obejmuje lokalną obsługę sterowania przekaźnikami wirtualnymi z Lua, instrukcję i BUILD_VERSION. Pominięto lokalne zmiany grup przekaźników wirtualnych, ich konfiguracji i flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 skrypty Lua mogą włączać i wyłączać przekaźniki wirtualne, gdy włączono opcje `SUPLA_LUA` i `SUPLA_VIRTUAL_RELAY`.
+
 ## NX26.12.15.3
 
 <!-- codex-changelog: 31a78da4299946136953bf8461858762b6679bc5..10ed18d2b29757b39ac550c8bb98119910f900df -->

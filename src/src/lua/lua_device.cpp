@@ -7,6 +7,9 @@
 #include "lua_vm.h"
 
 #include "../device/channel_manager.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "../device/virtual_relays.h"
+#endif
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
@@ -304,6 +307,9 @@ Supla::ActionHandler *relayFor(uint8_t number) {
     return pin->function == Supla::IoExpander::PIN_RELAY ?
         Supla::IoExpander::getRelayByChannelNumber(number) : nullptr;
 #endif
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+  if (auto *relay = VirtualRelays::findRelayActionHandler(number)) return relay;
+#endif
 #ifdef SUPLA_RELAY
   const auto found = cm.relays.find(number);
   return found == cm.relays.end() || found->second.relayGpio < 0 ?
@@ -315,6 +321,9 @@ Supla::ActionHandler *relayFor(uint8_t number) {
 
 bool trackedSource(int number) {
   if (isZigbee(number)) return true;
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+  if (VirtualRelays::findRelayActionHandler(number)) return true;
+#endif
 #ifdef SUPLA_IO_EXPANDER
   if (expanderPin(number)) return true;
 #endif
