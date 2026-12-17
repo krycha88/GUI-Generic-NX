@@ -29,6 +29,9 @@ namespace {
 
 constexpr char kConfigFile[] = "/supla-dev.cfg";
 constexpr char kBackupConfigFile[] = "/supla-dev.cfg.bak";
+#ifdef SUPLA_RGBW
+constexpr char kLightingConfigFile[] = "/supla/lightPwm";
+#endif
 #ifdef SUPLA_RF433
 constexpr char kRfConfigFile[] = "/supla/rf433";
 #endif
@@ -247,6 +250,9 @@ bool BackupRestore::restoreArchive(const char *path) {
   NxLua::stop();
 #endif
   bool result = true;
+#ifdef SUPLA_RGBW
+  bool lightingFileSeen = false;
+#endif
 #ifdef SUPLA_RF433
   bool rfFileSeen = false;
 #endif
@@ -258,6 +264,9 @@ bool BackupRestore::restoreArchive(const char *path) {
       result = false;
       break;
     }
+#ifdef SUPLA_RGBW
+    lightingFileSeen |= strcmp(target, kLightingConfigFile) == 0;
+#endif
 #ifdef SUPLA_RF433
     rfFileSeen |= strcmp(target, kRfConfigFile) == 0;
 #endif
@@ -284,6 +293,10 @@ bool BackupRestore::restoreArchive(const char *path) {
     result = result && archive.seek(archive.position() + tarPadding(size), SeekSet);
   }
   archive.close();
+#ifdef SUPLA_RGBW
+  if (result && !lightingFileSeen && LittleFS.exists(kLightingConfigFile))
+    result = LittleFS.remove(kLightingConfigFile);
+#endif
 #ifdef SUPLA_RF433
   if (result && !rfFileSeen && LittleFS.exists(kRfConfigFile))
     result = LittleFS.remove(kRfConfigFile);
@@ -310,6 +323,9 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, kBackupConfigFile) &&
                     sendExistingArchiveFile(nativeServer, "/supla/cfg") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ladderConfig") &&
+#ifdef SUPLA_VIRTUAL_RELAY
+                    sendExistingArchiveFile(nativeServer, "/supla/vRelay2") &&
+#endif
 #ifdef SUPLA_RF433
                     sendExistingArchiveFile(nativeServer, kRfConfigFile) &&
 #endif
@@ -318,6 +334,9 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, "/supla/tftConfig") &&
                     sendExistingArchiveFile(nativeServer, "/supla/calcSens1") &&
                     sendExistingArchiveFile(nativeServer, "/supla/ioExpanders") &&
+#ifdef SUPLA_RGBW
+                    sendExistingArchiveFile(nativeServer, kLightingConfigFile) &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/zigbee") &&
 #ifdef SUPLA_ZIGBEE
                     sendExistingArchiveFile(nativeServer, "/supla/zbPortable") &&

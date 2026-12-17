@@ -853,7 +853,6 @@ void setup() {
     if (outputCount) {
       auto *lighting = new Supla::Control::LightingPwmLeds(
           nullptr, outputs[0], outputs[1], outputs[2], outputs[3], outputs[4]);
-      lighting->setStep(1);
       lighting->getChannel()->setChannelNumber(channelConfig->suplaChannel);
       LightingSettings::configure(channelConfig->suplaChannel, lighting, outputCount, false);
       OutputStartup::configure(channelConfig->suplaChannel, lighting);
@@ -947,7 +946,8 @@ void setup() {
         const uint8_t buttonFunction =
             decodeButtonFunction(pin.flags);
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-        if (!configHold && button->isMonostable() && pin.group <= MAX_CONTROL_GROUPS &&
+        if (buttonFunction != BUTTON_FUNCTION_LEGACY && !configHold &&
+            button->isMonostable() && pin.group <= MAX_CONTROL_GROUPS &&
             lightingCountByGroup[pin.group])
           button->repeatOnHoldEvery(35);
 #endif
@@ -1016,6 +1016,7 @@ bool attachButtonToTargets(uint8_t group,
 #endif
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
   if (lightingCountByGroup[group]) {
+    if (function == BUTTON_FUNCTION_LEGACY) LightingSettings::configureButton(button);
     auto *control = new Supla::Control::GroupButtonControlRgbw;
     for (uint8_t i = 0; i < lightingCountByGroup[group]; ++i) {
       control->addToGroup(lightingByGroup[group][i]);

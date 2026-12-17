@@ -1,5 +1,24 @@
 # Lista zmian
 
+## NX26.12.17.1
+
+<!-- codex-changelog: d4828ef63bcafbd234c7346aa23fe9002902830f..a10fdecaaf9c9f2f52ca5c29ebc198319ee83981 -->
+<!-- Commit a10fdeca opisano w NX26.12.16.1. Uwzględniono lokalne zmiany oświetlenia, przekaźników wirtualnych, kopii zapasowych, tłumaczeń, instrukcji i BUILD_VERSION. W opisie pominięto zmiany domyślnych flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W zakładce „Oświetlenie” można ustawić odstęp powtórzeń przy przytrzymaniu przycisku, krok jasności, czas płynnego przejścia i pauzę przed zmianą kierunku ściemniania przy minimum i maksimum (`SUPLA_RGBW`).
+- Jeden przycisk może sterować przekaźnikami wirtualnymi i fizycznymi należącymi do tej samej grupy urządzeń (`SUPLA_VIRTUAL_RELAY`, `SUPLA_BUTTON`).
+
+### Poprawki
+
+- Błędne ustawienie przekaźnika wirtualnego blokuje zapis całej sekcji przekaźników wirtualnych.
+- Kopie zapasowe obejmują również ustawienia oświetlenia i przekaźników wirtualnych przechowywane w osobnych plikach.
+
+### Zmiany techniczne
+
+- Nowy format ustawień przekaźników wirtualnych (`vRelay2`) zastępuje `vRelay1` bez automatycznego przenoszenia ustawień.
+
 ## NX26.12.16.1
 
 <!-- codex-changelog: 10ed18d2b29757b39ac550c8bb98119910f900df..d4828ef63bcafbd234c7346aa23fe9002902830f -->

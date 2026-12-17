@@ -331,11 +331,18 @@
 #define S_COLOR_BRIGHTNESS_MIN "Minimum color brightness (%)"
 #define S_COLOR_BRIGHTNESS_MAX "Maximum color brightness (%)"
 #endif
+#ifndef S_SHARED_DIMMING
+#define S_SHARED_DIMMING "Shared dimming settings"
+#define S_DIMMING_HOLD_REPEAT "Hold repeat interval (10–250 ms)"
+#define S_DIMMING_BUTTON_STEP "Button brightness step (percentage points, max 100)"
+#define S_DIMMING_FADE "Fade duration (ms, max 65535)"
+#define S_DIMMING_LIMIT_PAUSE "Pause at minimum and maximum brightness (ms, max 65535)"
+#endif
 #ifndef S_LIGHTING_INVALID
-#define S_LIGHTING_INVALID "Invalid PWM frequency or brightness range"
+#define S_LIGHTING_INVALID "Invalid lighting settings"
 #endif
 #ifndef S_LIGHTING_READ_ERROR
-#define S_LIGHTING_READ_ERROR "Could not read PWM settings."
+#define S_LIGHTING_READ_ERROR "Could not read lighting settings."
 #endif
 #ifndef S_WHITE_TEMPERATURE_RAW
 #define S_WHITE_TEMPERATURE_RAW "White temperature (raw)"

@@ -274,9 +274,6 @@ void setup() {
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
-#ifdef SUPLA_RGBW
-  LightingSettings::release();
-#endif
 #ifdef SUPLA_MB85RC64TA
   if (cm.sdaPin >= 0 && cm.sclPin >= 0) Mb85rc64ta::select(Wire);
 #endif
@@ -285,6 +282,9 @@ void setup() {
 #endif
 #ifdef SUPLA_IO_EXPANDER
   Supla::IoExpander::connectButtons(cm);
+#endif
+#ifdef SUPLA_RGBW
+  LightingSettings::release();
 #endif
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();

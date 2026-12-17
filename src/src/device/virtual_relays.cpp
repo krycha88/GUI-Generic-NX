@@ -15,6 +15,9 @@
 #include <SuplaDevice.h>
 #include <supla/network/web_sender.h>
 #include <supla/control/virtual_relay.h>
+#ifdef SUPLA_BUTTON
+#include <supla/control/action_trigger.h>
+#endif
 #include <supla/channels/channel.h>
 #include <supla/storage/storage.h>
 #include <supla/log_wrapper.h>
@@ -25,29 +28,40 @@
 #include "output_protection.h"
 #endif
 
+#if defined(SUPLA_BUTTON) || defined(SUPLA_LUA_VIRTUAL_RELAYS)
+#define SUPLA_VIRTUAL_RELAY_RUNTIME_LOOKUP
+#endif
+
 namespace {
-constexpr char key[] = "vRelay1";
+constexpr char key[] = "vRelay2";
 constexpr uint8_t relaySlots = BASE_BUTTON - BASE_RELAY;
 constexpr uint8_t capacity = relaySlots + BASE_RGBW - BASE_SENSOR_COMMON;
 static_assert(capacity <= 32, "Virtual relay index must fit in five bits");
-uint8_t *data = nullptr;
-#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+struct Record {
+  uint8_t index : 5;
+  uint8_t startup : 3;
+  uint8_t group;
+
+  uint8_t channel() const {
+    return index < relaySlots ? BASE_RELAY + index : BASE_SENSOR_COMMON + index - relaySlots;
+  }
+};
+static_assert(sizeof(Record) == 2, "Virtual relay record must fit in two bytes");
+constexpr int maxSize = capacity * sizeof(Record);
+Record *data = nullptr;
+#ifdef SUPLA_VIRTUAL_RELAY_RUNTIME_LOOKUP
 Supla::Control::VirtualRelay *runtimeRelays = nullptr;
+#endif
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
 uint8_t runtimeRelayCount = 0;
 #endif
 uint8_t count = 0;
 bool unavailable = false;
-
-uint8_t channel(uint8_t record) {
-  const uint8_t index = record & 31;
-  return index < relaySlots ? BASE_RELAY + index : BASE_SENSOR_COMMON + index - relaySlots;
-}
-
 }
 
 bool VirtualRelays::isChannelUsed(uint8_t number) {
   for (uint8_t i = 0; i < count; ++i)
-    if (channel(data[i]) == number) return true;
+    if (data[i].channel() == number) return true;
   return false;
 }
 
@@ -56,14 +70,16 @@ void VirtualRelays::load() {
   if (!cfg) { unavailable = true; return; }
   const int size = cfg->getBlobSize(key);
   if (size < 0) return;
-  if (size == 0 || size > capacity) { unavailable = true; return; }
-  auto *records = static_cast<uint8_t *>(malloc(size));
+  if (!size || size > maxSize || size % sizeof(Record)) { unavailable = true; return; }
+  const uint8_t entries = size / sizeof(Record);
+  auto *records = static_cast<Record *>(malloc(size));
   bool valid = records && cfg->getBlob(key, reinterpret_cast<char *>(records), size);
-  for (uint8_t i = 0; valid && i < size; ++i) {
-    valid = (records[i] & 31) < capacity && (records[i] >> 5) <= OutputStartup::On &&
-            isSuplaChannelRangeAvailable(channel(records[i]), 1);
+  for (uint8_t i = 0; valid && i < entries; ++i) {
+    const auto &record = records[i];
+    valid = record.index < capacity && record.startup <= OutputStartup::On &&
+            record.group <= MAX_CONTROL_GROUPS && isSuplaChannelRangeAvailable(record.channel(), 1);
     for (uint8_t j = 0; valid && j < i; ++j)
-      valid = channel(records[i]) != channel(records[j]);
+      valid = record.index != records[j].index;
   }
   if (!valid) {
     free(records);
@@ -72,13 +88,13 @@ void VirtualRelays::load() {
     return;
   }
   data = records;
-  count = size;
+  count = entries;
 }
 
 void VirtualRelays::initialize() {
   if (unavailable || !count) return;
   for (uint8_t i = 0; i < count; ++i)
-    if (Supla::Channel::GetByChannelNumber(channel(data[i]))) {
+    if (Supla::Channel::GetByChannelNumber(data[i].channel())) {
       unavailable = true;
       SUPLA_LOG_ERROR("Virtual relay channel conflict");
       return;
@@ -99,19 +115,21 @@ void VirtualRelays::initialize() {
 #endif
   for (uint8_t i = 0; i < count; ++i) {
     auto *relay = new (&relays[i]) Supla::Control::VirtualRelay(SUPLA_BIT_FUNC_POWERSWITCH);
-    relay->getChannel()->setChannelNumber(channel(data[i]));
+    relay->getChannel()->setChannelNumber(data[i].channel());
     relay->setDefaultFunction(SUPLA_CHANNELFNC_POWERSWITCH);
-    switch (data[i] >> 5) {
+    switch (data[i].startup) {
       case OutputStartup::On: relay->setDefaultStateOn(); break;
       case OutputStartup::Off: relay->setDefaultStateOff(); break;
       default: relay->setDefaultStateRestore(); break;
     }
 #ifdef SUPLA_OUTPUT_PROTECTION
-    OutputProtection::registerOutput(channel(data[i]), relay);
+    OutputProtection::registerOutput(data[i].channel(), relay);
 #endif
   }
-#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+#ifdef SUPLA_VIRTUAL_RELAY_RUNTIME_LOOKUP
   runtimeRelays = relays;
+#endif
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
   runtimeRelayCount = count;
 #endif
 }
@@ -121,6 +139,18 @@ Supla::ActionHandler *VirtualRelays::findRelayActionHandler(uint8_t channel) {
   for (uint8_t i = 0; i < runtimeRelayCount; ++i)
     if (runtimeRelays[i].getChannel()->getChannelNumber() == channel) return &runtimeRelays[i];
   return nullptr;
+}
+#endif
+
+#ifdef SUPLA_BUTTON
+void VirtualRelays::attachButton(uint8_t group, Supla::Control::Button *button,
+                                 Supla::Control::ActionTrigger *actionTrigger) {
+  if (!group || !runtimeRelays) return;
+  for (uint8_t i = 0; i < count; ++i) {
+    if (data[i].group != group) continue;
+    runtimeRelays[i].attach(button);
+    actionTrigger->setRelatedChannel(&runtimeRelays[i]);
+  }
 }
 #endif
 
@@ -140,9 +170,9 @@ void VirtualRelays::send(Supla::WebSender *sender) {
   for (uint8_t i = 0; i < count; ++i) {
     char title[40];
     char name[16];
-    const uint8_t mode = data[i] >> 5;
-    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_VR_ITEM_FMT, channel(data[i]));
-    snprintf(name, sizeof(name), "vrStartup%u", channel(data[i]));
+    const uint8_t mode = data[i].startup;
+    SUPLA_WEB_SNPRINTF(title, sizeof(title), S_VR_ITEM_FMT, data[i].channel());
+    snprintf(name, sizeof(name), "vrStartup%u", data[i].channel());
     sender->tag("h4").body(title);
     labeledFieldP(sender, name, PSTR(S_STARTUP_STATE), [&]() {
       sender->selectInput(name, name, [&]() {
@@ -151,56 +181,83 @@ void VirtualRelays::send(Supla::WebSender *sender) {
         selectOptionP(sender, OutputStartup::Restore, PSTR(S_RESTORE), mode == OutputStartup::Restore);
       });
     }, "form-field");
+#ifdef SUPLA_BUTTON
+    snprintf(name, sizeof(name), "vrGroup%u", data[i].channel());
+    labeledFieldP(sender, name, PSTR(S_DEVICE_GROUP), [&]() {
+      sender->selectInput(name, name, [&]() {
+        selectOptionP(sender, 0, PSTR(S_FN_NONE), !data[i].group);
+        for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group)
+          sender->selectOption(group, group, group == data[i].group);
+      });
+    }, "form-field");
+#endif
   }
   box.end();
 }
 
 namespace {
 const char kInvalidSetting[] PROGMEM = S_VR_ERR_SETTING;
+Record *pending = nullptr;
+int8_t pendingCount = -1;
+const char *validationError = nullptr;
 
 int readNumber(const char *value, uint8_t maximum,
                const char *error = kInvalidSetting) {
+  if (validationError) return -1;
   char *end = nullptr;
   const long number = strtol(value, &end, 10);
   if (!unavailable && end != value && !*end && number >= 0 && number <= maximum)
     return number;
-  WebMessage::error(error);
+  validationError = error;
   return -1;
+}
+
+bool prepareRecords(uint8_t number) {
+  auto *next = number ? static_cast<Record *>(malloc(number * sizeof(Record))) : nullptr;
+  if (number && !next) {
+    validationError = PSTR(S_VR_ERR_RAM);
+    return false;
+  }
+  uint8_t written = count < number ? count : number;
+  if (written) memcpy(next, pending ? pending : data, written * sizeof(Record));
+  for (uint8_t index = 0; index < capacity && written < number; ++index) {
+    const Record record{index, OutputStartup::Restore, 0};
+    if (isSuplaChannelRangeAvailable(record.channel(), 1)) next[written++] = record;
+  }
+  if (written != number) {
+    free(next);
+    validationError = PSTR(S_VR_ERR_NO_CH);
+    return false;
+  }
+  free(pending);
+  pending = next;
+  pendingCount = number;
+  return true;
 }
 
 void setCount(const char *value) {
   const int number = readNumber(value, capacity);
-  if (number < 0 || number == count) return;
-  if (number > count) {
-    auto *next = static_cast<uint8_t *>(malloc(number));
-    if (!next) { WebMessage::error(PSTR(S_VR_ERR_RAM)); return; }
-    if (count) memcpy(next, data, count);
-    uint8_t written = count;
-    for (uint8_t index = 0; index < capacity && written < number; ++index)
-      if (isSuplaChannelRangeAvailable(channel(index), 1)) next[written++] = index;
-    if (written != number) {
-      free(next);
-      WebMessage::error(PSTR(S_VR_ERR_NO_CH));
-      return;
-    }
-    free(data);
-    data = next;
+  if (number < 0) return;
+  if (pendingCount >= 0 && pendingCount != count) {
+    if (number != pendingCount) validationError = kInvalidSetting;
+    return;
   }
-  if (!number) {
-    free(data);
-    data = nullptr;
-  }
-  count = number;
+  if (number != count) prepareRecords(number);
 }
 
-void setStartup(const char *target, const char *value) {
-  const int mode = readNumber(value, OutputStartup::On);
-  if (mode < 0) return;
+void setSetting(const char *target, const char *value, bool group) {
+  const int setting = readNumber(value, group ? MAX_CONTROL_GROUPS : OutputStartup::On);
+  if (setting < 0) return;
   const int number = readNumber(target, SUPLA_CHANNELMAXCOUNT - 1, PSTR(S_VR_ERR_CH));
   if (number < 0) return;
-  for (uint8_t i = 0; i < count; ++i) {
-    if (channel(data[i]) != number) continue;
-    data[i] = (data[i] & 31) | (mode << 5);
+  const auto *records = pending ? pending : data;
+  const int entries = pendingCount < 0 ? count : pendingCount;
+  for (int i = 0; i < entries; ++i) {
+    if (records[i].channel() != number) continue;
+    if ((group ? records[i].group : records[i].startup) == setting) return;
+    if (!pending && !prepareRecords(count)) return;
+    if (group) pending[i].group = setting;
+    else pending[i].startup = setting;
     return;
   }
 }
@@ -208,13 +265,15 @@ void setStartup(const char *target, const char *value) {
 
 bool VirtualRelays::handle(const char *field, const char *value) {
   if (strcmp(field, "virtualRelayCount") == 0) setCount(value);
-  else if (strncmp(field, "vrStartup", 9) == 0) setStartup(field + 9, value);
+  else if (strncmp(field, "vrStartup", 9) == 0) setSetting(field + 9, value, false);
+#ifdef SUPLA_BUTTON
+  else if (strncmp(field, "vrGroup", 7) == 0) setSetting(field + 7, value, true);
+#endif
   else return false;
   return true;
 }
 
-void VirtualRelays::save() {
-  if (unavailable) return;
+static void savePending() {
   auto *cfg = Supla::Storage::ConfigInstance();
   if (!cfg) {
     unavailable = true;
@@ -222,23 +281,37 @@ void VirtualRelays::save() {
     return;
   }
   const int size = cfg->getBlobSize(key);
-  uint8_t stored[capacity];
-  if (size > capacity ||
+  uint8_t stored[maxSize];
+  if (size > maxSize ||
       (size >= 0 && !cfg->getBlob(key, reinterpret_cast<char *>(stored), size))) {
     unavailable = true;
     WebMessage::error(PSTR(S_VR_ERR_READ));
     return;
   }
-  if ((size < 0 && !count) ||
-      (size == count && (!count || memcmp(stored, data, count) == 0))) return;
-  if (!(count ? cfg->setBlob(key, reinterpret_cast<const char *>(data), count)
-              : cfg->eraseKey(key))) {
+  const int length = pendingCount * sizeof(Record);
+  if ((size < 0 && !pendingCount) ||
+      (size == length && (!pendingCount || memcmp(stored, pending, length) == 0))) return;
+  if (!(pendingCount ? cfg->setBlob(key, reinterpret_cast<const char *>(pending), length)
+                     : cfg->eraseKey(key))) {
     unavailable = true;
     WebMessage::error(PSTR(S_VR_ERR_SAVE));
     return;
   }
+  free(data);
+  data = pending;
+  pending = nullptr;
+  count = pendingCount;
   cfg->saveWithDelay(1000);
   WebMessage::success(PSTR(S_VR_SAVED));
   WebMessage::requireRestart();
+}
+
+void VirtualRelays::save() {
+  if (validationError) WebMessage::error(validationError);
+  else if (pendingCount >= 0) savePending();
+  free(pending);
+  pending = nullptr;
+  pendingCount = -1;
+  validationError = nullptr;
 }
 #endif

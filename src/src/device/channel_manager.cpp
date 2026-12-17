@@ -793,7 +793,7 @@ void ChannelManager::initializeAll() {
   initRollers();
 #endif
 
-#ifdef SUPLA_BUTTON
+#if defined(SUPLA_BUTTON) && !defined(SUPLA_VIRTUAL_RELAY)
   initButtons();
 #endif
 
@@ -833,6 +833,9 @@ void ChannelManager::initializeAll() {
 #endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::initialize();
+#ifdef SUPLA_BUTTON
+  initButtons();
+#endif
 #endif
 #ifdef SUPLA_WAKE_ON_LAN
   WakeOnLan::initialize();
@@ -1056,7 +1059,6 @@ void ChannelManager::initLeds() {
       if (outputs[i] >= 0) compact[outputCount++] = outputs[i];
     auto *lighting = new Supla::Control::LightingPwmLeds(
         nullptr, compact[0], compact[1], compact[2], compact[3], compact[4]);
-    lighting->setStep(1);
     lighting->getChannel()->setChannelNumber(ledConfig.suplaChannel);
     LightingSettings::configure(ledConfig.suplaChannel, lighting, outputCount, true);
     OutputStartup::configure(ledConfig.suplaChannel, lighting);
@@ -1122,6 +1124,9 @@ void ChannelManager::attachButtonToTargets(
   (void)function;
   (void)button;
   (void)actionTrigger;
+#if defined(SUPLA_VIRTUAL_RELAY) && defined(SUPLA_BUTTON)
+  VirtualRelays::attachButton(group, button, actionTrigger);
+#endif
 #ifdef SUPLA_RELAY
   for (auto &relayEntry : relays) {
     auto &relayConfig = relayEntry.second;
@@ -1158,6 +1163,8 @@ void ChannelManager::attachButtonToTargets(
     }
     actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
   }
+  if (group && rgbGroupIndex && function == BUTTON_FUNCTION_LEGACY)
+    LightingSettings::configureButton(button);
   if (rgbGroup) rgbGroup->attach(button);
 #endif
 }

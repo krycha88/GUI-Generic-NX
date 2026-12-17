@@ -10,6 +10,7 @@
 
 namespace Supla {
 namespace Control {
+class Button;
 class LightingPwmBase;
 }
 }
@@ -21,6 +22,7 @@ bool handle(const char *key, const char *value);
 void save();
 void configure(uint8_t channel, Supla::Control::LightingPwmBase *lighting,
                uint8_t outputCount, bool gpio);
+void configureButton(Supla::Control::Button *button);
 void loadForStartup();
 void release();
 #ifdef SUPLA_PCA9685

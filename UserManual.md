@@ -1538,11 +1538,13 @@ up to 33 bytes. No blob is stored when all results are disabled. The
 `/supla/calcSens1` path is included in backups.
 
 `SUPLA_VIRTUAL_RELAY` (requires `SUPLA_RELAY`) enables **Virtual Relays** in
-**I/O Parameters**. Set **Number of virtual relays**, select each channel's
-**Startup state** (**OFF**, **ON**, **Restore**) and press the shared **Save**.
-Changed configuration is applied after an automatic restart. The default is
-**Restore**. Reducing the count removes entries from the end of the list;
-remaining channels retain their numbers.
+**I/O Parameters → Additional**. Set **Number of virtual relays** and save.
+Each relay has a **Startup state** (**OFF**, **ON**, or **Restore** by default).
+With `SUPLA_BUTTON`, set **Device group** to the same number (1–64) as the
+button in **GPIO Functions** for local control. A button can control physical
+and virtual relays in the same group. **None** (the default) leaves the relay
+unassigned. Save and restart to apply changes. Reducing the count removes
+entries from the end of the list. Remaining channels retain their numbers.
 
 Virtual relays use the original `Supla::Control::VirtualRelay`, with no GPIO.
 They support SUPLA Cloud ON/OFF and are registered as targets of existing
@@ -1553,15 +1555,14 @@ Physical relays retain their limits of 8 on ESP8266 and 16 on ESP32.
 Virtual relays do not occupy `config.channels` or the physical relay map.
 The maximum count follows the two pools and available channels and RAM.
 
-Configuration uses the SUPLA Storage blob `vRelay1`, with one byte per relay:
-5 bits for the index in the two channel pools and 2 bits for Startup state.
-The format version is identified by the key; there is no header or stored count.
-All configurations fit below the 32-byte file threshold and are stored in
-`/supla-dev.cfg`, included in backup/restore. An empty list removes the key.
+The `vRelay2` blob stores two bytes per configured relay. The first byte holds
+the channel index and startup state. The second holds the group (0 for none).
+Storage uses `/supla-dev.cfg` for up to 15 relays and `/supla/vRelay2` for 16
+or more. Backup and restore cover both. An empty list removes the key.
 Settings are written once at the end of the form; invalid count changes do not
 add any relays. If a storage write fails, editing is disabled until a restart
 reloads the saved configuration.
-No migration from earlier Virtual Relay formats is provided. Disabling the flag
+Reconfigure virtual relays after upgrading from `vRelay1`. Disabling the flag
 stops creating virtual objects and hides the section.
 
 **Restore** uses only the standard SUPLA state storage. Adding, removing or
@@ -1797,6 +1798,14 @@ is 0–100%, and 0% on the SUPLA slider still turns the light off.
 PWM frequency is shared by GPIO lighting outputs and defaults to 500 Hz.
 Each PCA9685 has its own setting (24–1526 Hz, default 1000 Hz), shared by
 all outputs on that chip. Save and restart to apply the settings.
+
+The **Lighting** tab also has shared dimming settings for all local lights.
+For a momentary button assigned to the light's device group, set the hold
+repeat interval (10–250 ms, default 35 ms), the brightness step (1–100
+percentage points, default 1), and the pause at minimum and maximum brightness
+before reversing direction (0–65535 ms, default 750 ms). The fade duration is
+0–65535 ms (default 500 ms). Set it to 0 for immediate transitions. A button
+configured to enter setup mode on hold keeps that behavior.
 
 The Device group list links outputs and buttons to a device. PCF8574 and
 MCP23017 pins are marked as Button and assigned to a group on the I/O
