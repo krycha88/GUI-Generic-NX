@@ -14,6 +14,10 @@
 #define SUPLA_DISPLAY
 #endif
 
+#if defined(SUPLA_BUTTON) && defined(SUPLA_BUTTON_LOCK)
+#define SUPLA_BUTTON_LOCKS
+#endif
+
 #if defined(SUPLA_ULTRASONIC) || defined(SUPLA_VL53L0X)
 #define SUPLA_DISTANCE_SENSOR
 #endif

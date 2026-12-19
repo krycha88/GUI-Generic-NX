@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.19.1
+
+<!-- codex-changelog: a10fdecaaf9c9f2f52ca5c29ebc198319ee83981..ffb7e8449c69e66921e69fa4e86e0fd2431700d8 -->
+<!-- Commit ffb7e844 opisano w NX26.12.17.1. Uwzględniono lokalną blokadę przycisków, tłumaczenia, instrukcję i BUILD_VERSION. Pominięto zmiany wyłącznie w builderze, w tym opis Wake-on-LAN. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W aplikacji SUPLA każda grupa przycisków monostabilnych ma osobny włącznik blokady (`SUPLA_BUTTON_LOCK`, `SUPLA_BUTTON`).
+
 ## NX26.12.17.1
 
 <!-- codex-changelog: d4828ef63bcafbd234c7346aa23fe9002902830f..a10fdecaaf9c9f2f52ca5c29ebc198319ee83981 -->

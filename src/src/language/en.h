@@ -1581,6 +1581,10 @@
 #ifndef S_ENTER_CONFIG_MODE
 #define S_ENTER_CONFIG_MODE "Enter configuration mode"
 #endif
+#ifndef S_BUTTON_LOCK
+#define S_BUTTON_LOCK "Momentary button lock"
+#define S_BUTTON_LOCK_FMT "Button lock – group %u"
+#endif
 #ifndef S_10_CLICKS
 #define S_10_CLICKS "10 clicks (default)"
 #endif

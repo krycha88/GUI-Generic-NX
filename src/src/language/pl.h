@@ -582,6 +582,8 @@
 #define S_UNKNOWN                       "Nieznane"
 #define S_I2C_TX_ERROR_FMT              "I2C %u, adres 0x%02X: błąd transmisji %u"
 #define S_ENTER_CONFIG_MODE             "Wejście w tryb konfiguracji"
+#define S_BUTTON_LOCK                   "Blokada przycisków monostabilnych"
+#define S_BUTTON_LOCK_FMT               "Blokada przycisków – grupa %u"
 #define S_10_CLICKS                     "10 kliknięć (domyślnie)"
 #define S_HOLD_5S                       "Przytrzymanie przez 5 sekund"
 #define S_GESTURE_HINT                  "Dotyczy przycisków z włączonym trybem konfiguracji. Przyciski panelu wyświetlacza na ekspanderach też obsługują 10 kliknięć. Przy pozostałych przyciskach panelu tryb konfiguracji włącza się z menu wyświetlacza. Zmiana działa po zapisaniu i restarcie."

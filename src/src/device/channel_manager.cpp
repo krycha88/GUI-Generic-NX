@@ -22,9 +22,13 @@
 #include "../sensor/calculated_sensors.h"
 #endif
 #include "channel_manager_config.h"
-#ifdef SUPLA_LOCAL_ACTION_TARGETS
+#if defined(SUPLA_LOCAL_ACTION_TARGETS) || defined(SUPLA_BUTTON_LOCKS)
 #include "../language/language.h"
 #include <supla/channels/channel.h>
+#endif
+#ifdef SUPLA_BUTTON_LOCKS
+#include "../html/web_message.h"
+#include <supla/control/virtual_relay.h>
 #endif
 #ifdef SUPLA_IMPULSE_COUNTER
 #include <supla/sensor/impulse_counter.h>
@@ -1170,8 +1174,62 @@ void ChannelManager::attachButtonToTargets(
 }
 #endif
 
+#ifdef SUPLA_BUTTON_LOCKS
+namespace {
+class ButtonLocks : public Supla::Element {
+ public:
+  explicit ButtonLocks(const ChannelManager &manager) : manager(manager) {}
+
+  void onLoadConfig(SuplaDeviceClass *) override {
+    for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+      Supla::Control::VirtualRelay *lock = nullptr;
+      for (const auto &entry : manager.buttons) {
+        const auto &button = entry.second;
+        if (button.index != group || button.function != BUTTON_FUNCTION_LEGACY) continue;
+        if (!attach(lock, group, button.btn)) return;
+      }
+#ifdef SUPLA_IO_EXPANDER
+      for (uint8_t i = 0; auto *button = Supla::IoExpander::nextGroupButton(group, i);)
+        if (!attach(lock, group, button)) return;
+#endif
+    }
+  }
+
+ private:
+  static bool attach(Supla::Control::VirtualRelay *&lock, uint8_t group, Supla::Control::Button *button) {
+    if (!button->isMonostable()) return true;
+    if (!lock) {
+      uint8_t channel = findLowestFreeSuplaChannel(BASE_RELAY);
+      if (channel == 0xFF) channel = findLowestFreeSuplaChannel(BASE_SENSOR_COMMON);
+      if (channel == 0xFF) {
+        WebMessage::error(PSTR(S_ERR_NO_FREE_CHANNEL));
+        return false;
+      }
+      lock = new Supla::Control::VirtualRelay(SUPLA_BIT_FUNC_POWERSWITCH);
+      lock->getChannel()->setChannelNumber(channel);
+      lock->setDefaultFunction(SUPLA_CHANNELFNC_POWERSWITCH);
+      lock->setDefaultStateRestore();
+      char caption[48];
+      SUPLA_WEB_SNPRINTF(caption, sizeof(caption), S_BUTTON_LOCK_FMT, group);
+      lock->setInitialCaption(caption);
+    }
+    lock->addAction(Supla::DISABLE, button, Supla::ON_TURN_ON);
+    lock->addAction(Supla::ENABLE, button, Supla::ON_TURN_OFF);
+    return true;
+  }
+
+  const ChannelManager &manager;
+};
+}
+#endif
+
 #ifdef SUPLA_BUTTON
 void ChannelManager::initButtons() {
+#ifdef SUPLA_BUTTON_LOCKS
+  auto *cfg = Supla::Storage::ConfigInstance();
+  uint8_t enabled = 0;
+  if (cfg && cfg->getUInt8("btn_lock", &enabled) && enabled == 1) new ButtonLocks(*this);
+#endif
   for (auto &buttonEntry : buttons) {
     auto &buttonConfig = buttonEntry.second;
 

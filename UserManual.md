@@ -409,8 +409,16 @@ On `/hvac`, select a thermostat by channel number; SAVE updates only that
 thermostat. The Wi-Fi tab includes the device name. GPIO Functions has its own
 page at `/gpio`. In **I/O Parameters**, **Additional** controls the status LED.
 With `SUPLA_BUTTON`, **Buttons** groups the multiclick interval, hold time and
-configuration mode gesture. Existing configuration keys, files and formats
-are unchanged; no persistent settings are added.
+configuration mode gesture. These settings keep their existing storage format.
+
+With `SUPLA_BUTTON_LOCK` and `SUPLA_BUTTON`, enable **Momentary button lock**
+under **I/O Parameters → Buttons**, save and restart. It is off by default.
+SUPLA adds one **Power switch** per numbered group with standard momentary
+buttons. ON locks those buttons, including their setup gestures. OFF unlocks
+them. The switch restores its last saved state after a restart. Relays and
+dimmers remain controllable from the app. Use separate groups for independent
+locks. Bistable buttons and dedicated controls such as shutter buttons are
+unaffected.
 
 The views are in `src/src/html/settings_*.cpp`. They reuse library configuration
 handlers and the existing Wi-Fi scan cache. Forms require authentication

@@ -1030,6 +1030,16 @@ bool attachButtonToTargets(uint8_t group,
   return attached;
 }
 
+#ifdef SUPLA_BUTTON_LOCKS
+Supla::Control::Button *nextGroupButton(uint8_t group, uint8_t &index) {
+  for (; index < expanderButtonCount;) {
+    const auto &entry = expanderButtons[index++];
+    if (entry.group == group && entry.function == BUTTON_FUNCTION_LEGACY) return entry.button;
+  }
+  return nullptr;
+}
+#endif
+
 void connectButtons(ChannelManager &manager) {
 #ifdef SUPLA_BUTTON
   for (uint8_t i = 0; i < expanderButtonCount; ++i) {

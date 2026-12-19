@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.12.15.1"
+version: "26.12.19.2"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -154,6 +154,15 @@ CONTROL:
     en:
       name: Buttons
       desc: Device settings->Buttons. It allows the operation of buttons along with other functionalities.
+  SUPLA_BUTTON_LOCK:
+    name: Blokada przycisków monostabilnych
+    desc: 'Parametry I/O → Przyciski. Dodaje w SUPLA osobny Włącznik zasilania dla każdej grupy zwykłych przycisków monostabilnych, np. przekaźnika lub ściemniacza. ON blokuje przyciski grupy, OFF je odblokowuje.'
+    defOn: false
+    new: true
+    depOpt: [SUPLA_BUTTON]
+    en:
+      name: Momentary button lock
+      desc: 'I/O Parameters → Buttons. Adds a SUPLA power switch for each group of standard momentary buttons, such as those controlling a relay or dimmer. ON locks the group’s buttons, OFF unlocks them.'
   SUPLA_ROLLERSHUTTER:
     name: Rolety
     desc: Ustawienia urządzenia->Rolety. Umożliwia obsługę rolet. Wymagana włączona obsługa przekaźników i przycisków.
@@ -588,6 +597,14 @@ LAN:
       name: "Ethernet LAN8720 / LAN8710A"
       desc: "Enables Ethernet on classic ESP32 using LAN8720 or LAN8710A, including WT32-ETH01 and ESP32-PoE boards. Select a board preset or enter its wiring in the Ethernet GUI, or use a JSON template. Wi-Fi remains available. LAN8710A requires hardware verification."
       alertOn: "<b>How to start:</b><br>1. Open the Ethernet page in the device GUI over Wi-Fi.<br>2. Select a board preset or set the PHY address, power pin and clock according to the board documentation. For ESP32-PoE with PHY_PWR on GPIO12 set POWER=12.<br>3. Save and restart the device.<br><b>Connection:</b> RMII is the interface between the ESP32 and the Ethernet chip.<br><b>Fixed GPIO:</b> TXD0=19, TXD1=22, TX_EN=21, RXD0=25, RXD1=26, CRS_DV=27.<br><b>Defaults:</b> PHY address=0, no power control, MDC=GPIO23, MDIO=GPIO18, external 50 MHz clock on GPIO0. A board preset may need different settings.<br>LAN8710A requires verification; the POWER pin does not provide separate reset or polarity configuration."
+  SUPLA_WAKE_ON_LAN:
+    name: Wake-on-LAN – wybudzanie komputerów
+    desc: 'Pozwala wybudzać z aplikacji SUPLA do 8 komputerów w sieci lokalnej. Włącz Wake-on-LAN na każdym komputerze. W sekcji Łączność → Usługi sieciowe wpisz adresy MAC i opcjonalne nazwy, zapisz ustawienia i uruchom urządzenie ponownie. Każdy komputer otrzyma osobny kanał sterowania furtką.'
+    defOn: false
+    new: true
+    en:
+      name: Wake-on-LAN – wake computers remotely
+      desc: 'Wake up to 8 computers on the local network from the SUPLA app. Enable Wake-on-LAN on each computer. Under Connectivity → Network services, enter the MAC addresses and optional names, save the settings and restart the device. Each computer gets a separate wicket gate control channel.'
 DEBUG:
   SUPLA_DISABLE_LOGS:
     soc:

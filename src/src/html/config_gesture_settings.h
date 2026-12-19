@@ -23,30 +23,40 @@ class ConfigGestureSettings : public Supla::HtmlElement {
   ConfigGestureSettings() : Supla::HtmlElement(HTML_SECTION_FORM) {}
 
   void send(Supla::WebSender* sender) override {
-    uint8_t hold = 0;
     auto cfg = Supla::Storage::ConfigInstance();
-    if (cfg) cfg->getUInt8("cfg_hold", &hold);
-    labeledFieldP(sender, "cfg_hold", PSTR(S_ENTER_CONFIG_MODE), [&]() {
-      sender->selectInput("cfg_hold", "cfg_hold", [&]() {
-        selectOptionP(sender, 0, PSTR(S_10_CLICKS), hold != 1);
-        selectOptionP(sender, 1, PSTR(S_HOLD_5S), hold == 1);
+    auto sendChoice = [&](const char *key, const char *label, const char *off, const char *on) {
+      uint8_t value = 0;
+      if (cfg) cfg->getUInt8(key, &value);
+      labeledFieldP(sender, key, label, [&]() {
+        sender->selectInput(key, key, [&]() {
+          selectOptionP(sender, 0, off, value != 1);
+          selectOptionP(sender, 1, on, value == 1);
+        });
       });
-    });
+    };
+    sendChoice("cfg_hold", PSTR(S_ENTER_CONFIG_MODE), PSTR(S_10_CLICKS), PSTR(S_HOLD_5S));
 #ifdef SUPLA_DISPLAY
     Supla::sendFlash(sender, PSTR("<p>" S_GESTURE_HINT "</p>"));
+#endif
+#ifdef SUPLA_BUTTON_LOCKS
+    sendChoice("btn_lock", PSTR(S_BUTTON_LOCK), PSTR(S_NO), PSTR(S_YES));
 #endif
   }
 
   bool handleResponse(const char* key, const char* value) override {
-    if (strcmp(key, "cfg_hold") != 0) return false;
+    bool supported = !strcmp(key, "cfg_hold");
+#ifdef SUPLA_BUTTON_LOCKS
+    supported = supported || !strcmp(key, "btn_lock");
+#endif
+    if (!supported) return false;
     auto cfg = Supla::Storage::ConfigInstance();
     if (!cfg) return false;
     if (strcmp(value, "1") && strcmp(value, "0")) return false;
-    uint8_t hold = 0;
-    cfg->getUInt8("cfg_hold", &hold);
+    uint8_t previous = 0;
+    cfg->getUInt8(key, &previous);
     const bool enabled = value[0] == '1';
-    if (enabled == (hold == 1)) return true;
-    if (!(enabled ? cfg->setUInt8("cfg_hold", 1) : cfg->eraseKey("cfg_hold"))) {
+    if (enabled == (previous == 1)) return true;
+    if (!(enabled ? cfg->setUInt8(key, 1) : cfg->eraseKey(key))) {
       WebMessage::error(PSTR(S_SAVE_FAILED));
       return true;
     }

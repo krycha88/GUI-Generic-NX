@@ -105,6 +105,9 @@ uint8_t *getOutputFlags(uint8_t channel);
 bool saveOutputParameters();
 void setup();
 void connectButtons(ChannelManager &manager);
+#ifdef SUPLA_BUTTON_LOCKS
+Supla::Control::Button *nextGroupButton(uint8_t group, uint8_t &index);
+#endif
 #if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_DISPLAY)
 Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);
 bool usesConfigHold(Supla::Control::Button *button);
