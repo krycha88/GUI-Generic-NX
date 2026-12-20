@@ -7,6 +7,10 @@
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <supla/log_wrapper.h>
+#include "device_types.h"
+#ifdef SUPLA_BUTTON_LOCKS
+#include <supla-common/proto.h>
+#endif
 
 bool loadChannels();
 bool saveChannels();
@@ -34,6 +38,19 @@ constexpr uint8_t BUTTON_CONFIG_DISABLED = 0x80;
 constexpr uint8_t BUTTON_TYPE_MASK = 0x03;
 constexpr uint8_t BUTTON_FUNCTION_SHIFT = 2;
 constexpr uint8_t BUTTON_FUNCTION_MASK = 0x3C;
+
+#ifdef SUPLA_BUTTON_LOCKS
+class ButtonLockSelection {
+ public:
+  bool load();
+  bool contains(uint8_t channel) const;
+  void set(uint8_t channel, bool selected);
+  bool save() const;
+
+ private:
+  uint8_t mask[(SUPLA_CHANNELMAXCOUNT + 7) / 8] = {};
+};
+#endif
 
 #ifdef ESP8266
 #define MAX_LADDER_BUTTONS 3

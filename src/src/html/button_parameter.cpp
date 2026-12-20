@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "button_parameter.h"
+#ifdef SUPLA_BUTTON_LOCKS
+#include <supla-common/proto.h>
+#endif
 #include <supla/log_wrapper.h>
 
 #include "../device/gpio_board_profiles.h"
@@ -37,6 +40,47 @@ static const char kPanelOk[] PROGMEM = "TFT: " S_PANEL_OK;
 
 static void sendResistorLadderParameters(Supla::WebSender *sender);
 
+#ifdef SUPLA_BUTTON_LOCKS
+static ButtonLockForm buttonLocks;
+
+void ButtonLockForm::begin() {
+  failed = !selection.load();
+  if (failed) WebMessage::error(PSTR(S_BUTTON_LOCK_READ_ERROR));
+}
+
+void ButtonLockForm::sendChoice(Supla::WebSender *sender, const char *name, uint8_t channel, const char *label) {
+  if (failed || channel >= SUPLA_CHANNELMAXCOUNT) return;
+  const bool selected = selection.contains(channel);
+  auto choice = [&]() {
+    sender->selectInput(name, name, [&]() {
+      selectOptionP(sender, 0, PSTR(S_NO), !selected);
+      selectOptionP(sender, 1, PSTR(S_YES), selected);
+    });
+  };
+  if (label) sender->labeledField(name, label, choice, "form-field button-settings-field");
+  else labeledFieldP(sender, name, PSTR(S_BUTTON_LOCK_INCLUDE), choice, "form-field button-settings-field");
+}
+
+void ButtonLockForm::update(uint8_t channel, const char *value) {
+  if (!pending) {
+    pending = true;
+    failed = !selection.load();
+  }
+  if (channel >= SUPLA_CHANNELMAXCOUNT || (strcmp(value, "0") && strcmp(value, "1"))) failed = true;
+  if (failed || selection.contains(channel) == (value[0] == '1')) return;
+  selection.set(channel, value[0] == '1');
+  changed = true;
+}
+
+bool ButtonLockForm::finish(bool valid) {
+  const bool saveFailed = valid && pending && (failed || (changed && !selection.save()));
+  if (saveFailed) WebMessage::error(PSTR(S_SAVE_FAILED));
+  else if (valid && changed) WebMessage::requireRestart();
+  pending = changed = failed = false;
+  return valid && !saveFailed;
+}
+#endif
+
 bool ButtonParameter::isAvailable() {
   for (uint8_t i = 0; i < config.channelCount; i++) {
     const auto type = config.channels[i].type;
@@ -64,6 +108,9 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   if (!anyButton) {
     return;
   }
+#ifdef SUPLA_BUTTON_LOCKS
+  buttonLocks.begin();
+#endif
 
 #ifdef SUPLA_BUTTON_FUNCTIONS
   constexpr bool showButtonFunctions = true;
@@ -170,6 +217,12 @@ void ButtonParameter::send(Supla::WebSender *sender) {
         }
 #endif
         const auto selectedFunction = getButtonFunction(g.gpio);
+#ifdef SUPLA_BUTTON_LOCKS
+        if (group && selectedButtonType == 0 && selectedFunction == BUTTON_FUNCTION_LEGACY) {
+          snprintf(name, sizeof(name), "btnLock%d", g.gpio);
+          buttonLocks.sendChoice(sender, name, selected->suplaChannelNumber);
+        }
+#endif
         bool panelButton = false;
 #ifdef SUPLA_DISPLAY
         panelButton = selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
@@ -321,6 +374,13 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
       }
 #endif
       const auto selectedFunction = static_cast<ButtonFunction>(buttonConfig.function);
+#ifdef SUPLA_BUTTON_LOCKS
+      if (buttonGroup && buttonType == 0 && selectedFunction == BUTTON_FUNCTION_LEGACY) {
+        snprintf(name, sizeof(name), "ladderLock%d_%u", ch.gpio, button);
+        SUPLA_WEB_SNPRINTF(labelBuf, sizeof(labelBuf), S_LADDER_BUTTON_LOCK_FMT, gpioLabel, button);
+        buttonLocks.sendChoice(sender, name, ch.suplaChannelNumber + button - 1, labelBuf);
+      }
+#endif
       bool panelButton = false;
 #ifdef SUPLA_DISPLAY
       panelButton = selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
@@ -349,6 +409,23 @@ static void sendResistorLadderParameters(Supla::WebSender *sender) {
 static bool handleButtonParameterResponse(const char *key, const char *value) {
   int gpio = 0;
   unsigned int button = 0;
+#ifdef SUPLA_BUTTON_LOCKS
+  char extra;
+  const bool gpioLock = sscanf(key, "btnLock%d%c", &gpio, &extra) == 1;
+  if (gpioLock || sscanf(key, "ladderLock%d_%u%c", &gpio, &button, &extra) == 2) {
+    for (uint8_t i = 0; i < config.channelCount; ++i) {
+      const auto &channel = config.channels[i];
+      if (channel.gpio != gpio) continue;
+      if (gpioLock && channel.type == CHANNEL_BUTTON)
+        buttonLocks.update(channel.suplaChannelNumber, value);
+      else if (!gpioLock && channel.type == CHANNEL_BUTTON_RESISTOR_LADDER && button && button <= getLadderButtonCount(gpio))
+        buttonLocks.update(channel.suplaChannelNumber + button - 1, value);
+      else continue;
+      break;
+    }
+    return true;
+  }
+#endif
   enum LadderField
   {
     LADDER_NONE,
@@ -527,6 +604,9 @@ bool ButtonParameter::handleResponse(const char *key, const char *value) {
 }
 
 void ButtonParameter::onProcessingEnd() {
+#ifdef SUPLA_BUTTON_LOCKS
+  buttonLocks.finish(true);
+#endif
 }
 
 }  // namespace Html

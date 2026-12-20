@@ -19,6 +19,9 @@ Supla::Io::IoPin resolveIoPin(int pin, bool activeHigh, int device = -1);
 #include <memory>
 
 class ChannelManager;
+#ifdef SUPLA_BUTTON_LOCKS
+class ButtonLockSelection;
+#endif
 
 namespace Supla {
 class ActionHandler;
@@ -106,7 +109,7 @@ bool saveOutputParameters();
 void setup();
 void connectButtons(ChannelManager &manager);
 #ifdef SUPLA_BUTTON_LOCKS
-Supla::Control::Button *nextGroupButton(uint8_t group, uint8_t &index);
+Supla::Control::Button *nextGroupButton(uint8_t group, uint8_t &index, const ButtonLockSelection *selection = nullptr);
 #endif
 #if (defined(SUPLA_OUTPUT_PROTECTION) && defined(SUPLA_OUTPUT_CONDITIONS)) || defined(SUPLA_DISPLAY)
 Supla::Control::Button *getButtonByChannelNumber(uint8_t channel);

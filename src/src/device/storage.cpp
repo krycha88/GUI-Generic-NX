@@ -9,6 +9,38 @@
 
 ConfigData config;
 
+#ifdef SUPLA_BUTTON_LOCKS
+static constexpr char kButtonLockKey[] = "btnMask1";
+
+bool ButtonLockSelection::load() {
+  memset(mask, 0, sizeof(mask));
+  auto *cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return false;
+  const int size = cfg->getBlobSize(kButtonLockKey);
+  return size <= 0 || (size <= static_cast<int>(sizeof(mask)) &&
+                       cfg->getBlob(kButtonLockKey, reinterpret_cast<char *>(mask), size));
+}
+
+bool ButtonLockSelection::contains(uint8_t channel) const {
+  return channel < SUPLA_CHANNELMAXCOUNT && bitRead(mask[channel / 8], channel % 8);
+}
+
+void ButtonLockSelection::set(uint8_t channel, bool selected) {
+  if (channel < SUPLA_CHANNELMAXCOUNT) bitWrite(mask[channel / 8], channel % 8, selected);
+}
+
+bool ButtonLockSelection::save() const {
+  auto *cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return false;
+  size_t size = sizeof(mask);
+  while (size && !mask[size - 1]) --size;
+  const bool saved = size ? cfg->setBlob(kButtonLockKey, reinterpret_cast<const char *>(mask), size)
+                          : cfg->eraseKey(kButtonLockKey);
+  if (saved) cfg->saveWithDelay(500);
+  return saved;
+}
+#endif
+
 bool loadChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)

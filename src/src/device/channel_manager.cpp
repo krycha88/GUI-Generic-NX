@@ -1178,18 +1178,21 @@ void ChannelManager::attachButtonToTargets(
 namespace {
 class ButtonLocks : public Supla::Element {
  public:
-  explicit ButtonLocks(const ChannelManager &manager) : manager(manager) {}
+  ButtonLocks(const ChannelManager &manager, bool selectedOnly) : manager(manager), selectedOnly(selectedOnly) {}
 
   void onLoadConfig(SuplaDeviceClass *) override {
+    ButtonLockSelection selection;
+    if (selectedOnly && !selection.load()) return;
     for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
       Supla::Control::VirtualRelay *lock = nullptr;
       for (const auto &entry : manager.buttons) {
         const auto &button = entry.second;
         if (button.index != group || button.function != BUTTON_FUNCTION_LEGACY) continue;
+        if (selectedOnly && !selection.contains(entry.first)) continue;
         if (!attach(lock, group, button.btn)) return;
       }
 #ifdef SUPLA_IO_EXPANDER
-      for (uint8_t i = 0; auto *button = Supla::IoExpander::nextGroupButton(group, i);)
+      for (uint8_t i = 0; auto *button = Supla::IoExpander::nextGroupButton(group, i, selectedOnly ? &selection : nullptr);)
         if (!attach(lock, group, button)) return;
 #endif
     }
@@ -1219,6 +1222,7 @@ class ButtonLocks : public Supla::Element {
   }
 
   const ChannelManager &manager;
+  const bool selectedOnly;
 };
 }
 #endif
@@ -1227,8 +1231,9 @@ class ButtonLocks : public Supla::Element {
 void ChannelManager::initButtons() {
 #ifdef SUPLA_BUTTON_LOCKS
   auto *cfg = Supla::Storage::ConfigInstance();
-  uint8_t enabled = 0;
-  if (cfg && cfg->getUInt8("btn_lock", &enabled) && enabled == 1) new ButtonLocks(*this);
+  uint8_t mode = 0;
+  if (cfg && cfg->getUInt8("btn_lock", &mode) && (mode == BUTTON_LOCK_ALL || mode == BUTTON_LOCK_SELECTED))
+    new ButtonLocks(*this, mode == BUTTON_LOCK_SELECTED);
 #endif
   for (auto &buttonEntry : buttons) {
     auto &buttonConfig = buttonEntry.second;

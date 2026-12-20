@@ -1585,6 +1585,13 @@
 #define S_BUTTON_LOCK "Momentary button lock"
 #define S_BUTTON_LOCK_FMT "Button lock – group %u"
 #endif
+#ifndef S_BUTTON_LOCK_ALL
+#define S_BUTTON_LOCK_ALL "All grouped buttons"
+#define S_BUTTON_LOCK_SELECTED "Selected only"
+#define S_BUTTON_LOCK_READ_ERROR "Could not read button lock settings."
+#define S_BUTTON_LOCK_INCLUDE "Lock in “Selected only” mode"
+#define S_LADDER_BUTTON_LOCK_FMT "%s button %u: lock in “Selected only” mode"
+#endif
 #ifndef S_10_CLICKS
 #define S_10_CLICKS "10 clicks (default)"
 #endif

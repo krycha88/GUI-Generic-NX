@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.20.1
+
+<!-- codex-changelog: ffb7e8449c69e66921e69fa4e86e0fd2431700d8..3671c922bdbc42fbea2052cd08cebc4634e4a6b3 -->
+<!-- Blokadę grup z commita 3671c922 opisano w NX26.12.19.1. Uwzględniono lokalne zmiany wyboru przycisków, zapisu ustawień, tłumaczeń, instrukcji i BUILD_VERSION. Pominięto zmiany wyłącznie w builderze. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Tryb „Tylko wybrane” pozwala zablokować pojedyncze przyciski monostabilne bez blokowania pozostałych przycisków w grupie (`SUPLA_BUTTON_LOCK`, `SUPLA_BUTTON`).
+
 ## NX26.12.19.1
 
 <!-- codex-changelog: a10fdecaaf9c9f2f52ca5c29ebc198319ee83981..ffb7e8449c69e66921e69fa4e86e0fd2431700d8 -->

@@ -411,14 +411,21 @@ page at `/gpio`. In **I/O Parameters**, **Additional** controls the status LED.
 With `SUPLA_BUTTON`, **Buttons** groups the multiclick interval, hold time and
 configuration mode gesture. These settings keep their existing storage format.
 
-With `SUPLA_BUTTON_LOCK` and `SUPLA_BUTTON`, enable **Momentary button lock**
-under **I/O Parameters → Buttons**, save and restart. It is off by default.
-SUPLA adds one **Power switch** per numbered group with standard momentary
-buttons. ON locks those buttons, including their setup gestures. OFF unlocks
-them. The switch restores its last saved state after a restart. Relays and
-dimmers remain controllable from the app. Use separate groups for independent
-locks. Bistable buttons and dedicated controls such as shutter buttons are
-unaffected.
+With `SUPLA_BUTTON_LOCK` and `SUPLA_BUTTON`, **I/O Parameters → Buttons**
+offers three **Momentary button lock** modes. **No** is the default.
+**All grouped buttons** keeps the previous behavior for existing installations.
+For **Selected only**, set **Lock in “Selected only” mode** to **Yes** on each
+button you want to lock. GPIO buttons are under **Device groups**, resistor
+ladder buttons under **Additional**, and expander buttons under **I/O Expanders
+→ Buttons**. Save and restart to apply changes. The selection follows SUPLA
+channel numbers. If you reassign a channel to another button, review its
+lock setting.
+
+SUPLA adds one **Power switch** per group containing at least one eligible
+button. ON locks the included buttons and their setup gestures. OFF unlocks
+them. Other buttons in the same group still work. Only standard momentary
+buttons in numbered groups are eligible. The switch restores its last saved
+state after a restart. Relays and dimmers remain controllable from the app.
 
 The views are in `src/src/html/settings_*.cpp`. They reuse library configuration
 handlers and the existing Wi-Fi scan cache. Forms require authentication

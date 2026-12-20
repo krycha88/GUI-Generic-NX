@@ -16,6 +16,8 @@
 
 #if defined(SUPLA_BUTTON) && defined(SUPLA_BUTTON_LOCK)
 #define SUPLA_BUTTON_LOCKS
+constexpr uint8_t BUTTON_LOCK_ALL = 1;
+constexpr uint8_t BUTTON_LOCK_SELECTED = 2;
 #endif
 
 #if defined(SUPLA_ULTRASONIC) || defined(SUPLA_VL53L0X)
