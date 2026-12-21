@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.21.1
+
+<!-- codex-changelog: 3671c922bdbc42fbea2052cd08cebc4634e4a6b3..79ad9549af8e90a6f5b3990bbceec0e005d8e9c2 -->
+<!-- Blokadę wybranych przycisków z commita 2b145603 opisano w NX26.12.20.1. Uwzględniono poprawkę inicjalizacji rolet z commita 79ad9549 i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 usunięto błąd, przez który oba przekaźniki rolety aktywne stanem niskim mogły pozostać włączone po starcie aż do połączenia z SUPLA (`SUPLA_ROLLERSHUTTER`).
+
 ## NX26.12.20.1
 
 <!-- codex-changelog: ffb7e8449c69e66921e69fa4e86e0fd2431700d8..3671c922bdbc42fbea2052cd08cebc4634e4a6b3 -->
