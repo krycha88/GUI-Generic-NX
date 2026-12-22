@@ -258,6 +258,10 @@ uint8_t Relay::pinOffValue() {
 }
 
 void Relay::onInit() {
+  initRelay(true);
+}
+
+void Relay::initRelay(bool initOutput) {
   bool stateOn = false;
   if (stateOnInit == STATE_ON_INIT_ON ||
       stateOnInit == STATE_ON_INIT_RESTORED_ON) {
@@ -317,19 +321,16 @@ void Relay::onInit() {
   }
   initDone = true;
 
+  if (!initOutput) {
+    return;
+  }
   if (!skipInitialStateSetting) {
     uint32_t duration = durationMs;
     if (!isLastResetSoft() || preloadStateOnSoftReset) {
-      if (stateOn) {
-        turnOn(duration);
-      } else {
-        turnOff(duration);
-      }
+      outputPin.prepareOutput(stateOn, channel.getChannelNumber());
+    } else {
+      outputPin.pinMode(channel.getChannelNumber());
     }
-
-    // pin mode is set after setting pin value in order to
-    // avoid problems with LOW trigger relays
-    outputPin.pinMode(channel.getChannelNumber());
 
     if (stateOn) {
       turnOn(duration);

@@ -210,6 +210,7 @@ class Relay : public ChannelElement, public ActionHandler {
   bool isCyclicMode() const;
 
  protected:
+  void initRelay(bool initOutput);
   Relay(Supla::Io::IoPin outputPin,
         _supla_int_t functions,
         Supla::Channel &externalChannel,

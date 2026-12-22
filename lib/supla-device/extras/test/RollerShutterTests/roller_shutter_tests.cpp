@@ -43,6 +43,15 @@ class RollerShutterFixture : public testing::Test {
   virtual ~RollerShutterFixture() {
   }
 
+  void expectOutputsOff(int level) {
+    testing::InSequence sequence;
+    for (int pin : {gpioUp, gpioDown}) {
+      EXPECT_CALL(ioMock, digitalWrite(pin, level));
+      EXPECT_CALL(ioMock, pinMode(pin, OUTPUT));
+      EXPECT_CALL(ioMock, digitalWrite(pin, level));
+    }
+  }
+
   void SetUp() {
     Supla::Channel::resetToDefaults();
   }
@@ -105,10 +114,7 @@ TEST_F(RollerShutterFixture, basicTests) {
 TEST_F(RollerShutterFixture, onInitHighIsOn) {
   Supla::Control::RollerShutter rs(gpioUp, gpioDown);
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   rs.onInit();
 }
@@ -116,10 +122,7 @@ TEST_F(RollerShutterFixture, onInitHighIsOn) {
 TEST_F(RollerShutterFixture, onInitLowIsOn) {
   Supla::Control::RollerShutter rs(gpioUp, gpioDown, false);
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 1));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 1));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(HIGH);
 
   rs.onInit();
 }
@@ -135,8 +138,10 @@ TEST_F(RollerShutterFixture, ioPinConstructorUsesSeparateIo) {
 
   EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, HIGH));
   EXPECT_CALL(ioMockUp, customPinMode(0, gpioUp, OUTPUT));
+  EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, HIGH));
   EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, LOW));
   EXPECT_CALL(ioMockDown, customPinMode(0, gpioDown, OUTPUT));
+  EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, LOW));
 
   rs.onInit();
 }
@@ -156,6 +161,7 @@ TEST_F(RollerShutterFixture, setPinUpDeactivatesActiveOldPinFirst) {
   EXPECT_CALL(ioUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioUp, customDigitalWrite(0, newPin, LOW));
   EXPECT_CALL(ioUp, customPinMode(0, newPin, OUTPUT));
+  EXPECT_CALL(ioUp, customDigitalWrite(0, newPin, LOW));
 
   rs.setPinUp(newPin);
 }
@@ -175,6 +181,7 @@ TEST_F(RollerShutterFixture, setPinDownDeactivatesActiveLowOldPinFirst) {
   EXPECT_CALL(ioDown, customDigitalWrite(0, gpioDown, HIGH));
   EXPECT_CALL(ioDown, customDigitalWrite(0, newPin, HIGH));
   EXPECT_CALL(ioDown, customPinMode(0, newPin, OUTPUT));
+  EXPECT_CALL(ioDown, customDigitalWrite(0, newPin, HIGH));
 
   rs.setPinDown(newPin);
 }
@@ -189,6 +196,7 @@ TEST_F(RollerShutterFixture, setPinUpFromUnsetDoesNotWriteOldPin) {
   testing::InSequence sequence;
   EXPECT_CALL(ioUp, customDigitalWrite(0, newPin, LOW)).Times(1);
   EXPECT_CALL(ioUp, customPinMode(0, newPin, OUTPUT)).Times(1);
+  EXPECT_CALL(ioUp, customDigitalWrite(0, newPin, LOW)).Times(1);
 
   rs.setPinUp(newPin);
 }
@@ -202,6 +210,7 @@ TEST_F(RollerShutterFixture, setPinUpToSamePinDoesNotAddDeactivation) {
   testing::InSequence sequence;
   EXPECT_CALL(ioUp, customDigitalWrite(0, gpioUp, LOW)).Times(1);
   EXPECT_CALL(ioUp, customPinMode(0, gpioUp, OUTPUT)).Times(1);
+  EXPECT_CALL(ioUp, customDigitalWrite(0, gpioUp, LOW)).Times(1);
 
   rs.setPinUp(gpioUp);
 }
@@ -243,6 +252,7 @@ TEST_F(RollerShutterFixture,
   EXPECT_CALL(ioDown, customDigitalWrite(0, gpioDown, LOW)).Times(AtLeast(1));
   EXPECT_CALL(ioDown, customDigitalWrite(0, gpioDown, HIGH)).Times(0);
   EXPECT_CALL(ioDown, customPinMode(0, gpioDown, OUTPUT));
+  EXPECT_CALL(ioDown, customDigitalWrite(0, gpioDown, HIGH)).Times(0);
 
   rs.onInit();
   rs.setRsConfigMotorUpsideDownValue(2);
@@ -279,6 +289,7 @@ TEST_F(
   EXPECT_CALL(ioUp, customDigitalWrite(0, gpioUp, LOW)).Times(AtLeast(1));
   EXPECT_CALL(ioUp, customDigitalWrite(0, gpioUp, HIGH)).Times(0);
   EXPECT_CALL(ioUp, customPinMode(0, gpioUp, OUTPUT));
+  EXPECT_CALL(ioUp, customDigitalWrite(0, gpioUp, HIGH)).Times(0);
 
   rs.onInit();
 
@@ -344,10 +355,7 @@ TEST_F(RollerShutterFixture,
   EXPECT_CALL(storage, writeStorage(8, _, 7)).WillRepeatedly(Return(7));
   EXPECT_CALL(storage, commit()).WillRepeatedly(Return());
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   Supla::Storage::LoadStateStorage();
   rs.onInit();
@@ -386,10 +394,7 @@ TEST_F(RollerShutterFixture,
   EXPECT_CALL(storage, writeStorage(8, _, 7)).WillRepeatedly(Return(7));
   EXPECT_CALL(storage, commit()).WillRepeatedly(Return());
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   Supla::Storage::LoadStateStorage();
   rs.onInit();
@@ -431,10 +436,7 @@ TEST_F(RollerShutterFixture,
   EXPECT_CALL(storage, writeStorage(8, _, 7)).WillRepeatedly(Return(7));
   EXPECT_CALL(storage, commit()).WillRepeatedly(Return());
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   Supla::Storage::LoadStateStorage();
   rs.onInit();
@@ -451,10 +453,7 @@ TEST_F(RollerShutterFixture, notCalibratedStartup) {
   ::testing::InSequence seq;
 
   // init
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   // move down
   EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
@@ -523,10 +522,7 @@ TEST_F(RollerShutterFixture,
        notCalibratedServerOpenWithZeroTimesStartsOpening) {
   Supla::Control::RollerShutter rs(gpioUp, gpioDown);
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   rs.onInit();
 
@@ -581,10 +577,7 @@ TEST_F(RollerShutterFixture,
        notCalibratedServerCloseWithZeroTimesStartsClosing) {
   Supla::Control::RollerShutter rs(gpioUp, gpioDown);
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   rs.onInit();
 
@@ -687,10 +680,7 @@ TEST_F(RollerShutterFixture, movementTests) {
           return 9;
         });
 
-    EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-    EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-    EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-    EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+    expectOutputsOff(LOW);
 
     // move down
     EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
@@ -798,8 +788,10 @@ TEST_F(RollerShutterFixture, bistableIoPinConstructorUsesSeparateIo) {
 
   EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioMockUp, customPinMode(0, gpioUp, OUTPUT));
+  EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, HIGH));
   EXPECT_CALL(ioMockDown, customPinMode(0, gpioDown, OUTPUT));
+  EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, HIGH));
 
   rs.onInit();
 }
@@ -818,10 +810,13 @@ TEST_F(RollerShutterFixture, trippleButtonIoPinConstructorUsesSeparateIo) {
 
   EXPECT_CALL(ioMockStop, customDigitalWrite(0, 3, HIGH));
   EXPECT_CALL(ioMockStop, customPinMode(0, 3, OUTPUT));
+  EXPECT_CALL(ioMockStop, customDigitalWrite(0, 3, HIGH));
   EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioMockUp, customPinMode(0, gpioUp, OUTPUT));
+  EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, LOW));
   EXPECT_CALL(ioMockDown, customPinMode(0, gpioDown, OUTPUT));
+  EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, LOW));
 
   rs.onInit();
 }
@@ -844,10 +839,13 @@ TEST_F(RollerShutterFixture, trippleButtonIoPinConstructorSetsStopOutputMode) {
 
   EXPECT_CALL(ioMockStop, customDigitalWrite(0, gpioStop, HIGH));
   EXPECT_CALL(ioMockStop, customPinMode(0, gpioStop, OUTPUT));
+  EXPECT_CALL(ioMockStop, customDigitalWrite(0, gpioStop, HIGH));
   EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioMockUp, customPinMode(0, gpioUp, OUTPUT));
+  EXPECT_CALL(ioMockUp, customDigitalWrite(0, gpioUp, LOW));
   EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, LOW));
   EXPECT_CALL(ioMockDown, customPinMode(0, gpioDown, OUTPUT));
+  EXPECT_CALL(ioMockDown, customDigitalWrite(0, gpioDown, LOW));
 
   rs.onInit();
 }
@@ -877,10 +875,7 @@ TEST_F(RollerShutterFixture, movementByServerTests) {
           return 9;
         });
 
-    EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-    EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-    EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-    EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+    expectOutputsOff(LOW);
 
     // move down
     EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
@@ -1132,10 +1127,7 @@ TEST_F(RollerShutterFixture, onLoadStateClampsUnsafeTimes) {
         return 9;
       });
 
-  EXPECT_CALL(ioMock, digitalWrite(gpioUp, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioUp, OUTPUT));
-  EXPECT_CALL(ioMock, digitalWrite(gpioDown, 0));
-  EXPECT_CALL(ioMock, pinMode(gpioDown, OUTPUT));
+  expectOutputsOff(LOW);
 
   Supla::Storage::LoadStateStorage();
   rs.onInit();
