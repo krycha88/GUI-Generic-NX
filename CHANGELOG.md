@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.22.1
+
+<!-- codex-changelog: 79ad9549af8e90a6f5b3990bbceec0e005d8e9c2..c4209a8ab4bbf263edf0a022e034d2158875556f -->
+<!-- Commit f9f0d57c dotyczył wydania NX26.12.21.1. Uwzględniono poprawkę GPIO z commita c4209a8a (SUPLA cad081f8) i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 sterownik ustawia poziom wyłączenia przed włączeniem wyjść GPIO rolety, co ogranicza ryzyko krótkiego załączenia przekaźników przy starcie (`SUPLA_ROLLERSHUTTER`).
+- Przy uruchamianiu sterownik pozostawia cewkę przekaźnika bistabilnego wyłączoną do czasu sprawdzenia, czy trzeba przełączyć styki.
+
 ## NX26.12.21.1
 
 <!-- codex-changelog: 3671c922bdbc42fbea2052cd08cebc4634e4a6b3..79ad9549af8e90a6f5b3990bbceec0e005d8e9c2 -->
