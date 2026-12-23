@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.12.19.2"
+version: "26.12.23"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -295,11 +295,18 @@ SPI:
     name: Sensor DHT22
     desc: Ustawienia urządzenia->1Wire. Umożliwia obsługę sensorów DHT22.
     defOn: false
-    replaces: [SUPLA_SI7021_SONOFF]
-    gpio: [NewSI7021]
+    gpio: [NewAM2301]
     en:
       name: DHT22 sensor
       desc: Device settings->1Wire. It enables the operation of DHT22 sensors.
+  SUPLA_SI7021_SONOFF:
+    name: Si7021 Sonoff TH
+    desc: Jednoprzewodowa sonda temperatury i wilgotności Sonoff TH. Przypisz Si7021 Sonoff TH do GPIO linii danych.
+    defOn: false
+    gpio: [NewSI7021]
+    en:
+      name: Si7021 Sonoff TH
+      desc: Single-wire temperature and humidity probe for Sonoff TH. Assign Si7021 Sonoff TH to the data GPIO.
 I2C:
   SUPLA_TMP102:
     name: TMP102 — temperatura

@@ -8,6 +8,7 @@
 enum FunctionOld
 {
   None = 0,
+  AM2301 = 2,
   SI7021 = 3,
   DS18x20 = 4,
   I2CSCL = 5,
@@ -165,6 +166,7 @@ enum FunctionNew
   NewI2CSCL2 = 609,
   NewI2CSDA = 640,
   NewI2CSDA2 = 641,
+  NewAM2301 = 1216,
   NewSI7021 = 1248,
   NewMax31855Cs = 2496,
   NewMax31855Clk = 2528,

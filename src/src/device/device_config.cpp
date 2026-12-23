@@ -84,6 +84,9 @@ static const char gpioStatusLedWs2812[] PROGMEM = S_FN_STATUS_LED " WS2812";
 #endif
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
+#ifdef SUPLA_SI7021_SONOFF
+static const char gpioSi7021Sonoff[] PROGMEM = "Si7021 Sonoff TH";
+#endif
 static const char gpioFunctionsText11[] PROGMEM = S_FN_HVAC_OUTPUT;
 static const char gpioFunctionsText12[] PROGMEM = "PZEM TX 1F";
 static const char gpioFunctionsText13[] PROGMEM = "PZEM RX 1F";
@@ -245,6 +248,9 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 
 #ifdef SUPLA_DHT22
     {gpioFunctionsText10, CHANNEL_DHT22, BASE_TEMP_HUMID, true, false},
+#endif
+#ifdef SUPLA_SI7021_SONOFF
+    {gpioSi7021Sonoff, CHANNEL_SI7021_SONOFF, BASE_TEMP_HUMID, true, false},
 #endif
 
 #ifdef SUPLA_HVAC

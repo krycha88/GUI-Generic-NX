@@ -590,6 +590,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
       return getFunctionByType(CHANNEL_DS18X20);
 
     case NewSI7021:
+#ifdef SUPLA_SI7021_SONOFF
+      return getFunctionByType(CHANNEL_SI7021_SONOFF);
+#endif
+    case NewAM2301:
       return getFunctionByType(CHANNEL_DHT22);
 
     case NewI2CSCL:
@@ -734,7 +738,11 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_DS18X20:
       return NewDS18x20;
     case CHANNEL_DHT22:
+      return NewAM2301;
+#ifdef SUPLA_SI7021_SONOFF
+    case CHANNEL_SI7021_SONOFF:
       return NewSI7021;
+#endif
     case CHANNEL_I2C_SCL:
       return channel.group == 2 ? NewI2CSCL2 : NewI2CSCL;
     case CHANNEL_I2C_SDA:
@@ -1805,6 +1813,8 @@ int TemplateParameter::convertOldToNew(int oldId) {
     // ========== SENSORS ==========
     case DS18x20:  // 4
       return NewDS18x20;
+    case AM2301:
+      return NewAM2301;
     case SI7021:  // 3
       return NewSI7021;
 

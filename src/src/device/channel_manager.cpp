@@ -306,6 +306,14 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         processDht(c);
         break;
 #endif
+#ifdef SUPLA_SI7021_SONOFF
+      case CHANNEL_SI7021_SONOFF: {
+        if (!isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) break;
+        auto *sensor = new Supla::Sensor::Si7021Sonoff(c.gpio);
+        sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        break;
+      }
+#endif
 
 #ifdef SUPLA_HVAC
       case CHANNEL_HVAC:

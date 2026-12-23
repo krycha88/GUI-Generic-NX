@@ -27,6 +27,16 @@ The banner invites users to support development and opens either donation page
 in a new tab. Contributions are voluntary; the software remains free.
 This feature adds no persistent configuration keys or external scripts or images.
 
+## Si7021 Sonoff TH
+
+Enable `SUPLA_SI7021_SONOFF` under **1WIRE** for the single-wire Sonoff TH
+probe. In **GPIO Functions**, assign **Si7021 Sonoff TH** to the probe's
+data pin, save and restart. Temperature and humidity share one SUPLA channel.
+This option does not support I2C Si7021 modules.
+
+Older NX templates exported DHT22 as GPIO code `1248`. When Si7021 support
+is enabled, that code selects the Sonoff probe. Use `1216` for DHT22.
+
 ## DS18B20 pairing
 
 With `SUPLA_DS18B20` enabled, assign **DS18x20** to the data pin in

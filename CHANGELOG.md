@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.12.23.2
+
+<!-- codex-changelog: b64e8bae709d13d9bf0d4c522fbe6e95e4958001..533a68933591cdc05f0f2deef85aef8fd69ab561 -->
+<!-- Commit 533a6893 opisano w NX26.12.23.1. Uwzględniono lokalną obsługę Si7021 Sonoff TH, mapowanie szablonów i zmianę BUILD_VERSION. Pominięto lokalny wybór pozostałych flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Jednoprzewodowa sonda Si7021 Sonoff TH udostępnia temperaturę i wilgotność na jednym kanale SUPLA (`SUPLA_SI7021_SONOFF`).
+
+### Poprawki
+
+- Po włączeniu obsługi Si7021 szablony Tasmota rozróżniają sondę Sonoff TH (kod `1248`) i DHT22 (kod `1216`).
+
 ## NX26.12.23.1
 
 <!-- codex-changelog: c4209a8ab4bbf263edf0a022e034d2158875556f..b64e8bae709d13d9bf0d4c522fbe6e95e4958001 -->
