@@ -530,6 +530,9 @@
 #ifndef S_LIGHTING_GROUP_ACTIONS
 #define S_LIGHTING_GROUP_ACTIONS "Lighting group actions"
 #endif
+#ifndef S_BUTTON_STAIRCASE
+#define S_BUTTON_STAIRCASE "Staircase timer (hold for 2 s to keep the light on)"
+#endif
 #ifndef S_RF_BUTTONS
 #define S_RF_BUTTONS "433 MHz RF buttons"
 #define S_RF_ADD "Add RF button"

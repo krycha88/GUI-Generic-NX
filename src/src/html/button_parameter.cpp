@@ -112,10 +112,6 @@ void ButtonParameter::send(Supla::WebSender *sender) {
   buttonLocks.begin();
 #endif
 
-#ifdef SUPLA_BUTTON_FUNCTIONS
-  constexpr bool showButtonFunctions = true;
-#endif
-
   if (anyNormalButton) {
     auto box = sender->tag("div");
     box.attr("class", "box io-group-source").close();
@@ -174,9 +170,16 @@ void ButtonParameter::send(Supla::WebSender *sender) {
             },
             "form-field button-settings-field");
 
+#ifdef SUPLA_BUTTON
+        const auto selectedFunction = getButtonFunction(g.gpio);
+#endif
+#ifdef SUPLA_STAIRCASE_BUTTON
+        const bool staircase = selectedFunction == BUTTON_FUNCTION_STAIRCASE;
+#else
+        constexpr bool staircase = false;
+#endif
         snprintf(name, sizeof(name), "btnType%d", g.gpio);
-
-        labeledFieldP(sender,
+        if (!staircase) labeledFieldP(sender,
             name, PSTR(S_TYPE),
             [&]() {
               sender->selectInput(name, name, [&]() {
@@ -193,15 +196,23 @@ void ButtonParameter::send(Supla::WebSender *sender) {
             "form-field button-settings-field");
 
 #ifdef SUPLA_BUTTON
+#if defined(SUPLA_BUTTON_FUNCTIONS) || defined(SUPLA_STAIRCASE_BUTTON)
 #ifdef SUPLA_BUTTON_FUNCTIONS
+        constexpr bool showButtonFunctions = true;
+#else
+        const bool showButtonFunctions = group || staircase;
+#endif
         if (showButtonFunctions) {
           snprintf(name, sizeof(name), "btnFunc%d", g.gpio);
           labeledFieldP(sender,
               name, PSTR(S_FUNCTION),
               [&]() {
                 sender->selectInput(name, name, [&]() {
-                  const auto selectedFunction = getButtonFunction(g.gpio);
                   selectOptionP(sender, BUTTON_FUNCTION_LEGACY, PSTR(S_LIGHTING_GROUP_ACTIONS), selectedFunction == BUTTON_FUNCTION_LEGACY);
+#ifdef SUPLA_STAIRCASE_BUTTON
+                  if (group || staircase)
+                    selectOptionP(sender, BUTTON_FUNCTION_STAIRCASE, PSTR(S_BUTTON_STAIRCASE), staircase);
+#endif
 #ifdef SUPLA_ROLLERSHUTTER
                   selectOptionP(sender, BUTTON_FUNCTION_ROLLER_UP, PSTR(S_BUTTON_ROLLER_UP), selectedFunction == BUTTON_FUNCTION_ROLLER_UP);
                   selectOptionP(sender, BUTTON_FUNCTION_ROLLER_DOWN, PSTR(S_BUTTON_ROLLER_DOWN), selectedFunction == BUTTON_FUNCTION_ROLLER_DOWN);
@@ -216,7 +227,6 @@ void ButtonParameter::send(Supla::WebSender *sender) {
               "form-field button-settings-field");
         }
 #endif
-        const auto selectedFunction = getButtonFunction(g.gpio);
 #ifdef SUPLA_BUTTON_LOCKS
         if (group && selectedButtonType == 0 && selectedFunction == BUTTON_FUNCTION_LEGACY) {
           snprintf(name, sizeof(name), "btnLock%d", g.gpio);
@@ -227,7 +237,7 @@ void ButtonParameter::send(Supla::WebSender *sender) {
 #ifdef SUPLA_DISPLAY
         panelButton = selectedFunction >= BUTTON_FUNCTION_PANEL_MINUS && selectedFunction <= BUTTON_FUNCTION_PANEL_OK;
 #endif
-        if (!panelButton) {
+        if (!panelButton && !staircase) {
           snprintf(name, sizeof(name), "btnConfig%d", g.gpio);
           labeledFieldP(sender,
               name, PSTR(S_CONFIG_MODE),
@@ -539,7 +549,15 @@ static bool handleButtonParameterResponse(const char *key, const char *value) {
     for (uint8_t i = 0; i < config.channelCount; i++) {
       auto &channel = config.channels[i];
       if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
-        return setButtonFunctionByChannel(channel.suplaChannelNumber, function);
+#ifdef SUPLA_STAIRCASE_BUTTON
+        const auto previous = getButtonFunction(gpio);
+#endif
+        const bool saved = setButtonFunctionByChannel(channel.suplaChannelNumber, function);
+#ifdef SUPLA_STAIRCASE_BUTTON
+        if (saved && previous != function && (previous == BUTTON_FUNCTION_STAIRCASE || function == BUTTON_FUNCTION_STAIRCASE))
+          WebMessage::requireRestart();
+#endif
+        return saved;
       }
     }
     return true;

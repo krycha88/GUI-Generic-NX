@@ -1206,7 +1206,7 @@ bool handleButtonParameter(const char *key, const char *value) {
   if (field == 't' && input <= 2) {
     config->flags = (config->flags & ~BUTTON_TYPE_MASK) |
                     (input << BUTTON_TYPE_SHIFT);
-  } else if (field == 'f' && isButtonFunctionValid(input)) {
+  } else if (field == 'f' && input <= BUTTON_FUNCTION_PANEL_OK && isButtonFunctionValid(input)) {
     config->flags = encodeButtonFunction(config->flags, input);
   } else if (field == 'c' && input <= 1) {
     config->flags = (config->flags & ~BUTTON_CONFIG_FLAG) |

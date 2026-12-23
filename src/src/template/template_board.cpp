@@ -181,7 +181,11 @@ struct TemplateButtonConfig {
 
 const char *const templateButtonFunctionCodes[] = {
     "lighting", "hvac_minus", "hvac_plus", "hvac_mode", "roller_up",
-    "roller_down", "panel_minus", "panel_plus", "panel_ok"};
+    "roller_down", "panel_minus", "panel_plus", "panel_ok",
+#ifdef SUPLA_STAIRCASE_BUTTON
+    "staircase",
+#endif
+};
 
 bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
                         uint8_t &count) {
@@ -202,7 +206,7 @@ bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
     auto &button = buttons[count];
     button.gpio = static_cast<uint8_t>(gpio);
     button.function = 0xFF;
-    for (uint8_t i = 0; i < 9; ++i)
+    for (uint8_t i = 0; i < sizeof(templateButtonFunctionCodes) / sizeof(templateButtonFunctionCodes[0]); ++i)
       if (!strcmp(function, templateButtonFunctionCodes[i])) button.function = i;
     if (!isButtonFunctionValid(button.function)) return false;
     for (uint8_t i = 0; i < count; ++i)
@@ -1813,7 +1817,7 @@ int TemplateParameter::convertOldToNew(int oldId) {
     // ========== SENSORS ==========
     case DS18x20:  // 4
       return NewDS18x20;
-    case AM2301:
+    case OldAM2301:
       return NewAM2301;
     case SI7021:  // 3
       return NewSI7021;

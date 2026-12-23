@@ -195,6 +195,7 @@
 #define S_MOTION_SENSOR                 "Czujnik ruchu"
 #define S_FUNCTION                      "Funkcja"
 #define S_LIGHTING_GROUP_ACTIONS        "Akcje grupy oświetlenia"
+#define S_BUTTON_STAIRCASE              "Automat schodowy (przytrzymaj 2 s, aby włączyć na stałe)"
 #define S_RF_BUTTONS "Przyciski RF 433 MHz"
 #define S_RF_ADD "Dodaj przycisk RF"
 #define S_RF_FIRST "Naciśnij przycisk pilota."

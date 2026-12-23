@@ -421,6 +421,13 @@ page at `/gpio`. In **I/O Parameters**, **Additional** controls the status LED.
 With `SUPLA_BUTTON`, **Buttons** groups the multiclick interval, hold time and
 configuration mode gesture. These settings keep their existing storage format.
 
+With `SUPLA_BUTTON` and `SUPLA_RELAY`, select **Staircase timer** under
+**Button Parameters → Function** for a momentary GPIO button. Both gestures
+control all GPIO relays in the same group, so group only staircase lights
+with this button. Save and restart. A click toggles the light using the timer
+configured in SUPLA Cloud. Hold for 2 seconds to keep it on until the next
+click. This button no longer enters configuration mode.
+
 With `SUPLA_BUTTON_LOCK` and `SUPLA_BUTTON`, **I/O Parameters → Buttons**
 offers three **Momentary button lock** modes. **No** is the default.
 **All grouped buttons** keeps the previous behavior for existing installations.

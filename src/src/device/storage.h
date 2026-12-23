@@ -22,6 +22,10 @@ uint32_t cfgGetStringAsUInt32(const char *key, uint32_t def = 0);
 bool cfgSetUInt32(const char *key, uint32_t value, uint32_t minVal, uint32_t maxVal, uint32_t &varRef);
 bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal, int32_t &varRef);
 
+#if defined(SUPLA_BUTTON) && defined(SUPLA_RELAY)
+#define SUPLA_STAIRCASE_BUTTON
+#endif
+
 enum ButtonFunction : uint8_t {
   BUTTON_FUNCTION_LEGACY,
   BUTTON_FUNCTION_HVAC_MINUS,
@@ -31,7 +35,10 @@ enum ButtonFunction : uint8_t {
   BUTTON_FUNCTION_ROLLER_DOWN,
   BUTTON_FUNCTION_PANEL_MINUS = 6,
   BUTTON_FUNCTION_PANEL_PLUS,
-  BUTTON_FUNCTION_PANEL_OK
+  BUTTON_FUNCTION_PANEL_OK,
+#ifdef SUPLA_STAIRCASE_BUTTON
+  BUTTON_FUNCTION_STAIRCASE = 9,
+#endif
 };
 
 constexpr uint8_t BUTTON_CONFIG_DISABLED = 0x80;

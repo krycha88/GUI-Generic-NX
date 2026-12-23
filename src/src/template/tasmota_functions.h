@@ -8,7 +8,7 @@
 enum FunctionOld
 {
   None = 0,
-  AM2301 = 2,
+  OldAM2301 = 2,
   SI7021 = 3,
   DS18x20 = 4,
   I2CSCL = 5,

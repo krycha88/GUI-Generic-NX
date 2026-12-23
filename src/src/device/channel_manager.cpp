@@ -448,6 +448,14 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   }
 #endif
 
+#ifdef SUPLA_STAIRCASE_BUTTON
+  if (function == BUTTON_FUNCTION_STAIRCASE) {
+    btn->dontUseOnLoadConfig();
+    btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
+    btn->setMulticlickTime(200);
+    btn->setHoldTime(2000);
+  } else
+#endif
   if (useConfigMode && !panelButton)
     configureConfigGesture(btn);
   auto *at = new Supla::Control::ActionTrigger();
@@ -1256,6 +1264,18 @@ void ChannelManager::initButtons() {
     auto *actionTrigger = buttonConfig.at;
 
     if (buttonConfig.dedicated) {
+#ifdef SUPLA_STAIRCASE_BUTTON
+      if (buttonConfig.function == BUTTON_FUNCTION_STAIRCASE && buttonConfig.index) {
+        for (auto &entry : relays) {
+          auto *relay = entry.second.ptr;
+          if (!relay || entry.second.index != buttonConfig.index) continue;
+          button->addAction(Supla::TOGGLE, relay, Supla::ON_CLICK_1);
+          button->addAction(Supla::TURN_ON_WITHOUT_TIMER, relay, Supla::ON_HOLD);
+          actionTrigger->setRelatedChannel(relay);
+        }
+        actionTrigger->attach(button);
+      }
+#endif
 #ifdef SUPLA_DISPLAY
       if (buttonConfig.function >= BUTTON_FUNCTION_PANEL_MINUS && buttonConfig.function <= BUTTON_FUNCTION_PANEL_OK)
         actionTrigger->attach(button);

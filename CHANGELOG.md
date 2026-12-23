@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.12.23.3
+
+<!-- codex-changelog: 533a68933591cdc05f0f2deef85aef8fd69ab561..4757ea4fadb40a0e442142d457b251e97333e62a -->
+<!-- Commit 4757ea4f opisano w NX26.12.23.2. Uwzględniono lokalną obsługę przycisku automatu schodowego, poprawkę konfliktu AM2301 i zmianę BUILD_VERSION. Pominięto lokalny wybór pozostałych flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W trybie „Automat schodowy” kliknięcie przycisku GPIO przełącza światło, a przytrzymanie przez 2 sekundy włącza je na stałe do kolejnego kliknięcia (`SUPLA_BUTTON` i `SUPLA_RELAY`).
+- Oba gesty sterują wszystkimi przekaźnikami GPIO w tej samej grupie, a przytrzymanie tego przycisku nie uruchamia trybu konfiguracji.
+
+### Poprawki
+
+- Usunięto konflikt nazwy `AM2301` z biblioteką DHT, który blokował kompilację z włączoną obsługą DHT22.
+
 ## NX26.12.23.2
 
 <!-- codex-changelog: b64e8bae709d13d9bf0d4c522fbe6e95e4958001..533a68933591cdc05f0f2deef85aef8fd69ab561 -->

@@ -224,6 +224,9 @@ bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal,
 }
 
 bool isButtonFunctionValid(int32_t value) {
+#ifdef SUPLA_STAIRCASE_BUTTON
+  if (value == BUTTON_FUNCTION_STAIRCASE) return true;
+#endif
   return (value >= BUTTON_FUNCTION_LEGACY && value <= BUTTON_FUNCTION_ROLLER_DOWN) ||
          (value >= BUTTON_FUNCTION_PANEL_MINUS && value <= BUTTON_FUNCTION_PANEL_OK);
 }
@@ -298,8 +301,7 @@ bool setButtonFunction(int gpio, uint8_t function) {
     auto &channel = config.channels[i];
     if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
       channel.buttonType = (channel.buttonType & ~BUTTON_FUNCTION_MASK) | (function << BUTTON_FUNCTION_SHIFT);
-      saveChannels();
-      return true;
+      return saveChannels();
     }
   }
   return false;
