@@ -25,6 +25,9 @@
 #include <supla/storage/storage.h>
 
 #include "device_config.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
@@ -98,6 +101,10 @@ bool supportedSource(uint8_t source, uint8_t measure) {
   if (measure == Temperature)
     return channel->getChannelType() == SUPLA_CHANNELTYPE_THERMOMETER ||
            channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR;
+#ifdef SUPLA_SDM
+  const auto *sdm = Sdm::findByChannel(source);
+  if (sdm && sdm->meter.model == Sdm::SDM220Standard) return false;
+#endif
   return measure <= Voltage && channel->getChannelType() == SUPLA_CHANNELTYPE_ELECTRICITY_METER;
 }
 

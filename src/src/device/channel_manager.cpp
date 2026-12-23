@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #include "../display/tm1621.h"
 #include "../sensor/wts01.h"
 #ifdef SUPLA_VL53L0X
@@ -813,6 +816,9 @@ void ChannelManager::initializeAll() {
 
 #ifdef SUPLA_PZEM
   initPzem();
+#endif
+#ifdef SUPLA_SDM
+  Sdm::begin();
 #endif
 
 #ifdef SUPLA_HLW8012

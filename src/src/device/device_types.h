@@ -69,7 +69,7 @@ constexpr uint8_t BUTTON_LOCK_SELECTED = 2;
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_RF433) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC) || defined(SUPLA_DS1307)
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_RF433) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC) || defined(SUPLA_DS1307) || defined(SUPLA_SDM)
 #define SUPLA_GPIO_CONFIG_LINKS
 #endif
 
@@ -100,7 +100,7 @@ constexpr uint8_t BUTTON_LOCK_SELECTED = 2;
 #endif
 #endif
 
-#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942))
+#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_SDM))
 #define SUPLA_SOFTWARE_METER_UART
 #endif
 
@@ -211,6 +211,10 @@ enum ChannelType : uint8_t
 #endif
 #ifdef SUPLA_CSE7761
   CHANNEL_CSE7761_RX_POWCT = 68,
+#endif
+#ifdef SUPLA_SDM
+  CHANNEL_SDM_RX = 69,
+  CHANNEL_SDM_TX = 70,
 #endif
 #ifdef SUPLA_TM1621
   CHANNEL_TM1621_CS = 224,

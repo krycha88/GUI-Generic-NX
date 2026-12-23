@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.12.23.1
+
+<!-- codex-changelog: c4209a8ab4bbf263edf0a022e034d2158875556f..b64e8bae709d13d9bf0d4c522fbe6e95e4958001 -->
+<!-- Commit b64e8bae dotyczył wydania NX26.12.22.1. Uwzględniono lokalną obsługę SDM, poprawki po przeglądzie i zmianę BUILD_VERSION. Pominięto lokalny wybór pozostałych flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Dodano eksperymentalną obsługę do dziewięciu liczników jedno- i trójfazowych na jednej magistrali RS-485 z protokołem Modbus RTU (`SUPLA_SDM`).
+- W panelu można wybrać profil SDM120, SDM220-Modbus, SDM220-Standard, SDM230, SDM630 V2, SDM630MCT V2, SDM72D-M V1 lub V2 oraz DDM18SD.
+- Diagnostyka pozwala wymusić odczyt i sprawdzić czas od ostatniego pomiaru, błędy CRC oraz przekroczenia czasu odpowiedzi.
+- Panel wymaga potwierdzenia zmiany modelu, która wpływa na układ kanałów, liczbę faz lub tryb pomiaru samej energii.
+- Po utracie łączności z licznikiem SDM reguły ochrony wyjść otrzymują informację o nieważnym pomiarze chwilowym (`SUPLA_OUTPUT_PROTECTION`).
+
 ## NX26.12.22.1
 
 <!-- codex-changelog: 79ad9549af8e90a6f5b3990bbceec0e005d8e9c2..c4209a8ab4bbf263edf0a022e034d2158875556f -->

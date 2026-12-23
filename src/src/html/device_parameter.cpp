@@ -11,6 +11,9 @@
 #include "device_parameter.h"
 #include "../display/tm1621.h"
 #include "../sensor/wts01.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #ifdef SUPLA_THERMOCOUPLE
 #include "../sensor/Thermocouple.h"
 #endif
@@ -47,6 +50,10 @@ namespace Html {
 #ifdef SUPLA_GPIO_CONFIG_LINKS
 static const char *gpioParameterPath(::ChannelType type) {
   switch (type) {
+#ifdef SUPLA_SDM
+    case CHANNEL_SDM_RX:
+    case CHANNEL_SDM_TX: return "/sdm";
+#endif
 #ifdef SUPLA_RF433
     case CHANNEL_RF433_DATA:
     case CHANNEL_RF433_RX:
@@ -355,6 +362,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_SDM
+      if (f.type != selectedType && !Sdm::validAssignment(f.type, g.gpio)) continue;
+#endif
 #ifdef SUPLA_RF433
       if (!Rf433::validGpio(f.type, g.gpio)) continue;
 #endif
@@ -503,6 +513,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_SDM
+  if (!Sdm::validAssignment(funcType, gpio)) {
+    WebMessage::error(PSTR(S_SDM_PORT));
+    return true;
+  }
+#endif
 #ifdef SUPLA_IMPULSE_COUNTER
   if (funcType == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) {
     WebMessage::error(PSTR("Invalid impulse counter GPIO"));
@@ -644,6 +660,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       else {
         if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF ||
             oldFunc.sharedChannel != CHANNEL_NONE
+#ifdef SUPLA_SDM
+            || ((oldType == CHANNEL_SDM_RX || newFunc.type == CHANNEL_SDM_RX) &&
+                getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
+#endif
 #ifdef SUPLA_CSE7761
             || ((oldType == CHANNEL_CSE7761_RX ||
                  oldType == CHANNEL_CSE7761_RX_DUAL_R3 ||

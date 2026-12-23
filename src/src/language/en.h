@@ -1324,6 +1324,19 @@
 #ifndef S_READ_INTERVAL
 #define S_READ_INTERVAL "Read interval (seconds)"
 #endif
+#ifndef S_SDM_METERS
+#define S_SDM_METERS "SDM meters"
+#define S_SDM_DIAGNOSTICS "Diagnostics"
+#define S_SDM_GPIO "Assign one SDM RX and SDM TX pair in GPIO Functions."
+#define S_SDM_HINT "Add up to 9 meters with unique addresses. Keep the channel order. Both SDM72D-M versions use three channels each. SDM220-Standard reads energy only."
+#define S_SDM_INVALID "Check addresses, meter order and UART settings."
+#define S_SDM_CONFIRM "I confirm the change to channels or measurements. Linked output protection rules may stop working."
+#define S_SDM_CONFIRM_REQUIRED "This model changes channels or available measurements. Confirm the change in the SDM meters tab."
+#define S_SDM_TEST "Read now"
+#define S_SDM_AGE "Last reading (s)"
+#define S_SDM_ERRORS "Errors"
+#define S_SDM_PORT "Check GPIO, UART availability and channel numbers."
+#endif
 #ifndef S_STATE
 #define S_STATE "State"
 #endif

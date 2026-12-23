@@ -57,6 +57,9 @@
 #ifdef SUPLA_DISTANCE_SENSOR
 #include "src/sensor/distance_sensor_parameter.h"
 #endif
+#ifdef SUPLA_SDM
+#include "src/sensor/sdm.h"
+#endif
 #include "src/device/lighting_settings.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
@@ -242,6 +245,9 @@ void setup() {
 #ifdef SUPLA_RF433
   Rf433::load();
 #endif
+#ifdef SUPLA_SDM
+  Sdm::load();
+#endif
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON
     Supla::Html::TemplateParameter::applyTemplateToChannels(TEMPLATE_JSON);
@@ -313,6 +319,9 @@ void setup() {
 }
 
 void loop() {
+#ifdef SUPLA_SDM
+  Sdm::poll();
+#endif
 #ifdef SUPLA_RF433
   Rf433::loop();
 #endif

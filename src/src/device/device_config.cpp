@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "device_config.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #include "../language/language.h"
 #ifdef SUPLA_RF433
 #include "../rf/rf433.h"
@@ -139,6 +142,15 @@ static const char gpioFunctionsAde7953Irq[] PROGMEM = "ADE7953 IRQ model";
 static const char gpioFunctionsAde7953Rst[] PROGMEM = "ADE7953 RST";
 #endif
 static const char gpioFunctionsText32[] PROGMEM = S_FN_BINARY_SENSOR;
+#ifdef SUPLA_SDM
+static const char sdmRx[] PROGMEM = "SDM RX";
+static const char sdmTx[] PROGMEM = "SDM TX";
+#ifdef ARDUINO_ARCH_ESP8266
+constexpr bool sdmHardwareUart = false;
+#else
+constexpr bool sdmHardwareUart = true;
+#endif
+#endif
 #ifdef SUPLA_PZEM
 #if defined(ESP32)
 constexpr bool pzemHardwareUart = true;
@@ -239,6 +251,10 @@ const GpioFunction gpioFunctions[] PROGMEM = {
   {gpioFunctionsText11, CHANNEL_HVAC, BASE_THERMOSTAT, true, false},
 #endif
 
+#ifdef SUPLA_SDM
+    {sdmRx, CHANNEL_SDM_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_SDM_RX, sdmHardwareUart},
+    {sdmTx, CHANNEL_SDM_TX, BASE_NONE, false, false, CHANNEL_SDM_RX, sdmHardwareUart},
+#endif
 #ifdef SUPLA_PZEM
     {gpioFunctionsText12, CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
     {gpioFunctionsText13, CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
@@ -329,6 +345,9 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 }
 
 uint8_t getReservedChannelSpan(ChannelType type) {
+#ifdef SUPLA_SDM
+  if (type == CHANNEL_SDM_RX) return Sdm::channelSpan();
+#endif
 #ifdef SUPLA_BL0939
   if (type == CHANNEL_BL0939_RX) return 2;
 #endif
@@ -481,6 +500,10 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
   const uint8_t primary = freeInRange(base, rangeEnd(base), width,
                                       excluded, secondExcluded);
   if (primary != 0xFF) return primary;
+#ifdef SUPLA_SDM
+  if (base == BASE_ELECTRICITY_METER && width > BASE_TEMP - BASE_ELECTRICITY_METER)
+    return freeInRange(base, SUPLA_CHANNELMAXCOUNT, width, excluded, secondExcluded);
+#endif
   const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width,
                                       excluded, secondExcluded);
   if (common != 0xFF) return common;

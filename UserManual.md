@@ -1932,6 +1932,50 @@ three meters on one RX/TX pair. Set the three meter addresses to 0x01,
 templates use the same PZEM pin codes for both modes; importing a template
 selects 1F by default. Select 3F manually in GPIO Functions if needed.
 
+### SDM Modbus energy meters
+
+Enable `SUPLA_SDM` for experimental Modbus RTU support. Use one RS-485
+adapter with automatic direction control. Assign **SDM RX** and **SDM TX**
+in **GPIO Functions**. ESP32 uses the shared hardware UART. ESP8266 uses
+software serial. Avoid pins used by serial logging.
+
+Open **SDM Modbus 1F / 3F**. Match the baud rate and UART format to every
+meter on the bus. The defaults are 9600 bit/s, 8N1 and a two-second pause
+between successful reads of each meter. Actual cycle time also depends on
+bus speed and the number of meters. The driver reads input registers using
+function 04 and expects IEEE 754 floats with the high word first.
+
+Add up to nine meters in order. Set unique addresses from 1 to 247 on
+the meters before connecting them. NX reads measurements without writing to the meters.
+
+| Model | SUPLA channels |
+|---|---|
+| SDM120-Modbus, SDM220-Modbus, SDM230-Modbus | One single-phase meter |
+| SDM220-Standard | One single-phase meter for active and reactive energy in both directions |
+| DDM18SD | One single-phase meter for voltage, current, active and reactive power, power factor, frequency and imported active and reactive energy |
+| SDM630-Modbus V2, SDM630MCT V2 (3P4W) | One three-phase meter with per-phase import and export |
+| SDM72D-M V1 | One general purpose measurement for total active power and two general purpose meters for total imported and exported kWh |
+| SDM72D-M V2 | One three-phase meter for instantaneous readings and two general purpose meters for total imported and exported kWh |
+
+Select SDM220-Standard for the energy-only register map starting at 30073.
+The DDM18SD profile uses the FC04 map with active energy at offset 0x0100
+and reactive energy at 0x0400. Check parity on the meter, as some units
+require 8E1. All meters on the bus must share the same serial settings.
+For SDM630MCT V2 set the transformer ratio on the meter. NX uses the reported
+values directly. The SUPLA current field supports up to 655.35 A per phase.
+
+Channels are consecutive starting at the RX assignment. Keep the order
+when editing existing meters to preserve channel history. A change to the
+phase count, channel layout or energy-only mode requires confirmation because
+existing output protection rules may lose their source. Save once and use
+the shared restart button. **Diagnostics** shows the running configuration,
+sample age, errors, CRC failures and timeouts. **Read now** requests a new
+cycle. Channel readings use the last complete sample. L1 output conditions
+require a model that measures the corresponding phase value. A failed read
+marks that meter offline, invalidates instantaneous measurements for output
+protection rules and schedules a retry.
+Energy totals come from the physical meter and survive an ESP restart.
+
 ### Universal ADC input (KPOP)
 
 Enable `SUPLA_ADC` in `platformio.ini`, select **ADC Pin** under GPIO Functions,

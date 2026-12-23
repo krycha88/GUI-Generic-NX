@@ -27,6 +27,9 @@
 
 #include "device_types.h"
 #include "device_config.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #ifdef SUPLA_VIRTUAL_RELAY
 #include "virtual_relays.h"
 #endif
@@ -191,6 +194,10 @@ bool measurementMet(Supla::Channel *measurement, Supla::Element *element,
                     Supla::ConditionGetter *getter, uint8_t measure,
                     int32_t limit100, bool above) {
   if (!measurement) return true;
+#ifdef SUPLA_SDM
+  if (!measurement->isStateOnline() && Sdm::findByChannel(measurement->getChannelNumber()))
+    return false;
+#endif
   bool valid = true;
   double value = 0;
   if (measure == Temperature)
@@ -275,6 +282,10 @@ bool supportedSource(uint8_t source, uint8_t measure) {
   if (measure == RelayState)
     return type == SUPLA_CHANNELTYPE_RELAY ||
            type == SUPLA_CHANNELTYPE_BINARYSENSOR;
+#ifdef SUPLA_SDM
+  const auto *sdm = Sdm::findByChannel(source);
+  if (sdm && sdm->meter.model == Sdm::SDM220Standard) return false;
+#endif
   return measure <= Voltage && type == SUPLA_CHANNELTYPE_ELECTRICITY_METER;
 }
 
