@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-FileCopyrightText: 2026 krycha88
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if defined(SUPLA_LUA) && (defined(ARDUINO_ARCH_ESP32) || defined(NX_LUA_HOST_TEST))
@@ -9,6 +9,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <new>
+
+#ifdef ARDUINO_ARCH_ESP32
+#include <time.h>
+#include <supla/clock/clock.h>
+#include <cJSON.h>
+#endif
 
 extern "C" {
 #include "vendor/lauxlib.h"
@@ -22,6 +28,9 @@ Vm::Vm(Clock clock, Reallocate reallocate, bool simulation, Clock budgetClock, L
       reallocate_(reallocate), simulation_(simulation), limits_(limits) {}
 
 Vm::~Vm() {
+#ifdef ARDUINO_ARCH_ESP32
+  releaseHttp();
+#endif
   if (notification_) reallocate_(notification_, 0);
   if (state_) lua_close(state_);
 }
@@ -62,11 +71,139 @@ void Vm::startBudget() {
   lua_sethook(state_, hook, LUA_MASKCOUNT, 100);
 }
 
+#ifdef ARDUINO_ARCH_ESP32
+namespace {
+int localDate(lua_State *state) {
+  const auto days = luaL_optinteger(state, 1, 0);
+  luaL_argcheck(state, days >= -366 && days <= 366, 1, "day offset out of range");
+  if (!Supla::Clock::IsReady()) return 0;
+  const auto now = Supla::Clock::GetTimeStamp();
+  struct tm t{};
+  if (!localtime_r(&now, &t)) return 0;
+  const int hour = t.tm_hour, minute = t.tm_min;
+  t.tm_mday += static_cast<int>(days);
+  t.tm_hour = 12;
+  t.tm_isdst = -1;
+  if (mktime(&t) == -1) return 0;
+  char date[11];
+  if (!strftime(date, sizeof(date), "%Y-%m-%d", &t)) return 0;
+  lua_createtable(state, 0, 6);
+  lua_pushstring(state, date);
+  lua_setfield(state, -2, "date");
+  lua_pushinteger(state, t.tm_year + 1900);
+  lua_setfield(state, -2, "year");
+  lua_pushinteger(state, t.tm_mon + 1);
+  lua_setfield(state, -2, "month");
+  lua_pushinteger(state, t.tm_mday);
+  lua_setfield(state, -2, "day");
+  lua_pushinteger(state, hour);
+  lua_setfield(state, -2, "hour");
+  lua_pushinteger(state, minute);
+  lua_setfield(state, -2, "min");
+  return 1;
+}
+
+int urlEncode(lua_State *state) {
+  size_t len;
+  const char *s = luaL_checklstring(state, 1, &len);
+  luaL_argcheck(state, len <= 1024, 1, "input too long");
+  constexpr char hex[] = "0123456789ABCDEF";
+  luaL_Buffer buffer;
+  luaL_buffinit(state, &buffer);
+  for (size_t i = 0; i < len; ++i) {
+    const unsigned char c = s[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || (c && strchr("-._~", c))) {
+      luaL_addchar(&buffer, c);
+    } else {
+      luaL_addchar(&buffer, '%');
+      luaL_addchar(&buffer, hex[c >> 4]);
+      luaL_addchar(&buffer, hex[c & 15]);
+    }
+  }
+  luaL_pushresult(&buffer);
+  return 1;
+}
+
+int contains(lua_State *state) {
+  const char *s = luaL_checkstring(state, 1);
+  const char *part = luaL_checkstring(state, 2);
+  lua_pushboolean(state, strstr(s, part) != nullptr);
+  return 1;
+}
+
+void pushJson(lua_State *state, const cJSON *item, const cJSON *filtered) {
+  if (cJSON_IsString(item)) lua_pushstring(state, item->valuestring);
+  else if (cJSON_IsNumber(item)) lua_pushnumber(state, item->valuedouble);
+  else if (cJSON_IsBool(item)) lua_pushboolean(state, cJSON_IsTrue(item));
+  else if (cJSON_IsNull(item)) lua_pushnil(state);
+  else {
+    const bool array = cJSON_IsArray(item);
+    luaL_checkstack(state, 3, "JSON depth");
+    lua_createtable(state, 0, array ? 0 : cJSON_GetArraySize(item));
+    int i = 0;
+    for (auto *child = item->child; child; child = child->next) {
+      if (item == filtered) {
+        auto *field = cJSON_GetObjectItemCaseSensitive(child, lua_tostring(state, 3));
+        if (!cJSON_IsString(field) || strcmp(field->valuestring, lua_tostring(state, 4))) continue;
+      }
+      pushJson(state, child, filtered);
+      if (array) lua_rawseti(state, -2, ++i);
+      else lua_setfield(state, -2, child->string);
+    }
+  }
+}
+
+int decodeJson(lua_State *state) {
+  size_t len;
+  const char *s = luaL_checklstring(state, 1, &len);
+  if (len > MaxResponse || memchr(s, 0, len)) return 0;
+  const char *array = luaL_optstring(state, 2, nullptr);
+  if (array) {
+    luaL_checkstring(state, 3);
+    luaL_checkstring(state, 4);
+  }
+  // Bound recursion before cJSON touches untrusted input on the Lua task stack.
+  int depth = 0, separators = 0;
+  bool quoted = false;
+  for (size_t i = 0; i < len; ++i) {
+    if (quoted && s[i] == '\\') ++i;
+    else if (s[i] == '"') quoted = !quoted;
+    else if (!quoted && s[i] == ',' && ++separators > 1024) return 0;
+    else if (!quoted && (s[i] == '[' || s[i] == '{')) {
+      if (++depth > 8) return 0;
+    } else if (!quoted && (s[i] == ']' || s[i] == '}') && --depth < 0) return 0;
+  }
+  if (depth || quoted) return 0;
+  lua_settop(state, 4);
+  lua_pushcfunction(state, [](lua_State *L) -> int {
+    auto *root = static_cast<cJSON *>(lua_touserdata(L, 1));
+    const char *key = lua_tostring(L, 2);
+    pushJson(L, root, key ? cJSON_GetObjectItemCaseSensitive(root, key) : nullptr);
+    return 1;
+  });
+  cJSON *root = cJSON_ParseWithOpts(s, nullptr, true);
+  if (!root) return 0;
+  lua_pushlightuserdata(state, root);
+  lua_pushvalue(state, 2);
+  lua_pushvalue(state, 3);
+  lua_pushvalue(state, 4);
+  const int status = lua_pcall(state, 4, 1, 0);
+  cJSON_Delete(root);
+  return status == LUA_OK ? 1 : 0;
+}
+}  // namespace
+#endif
+
 int Vm::install(lua_State *state) {
   const luaL_Reg api[] = {
     {"bind", bind}, {"get", get}, {"on", on}, {"on_start", onStart},
     {"action", action}, {"after", after}, {"cancel", cancel}, {"protect", protect},
     {"log", log}, {"notify", notify},
+#ifdef ARDUINO_ARCH_ESP32
+    {"time", localDate}, {"urlencode", urlEncode}, {"contains", contains},
+    {"http", http}, {"json_decode", decodeJson},
+#endif
     {nullptr, nullptr}
   };
   luaL_newlib(state, api);
@@ -123,6 +260,9 @@ bool Vm::step(const Sample *samples, size_t count) {
   if (count) memcpy(samples_, samples, count * sizeof(*samples));
   sampleCount_ = count;
   startBudget();
+#ifdef ARDUINO_ARCH_ESP32
+  if (request_ && !pollHttp()) return false;
+#endif
   for (size_t i = 0; i < protectionCount_; ++i)
     if (!evaluate(protection_[i], decisions_[i])) return false;
   if (initializing_) {

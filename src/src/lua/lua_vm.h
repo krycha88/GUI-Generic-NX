@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-FileCopyrightText: 2026 krycha88
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -10,6 +10,11 @@ struct lua_State;
 struct lua_Debug;
 
 namespace NxLua {
+
+#ifdef ARDUINO_ARCH_ESP32
+constexpr size_t MaxResponse = 16 * 1024;
+struct HttpRequest;
+#endif
 
 constexpr size_t MaxBindings = 16;
 constexpr size_t MaxSubscriptions = 16;
@@ -115,6 +120,14 @@ class Vm {
   static int onStart(lua_State *state);
   static int action(lua_State *state);
   static int notify(lua_State *state);
+#ifdef ARDUINO_ARCH_ESP32
+  static int http(lua_State *state);
+  static int deliverHttp(lua_State *state);
+  bool pollHttp();
+  void releaseHttp();
+  HttpRequest *request_ = nullptr;
+  int httpRef_ = 0;
+#endif
   static int after(lua_State *state);
   static int cancel(lua_State *state);
   static int log(lua_State *state);

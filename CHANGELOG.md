@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.26.3
+
+<!-- codex-changelog: 6ba1ac73fce99d92b56d4b1f9775c6d21ff55f73..f4794a4176072e6ad9fa084c871566e19c43f056 -->
+<!-- Commit f4794a41 opisano w NX26.12.26.2. Uwzględniono lokalne zmiany Lua i BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Skrypty Lua na ESP32 mogą wysyłać w tle zapytania HTTPS GET i POST, kodować parametry URL i odczytywać dane JSON.
+- Skrypty mogą korzystać z lokalnej daty i godziny urządzenia.
+
 ## NX26.12.26.2
 
 <!-- codex-changelog: c6ae788eaf922666102e0eaf8d3bf868e1df45c9..6ba1ac73fce99d92b56d4b1f9775c6d21ff55f73 -->

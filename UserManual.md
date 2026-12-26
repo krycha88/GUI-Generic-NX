@@ -1739,6 +1739,35 @@ jest widoczny na stronie Lua. Urządzenie wykonuje maksymalnie jedną próbę
 na minutę. Wymaga połączenia z SUPLA Cloud i pomija powiadomienia offline.
 Symulacja wyświetla planowane powiadomienie.
 
+### Harmonogram odbioru odpadów w Lua
+
+Na ESP32 z `SUPLA_LUA` wklej [przykład G](examples/lua/g-odpady.lua) w **Integracje → Skrypty Lua**.
+Zmień miejscowość, gminę, ulicę, numer domu, fragment nazwy wariantu zabudowy
+(`jedn` lub `wielo`) i godzinę. Wpisz nazwy dokładnie jak w EcoHarmonogramie.
+Jeśli miejscowość nie ma ulic, powtórz jej nazwę. Skrypt przesyła podany adres
+do ecoharmonogram.pl przez HTTPS. Przy niejednoznacznym adresie sprawdź wynik na stronie Lua.
+
+Skrypt sprawdza czas co 5 minut. Od 18:00 do końca dnia pobiera plan na jutro
+i łączy rodzaje odpadów w jedno powiadomienie SUPLA. Po błędzie pobierania
+ponawia próbę przy kolejnym sprawdzeniu. Po restarcie przypomnienie może się
+powtórzyć. Symulacja nie wykonuje zapytań sieciowych.
+
+- `nx.time()` zwraca `nil` przed synchronizacją, później tabelę z polami
+  `date` (RRRR-MM-DD), `year`, `month`, `day`, `hour` i `min`. Argument
+  `nx.time(1)` przesuwa datę o jeden dzień i zachowuje bieżącą godzinę.
+- `nx.http(url, formularz, funkcja)` zleca jedno zapytanie HTTPS w tle.
+  `nil` zamiast formularza wybiera GET, tekst wybiera POST typu
+  `application/x-www-form-urlencoded`. Koduj wartości przez `nx.urlencode(wartość)`.
+  Limity wynoszą 512 bajtów URL, 1024 bajty formularza i 16 KiB odpowiedzi.
+  Wynik `false` oznacza, że zapytania nie zlecono. Po przyjęciu Lua wywoła
+  `funkcja(kod, tekst)`, przy błędzie transportu lub przekroczeniu limitu odpowiedzi
+  przekaże `0, nil`. Przekierowania są wyłączone.
+- `nx.json_decode(tekst)` odczytuje JSON do 8 poziomów i 1024 przecinków poza napisami.
+  Błąd daje `nil`. Wariant `nx.json_decode(tekst, "schedules", "month", 12)`
+  kopiuje do Lua tylko pozycje tablicy `schedules` z tekstowym polem `month`
+  równym `"12"`. Pozostałe pola dokumentu zachowuje. `nx.contains(tekst, fragment)`
+  wyszukuje dosłowny fragment z uwzględnieniem wielkości liter.
+
 ## Output protection
 
 `SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section
