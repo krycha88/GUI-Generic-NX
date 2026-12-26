@@ -527,12 +527,18 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
       findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
   if (primary != 0xFF) return primary;
+
+  bool useCommonPool = false;
 #ifdef SUPLA_ROLLERSHUTTER
-  if (base == BASE_ROLLER_SHUTTER) {
+  if (base == BASE_ROLLER_SHUTTER) useCommonPool = true;
+#endif
+#ifdef SUPLA_HVAC
+  if (base == BASE_THERMOSTAT) useCommonPool = true;
+#endif
+  if (useCommonPool) {
     const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, 1);
     if (common != 0xFF) return common;
   }
-#endif
 #ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::hasDevices())
     return findFreeExpanderTemplateChannel(base, nullptr);

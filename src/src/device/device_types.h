@@ -324,7 +324,7 @@ struct GpioFunction {
 #define MAX_I2C_SENSORS 16
 #define MAX_RELAY_CHANNELS 16
 #define MAX_BUTTON_CHANNELS 64
-#define MAX_HVAC_CHANNELS 4
+#define MAX_HVAC_CHANNELS 6
 #endif
 
 constexpr uint8_t MAX_CONTROL_GROUPS = 64;

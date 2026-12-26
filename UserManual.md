@@ -1798,7 +1798,7 @@ Digital relay and roller shutter outputs use the same startup availability
 check and remain disabled when their expander is missing. Configuration can
 be saved while hardware is disconnected; availability is checked at startup.
 PCA9685 thermostat outputs operate in digital ON/OFF mode. Local HVAC GPIO assignment remains on the main
-GPIO page. Both sources share the limit of 2 thermostats on ESP8266 / 4 on ESP32.
+GPIO page. Both sources share the limit of 2 thermostats on ESP8266 / 6 on ESP32.
 Each thermostat currently has one control output. Expander HVAC uses the
 existing compact `ioExpanders` blob and is included in backup/restore.
 Firmware without this feature cannot load an expander blob containing HVAC
@@ -1879,7 +1879,7 @@ expander changes instead of writing a partially processed configuration.
 
 Relays, roller shutters, lighting groups and HVAC share the output pool. Each
 relay, roller shutter, RGB/CCT/dimmer group or HVAC uses one SUPLA channel. HVAC
-retains its shared limit of 2 thermostats on ESP8266 / 4 on ESP32. A roller shutter
+retains its shared limit of 2 thermostats on ESP8266 / 6 on ESP32. A roller shutter
 uses two physical outputs and a lighting group uses the outputs of its colors;
 these outputs are not also configured as relays. Mixing these functions does
 not reserve a separate channel pool for each output type.

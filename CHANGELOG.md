@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.26.2
+
+<!-- codex-changelog: c6ae788eaf922666102e0eaf8d3bf868e1df45c9..6ba1ac73fce99d92b56d4b1f9775c6d21ff55f73 -->
+<!-- Commit 6ba1ac73 opisano w NX26.12.26.1. Uwzględniono lokalne zmiany limitu i przydziału kanałów HVAC, instrukcji oraz BUILD_VERSION. Pominięto lokalny wybór flag kompilacji. Przegląd kodu i symulacja bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 z `SUPLA_HVAC` można skonfigurować łącznie do sześciu termostatów na GPIO i ekspanderach, a po zajęciu kanałów 36–39 termostaty GPIO korzystają z wolnych numerów we wspólnej puli 97–111.
+
 ## NX26.12.26.1
 
 <!-- codex-changelog: 4757ea4fadb40a0e442142d457b251e97333e62a..c6ae788eaf922666102e0eaf8d3bf868e1df45c9 -->
