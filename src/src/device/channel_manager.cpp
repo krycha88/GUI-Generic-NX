@@ -161,8 +161,11 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
   WakeOnLan::load();
 #endif
   (void)channels;
+#ifdef SUPLA_RGBW
+  bool lightingChanged = false;
+#endif
   for (uint8_t i = 0; i < count; i++) {
-    const auto &c = config.channels[i];
+    auto &c = config.channels[i];
     if (c.gpio < 0)
       continue;
 
@@ -221,7 +224,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_RGB_B:
       case CHANNEL_CCT_WARM:
       case CHANNEL_CCT_COLD:
-        processLed(c);
+        lightingChanged |= processLed(c);
         break;
 #endif
 
@@ -336,6 +339,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
     }
   }
+#ifdef SUPLA_RGBW
+  if (lightingChanged) saveChannels();
+#endif
 }
 
 // ======================================================================
@@ -485,15 +491,21 @@ void ChannelManager::processBinarySensor(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_RGBW
-void ChannelManager::processLed(const ChannelConfig &c) {
-  if (leds.full() && leds.find(c.group) == leds.end()) {
-    SUPLA_LOG_WARNING("LED map full, skipping group %u", c.group);
-    return;
+bool ChannelManager::processLed(ChannelConfig &c) {
+  uint8_t channel = c.suplaChannelNumber;
+  const auto led = leds.find(channel);
+  if (led != leds.end() && (led->second.index != c.group ||
+      (c.type == CHANNEL_CCT_WARM && led->second.warm >= 0))) {
+    channel = assignGroupedSuplaChannel(c.group, BASE_RGBW, CHANNEL_NONE, nullptr, nullptr, &c);
+    if (channel == 0xFF) return false;
   }
-  auto &E = leds[c.group];
+  if (leds.full() && leds.find(channel) == leds.end()) {
+    SUPLA_LOG_WARNING("LED map full, skipping group %u", c.group);
+    return false;
+  }
+  auto &E = leds[channel];
   E.index = c.group;
-  if (E.suplaChannel < 0 || c.suplaChannelNumber < E.suplaChannel)
-    E.suplaChannel = c.suplaChannelNumber;
+  E.suplaChannel = channel;
 
   switch (c.type) {
     case CHANNEL_RGB_R:
@@ -514,6 +526,9 @@ void ChannelManager::processLed(const ChannelConfig &c) {
     default:
       break;
   }
+  if (channel == c.suplaChannelNumber) return false;
+  c.suplaChannelNumber = channel;
+  return true;
 }
 #endif
 

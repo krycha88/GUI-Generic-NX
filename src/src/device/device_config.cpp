@@ -590,7 +590,8 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
 
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
                                   ChannelType sharedChannel,
-                                  const ConfigData *previous, bool *changed) {
+                                  const ConfigData *previous, bool *changed,
+                                  const ChannelConfig *current) {
   if (sharedChannel != CHANNEL_NONE) {
     uint8_t number = 0xFF;
     const ConfigData *sources[] = {&config, previous};
@@ -635,15 +636,28 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
 
+#ifdef SUPLA_RGBW
   if (base == BASE_RGBW) {
+    const uint8_t original = current ? current->suplaChannelNumber : 0xFF;
+    uint8_t shared = 0xFF;
+    bool conflict = false;
+    bool separateDimmer = false;
     for (uint8_t i = 0; i < config.channelCount; ++i) {
-      const auto function = getFunctionByType(config.channels[i].type);
-      if (function.name && function.base == base &&
-          config.channels[i].group == group)
-        return config.channels[i].suplaChannelNumber;
+      const auto &pin = config.channels[i];
+      if (&pin == current || getFunctionByType(pin.type).base != base) continue;
+      const bool bothWarm = current && current->type == CHANNEL_CCT_WARM && pin.type == CHANNEL_CCT_WARM;
+      if (pin.suplaChannelNumber == original && (pin.group != group || bothWarm)) conflict = true;
+      if (pin.group != group) continue;
+      if (bothWarm) separateDimmer = true;
+      if (shared == 0xFF) shared = pin.suplaChannelNumber;
     }
+    if (!separateDimmer && shared != 0xFF && shared != original) return shared;
+    if (!conflict && original != 0xFF) return original;
     return findLowestFreeSuplaChannel(base);
   }
+#else
+  (void)current;
+#endif
 
   uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
 #ifdef SUPLA_ROLLERSHUTTER

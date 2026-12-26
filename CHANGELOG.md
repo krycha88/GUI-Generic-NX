@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.26.1
+
+<!-- codex-changelog: 4757ea4fadb40a0e442142d457b251e97333e62a..c6ae788eaf922666102e0eaf8d3bf868e1df45c9 -->
+<!-- Commit c6ae788e opisano w NX26.12.23.3. Uwzględniono lokalną poprawkę dimmerów GPIO i zmianę BUILD_VERSION. Pominięto niezwiązane lokalne zmiany HVAC i flag kompilacji. Przegląd kodu i symulacja przydziału bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Kilka wyjść GPIO ustawionych jako „Ciepła biel” w jednej grupie ma teraz osobne kanały ściemniaczy w SUPLA Cloud i można nimi sterować wspólnym przyciskiem (`SUPLA_RGBW` i `SUPLA_BUTTON`).
+- Przy uruchomieniu urządzenie rozdziela powielone numery kanałów oświetlenia w zapisanej konfiguracji, jeśli są dostępne wolne kanały.
+
 ## NX26.12.23.3
 
 <!-- codex-changelog: 533a68933591cdc05f0f2deef85aef8fd69ab561..4757ea4fadb40a0e442142d457b251e97333e62a -->

@@ -487,7 +487,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         if (f.name && f.grouped && f.sharedChannel == CHANNEL_NONE) {
           if (f.base == BASE_ROLLER_SHUTTER && oldGroup != number)
             ch.suplaChannelNumber = 0xFF;
-          ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base);
+          ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base, CHANNEL_NONE, nullptr, nullptr, &ch);
           if (ch.suplaChannelNumber == 0xFF) {
             ch.group = oldGroup;
             ch.suplaChannelNumber = oldChannel;
@@ -648,6 +648,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       bool sharedChannelChanged = false;
 
       if (newFunc.grouped) {
+#ifdef SUPLA_RGBW
+        if (newFunc.base == BASE_RGBW && oldFunc.base != BASE_RGBW)
+          ch.suplaChannelNumber = 0xFF;
+#endif
         if (newFunc.sharedChannel != oldFunc.sharedChannel)
           ch.suplaChannelNumber = 0xFF;
         if (newFunc.base == BASE_ROLLER_SHUTTER &&
@@ -655,7 +659,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
           ch.suplaChannelNumber = 0xFF;
         ch.suplaChannelNumber =
             assignGroupedSuplaChannel(ch.group, newFunc.base, newFunc.sharedChannel,
-                                      nullptr, &sharedChannelChanged);
+                                      nullptr, &sharedChannelChanged, &ch);
       }
       else {
         if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF ||
@@ -733,7 +737,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   newCh.flags = 0;
 
   if (newFunc.grouped) {
-    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base, newFunc.sharedChannel);
+    newCh.suplaChannelNumber = 0xFF;
+    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base, newFunc.sharedChannel,
+                                                        nullptr, nullptr, &newCh);
   }
   else {
     newCh.suplaChannelNumber = getReservedChannelSpan(newFunc.type) > 1 ?
