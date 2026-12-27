@@ -1472,21 +1472,13 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
         });
       });
       snprintf(key, sizeof(key), "ep%u_%u_i", slot, pin);
-      if (!pinCfg || pinCfg->function == PIN_RELAY ||
-          isRollerFunction(pinCfg->function) || isPwmFunction(pinCfg->function)) {
-        const bool activeLow = pinCfg && (pinCfg->flags & FLAG_INVERTED);
-        labeledFieldP(sender, key, PSTR(S_ACTIVE_LEVEL), [&]() {
-          sender->selectInput(key, key, [&]() {
-            sender->selectOption(0, "HIGH", !activeLow);
-            sender->selectOption(1, "LOW", activeLow);
-          });
+      const bool activeLow = pinCfg && (pinCfg->flags & FLAG_INVERTED);
+      labeledFieldP(sender, key, PSTR(S_ACTIVE_LEVEL), [&]() {
+        sender->selectInput(key, key, [&]() {
+          sender->selectOption(0, "HIGH", !activeLow);
+          sender->selectOption(1, "LOW", activeLow);
         });
-      } else {
-        labeledFieldP(sender, key, PSTR(S_INVERTED), [&]() {
-          sender->voidTag("input").attr("type", "hidden").attr("name", key).attr("value", 0);
-          sender->checkboxInput(key, key, pinCfg->flags & FLAG_INVERTED, "1");
-        });
-      }
+      });
       if (pinCfg && pinCfg->function == PIN_RELAY &&
           getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
         snprintf(key, sizeof(key), "ep%u_%u_s", slot, pin);

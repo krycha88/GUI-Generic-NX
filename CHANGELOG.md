@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.27.2
+
+<!-- codex-changelog: 1f3c3a55176b374dec67bd506f2da695b4a8065a..7d78661d3d7de210e98b788c6d43c9a7f598ca04 -->
+<!-- Commit 7d78661d opisano w NX26.12.27.1. Uwzględniono lokalną poprawkę formularza ekspanderów i zmianę BUILD_VERSION. Pominięto lokalny wybór flag. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Po zapisaniu ustawień pinów ekspanderów, w tym MCP23017, nadal można sprawdzić i zmienić poziom aktywny HIGH/LOW.
+
 ## NX26.12.27.1
 
 <!-- codex-changelog: f4794a4176072e6ad9fa084c871566e19c43f056..1f3c3a55176b374dec67bd506f2da695b4a8065a -->
