@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.27.1
+
+<!-- codex-changelog: f4794a4176072e6ad9fa084c871566e19c43f056..1f3c3a55176b374dec67bd506f2da695b4a8065a -->
+<!-- Commit 1f3c3a55 opisano w NX26.12.26.3. Uwzględniono lokalne poprawki SDM i zmianę BUILD_VERSION. Pominięto lokalny wybór flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- SDM72D-M V2 i nowy profil V1 z historią przekazują pobór i oddawanie energii do głównego kanału licznika SUPLA (`SUPLA_SDM`).
+- Panel NX pokazuje energię łączną jako sumę trzech faz, choć aplikacja SUPLA może ją wyświetlać pod L1.
+
 ## NX26.12.26.3
 
 <!-- codex-changelog: 6ba1ac73fce99d92b56d4b1f9775c6d21ff55f73..f4794a4176072e6ad9fa084c871566e19c43f056 -->

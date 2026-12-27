@@ -2000,8 +2000,19 @@ the meters before connecting them. NX reads measurements without writing to the 
 | SDM220-Standard | One single-phase meter for active and reactive energy in both directions |
 | DDM18SD | One single-phase meter for voltage, current, active and reactive power, power factor, frequency and imported active and reactive energy |
 | SDM630-Modbus V2, SDM630MCT V2 (3P4W) | One three-phase meter with per-phase import and export |
-| SDM72D-M V1 | One general purpose measurement for total active power and two general purpose meters for total imported and exported kWh |
-| SDM72D-M V2 | One three-phase meter for instantaneous readings and two general purpose meters for total imported and exported kWh |
+| SDM72D-M V1 (W + 2 x kWh) | Original layout with total active power and two general purpose meters for imported and exported kWh |
+| SDM72D-M V1 (3F, history) | One electricity meter for total active power and energy in both directions, plus the same two kWh channels |
+| SDM72D-M V2 | One three-phase electricity meter for instantaneous phase readings and energy in both directions, plus two general purpose kWh channels |
+
+Use the main electricity meter channel for energy history. On SDM72D-M V2
+and V1 with history, the meter reports only combined import and export.
+SUPLA may display these totals under L1, with zero energy on L2 and L3.
+V1 also reports combined power under L1. V2 power, current and voltage
+remain separate per phase. NX labels combined readings as **Three-phase total**.
+The two extra kWh channels repeat the same totals. Avoid counting them twice.
+The firmware cannot reconstruct earlier intervals or infer vector balancing.
+Switching V1 to the history profile requires confirmation because it changes
+the type of the first channel. All three channel numbers stay the same.
 
 Select SDM220-Standard for the energy-only register map starting at 30073.
 The DDM18SD profile uses the FC04 map with active energy at offset 0x0100

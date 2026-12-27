@@ -14,19 +14,23 @@ constexpr uint8_t baudCount = sizeof(baudRates) / sizeof(baudRates[0]);
 
 enum Model : uint8_t {
   Disabled, SDM120, SDM230, SDM630V2, SDM72V2,
-  SDM630MCT_V2, SDM72V1, SDM220, DDM18SD, SDM220Standard, ModelCount
+  SDM630MCT_V2, SDM72V1, SDM220, DDM18SD, SDM220Standard, SDM72V1Meter, ModelCount
 };
 
 struct MeterConfig {
   uint8_t model = Disabled;
   uint8_t address = 0;
 
-  bool separateTotals() const { return model == SDM72V1 || model == SDM72V2; }
+  bool separateTotals() const {
+    return model == SDM72V1 || model == SDM72V1Meter || model == SDM72V2;
+  }
+  bool powerChannel() const { return model == SDM72V1; }
   uint8_t width() const { return separateTotals() ? 3 : 1; }
   uint8_t phases() const {
-    if (model == SDM72V1) return 0;
+    if (model == SDM72V1 || model == SDM72V1Meter) return 0;
     return model == SDM630V2 || model == SDM630MCT_V2 || model == SDM72V2 ? 3 : 1;
   }
+  bool hasPhaseReadings() const { return phases() > 0 && model != SDM220Standard; }
 };
 
 struct Settings {

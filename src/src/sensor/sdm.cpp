@@ -112,7 +112,8 @@ const Block *registersFor(uint8_t model) {
     case SDM630V2:
     case SDM630MCT_V2: return sdm630;
     case SDM72V2: return sdm72;
-    case SDM72V1: return sdm72v1;
+    case SDM72V1:
+    case SDM72V1Meter: return sdm72v1;
     case SDM220Standard: return sdm220Standard;
     case DDM18SD: return ddm18;
     default: return singlePhase;
@@ -164,6 +165,20 @@ void publishValue(Supla::Sensor::GeneralPurposeChannelBase *sensor, double value
   sensor->getChannel()->setStateOnline();
 }
 
+void setEnergy(ElectricityMeter &em, const MeterConfig &profile) {
+  // SUPLA sums the phase fields. Store a meter-wide total only once.
+  const uint8_t energyPhases = profile.separateTotals() ? 1 : profile.phases();
+  const bool hasExport = profile.model != DDM18SD;
+  for (uint8_t p = 0; p < energyPhases; ++p) {
+    const float *energy = sample + Energy + p;
+    em.setFwdActEnergy(p, llround(energy[0] * 100000.0));
+    if (hasExport) em.setRvrActEnergy(p, llround(energy[energyPhases] * 100000.0));
+    if (profile.separateTotals()) continue;
+    em.setFwdReactEnergy(p, llround(energy[2 * energyPhases] * 100000.0));
+    if (hasExport) em.setRvrReactEnergy(p, llround(energy[3 * energyPhases] * 100000.0));
+  }
+}
+
 void publish(Meter &meter) {
   const auto &profile = meter.status.meter;
   if (profile.separateTotals()) {
@@ -178,7 +193,9 @@ void publish(Meter &meter) {
   auto &em = *meter.channel;
   const uint8_t phases = profile.phases();
   const bool ddm = profile.model == DDM18SD;
-  if (profile.model != SDM220Standard) {
+  if (phases == 0) {
+    em.setPowerActive(0, llround(sample[Active] * 100000.0));
+  } else if (profile.hasPhaseReadings()) {
     em.setFreq(lround(sample[Frequency] * 100.0));
     for (uint8_t p = 0; p < phases; ++p) {
       em.setVoltage(p, lround(sample[Voltage + p] * 100.0));
@@ -189,17 +206,7 @@ void publish(Meter &meter) {
       em.setPowerFactor(p, lround(sample[Factor + p] * 1000.0));
     }
   }
-  if (!profile.separateTotals()) {
-    for (uint8_t p = 0; p < phases; ++p) {
-      const float *energy = sample + Energy + p;
-      em.setFwdActEnergy(p, llround(energy[0] * 100000.0));
-      em.setFwdReactEnergy(p, llround(energy[2 * phases] * 100000.0));
-      if (!ddm) {
-        em.setRvrActEnergy(p, llround(energy[phases] * 100000.0));
-        em.setRvrReactEnergy(p, llround(energy[3 * phases] * 100000.0));
-      }
-    }
-  }
+  setEnergy(em, profile);
   if (!em.getChannel()->isStateOnline()) em.sendDataWithDelay();
   em.getChannel()->setStateOnline();
   em.updateChannelValues();
@@ -315,7 +322,7 @@ void begin() {
     const auto &profile = settings.meters[i];
     meter.status.meter = profile;
     meter.status.channel = number;
-    if (profile.model == SDM72V1) {
+    if (profile.powerChannel()) {
       meter.power = new GeneralPurposeMeasurement;
       meter.power->setDefaultUnitAfterValue("W");
       meter.power->setDefaultValuePrecision(1);

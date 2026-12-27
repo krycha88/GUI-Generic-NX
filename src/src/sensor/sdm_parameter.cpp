@@ -41,8 +41,9 @@ static_assert(sizeof(Settings) == 4 + 2 * maxMeters, "SDM settings layout");
 const char *const formats[] = {"8N1", "8N2", "8E1", "8O1"};
 const char *const models[] = {
     S_DISABLED, "SDM120 (1F)", "SDM230 (1F)", "SDM630 V2 (3F)",
-    "SDM72D-M V2 (3F)", "SDM630MCT V2 (3F)", "SDM72D-M V1 (3F)",
-    "SDM220-Modbus (1F)", "DDM18SD (1F)", "SDM220-Standard (1F)"};
+    "SDM72D-M V2 (3F)", "SDM630MCT V2 (3F)", "SDM72D-M V1 (W + 2 x kWh)",
+    "SDM220-Modbus (1F)", "DDM18SD (1F)", "SDM220-Standard (1F)",
+    "SDM72D-M V1 (3F, " S_SDM_HISTORY ")"};
 static_assert(sizeof(models) / sizeof(models[0]) == ModelCount, "SDM model labels");
 
 bool valid(const Settings &data) {
@@ -101,6 +102,7 @@ void save(ESPWebServer *request) {
     meter.address = parseByte(request->arg(name).c_str());
     const auto &old = settings.meters[i];
     if (old.model && (old.phases() != meter.phases() || old.width() != meter.width() ||
+                      old.powerChannel() != meter.powerChannel() ||
                       (old.model == SDM220Standard) != (meter.model == SDM220Standard)))
       channelsChanged = true;
   }

@@ -284,7 +284,7 @@ bool supportedSource(uint8_t source, uint8_t measure) {
            type == SUPLA_CHANNELTYPE_BINARYSENSOR;
 #ifdef SUPLA_SDM
   const auto *sdm = Sdm::findByChannel(source);
-  if (sdm && sdm->meter.model == Sdm::SDM220Standard) return false;
+  if (sdm && !sdm->meter.hasPhaseReadings()) return false;
 #endif
   return measure <= Voltage && type == SUPLA_CHANNELTYPE_ELECTRICITY_METER;
 }

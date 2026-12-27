@@ -103,7 +103,7 @@ bool supportedSource(uint8_t source, uint8_t measure) {
            channel->getChannelType() == SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR;
 #ifdef SUPLA_SDM
   const auto *sdm = Sdm::findByChannel(source);
-  if (sdm && sdm->meter.model == Sdm::SDM220Standard) return false;
+  if (sdm && !sdm->meter.hasPhaseReadings()) return false;
 #endif
   return measure <= Voltage && channel->getChannelType() == SUPLA_CHANNELTYPE_ELECTRICITY_METER;
 }

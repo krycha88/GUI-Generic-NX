@@ -218,11 +218,25 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
   }
   auto flags = meter.measured_values;
 #ifdef SUPLA_SDM
-  if (Sdm::findByChannel(channel->getChannelNumber())) {
+  const auto *sdm = Sdm::findByChannel(channel->getChannelNumber());
+  if (sdm) {
     if (flags & EM_VAR_CURRENT_OVER_65A) flags |= EM_VAR_CURRENT;
     if (flags & EM_VAR_POWER_ACTIVE_KW) flags |= EM_VAR_POWER_ACTIVE;
     if (flags & EM_VAR_POWER_REACTIVE_KVAR) flags |= EM_VAR_POWER_REACTIVE;
     if (flags & EM_VAR_POWER_APPARENT_KVA) flags |= EM_VAR_POWER_APPARENT;
+    if (sdm->meter.separateTotals()) {
+      sender->tag("strong").body(S_SDM_TOTAL);
+      if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY)
+        sendReading(sender, PSTR(S_IMPORTED_ENERGY), meter.total_forward_active_energy[0] / 100000.0, PSTR("kWh"));
+      if (flags & EM_VAR_REVERSE_ACTIVE_ENERGY)
+        sendReading(sender, PSTR(S_EXPORTED_ENERGY), meter.total_reverse_active_energy[0] / 100000.0, PSTR("kWh"));
+      flags &= ~(EM_VAR_FORWARD_ACTIVE_ENERGY | EM_VAR_REVERSE_ACTIVE_ENERGY);
+      if (!sdm->meter.hasPhaseReadings()) {
+        if (meter.m_count && (flags & EM_VAR_POWER_ACTIVE))
+          sendReading(sender, PSTR(S_ACTIVE_POWER), meter.m[0].power_active[0] / 100000.0, (flags & EM_VAR_POWER_ACTIVE_KW) ? PSTR("kW") : PSTR("W"));
+        return;
+      }
+    }
   }
 #endif
   if (meter.m_count > 0 && (flags & EM_VAR_FREQ))
