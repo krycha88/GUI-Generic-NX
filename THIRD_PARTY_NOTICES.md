@@ -15,6 +15,7 @@ actual terms and author credits; this table is not a substitute for them.
 | Component and upstream | Local version | License evidence | Local notice / source |
 | --- | --- | --- | --- |
 | [SuplaDevice](https://github.com/SUPLA/supla-device) | 26.8 | GPL-2.0-or-later in inspected source headers; GPLv2 text in LICENSE | [LICENSE](lib/supla-device/LICENSE), [API notice](lib/supla-device/src/SuplaDevice.h); AC SOFTWARE SP. Z O.O. |
+| [SuplaDevice for ESP32](https://github.com/SUPLA/supla-device) | [library.properties](lib/supla-device-esp32/library.properties) | GPL-2.0-or-later in inspected source headers | [LICENSE](lib/supla-device-esp32/LICENSE), [API notice](lib/supla-device-esp32/src/SuplaDevice.h), AC SOFTWARE SP. Z O.O. |
 | [ACS712](https://github.com/RobTillaart/ACS712) | 0.4.1 | MIT | [LICENSE](lib/ACS712/LICENSE) |
 | [Adafruit BMP085/BMP180](https://github.com/adafruit/Adafruit-BMP085-Library) | 1.2.4 | BSD notice in source; exact BSD variant is not specified locally | [source notice](lib/Adafruit-BMP085/Adafruit_BMP085.cpp), [header](lib/Adafruit-BMP085/Adafruit_BMP085.h); Limor Fried/Ladyada, Samy Kamkar |
 | [Adafruit AHTX0](https://github.com/adafruit/Adafruit_AHTX0) | 2.0.6 | BSD-3-Clause | [license.txt](lib/Adafruit_AHTX0/license.txt) |

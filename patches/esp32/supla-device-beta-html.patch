@@ -1,0 +1,155 @@
+--- a/lib/supla-device-esp32/src/supla/network/html_generator.cpp
++++ b/lib/supla-device-esp32/src/supla/network/html_generator.cpp
+@@ -120,26 +120,9 @@
+ void Supla::HtmlGenerator::sendBetaPage(Supla::WebSender *sender,
+                                         bool dataSaved,
+                                         bool includeSessionLinks) {
+-  sendHeaderBegin(sender);
+-  sendHeader(sender);
+-  sendHeaderEnd(sender);
+-  sendBodyBegin(sender);
+-  if (dataSaved) {
+-    sendDataSaved(sender);
+-  }
+-  sender->sendStatic(wrapperBegin, sizeof(wrapperBegin) - 1);
+-  sendLogo(sender);
+-  sender->send("<div id=\"loader\">Loading...</div>");
+-  sender->send("<div class=\"form\" id=\"form_content\">");
+-  sendDeviceInfo(sender);
+-  sendBetaForm(sender);
+-  if (includeSessionLinks) {
+-    sendSessionLinks(sender);
+-  }
+-  sender->send("</div>");  // .form end
+-  sender->send("</div>");  // .content end
+-  sender->send("</div>");  // .wrapper end
+-  sendBodyEnd(sender);
++  (void)sender;
++  (void)dataSaved;
++  (void)includeSessionLinks;
+ }
+ 
+ void Supla::HtmlGenerator::sendLoginPage(Supla::WebSender *sender,
+@@ -253,62 +236,15 @@
+ }
+ 
+ void Supla::HtmlGenerator::sendBetaForm(Supla::WebSender *sender) {
+-  sender->send("<form id=\"cfgform\" method=\"post\">");
+-  sender->sendCsrfField();
+-
+-  bool boxSend = false;
+-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
+-       htmlElement = htmlElement->next()) {
+-    if (htmlElement->section == HTML_SECTION_BETA_FORM) {
+-      if (!boxSend) {
+-        sender->send("<div class=\"box\">");
+-        sender->send("<h3>Additional Settings</h3>");
+-        boxSend = true;
+-      }
+-      htmlElement->send(sender);
+-    }
+-    delay(0);
+-  }
+-  if (boxSend) {
+-    sender->send("</div>");
+-  }
+-
+-  sendButtons(sender);
+-  sender->send("</form>");
++  (void)sender;
+ }
+ 
+ void Supla::HtmlGenerator::sendButtons(Supla::WebSender *sender) {
+-  bool securityLogsEnabled = false;
+-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
+-       htmlElement = htmlElement->next()) {
+-    if (htmlElement->section == HTML_SECTION_BUTTON_BEFORE) {
+-      htmlElement->send(sender);
+-    }
+-    if (htmlElement->section == HTML_SECTION_LOGS) {
+-      securityLogsEnabled = true;
+-    }
+-    delay(0);
+-  }
+-  sendSubmitButton(sender);
+-  if (securityLogsEnabled) {
+-    sender->send("<a href=\"/logs\" class=\"wide-link\">Security logs</a>");
+-  }
+-  for (auto htmlElement = Supla::HtmlElement::begin(); htmlElement;
+-       htmlElement = htmlElement->next()) {
+-    if (htmlElement->section == HTML_SECTION_BUTTON_AFTER) {
+-      htmlElement->send(sender);
+-    }
+-    delay(0);
+-  }
++  (void)sender;
+ }
+ 
+ void Supla::HtmlGenerator::sendSubmitButton(Supla::WebSender *sender) {
+-  sender->send(
+-      "<button type=\"submit\">SAVE</button>"
+-      "<button type=\"button\" onclick=\"saveAndReboot();\">"
+-      "SAVE &amp; RESTART"
+-      "</button>"
+-      "<input type=\"hidden\" name=\"rbt\" value=\"0\">");
++  (void)sender;
+ }
+ 
+ void Supla::HtmlGenerator::sendSessionLinks(Supla::WebSender *sender) {
+--- a/lib/supla-device-esp32/src/supla/network/esp_web_server.cpp
++++ b/lib/supla-device-esp32/src/supla/network/esp_web_server.cpp
+@@ -90,20 +90,6 @@
+   }
+ }
+ 
+-void getBetaHandler() {
+-  if (serverInstance && !validateHost(serverInstance->getServerPtr())) {
+-    return;
+-  }
+-  SUPLA_LOG_DEBUG("SERVER: get beta request");
+-
+-  if (serverInstance && serverInstance->htmlGenerator) {
+-    Supla::EspSender sender(serverInstance->getServerPtr());
+-    serverInstance->notifyClientConnected();
+-    serverInstance->htmlGenerator->sendBetaPage(&sender,
+-                                                serverInstance->dataSaved);
+-    serverInstance->dataSaved = false;
+-  }
+-}
+ 
+ void postHandler() {
+   if (serverInstance && !validateHost(serverInstance->getServerPtr())) {
+@@ -125,22 +111,6 @@
+   }
+ }
+ 
+-void postBetaHandler() {
+-  if (serverInstance && !validateHost(serverInstance->getServerPtr())) {
+-    return;
+-  }
+-  SUPLA_LOG_DEBUG("SERVER: beta post request");
+-  if (serverInstance) {
+-    if (serverInstance->handlePost(true)) {
+-      serverInstance->getServerPtr()->sendHeader("Location", "/beta", true);
+-      serverInstance->getServerPtr()->send(
+-          303, "text/plain", "Redirecting...");
+-    } else {
+-      serverInstance->getServerPtr()->send(
+-          400, "text/plain", "Invalid POST request");
+-    }
+-  }
+-}
+ 
+ ::ESPWebServer *Supla::EspWebServer::getServerPtr() {
+   return &server;
+@@ -240,10 +210,8 @@
+   SUPLA_LOG_INFO("Starting local web server");
+ 
+   server.on("/", HTTP_GET, getHandler);
+-  server.on("/beta", HTTP_GET, getBetaHandler);
+   server.on("/favicon.ico", HTTP_GET, getFavicon);
+   server.on("/", HTTP_POST, postHandler);
+-  server.on("/beta", HTTP_POST, postBetaHandler);
+ 
+   server.begin();
+ }
