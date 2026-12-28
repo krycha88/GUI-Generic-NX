@@ -9,6 +9,9 @@
 #endif
 #include "display_common.h"
 #include "tft_touch.h"
+#ifdef SUPLA_LUA
+#include "../lua/lua_vm.h"
+#endif
 #if defined(SUPLA_RELAY) || defined(SUPLA_DIGITAL_IO_EXPANDER)
 #define SUPLA_TFT_RELAY_TOUCH
 #endif
@@ -68,6 +71,17 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
 #endif
   uint8_t tileFooterHeight(uint8_t tile) const { return (namedTiles & (1U << tile)) ? 28 : 12; }
   int16_t viewHeight() const;
+  uint8_t headerHeight() const;
+#ifdef SUPLA_LUA_TFT
+  void syncLuaPages();
+  uint8_t luaPage() const;
+  void drawLuaRow(bool rotationChanged);
+  void drawLuaBar(const char* time, uint8_t status, uint8_t page, uint8_t total);
+  void cardText(const char* text, int16_t left, int16_t centerY, int16_t available, uint8_t band,
+                uint16_t color, uint16_t background);
+  void drawLuaCard(const NxLua::TftTile& tile);
+  void drawLuaWeather(const NxLua::Weather& weather);
+#endif
   void drawClockBar();
   uint8_t pageSize(uint8_t frame) const;
   void changePage(int direction);
@@ -135,11 +149,19 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t touchPage = 255;
   uint8_t touchTile = 255;
   uint8_t touchScreen = 255;
+#ifdef SUPLA_LUA_TFT
+  uint32_t tapTokens[8] = {};
+  uint32_t pressedToken = 0;
+#endif
   bool touchReady = false;
   bool touchSharesSpi = false;
   Adafruit_SPITFT* tft = nullptr;
   int8_t pins[6] = {-1, -1, -1, -1, -1, -1};
+#ifdef SUPLA_LUA_TFT
+  oledStruct screens[TFT_MAX_FRAMES + 2 + NxLua::MaxTftPages] = {};
+#else
   oledStruct screens[TFT_MAX_FRAMES + 2] = {};
+#endif
   oledStruct customScreens[8] = {};
   enum class PanelState : uint8_t
   {
@@ -178,6 +200,12 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
   uint8_t currentFrame = 0;
   uint8_t firstFrame = 0;
   uint8_t preparedPage = 255;
+#ifdef SUPLA_LUA_TFT
+  uint32_t luaSession = 0;
+  uint8_t luaPageCount = 0;
+  uint8_t renderedLuaPage = 0;
+  char pageTitle[32] = {};
+#endif
   uint8_t row = 0;
   uint8_t pendingRow = 0;
   uint16_t width = 120;

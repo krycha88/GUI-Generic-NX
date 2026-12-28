@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <new>
+#ifdef SUPLA_LUA_TFT
+#include <math.h>
+#endif
 
 #ifdef ARDUINO_ARCH_ESP32
 #include <time.h>
@@ -200,6 +203,10 @@ int Vm::install(lua_State *state) {
     {"bind", bind}, {"get", get}, {"on", on}, {"on_start", onStart},
     {"action", action}, {"after", after}, {"cancel", cancel}, {"protect", protect},
     {"log", log}, {"notify", notify},
+#ifdef SUPLA_LUA_TFT
+    {"tft_page", tftPage}, {"tft_tile", tftTile}, {"tft_set", tftSet}, {"tft_weather", tftWeather},
+    {"on_tap", onTap},
+#endif
 #ifdef ARDUINO_ARCH_ESP32
     {"time", localDate}, {"urlencode", urlEncode}, {"contains", contains},
     {"http", http}, {"json_decode", decodeJson},
@@ -454,6 +461,191 @@ int Vm::onStart(lua_State *state) {
   vm.startRef_ = luaL_ref(state, LUA_REGISTRYINDEX);
   return 0;
 }
+
+#ifdef SUPLA_LUA_TFT
+static const char *tileText(lua_State *state, int arg, size_t capacity, bool optional = false) {
+  if (optional && lua_isnoneornil(state, arg)) return "";
+  luaL_checktype(state, arg, LUA_TSTRING);
+  size_t len;
+  const char *text = lua_tolstring(state, arg, &len);
+  luaL_argcheck(state, (optional || len) && len < capacity && !memchr(text, 0, len) &&
+                !strpbrk(text, "\r\n\t"), arg, "invalid TFT text or length");
+  return text;
+}
+
+TftTiles &Vm::ensureTiles(lua_State *state) {
+  if (!tiles_) {
+    tiles_ = new (lua_newuserdatauv(state, sizeof(TftTiles), 0)) TftTiles{};
+    lua_rawsetp(state, LUA_REGISTRYINDEX, &tiles_);
+  }
+  tilesChanged_ = true;
+  return *tiles_;
+}
+
+TftPage &Vm::ensurePage(lua_State *state, uint8_t number) {
+  auto &tiles = ensureTiles(state);
+  for (uint8_t i = 0; i < tiles.pageCount; ++i)
+    if (tiles.pages[i].number == number) return tiles.pages[i];
+  if (!initializing_) luaL_error(state, "declare TFT pages at startup");
+  if (tiles.pageCount >= MaxTftPages) luaL_error(state, "TFT page limit");
+  auto &page = tiles.pages[tiles.pageCount++];
+  page.number = number;
+  return page;
+}
+
+int Vm::tftPage(lua_State *state) {
+  auto &vm = self(state);
+  if (!vm.initializing_) return luaL_error(state, "declare TFT pages at startup");
+  const auto number = luaL_checkinteger(state, 1);
+  luaL_argcheck(state, number >= 1 && number <= 32, 1, "TFT page must be 1..32");
+  auto &page = vm.ensurePage(state, number);
+  if (page.title[0]) return luaL_error(state, "duplicate TFT page");
+  strcpy(page.title, tileText(state, 2, sizeof(page.title)));
+  return 0;
+}
+
+int Vm::tftWeather(lua_State *state) {
+  auto &vm = self(state);
+  if (vm.evaluating_) return luaL_error(state, "TFT update during protection");
+  const auto page = luaL_checkinteger(state, 1);
+  luaL_argcheck(state, page >= 1 && page <= 32, 1, "TFT page must be 1..32");
+  if (!vm.initializing_ && !vm.tiles_) return luaL_error(state, "declare a TFT page at startup");
+  luaL_checktype(state, 2, LUA_TTABLE);
+  lua_settop(state, 2);
+  Weather data{};
+  data.page = page;
+  data.updated = vm.clock_();
+  const auto number = [state](const char *name, double lo, double hi) {
+    lua_getfield(state, -1, name);
+    const double n = luaL_checknumber(state, -1);
+    if (!isfinite(n) || n < lo || n > hi) luaL_error(state, "invalid weather field %s", name);
+    lua_pop(state, 1);
+    return n;
+  };
+  const auto icon = [state]() {
+    static const char *const icons[] = {"sun", "partly", "cloud", "rain", "snow", "storm", "fog", nullptr};
+    lua_getfield(state, -1, "icon");
+    const auto value = static_cast<WeatherIcon>(luaL_checkoption(state, -1, nullptr, icons));
+    lua_pop(state, 1);
+    return value;
+  };
+  lua_getfield(state, 2, "city");
+  strcpy(data.city, tileText(state, -1, sizeof(data.city)));
+  lua_pop(state, 1);
+  data.temperature = number("temperature", -100, 100);
+  data.humidity = lround(number("humidity", 0, 100));
+  data.wind = number("wind", 0, 500);
+  data.icon = icon();
+  lua_getfield(state, 2, "forecast");
+  luaL_checktype(state, -1, LUA_TTABLE);
+  for (int i = 0; i < 4; ++i) {
+    lua_rawgeti(state, -1, i + 1);
+    luaL_checktype(state, -1, LUA_TTABLE);
+    auto &day = data.forecast[i];
+    lua_getfield(state, -1, "day");
+    strcpy(day.day, tileText(state, -1, sizeof(day.day)));
+    lua_pop(state, 1);
+    day.temperature = number("temperature", -100, 100);
+    day.icon = icon();
+    lua_pop(state, 1);
+  }
+  vm.ensurePage(state, page);
+  auto &tiles = *vm.tiles_;
+  if (tiles.weather.page && tiles.weather.page != page) return luaL_error(state, "one TFT weather page per script");
+  for (uint8_t i = 0; i < tiles.count; ++i)
+    if (tiles.items[i].page == page) return luaL_error(state, "TFT page already contains tiles");
+  tiles.weather = data;
+  return 0;
+}
+
+int Vm::tftTile(lua_State *state) {
+  auto &vm = self(state);
+  if (!vm.initializing_) return luaL_error(state, "declare TFT tiles at startup");
+  const char *id = tileText(state, 1, sizeof(TftTile::id));
+  const auto page = luaL_checkinteger(state, 2);
+  const auto slot = luaL_checkinteger(state, 3);
+  const char *title = tileText(state, 4, sizeof(TftTile::title));
+  luaL_argcheck(state, page >= 1 && page <= 32, 2, "TFT page must be 1..32");
+  luaL_argcheck(state, slot >= 1 && slot <= 8, 3, "TFT slot must be 1..8");
+  static const char *const icons[] = {"none", "temperature", "humidity", "light", "power", nullptr};
+  const auto icon = static_cast<TileIcon>(luaL_checkoption(state, 5, "none", icons));
+  vm.ensurePage(state, page);
+  auto &tiles = *vm.tiles_;
+  if (tiles.weather.page == page) return luaL_error(state, "TFT page already contains weather");
+  if (tiles.count >= 4) return luaL_error(state, "TFT tile limit");
+  for (uint8_t i = 0; i < tiles.count; ++i) {
+    const auto &tile = tiles.items[i];
+    if (!strcmp(tile.id, id) || (tile.page == page && tile.slot == slot))
+      return luaL_error(state, "duplicate TFT id or slot");
+  }
+  auto &tile = tiles.items[tiles.count++];
+  strcpy(tile.id, id);
+  strcpy(tile.title, title);
+  tile.page = page;
+  tile.slot = slot;
+  tile.style = TileStyle::Offline;
+  tile.icon = icon;
+  return 0;
+}
+
+int Vm::onTap(lua_State *state) {
+  auto &vm = self(state);
+  if (!vm.initializing_) return luaL_error(state, "register TFT taps at startup");
+  const char *id = tileText(state, 1, sizeof(TftTile::id));
+  luaL_checktype(state, 2, LUA_TFUNCTION);
+  if (vm.tiles_) {
+    for (uint8_t i = 0; i < vm.tiles_->count; ++i) {
+      auto &tile = vm.tiles_->items[i];
+      if (strcmp(tile.id, id)) continue;
+      if (tile.tappable) return luaL_error(state, "duplicate TFT tap");
+      lua_pushvalue(state, 2);
+      vm.tapRefs_[i] = luaL_ref(state, LUA_REGISTRYINDEX);
+      tile.tappable = true;
+      return 0;
+    }
+  }
+  return luaL_error(state, "unknown TFT tile");
+}
+
+bool Vm::dispatchTap(uint8_t index) {
+  return tiles_ && index < tiles_->count && tapRefs_[index] && call(tapRefs_[index]);
+}
+
+int Vm::tftSet(lua_State *state) {
+  auto &vm = self(state);
+  if (vm.evaluating_) return luaL_error(state, "TFT update during protection");
+  const char *id = tileText(state, 1, sizeof(TftTile::id));
+  TftTile *tile = nullptr;
+  if (vm.tiles_) {
+    for (uint8_t i = 0; i < vm.tiles_->count; ++i)
+      if (!strcmp(vm.tiles_->items[i].id, id)) tile = &vm.tiles_->items[i];
+  }
+  if (!tile) return luaL_error(state, "unknown TFT tile");
+  const char *unit = tileText(state, 3, sizeof(TftTile::unit), true);
+  static const char *const styles[] = {"normal", "ok", "info", "warn", "alert", "offline", nullptr};
+  auto style = static_cast<TileStyle>(luaL_checkoption(state, 4, "normal", styles));
+  char number[sizeof(TftTile::value)];
+  const char *value = "";
+  if (lua_isnil(state, 2)) {
+    unit = "";
+    style = TileStyle::Offline;
+  } else if (lua_type(state, 2) == LUA_TNUMBER) {
+    const auto n = lua_tonumber(state, 2);
+    luaL_argcheck(state, isfinite(n), 2, "invalid TFT number");
+    snprintf(number, sizeof(number), "%.6g", double(n));
+    value = number;
+  } else {
+    value = tileText(state, 2, sizeof(TftTile::value));
+  }
+  if (tile->style != style || strcmp(tile->value, value) || strcmp(tile->unit, unit)) {
+    tile->style = style;
+    strcpy(tile->value, value);
+    strcpy(tile->unit, unit);
+    vm.tilesChanged_ = true;
+  }
+  return 0;
+}
+#endif
 
 int Vm::action(lua_State *state) {
   auto &vm = self(state);

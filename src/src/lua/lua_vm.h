@@ -11,6 +11,54 @@ struct lua_Debug;
 
 namespace NxLua {
 
+#if defined(SUPLA_LUA) && defined(SUPLA_TFT_ILI9341) && defined(ARDUINO_ARCH_ESP32)
+#define SUPLA_LUA_TFT
+enum class TileStyle : uint8_t { Normal, Ok, Info, Warn, Alert, Offline };
+enum class TileIcon : uint8_t { None, Temperature, Humidity, Light, Power };
+enum class WeatherIcon : uint8_t { Sun, Partly, Cloud, Rain, Snow, Storm, Fog };
+struct Weather {
+  uint32_t updated;
+  float temperature;
+  float wind;
+  uint8_t humidity;
+  uint8_t page;
+  WeatherIcon icon;
+  char city[32];
+  struct {
+    char day[9];
+    float temperature;
+    WeatherIcon icon;
+  } forecast[4];
+};
+struct TftTile {
+  char id[16];
+  char title[32];
+  char value[32];
+  char unit[12];
+  uint8_t page;
+  uint8_t slot;
+  TileStyle style;
+  TileIcon icon;
+  bool tappable;
+};
+constexpr uint8_t MaxTftPages = 4;
+struct TftPage {
+  uint8_t number;
+  char title[32];
+};
+struct TftTiles {
+  uint32_t session;
+  TftTile items[4];
+  uint8_t count;
+  TftPage pages[MaxTftPages];
+  uint8_t pageCount;
+  Weather weather;
+};
+uint32_t tftSession();
+bool readTftTiles(TftTiles &out);
+bool tapTftTile(uint32_t token);
+#endif
+
 #ifdef ARDUINO_ARCH_ESP32
 constexpr size_t MaxResponse = 16 * 1024;
 struct HttpRequest;
@@ -91,6 +139,15 @@ class Vm {
   const char *error() const { return error_; }
   const char *lastLog() const { return log_; }
   size_t peak() const { return peak_; }
+#ifdef SUPLA_LUA_TFT
+  const TftTiles *tftTiles() const { return tiles_; }
+  bool dispatchTap(uint8_t index);
+  bool takeTftChange() {
+    const bool changed = tilesChanged_;
+    tilesChanged_ = false;
+    return changed;
+  }
+#endif
 
  private:
   struct Callback {
@@ -120,6 +177,18 @@ class Vm {
   static int onStart(lua_State *state);
   static int action(lua_State *state);
   static int notify(lua_State *state);
+#ifdef SUPLA_LUA_TFT
+  TftTiles &ensureTiles(lua_State *state);
+  TftPage &ensurePage(lua_State *state, uint8_t number);
+  static int tftPage(lua_State *state);
+  static int tftWeather(lua_State *state);
+  static int tftTile(lua_State *state);
+  static int tftSet(lua_State *state);
+  static int onTap(lua_State *state);
+  int tapRefs_[4]{};
+  TftTiles *tiles_ = nullptr;
+  bool tilesChanged_ = false;
+#endif
 #ifdef ARDUINO_ARCH_ESP32
   static int http(lua_State *state);
   static int deliverHttp(lua_State *state);

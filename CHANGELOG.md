@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.12.28.1
+
+<!-- codex-changelog: 7d78661d3d7de210e98b788c6d43c9a7f598ca04..be44436e89a9b22dae65d73291262c3efcd2fc2e -->
+<!-- Commit be44436e opisano w NX26.12.27.2. Uwzględniono lokalną integrację Lua z TFT, przykłady, instrukcję i zmianę BUILD_VERSION. W opisie pominięto korekty nagłówków SPDX. Pozostałe lokalne zmiany w platformio.ini wyłączono z wydania. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 skrypt Lua może dodać do czterech własnych stron za dotychczasowymi ekranami TFT (`SUPLA_LUA` i `SUPLA_TFT_ILI9341`).
+- Skrypt może wyświetlać łącznie do czterech kafelków z własnymi opisami, ikonami i kolorami oraz reagować na ich dotknięcie.
+- Na osobnej stronie skrypt może pokazać bieżącą pogodę i prognozę na cztery dni.
+- Po zatrzymaniu skryptu jego strony znikają, a układy zapisane w panelu WWW pozostają bez zmian.
+- W [przykładach Lua](examples/lua) jest siedem skryptów TFT, w tym obsługa czujnika temperatury, symulacja bilansu energii i prognoza z Open-Meteo.
+
 ## NX26.12.27.2
 
 <!-- codex-changelog: 1f3c3a55176b374dec67bd506f2da695b4a8065a..7d78661d3d7de210e98b788c6d43c9a7f598ca04 -->

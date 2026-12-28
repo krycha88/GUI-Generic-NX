@@ -633,6 +633,54 @@ configured source occupies one row. The limits remain 32 pages and 32 assigned
 sources in total, including hidden pages. The existing one-, two- and four-tile
 layouts remain available.
 
+**TFT pages from Lua**
+
+On ESP32 with `SUPLA_LUA` and `SUPLA_TFT_ILI9341`, run a script in **Lua Scripts**.
+The device appends its pages after the native screens in declaration order.
+Use the normal screen navigation to reach them. The script's page numbers
+(1–32) are local identifiers. Stopping or replacing the script removes its
+pages. The web layouts and saved TFT configuration stay unchanged.
+
+Declare up to four pages with `nx.tft_page(page, title)` and four tiles in
+total with `nx.tft_tile(id, page, slot, title, icon)` at startup. A tile
+also creates its page if needed. The highest slot used selects one tile,
+two tiles, four tiles or an eight-row list. Use unique IDs and positions.
+The optional icon is `none`, `temperature`, `humidity`, `light` or `power`.
+Register `nx.on_tap(id, callback)` after declaring the tile. A mint outline
+or a stripe on a list row marks a tap handler. Touch must be enabled.
+
+`nx.tft_set(id, value, unit, style)` accepts a number, short text or `nil`
+for missing data. Unit and style are optional. Styles are `normal`, `ok`,
+`info`, `warn`, `alert` and `offline`. Maximum UTF-8 lengths in bytes are
+15 for the ID, 31 each for title and text, and 11 for the unit. Use
+`if nx.tft_tile then ... end` around TFT calls in portable scripts.
+
+- [H · Living room](examples/lua/h-tft-salon.lua) changes the reading's color when tapped.
+- [I · Boiler room](examples/lua/i-tft-kotlownia.lua) shows four tiles. Tap the pump to toggle its displayed state.
+- [J · Energy](examples/lua/j-tft-energia.lua) switches between daytime export and nighttime import when you tap PV production.
+- [K · Temperature](examples/lua/k-tft-temperatura.lua) uses a real sensor. Replace its channel number and token in `nx.bind` with the values from **Channels**.
+- [N · Home](examples/lua/n-tft-dom.lua) defines the labels, temperature thresholds and simulated light switch in Lua.
+
+**Weather from Lua**
+
+Use a separate script page for weather. Paste [L · Offline weather](examples/lua/l-tft-pogoda-offline.lua)
+into **Lua Scripts** to preview current conditions and four forecast days.
+For live forecasts, use [M · Open-Meteo](examples/lua/m-tft-open-meteo.lua).
+Set the city, latitude and longitude before running it. It sends the coordinates to the
+[Open-Meteo Forecast API](https://open-meteo.com/en/docs) every 30 minutes
+and retries a rejected request after one minute. It uses one timer and the
+script's single `nx.on_start` callback. When combining scripts, call
+`refresh()` from the existing startup callback. The example uses the
+[free API for non-commercial use](https://open-meteo.com/en/terms).
+
+For live data, declare the page at startup and call `nx.tft_weather(page, data)`
+after each successful update from your provider, e.g. via `nx.http` and
+`nx.json_decode`. Follow the field names in example L. Use °C (−100 to 100),
+humidity in percent (0–100), wind in km/h (0–500), and icons `sun`, `partly`,
+`cloud`, `rain`, `snow`, `storm` or `fog`. City and day labels allow 31 and
+8 UTF-8 bytes respectively. One weather page is supported per script. The
+age in minutes turns amber after an hour.
+
 For a binary source in **TFT Pages**, select a tile icon: **Contact** (default),
 **Door**, **Window**, **Bell**, or **Mailbox**. The setting applies to tiles and eight-row
 lists. It is stored in unused bits of the existing source record in
