@@ -11,7 +11,14 @@
 - Skrypt może wyświetlać łącznie do czterech kafelków z własnymi opisami, ikonami i kolorami oraz reagować na ich dotknięcie.
 - Na osobnej stronie skrypt może pokazać bieżącą pogodę i prognozę na cztery dni.
 - Po zatrzymaniu skryptu jego strony znikają, a układy zapisane w panelu WWW pozostają bez zmian.
-- W [przykładach Lua](examples/lua) jest siedem skryptów TFT, w tym obsługa czujnika temperatury, symulacja bilansu energii i prognoza z Open-Meteo.
+- [Katalog przykładów Lua](https://github.com/krycha88/GUI-Generic-NX/tree/main/examples/lua) zawiera siedem nowych skryptów TFT.
+  - [Salon](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/h-tft-salon.lua) pokazuje, jak dotknięciem zmienić kolor odczytu.
+  - [Kotłownia](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/i-tft-kotlownia.lua) symuluje przełączanie pompy.
+  - [Energia](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/j-tft-energia.lua) symuluje pobór energii z sieci i oddawanie nadwyżek.
+  - [Temperatura](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/k-tft-temperatura.lua) wyświetla pomiar z czujnika SUPLA i zmienia kolor odczytu powyżej 25 °C.
+  - [Pogoda offline](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/l-tft-pogoda-offline.lua) pokazuje przykładową prognozę na cztery dni.
+  - [Pogoda z Open-Meteo](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/m-tft-open-meteo.lua) pobiera prognozę dla wybranych współrzędnych.
+  - [Dom](https://github.com/krycha88/GUI-Generic-NX/blob/main/examples/lua/n-tft-dom.lua) pokazuje, jak ustawić progi temperatury i symulować włączanie światła.
 
 ## NX26.12.27.2
 
