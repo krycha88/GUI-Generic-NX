@@ -10,6 +10,10 @@
 #define SUPLA_WS2812_STATUS_LED
 #endif
 
+#if defined(SUPLA_SUPLAN) && defined(ARDUINO_ARCH_ESP32)
+#define SUPLA_SUPLAN_ENABLED
+#endif
+
 #if defined(SUPLA_OLED) || defined(SUPLA_TFT_ILI9341)
 #define SUPLA_DISPLAY
 #endif

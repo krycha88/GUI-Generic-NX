@@ -402,6 +402,7 @@
 #define S_HVAC_PUMP_FMT                 "Przełącznik pompy #%d"
 #define S_HVAC_HOCS                     "Przełącznik źródła ciepła lub chłodu"
 #define S_HVAC_HOCS_FMT                 "Przełącznik źródła ciepła lub chłodu #%d"
+#define S_HVAC_REMOTE_KEEP_FMT          "Kanał zdalny #%lu - zachowaj przypisanie"
 #define S_HVAC_ALGORITHM                "Algorytm"
 #define S_HVAC_ONOFF_MIDDLE             "Wł./wył. w połowie histerezy"
 #define S_HVAC_ONOFF_AT_MOST            "Wł./wył. najwyżej do nastawy"
@@ -930,6 +931,23 @@
 #define S_ACTIVE "Aktywny"
 
 #define S_INACTIVE "Nieaktywny"
+
+#define S_SUPLAN                        "SupLAN"
+#define S_SL_HINT                       "Powiązania z kanałami innych urządzeń w sieci lokalnej, bez serwera i internetu. Tryb „przez serwer” odczytuje kanał przez połączenie z serwerem, więc działa też z urządzeniem w innej lokalizacji albo z kanałem wirtualnym. ChannelId to globalny numer kanału z Cloud, nie numer kanału na urządzeniu. Prośbę o dostęp zatwierdź w Cloud. Zmiany wymagają restartu."
+#define S_SL_LINK_FMT                   "Powiązanie %u"
+#define S_SL_MODE                       "Tryb"
+#define S_SL_MODE_OFF                   "Wyłączone"
+#define S_SL_MODE_TEMP                  "Zdalna temperatura → lokalny przekaźnik"
+#define S_SL_MODE_ACTION                "Zdalna akcja (klik) → przełącz lokalny przekaźnik"
+#define S_SL_MODE_RELAY                 "Lokalny przekaźnik → zdalny przekaźnik"
+#define S_SL_MODE_SERVER_TEMP           "Temperatura przez serwer → lokalny przekaźnik"
+#define S_SL_CHANNEL_ID                 "ChannelId zdalnego kanału"
+#define S_SL_LOCAL_RELAY                "Lokalny przekaźnik (kanał)"
+#define S_SL_ON_BELOW                   "Włącz poniżej (°C)"
+#define S_SL_OFF_ABOVE                  "Wyłącz powyżej (°C)"
+#define S_SL_SAVED                      "Ustawienia SupLAN zapisane."
+#define S_SL_INVALID                    "SupLAN: sprawdź ID kanału, przekaźnik i progi temperatury."
+#define S_SL_SAVE_FAILED                "SupLAN: nie udało się zapisać konfiguracji."
 
 // Zigbee gateway
 #define S_ZB_ADD_TO_SUPLA "Dodaj do SUPLA"
