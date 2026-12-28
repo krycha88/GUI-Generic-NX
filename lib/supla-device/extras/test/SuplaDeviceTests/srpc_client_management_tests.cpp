@@ -2,10 +2,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <stdint.h>
-#include <string.h>
 
 #include <gtest/gtest.h>
-#include <simple_time.h>
 #include <SuplaDevice.h>
 #include <supla/device/register_device.h>
 #include <supla/network/client.h>
@@ -29,10 +27,6 @@ struct ClientStats {
   int stopCalls = 0;
   int destroyed = 0;
   int connectResult = 0;
-  SimpleTime *connectClock = nullptr;
-  int connectDelayMs = 0;
-  std::string written;
-  std::string response;
   std::vector<Event> events;
 };
 
@@ -74,27 +68,16 @@ class TrackingClient : public Supla::Client {
  protected:
   int connectImp(const char *, uint16_t) override {
     stats.connectCalls++;
-    if (stats.connectClock) stats.connectClock->advance(stats.connectDelayMs);
     connectedState = stats.connectResult == 1;
     return stats.connectResult;
   }
 
-  size_t writeImp(const uint8_t *buf, size_t size) override {
-    stats.written.append(reinterpret_cast<const char *>(buf), size);
+  size_t writeImp(const uint8_t *, size_t size) override {
     return size;
   }
 
-  int readImp(uint8_t *buf, size_t size) override {
-    size_t len = stats.response.size();
-    if (len > size) {
-      len = size;
-    }
-    memcpy(buf, stats.response.data(), len);
-    stats.response.erase(0, len);
-    if (len > 0 && stats.response.empty()) {
-      connectedState = false;
-    }
-    return len;
+  int readImp(uint8_t *, size_t) override {
+    return 0;
   }
 
  private:
@@ -192,46 +175,6 @@ TEST_F(SrpcClientManagementTests,
 }
 
 TEST_F(SrpcClientManagementTests,
-       FailedBlockingConnectWaitsFullBackoffAfterCompletionIncludingClockWrap) {
-  for (uint32_t start : {0U, UINT32_MAX - 10000U}) {
-    SCOPED_TRACE(start);
-    SimpleTime time;
-    time.value = start;
-    ClientStats stats;
-    stats.connectClock = &time;
-    stats.connectDelayMs = 15000;
-    TestNetwork network;
-    network.clients.push_back(new TrackingClient(stats));
-    SuplaDeviceClass sd;
-    Supla::RegisterDevice::setServerName("supla.example");
-    Supla::RegisterDevice::setEmail("user@example.com");
-    TestSrpc srpc(&sd);
-
-    int attempts = 0;
-    for (int backoff : {1000, 5000, 5000, 15000, 15000, 15000, 60000}) {
-      SCOPED_TRACE(backoff);
-      const uint32_t before = time.value;
-      EXPECT_FALSE(srpc.iterate(time.value));
-      ++attempts;
-      ASSERT_EQ(stats.connectCalls, attempts);
-      EXPECT_EQ(time.value, static_cast<uint32_t>(before + 15000));
-      EXPECT_EQ(srpc.waitForIterateForTest(),
-                static_cast<uint32_t>(backoff));
-
-      // A slow TCP/TLS attempt must not consume its own reconnect pause.
-      EXPECT_FALSE(srpc.iterate(time.value));
-      ASSERT_EQ(stats.connectCalls, attempts);
-      time.advance(backoff - 1);
-      EXPECT_FALSE(srpc.iterate(time.value));
-      ASSERT_EQ(stats.connectCalls, attempts);
-      time.advance(1);
-    }
-    EXPECT_FALSE(srpc.iterate(time.value));
-    EXPECT_EQ(stats.connectCalls, attempts + 1);
-  }
-}
-
-TEST_F(SrpcClientManagementTests,
        AutodiscoveryHandlesNullFromNetworkFactory) {
   TestNetwork network;
   SuplaDeviceClass sd;
@@ -246,72 +189,6 @@ TEST_F(SrpcClientManagementTests,
   EXPECT_NE(std::string(supla_test_get_last_log()).find(
                 "Failed to create autodiscovery network client"),
             std::string::npos);
-}
-
-TEST_F(SrpcClientManagementTests,
-       AutodiscoveryEncodesEmailInRequestPath) {
-  const struct {
-    const char *email;
-    const char *encoded;
-  } cases[] = {
-      {"test+tag@example.com", "test%2Btag%40example.com"},
-      {"test?tag@example.com", "test%3Ftag%40example.com"},
-      {"test#tag@example.com", "test%23tag%40example.com"},
-      {"test/name@example.com", "test%2Fname%40example.com"},
-      {"test%20@example.com", "test%2520%40example.com"},
-      {"test\r\nX-Test: injected", "test%0D%0AX-Test%3A%20injected"},
-      {"abcdefghijklmno?@example.com", "abcdefghijklmno%3F%40example.com"},
-      {"abcdefghijklmnop#@example.com", "abcdefghijklmnop%23%40example.com"},
-  };
-
-  for (const auto &test : cases) {
-    SCOPED_TRACE(test.email);
-    ClientStats stats;
-    stats.connectResult = 1;
-    stats.response = "HTTP/1.1 404 Not Found\r\n\r\n";
-    TestNetwork network;
-    network.clients.push_back(new TrackingClient(stats));
-    SuplaDeviceClass sd;
-    Supla::RegisterDevice::setEmail(test.email);
-    TestSrpc srpc(&sd);
-
-    EXPECT_FALSE(srpc.iterate(0));
-    EXPECT_EQ(stats.destroyed, 0);  // Request survives between iterations.
-    EXPECT_FALSE(srpc.iterate(1));
-
-    const std::string expected = std::string("GET /users/") + test.encoded +
-        " HTTP/1.1\r\nHost: iot.autodiscover.supla.org\r\n";
-    EXPECT_EQ(stats.written.substr(0, expected.size()), expected);
-    EXPECT_STREQ(Supla::RegisterDevice::getEmail(), test.email);
-    EXPECT_EQ(stats.destroyed, 1);
-  }
-}
-
-TEST_F(SrpcClientManagementTests,
-       AutodiscoveryRestartsWhenEmailChangesDuringRequest) {
-  // Discovery keeps only a hash of the email; a changed email must still
-  // abandon the old request and query the new one.
-  ClientStats firstStats;
-  ClientStats secondStats;
-  firstStats.connectResult = 1;
-  secondStats.connectResult = 1;
-  TestNetwork network;
-  network.clients.push_back(new TrackingClient(firstStats));
-  network.clients.push_back(new TrackingClient(secondStats));
-  SuplaDeviceClass sd;
-  Supla::RegisterDevice::setEmail("old@example.com");
-  TestSrpc srpc(&sd);
-
-  EXPECT_FALSE(srpc.iterate(0));
-  EXPECT_EQ(firstStats.destroyed, 0);
-  EXPECT_NE(firstStats.written.find("old%40example.com"), std::string::npos);
-
-  Supla::RegisterDevice::setEmail("new@example.com");
-  EXPECT_FALSE(srpc.iterate(1));
-  EXPECT_EQ(firstStats.destroyed, 1);
-  EXPECT_EQ(network.createClientCalls, 2);
-  EXPECT_NE(secondStats.written.find("new%40example.com"), std::string::npos);
-  EXPECT_EQ(secondStats.written.find("old%40example.com"), std::string::npos);
 }
 
 TEST_F(SrpcClientManagementTests,

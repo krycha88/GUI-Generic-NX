@@ -1,5 +1,205 @@
 # Lista zmian
 
+## NX26.12.28.1
+
+<!-- codex-changelog: 7d78661d3d7de210e98b788c6d43c9a7f598ca04..be44436e89a9b22dae65d73291262c3efcd2fc2e -->
+<!-- Commit be44436e opisano w NX26.12.27.2. Uwzględniono lokalną integrację Lua z TFT, przykłady, instrukcję i zmianę BUILD_VERSION. W opisie pominięto korekty nagłówków SPDX. Pozostałe lokalne zmiany w platformio.ini wyłączono z wydania. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 skrypt Lua może dodać do czterech własnych stron za dotychczasowymi ekranami TFT (`SUPLA_LUA` i `SUPLA_TFT_ILI9341`).
+- Skrypt może wyświetlać łącznie do czterech kafelków z własnymi opisami, ikonami i kolorami oraz reagować na ich dotknięcie.
+- Na osobnej stronie skrypt może pokazać bieżącą pogodę i prognozę na cztery dni.
+- Po zatrzymaniu skryptu jego strony znikają, a układy zapisane w panelu WWW pozostają bez zmian.
+- W [przykładach Lua](examples/lua) jest siedem skryptów TFT, w tym obsługa czujnika temperatury, symulacja bilansu energii i prognoza z Open-Meteo.
+
+## NX26.12.27.2
+
+<!-- codex-changelog: 1f3c3a55176b374dec67bd506f2da695b4a8065a..7d78661d3d7de210e98b788c6d43c9a7f598ca04 -->
+<!-- Commit 7d78661d opisano w NX26.12.27.1. Uwzględniono lokalną poprawkę formularza ekspanderów i zmianę BUILD_VERSION. Pominięto lokalny wybór flag. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Po zapisaniu ustawień pinów ekspanderów, w tym MCP23017, nadal można sprawdzić i zmienić poziom aktywny HIGH/LOW.
+
+## NX26.12.27.1
+
+<!-- codex-changelog: f4794a4176072e6ad9fa084c871566e19c43f056..1f3c3a55176b374dec67bd506f2da695b4a8065a -->
+<!-- Commit 1f3c3a55 opisano w NX26.12.26.3. Uwzględniono lokalne poprawki SDM i zmianę BUILD_VERSION. Pominięto lokalny wybór flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- SDM72D-M V2 i nowy profil V1 z historią przekazują pobór i oddawanie energii do głównego kanału licznika SUPLA (`SUPLA_SDM`).
+- Panel NX pokazuje energię łączną jako sumę trzech faz, choć aplikacja SUPLA może ją wyświetlać pod L1.
+
+## NX26.12.26.3
+
+<!-- codex-changelog: 6ba1ac73fce99d92b56d4b1f9775c6d21ff55f73..f4794a4176072e6ad9fa084c871566e19c43f056 -->
+<!-- Commit f4794a41 opisano w NX26.12.26.2. Uwzględniono lokalne zmiany Lua i BUILD_VERSION. Bez kompilacji i testów na urządzeniu. -->
+
+### Nowe funkcje
+
+- Skrypty Lua na ESP32 mogą wysyłać w tle zapytania HTTPS GET i POST, kodować parametry URL i odczytywać dane JSON.
+- Skrypty mogą korzystać z lokalnej daty i godziny urządzenia.
+
+## NX26.12.26.2
+
+<!-- codex-changelog: c6ae788eaf922666102e0eaf8d3bf868e1df45c9..6ba1ac73fce99d92b56d4b1f9775c6d21ff55f73 -->
+<!-- Commit 6ba1ac73 opisano w NX26.12.26.1. Uwzględniono lokalne zmiany limitu i przydziału kanałów HVAC, instrukcji oraz BUILD_VERSION. Pominięto lokalny wybór flag kompilacji. Przegląd kodu i symulacja bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 z `SUPLA_HVAC` można skonfigurować łącznie do sześciu termostatów na GPIO i ekspanderach, a po zajęciu kanałów 36–39 termostaty GPIO korzystają z wolnych numerów we wspólnej puli 97–111.
+
+## NX26.12.26.1
+
+<!-- codex-changelog: 4757ea4fadb40a0e442142d457b251e97333e62a..c6ae788eaf922666102e0eaf8d3bf868e1df45c9 -->
+<!-- Commit c6ae788e opisano w NX26.12.23.3. Uwzględniono lokalną poprawkę dimmerów GPIO i zmianę BUILD_VERSION. Pominięto niezwiązane lokalne zmiany HVAC i flag kompilacji. Przegląd kodu i symulacja przydziału bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Kilka wyjść GPIO ustawionych jako „Ciepła biel” w jednej grupie ma teraz osobne kanały ściemniaczy w SUPLA Cloud i można nimi sterować wspólnym przyciskiem (`SUPLA_RGBW` i `SUPLA_BUTTON`).
+- Przy uruchomieniu urządzenie rozdziela powielone numery kanałów oświetlenia w zapisanej konfiguracji, jeśli są dostępne wolne kanały.
+
+## NX26.12.23.3
+
+<!-- codex-changelog: 533a68933591cdc05f0f2deef85aef8fd69ab561..4757ea4fadb40a0e442142d457b251e97333e62a -->
+<!-- Commit 4757ea4f opisano w NX26.12.23.2. Uwzględniono lokalną obsługę przycisku automatu schodowego, poprawkę konfliktu AM2301 i zmianę BUILD_VERSION. Pominięto lokalny wybór pozostałych flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W trybie „Automat schodowy” kliknięcie przycisku GPIO przełącza światło, a przytrzymanie przez 2 sekundy włącza je na stałe do kolejnego kliknięcia (`SUPLA_BUTTON` i `SUPLA_RELAY`).
+- Oba gesty sterują wszystkimi przekaźnikami GPIO w tej samej grupie, a przytrzymanie tego przycisku nie uruchamia trybu konfiguracji.
+
+### Poprawki
+
+- Usunięto konflikt nazwy `AM2301` z biblioteką DHT, który blokował kompilację z włączoną obsługą DHT22.
+
+## NX26.12.23.2
+
+<!-- codex-changelog: b64e8bae709d13d9bf0d4c522fbe6e95e4958001..533a68933591cdc05f0f2deef85aef8fd69ab561 -->
+<!-- Commit 533a6893 opisano w NX26.12.23.1. Uwzględniono lokalną obsługę Si7021 Sonoff TH, mapowanie szablonów i zmianę BUILD_VERSION. Pominięto lokalny wybór pozostałych flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Jednoprzewodowa sonda Si7021 Sonoff TH udostępnia temperaturę i wilgotność na jednym kanale SUPLA (`SUPLA_SI7021_SONOFF`).
+
+### Poprawki
+
+- Po włączeniu obsługi Si7021 szablony Tasmota rozróżniają sondę Sonoff TH (kod `1248`) i DHT22 (kod `1216`).
+
+## NX26.12.23.1
+
+<!-- codex-changelog: c4209a8ab4bbf263edf0a022e034d2158875556f..b64e8bae709d13d9bf0d4c522fbe6e95e4958001 -->
+<!-- Commit b64e8bae dotyczył wydania NX26.12.22.1. Uwzględniono lokalną obsługę SDM, poprawki po przeglądzie i zmianę BUILD_VERSION. Pominięto lokalny wybór pozostałych flag. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Dodano eksperymentalną obsługę do dziewięciu liczników jedno- i trójfazowych na jednej magistrali RS-485 z protokołem Modbus RTU (`SUPLA_SDM`).
+- W panelu można wybrać profil SDM120, SDM220-Modbus, SDM220-Standard, SDM230, SDM630 V2, SDM630MCT V2, SDM72D-M V1 lub V2 oraz DDM18SD.
+- Diagnostyka pozwala wymusić odczyt i sprawdzić czas od ostatniego pomiaru, błędy CRC oraz przekroczenia czasu odpowiedzi.
+- Panel wymaga potwierdzenia zmiany modelu, która wpływa na układ kanałów, liczbę faz lub tryb pomiaru samej energii.
+- Po utracie łączności z licznikiem SDM reguły ochrony wyjść otrzymują informację o nieważnym pomiarze chwilowym (`SUPLA_OUTPUT_PROTECTION`).
+
+## NX26.12.22.1
+
+<!-- codex-changelog: 79ad9549af8e90a6f5b3990bbceec0e005d8e9c2..c4209a8ab4bbf263edf0a022e034d2158875556f -->
+<!-- Commit f9f0d57c dotyczył wydania NX26.12.21.1. Uwzględniono poprawkę GPIO z commita c4209a8a (SUPLA cad081f8) i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 sterownik ustawia poziom wyłączenia przed włączeniem wyjść GPIO rolety, co ogranicza ryzyko krótkiego załączenia przekaźników przy starcie (`SUPLA_ROLLERSHUTTER`).
+- Przy uruchamianiu sterownik pozostawia cewkę przekaźnika bistabilnego wyłączoną do czasu sprawdzenia, czy trzeba przełączyć styki.
+
+## NX26.12.21.1
+
+<!-- codex-changelog: 3671c922bdbc42fbea2052cd08cebc4634e4a6b3..79ad9549af8e90a6f5b3990bbceec0e005d8e9c2 -->
+<!-- Blokadę wybranych przycisków z commita 2b145603 opisano w NX26.12.20.1. Uwzględniono poprawkę inicjalizacji rolet z commita 79ad9549 i lokalną zmianę BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 usunięto błąd, przez który oba przekaźniki rolety aktywne stanem niskim mogły pozostać włączone po starcie aż do połączenia z SUPLA (`SUPLA_ROLLERSHUTTER`).
+
+## NX26.12.20.1
+
+<!-- codex-changelog: ffb7e8449c69e66921e69fa4e86e0fd2431700d8..3671c922bdbc42fbea2052cd08cebc4634e4a6b3 -->
+<!-- Blokadę grup z commita 3671c922 opisano w NX26.12.19.1. Uwzględniono lokalne zmiany wyboru przycisków, zapisu ustawień, tłumaczeń, instrukcji i BUILD_VERSION. Pominięto zmiany wyłącznie w builderze. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Tryb „Tylko wybrane” pozwala zablokować pojedyncze przyciski monostabilne bez blokowania pozostałych przycisków w grupie (`SUPLA_BUTTON_LOCK`, `SUPLA_BUTTON`).
+
+## NX26.12.19.1
+
+<!-- codex-changelog: a10fdecaaf9c9f2f52ca5c29ebc198319ee83981..ffb7e8449c69e66921e69fa4e86e0fd2431700d8 -->
+<!-- Commit ffb7e844 opisano w NX26.12.17.1. Uwzględniono lokalną blokadę przycisków, tłumaczenia, instrukcję i BUILD_VERSION. Pominięto zmiany wyłącznie w builderze, w tym opis Wake-on-LAN. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W aplikacji SUPLA każda grupa przycisków monostabilnych ma osobny włącznik blokady (`SUPLA_BUTTON_LOCK`, `SUPLA_BUTTON`).
+
+## NX26.12.17.1
+
+<!-- codex-changelog: d4828ef63bcafbd234c7346aa23fe9002902830f..a10fdecaaf9c9f2f52ca5c29ebc198319ee83981 -->
+<!-- Commit a10fdeca opisano w NX26.12.16.1. Uwzględniono lokalne zmiany oświetlenia, przekaźników wirtualnych, kopii zapasowych, tłumaczeń, instrukcji i BUILD_VERSION. W opisie pominięto zmiany domyślnych flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W zakładce „Oświetlenie” można ustawić odstęp powtórzeń przy przytrzymaniu przycisku, krok jasności, czas płynnego przejścia i pauzę przed zmianą kierunku ściemniania przy minimum i maksimum (`SUPLA_RGBW`).
+- Jeden przycisk może sterować przekaźnikami wirtualnymi i fizycznymi należącymi do tej samej grupy urządzeń (`SUPLA_VIRTUAL_RELAY`, `SUPLA_BUTTON`).
+
+### Poprawki
+
+- Błędne ustawienie przekaźnika wirtualnego blokuje zapis całej sekcji przekaźników wirtualnych.
+- Kopie zapasowe obejmują również ustawienia oświetlenia i przekaźników wirtualnych przechowywane w osobnych plikach.
+
+### Zmiany techniczne
+
+- Nowy format ustawień przekaźników wirtualnych (`vRelay2`) zastępuje `vRelay1` bez automatycznego przenoszenia ustawień.
+
+## NX26.12.16.1
+
+<!-- codex-changelog: 10ed18d2b29757b39ac550c8bb98119910f900df..d4828ef63bcafbd234c7346aa23fe9002902830f -->
+<!-- Commit d4828ef6 opisano w NX26.12.15.3. Wpis obejmuje lokalną obsługę sterowania przekaźnikami wirtualnymi z Lua, instrukcję i BUILD_VERSION. Pominięto lokalne zmiany grup przekaźników wirtualnych, ich konfiguracji i flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 skrypty Lua mogą włączać i wyłączać przekaźniki wirtualne, gdy włączono opcje `SUPLA_LUA` i `SUPLA_VIRTUAL_RELAY`.
+
+## NX26.12.15.3
+
+<!-- codex-changelog: 31a78da4299946136953bf8461858762b6679bc5..10ed18d2b29757b39ac550c8bb98119910f900df -->
+<!-- Commit 10ed18d2 opisano w NX26.12.15.2. Uwzględniono lokalne zmiany limitów Lua, komunikatów, instrukcji i BUILD_VERSION. Pominięto lokalne zmiany przekaźników wirtualnych i flag kompilacji. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Na ESP32 z włączoną opcją `SUPLA_LUA` zwiększono limity jednego skryptu z 8 do 16 aliasów i z 8 do 16 subskrypcji zmian.
+
+## NX26.12.15.2
+
+<!-- codex-changelog: 96e5ea938babac23c51ac59b76b6df09f291392b..31a78da4299946136953bf8461858762b6679bc5 -->
+<!-- Commit 31a78da4 opisano w NX26.12.15.1. Uwzględniono lokalne zmiany obsługi czujników I2C, diagnostyki, szablonów JSON, instrukcji i BUILD_VERSION. Pominięto lokalną zmianę flagi SUPLA_SHT4X. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W „Czujnikach I2C” można wybrać kilka czujników tego samego modelu według magistrali i adresu, a każdy otrzymuje własne kanały SUPLA.
+- Na ESP32 z dwiema magistralami I2C można podłączyć dwie sondy o tym samym adresie, po jednej na każdej magistrali.
+- Szablony JSON zapisują i odtwarzają magistralę, adres oraz kanały SUPLA każdego wybranego czujnika I2C.
+
+## NX26.12.15.1
+
+<!-- codex-changelog: 6a19a20aabdb73af5fc1f8de9ab1fcae468fbc49..96e5ea938babac23c51ac59b76b6df09f291392b -->
+<!-- Commit ad537cd4 opisano w NX26.12.14.2. Uwzględniono lokalne zmiany DS18B20, formularzy konfiguracji, instrukcji i BUILD_VERSION. Bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- W GUI NX można sparować czujnik DS18B20 i sprawdzić jego adres 1-Wire, GPIO oraz numer kanału do usunięcia w SUPLA Cloud (`SUPLA_DS18B20`).
+- Skrypty Lua mogą reagować na stan ściemniaczy i kanałów RGBW, na przykład sterując wspólnym przekaźnikiem zasilania (`SUPLA_LUA`, `SUPLA_RGBW`).
+
+### Poprawki
+
+- W trybie konfiguracji podstawowe pola Wi-Fi i SUPLA są teraz na górze strony głównej.
+
 ## NX26.12.14.2
 
 <!-- codex-changelog: de8ef4340b2fa2b3e78775297321a248f1c5a2bd..6a19a20aabdb73af5fc1f8de9ab1fcae468fbc49 -->

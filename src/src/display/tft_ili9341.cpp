@@ -71,6 +71,16 @@ constexpr uint16_t kBorder = 0x632C;
 constexpr uint16_t kMuted = 0xAD96;
 constexpr uint16_t kAccent = 0x35B8;
 constexpr uint16_t kSelection = 0x1B4B;
+#ifdef SUPLA_LUA_TFT
+constexpr uint8_t kLuaPageBase = 128;
+constexpr uint16_t kLuaBackground = 0x0863;
+constexpr uint16_t kLuaTile = 0x1125;
+constexpr uint16_t kLuaEdge = 0x326C;
+constexpr uint16_t kMint = 0x5737;
+constexpr uint16_t kSky = 0x5DFF;
+constexpr uint16_t kAmber = 0xFDE8;
+constexpr uint16_t kCoral = 0xFB4C;
+#endif
 
 void drawTileUnit(Adafruit_SPITFT* tft, const char* unit, bool celsius, int16_t x, int16_t y,
                   uint8_t scale, uint16_t color) {
@@ -636,6 +646,9 @@ void TftIli9341::collectScreens() {
 
 void TftIli9341::preparePage() {
   if (!pagesEnabled || currentFrame >= count || preparedPage == currentFrame) return;
+#ifdef SUPLA_LUA_TFT
+  if (luaPage()) return;
+#endif
   const uint8_t page = screens[currentFrame].screenIndex;
   uint8_t sourceIndex = 0;
   for (uint16_t pos = 0; pos < pageBytes;) {
@@ -741,20 +754,35 @@ void TftIli9341::onInit() {
 }
 
 int16_t TftIli9341::viewHeight() const {
+#ifdef SUPLA_LUA_TFT
+  if (renderedLuaPage) return tft->height() - clockBarHeight - (tft->width() >= 480 ? 24 : 16);
+#endif
   return tft->height() - clockBarHeight;
+}
+
+uint8_t TftIli9341::headerHeight() const {
+#ifdef SUPLA_LUA_TFT
+  if (renderedLuaPage) return tft->width() >= 480 ? 40 : 32;
+#endif
+  return configuredClock() == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
 }
 
 void TftIli9341::drawClockBar() {
   if (!clockBarHeight) return;
+#ifdef SUPLA_LUA_TFT
+  const bool lua = renderedLuaPage != 0;
+#else
+  constexpr bool lua = false;
+#endif
   auto clock = SuplaDevice.getClock();
-  const bool ready = clockMode == 2 && clock && clock->isReady();
+  const bool ready = (lua || clockMode == 2) && clock && clock->isReady();
   const uint16_t minute = ready ? clock->getHour() * 60 + clock->getMin() : 0xFFFF;
   const uint8_t status = (connectionIndicatorEnabled() ? 4 |
       (WiFi.status() == WL_CONNECTED ? 1 : 0) |
       (SuplaDevice.getCurrentStatus() == STATUS_REGISTERED_AND_READY ? 2 : 0) : 0) |
       (touchReady && touchEnabled() && (panelState == PanelState::Browse || panelState == PanelState::Screens) ? 8 : 0);
   uint8_t page = 0, total = 0;
-  if (screenNumberEnabled()) {
+  if (lua || screenNumberEnabled()) {
     for (uint8_t frame = 0; frame < count; frame += pageSize(frame)) {
       ++total;
       if (frame <= currentFrame) page = total;
@@ -765,6 +793,15 @@ void TftIli9341::drawClockBar() {
   char text[6];
   if (ready) snprintf(text, sizeof(text), "%02d:%02d", clock->getHour(), clock->getMin());
   else snprintf(text, sizeof(text), "--:--");
+#ifdef SUPLA_LUA_TFT
+  if (lua) {
+    drawLuaBar(text, status, page, total);
+    clockMinute = minute;
+    connectionState = status;
+    screenCounter = counter;
+    return;
+  }
+#endif
   tft->setFont(&FreeSans12pt7b);
   tft->setTextSize(1);
   tft->setTextWrap(false);
@@ -926,6 +963,160 @@ void TftIli9341::drawText(int16_t y, const char* text, const uint8_t* font, int1
   }
 }
 
+#ifdef SUPLA_LUA_TFT
+uint8_t TftIli9341::luaPage() const {
+  if (currentFrame >= count || screens[currentFrame].kind != DisplayKind::Custom ||
+      screens[currentFrame].screenIndex <= kLuaPageBase) return 0;
+  return screens[currentFrame].screenIndex - kLuaPageBase;
+}
+
+void TftIli9341::syncLuaPages() {
+  const uint32_t session = NxLua::tftSession();
+  if (session == luaSession) return;
+  const bool leaving = luaPage() != 0;
+  count -= luaPageCount;
+  luaPageCount = 0;
+  luaSession = 0;
+  if (leaving) {
+    touchTracker.reset();
+    renderedLuaPage = 0;
+    height = 0;
+    currentFrame = firstFrame = row = 0;
+    lastFrame = millis();
+    lastDraw = lastFrame - 500;
+    pressedToken = 0;
+    memset(tapTokens, 0, sizeof(tapTokens));
+  }
+  if (!session) return;
+  NxLua::TftTiles script;
+  if (!NxLua::readTftTiles(script)) return;
+  luaSession = script.session;
+  for (uint8_t i = 0; i < script.pageCount; ++i) {
+    auto& screen = screens[count++];
+    screen = {};
+    screen.kind = DisplayKind::Custom;
+    screen.screenIndex = kLuaPageBase + script.pages[i].number;
+    ++luaPageCount;
+  }
+}
+
+void TftIli9341::drawLuaRow(bool rotationChanged) {
+  NxLua::TftTiles script;
+  if (!NxLua::readTftTiles(script) || script.session != luaSession) return;
+  const uint8_t page = luaPage();
+  const bool weather = script.weather.page == page;
+  uint8_t tiles = weather ? 4 : 1;
+  for (uint8_t i = 0; i < script.count; ++i) {
+    const auto& item = script.items[i];
+    if (item.page == page && item.slot > tiles)
+      tiles = item.slot > 4 ? 8 : item.slot > 2 ? 4 : 2;
+  }
+  if (rotationChanged || renderedLuaPage != page || tilesPerPage != tiles) {
+    renderedLuaPage = page;
+    const auto& info = script.pages[currentFrame - (count - luaPageCount)];
+    strlcpy(pageTitle, info.title, sizeof(pageTitle));
+    clockBarHeight = headerHeight();
+    clockMinute = 0xFFFE;
+    gridLayout = customStyle = true;
+    tilesPerPage = tiles;
+    firstFrame = currentFrame;
+    row = 0;
+    memset(tapTokens, 0, sizeof(tapTokens));
+    for (uint8_t i = 0; i < 8; ++i) {
+      valid[i] = iconValid[i] = false;
+      rowModes[i] = 255;
+    }
+    tft->fillScreen(kLuaBackground);
+  }
+  drawClockBar();
+  if (weather) {
+    drawLuaWeather(script.weather);
+    return;
+  }
+  for (uint8_t i = 0; i < script.count; ++i) {
+    const auto& item = script.items[i];
+    if (item.page != page || item.slot != row + 1) continue;
+    tapTokens[row] = item.tappable ? script.session | i : 0;
+    drawLuaCard(item);
+    break;
+  }
+  row = (row + 1) % tiles;
+}
+
+void TftIli9341::cardText(const char* text, int16_t left, int16_t centerY, int16_t available,
+                          uint8_t band, uint16_t color, uint16_t background) {
+  if (!strcmp(text, "—")) {
+    tft->fillRect(left, centerY - band / 2, available, band, background);
+    tft->fillRoundRect(left + available / 2 - 12, centerY - 2, 24, 4, 2, color);
+    return;
+  }
+  const uint8_t* font = ArialMT_Win1250_Plain_10;
+  uint8_t scale = 1;
+  for (const auto* candidate : {ArialMT_Win1250_Plain_24, ArialMT_Win1250_Plain_16}) {
+    const uint8_t glyphHeight = pgm_read_byte(candidate + 1);
+    if (glyphHeight > band || textWidth(text, candidate) > available - 2) continue;
+    font = candidate;
+    if (2 * glyphHeight <= band && 2 * textWidth(text, candidate) <= available - 2) scale = 2;
+    break;
+  }
+  const int16_t stride = available / scale + 4;
+  const uint8_t glyphHeight = pgm_read_byte(font + 1);
+  memset(scratch, 0, stride * ((glyphHeight + 7) / 8));
+  drawText(0, text, font, 0, stride - 4, stride);
+  uint16_t pixels[480];
+  const int16_t pad = (band - scale * glyphHeight) / 2;
+  tft->startWrite();
+  tft->setAddrWindow(left, centerY - band / 2, available, band);
+  for (int16_t y = 0; y < band; ++y) {
+    const int16_t line = (y - pad) / scale;
+    const uint8_t* bits = y >= pad && line < glyphHeight ? scratch + (line / 8) * stride : nullptr;
+    for (int16_t x = 0; x < available; ++x) {
+      const bool on = bits && ((bits[x / scale] | (x ? bits[(x - 1) / scale] : 0)) & (1U << (line & 7)));
+      pixels[x] = on ? color : background;
+    }
+    tft->writePixels(pixels, available);
+  }
+  tft->endWrite();
+}
+
+void TftIli9341::drawLuaBar(const char* time, uint8_t status, uint8_t page, uint8_t total) {
+  const int16_t w = tft->width(), cy = clockBarHeight / 2;
+  tft->fillRect(0, 0, w, clockBarHeight, kLuaBackground);
+  for (int i = 0; i < 2; ++i) {
+    tft->drawLine(14 + i, cy - 6, 8 + i, cy, kMint);
+    tft->drawLine(8 + i, cy, 14 + i, cy + 6, kMint);
+    tft->drawLine(22 + i, cy - 10, 16 + i, cy + 10, kMint);
+    tft->drawLine(24 + i, cy - 6, 30 + i, cy, kMint);
+    tft->drawLine(30 + i, cy, 24 + i, cy + 6, kMint);
+  }
+  const int16_t room = w - (status & 4 ? 156 : 122);
+  const int16_t titleWidth = textWidth(pageTitle, ArialMT_Win1250_Plain_24) + 10;
+  cardText(pageTitle, 34, cy, titleWidth < room ? titleWidth : room, 28, ILI9341_WHITE, kLuaBackground);
+  cardText(time, w - (status & 4 ? 118 : 84), cy, 80, 28, ILI9341_WHITE, kLuaBackground);
+  if (status & 4) {
+    const uint16_t color = !(status & 1) ? kMuted : status & 2 ? kMint : kAmber;
+    for (int i = 0; i < 3; ++i) {
+      const int16_t h = 6 + i * 6;
+      tft->fillRoundRect(w - 29 + i * 7, cy + 9 - h, 5, h, 2, color);
+    }
+    if (!(status & 1)) tft->drawLine(w - 31, cy - 9, w - 9, cy + 10, kCoral);
+  }
+  const int16_t top = clockBarHeight + viewHeight(), footer = tft->height() - top;
+  tft->fillRect(0, top, w, footer, kLuaBackground);
+  if (screenNumberEnabled() || total * 18 > w - 16) {
+    char counter[8];
+    snprintf(counter, sizeof(counter), "%u/%u", page, total);
+    cardText(counter, w / 2 - 40, top + footer / 2, 80, footer, kMint, kLuaBackground);
+  } else {
+    for (uint8_t i = 0; i < total; ++i) {
+      const int16_t x = (w - (total - 1) * 18) / 2 + i * 18;
+      if (i + 1 == page) tft->fillRoundRect(x - 7, top + footer / 2 - 2, 14, 5, 2, kMint);
+      else tft->fillCircle(x, top + footer / 2, 2, kMuted);
+    }
+  }
+}
+#endif
+
 TftIli9341::TileBounds TftIli9341::tileBounds(uint8_t tile, uint8_t tiles) const {
   if (tiles == 8) {
     const int16_t top = tile * viewHeight() / 8;
@@ -979,6 +1170,147 @@ TftIli9341::TileBounds TftIli9341::thermostatButtonBounds(const ThermostatGeomet
   const int16_t x = geometry.cx + (button ? 30 : -30) - 26;
   const int16_t y = landscape ? geometry.toolbarY - 46 : geometry.cy + geometry.radius * 65 / 100 - 24;
   return {x, y, 52, 44};
+}
+#endif
+
+#ifdef SUPLA_LUA_TFT
+void TftIli9341::drawLuaCard(const NxLua::TftTile& tile) {
+  const auto box = tileBounds(row, tilesPerPage);
+  const bool wide = box.width >= 200 && box.height >= 110;
+  constexpr uint16_t colors[] = {ILI9341_WHITE, kMint, kSky, kAmber, kCoral, kMuted};
+  const uint16_t accent = colors[uint8_t(tile.style)];
+  const char* title = tile.title;
+  const bool tappable = tile.tappable;
+  const uint8_t role = tile.icon == NxLua::TileIcon::None ? 255 : uint8_t(tile.icon) - 1;
+  char text[48] = "—";
+  if (tile.value[0])
+    snprintf(text, sizeof(text), "%s%s%s", tile.value, tile.unit[0] ? " " : "", tile.unit);
+  if (tilesPerPage == 8) {
+    const uint16_t bg = row & 1 ? kLuaBackground : kLuaTile;
+    const int16_t y = box.y + box.height / 2;
+    const int16_t split = box.width / 2;
+    const uint8_t band = box.height >= 28 ? 28 : 19;
+    uint32_t key = accent | (uint32_t(tappable) << 16);
+    for (const char* s : {title, static_cast<const char*>(text)})
+      for (; *s; ++s) key = (key ^ uint8_t(*s)) * 16777619UL;
+    if (rowModes[row] != 6 || valueHashes[row] != key) {
+      if (rowModes[row] != 6) tft->fillRect(0, box.y, box.width, box.height, bg);
+      cardText(title, 0, y, split, band, kCustomLabel, bg);
+      cardText(text, split, y, box.width - split, band, accent, bg);
+      tft->fillRect(0, box.y + 3, 3, box.height - 6, tappable ? kMint : bg);
+      rowModes[row] = 6;
+      valueHashes[row] = key;
+      valid[row] = iconValid[row] = false;
+    }
+    return;
+  }
+
+  constexpr uint8_t cardMode = 6;
+  const uint16_t bg = kLuaTile;
+  uint32_t key = (2166136261UL ^ accent) * 16777619UL;
+  key = (key ^ role) * 16777619UL;
+  key = (key ^ tappable) * 16777619UL;
+  for (const char* p = title; *p; ++p) key = (key ^ uint8_t(*p)) * 16777619UL;
+  const bool fresh = rowModes[row] != cardMode || iconKeys[row] != key;
+  if (fresh) {
+    rowModes[row] = cardMode;
+    iconKeys[row] = key;
+    valid[row] = iconValid[row] = false;
+    nativeValues &= ~(1U << row);
+    const int radius = 10;
+    tft->fillRoundRect(box.x, box.y, box.width, box.height, radius, bg);
+    tft->drawRoundRect(box.x, box.y, box.width, box.height, radius, tappable ? kMint : kLuaEdge);
+    const int16_t x = box.x + (wide ? 23 : 15), y = box.y + (wide ? 21 : 16);
+    const int16_t indent = role == 255 ? 8 : wide ? 43 : 29;
+    cardText(title, box.x + indent, y, box.width - indent - 8, wide ? 28 : 19, kCustomLabel, bg);
+    if (role != 255) {
+      const int r = wide ? 8 : 5;
+      if (role < 2) {
+        drawMeasurementIcon(tft, role == 1, x, y, wide ? 1.15f : 0.8f, accent, bg);
+      } else if (role == 2) {
+        tft->fillCircle(x, y - 2, r, accent);
+        tft->fillCircle(x, y - 2, r - 2, bg);
+        tft->fillRoundRect(x - r / 2, y + r - 2, r, 4, 1, accent);
+        tft->drawFastHLine(x - r / 2 + 1, y + r + 3, r - 2, accent);
+      } else {
+        tft->fillTriangle(x, y - 2 * r, x + r, y - 2 * r, x - r, y + 2, accent);
+        tft->fillTriangle(x - r, y + 2, x + r, y - 2, x - r / 2, y + 2 * r, accent);
+      }
+    }
+  }
+  uint32_t hash = key;
+  for (const char* p = text; *p; ++p) hash = (hash ^ uint8_t(*p)) * 16777619UL;
+  if (!fresh && valueHashes[row] == hash) return;
+  valueHashes[row] = hash;
+  const int16_t y = box.y + box.height / 2 + (wide ? 7 : 6);
+  cardText(text, box.x + 6, y, box.width - 12, wide ? 56 : 38, accent, bg);
+}
+
+void TftIli9341::drawLuaWeather(const NxLua::Weather& weather) {
+  const uint32_t age = (millis() - weather.updated) / 60000U;
+  const uint32_t stamp = weather.updated;
+  const int16_t w = tft->width(), top = clockBarHeight + 5, h = viewHeight() / 2 - 8;
+  const bool wide = w >= 440;
+  const auto icon = [&](NxLua::WeatherIcon type, int16_t x, int16_t y, int r) {
+    using Icon = NxLua::WeatherIcon;
+    if (type == Icon::Sun || type == Icon::Partly) {
+      const int cx = type == Icon::Sun ? x : x - r / 2, cy = type == Icon::Sun ? y : y - r / 3;
+      tft->fillCircle(cx, cy, r / 2, kAmber);
+      for (int dx = -1; dx <= 1; ++dx)
+        for (int dy = -1; dy <= 1; ++dy)
+          if (dx || dy) tft->drawLine(cx + dx * (r * 2 / 3), cy + dy * (r * 2 / 3),
+                                      cx + dx * r, cy + dy * r, kAmber);
+      if (type == Icon::Sun) return;
+    }
+    const uint16_t cloud = type == Icon::Storm ? kMuted : ILI9341_WHITE;
+    tft->fillCircle(x - r / 2, y, r / 2, cloud);
+    tft->fillCircle(x, y - r / 4, r * 2 / 3, cloud);
+    tft->fillCircle(x + r / 2, y, r / 2, cloud);
+    tft->fillRect(x - r / 2, y, r, r / 2, cloud);
+    if (type == Icon::Storm) tft->fillTriangle(x, y, x + r / 2, y, x - r / 3, y + r, kAmber);
+    if (type == Icon::Fog) tft->drawFastHLine(x - r, y + r * 3 / 4, 2 * r, kMuted);
+    for (int i = -1; i <= 1; ++i) {
+      const int cx = x + i * r / 2;
+      if (type == Icon::Snow) tft->fillCircle(cx, y + r * 4 / 5, 2, ILI9341_WHITE);
+      if (type == Icon::Rain) tft->drawLine(cx, y + r * 2 / 3, cx - r / 5, y + r, kSky);
+    }
+  };
+  const bool refresh = !valid[row] || hashes[row] != stamp;
+  hashes[row] = stamp;
+  valid[row] = true;
+  if (!row && (refresh || valueHashes[0] != age)) {
+    valueHashes[0] = age;
+    if (refresh) {
+      tft->fillRoundRect(4, top, w - 8, h, 9, kLuaTile);
+      tft->drawRoundRect(4, top, w - 8, h, 9, kLuaEdge);
+      const int16_t split = w * 2 / 3;
+      icon(weather.icon, w / 7, top + h / 2, wide ? 31 : w >= 320 ? 21 : 15);
+      cardText(weather.city, w / 4, top + h / 4, split - w / 4, wide ? 28 : 19, kCustomLabel, kLuaTile);
+      char text[24];
+      snprintf(text, sizeof(text), "%.1f °C", double(weather.temperature));
+      if (char* dot = strchr(text, '.')) *dot = ',';
+      cardText(text, w / 4, top + h * 2 / 3, split - w / 4, wide ? 56 : 38, ILI9341_WHITE, kLuaTile);
+      snprintf(text, sizeof(text), "%u %%", weather.humidity);
+      cardText(text, split, top + h / 4, w - split - 8, wide ? 28 : 19, kSky, kLuaTile);
+      snprintf(text, sizeof(text), "%.0f km/h", double(weather.wind));
+      cardText(text, split, top + h / 2, w - split - 8, wide ? 28 : 19, kMint, kLuaTile);
+    }
+    char elapsed[20];
+    snprintf(elapsed, sizeof(elapsed), "%lu min", static_cast<unsigned long>(age));
+    cardText(elapsed, w * 2 / 3, top + h * 4 / 5, w / 3 - 8, 19, age >= 60 ? kAmber : kMuted, kLuaTile);
+  }
+  if (refresh) {
+    const int16_t x = row * w / 4 + 3, y = top + h + 6, available = w / 4 - 6;
+    tft->fillRoundRect(x, y, available, h, 8, kLuaTile);
+    tft->drawRoundRect(x, y, available, h, 8, kLuaEdge);
+    const auto& day = weather.forecast[row];
+    cardText(day.day, x + 3, y + h / 6, available - 6, wide ? 28 : 19, kCustomLabel, kLuaTile);
+    icon(day.icon, x + available / 2, y + h / 2, wide ? 18 : 12);
+    char text[16];
+    snprintf(text, sizeof(text), "%.0f°", double(day.temperature));
+    cardText(text, x + 3, y + h * 5 / 6, available - 6, wide ? 28 : 19, ILI9341_WHITE, kLuaTile);
+  }
+  row = (row + 1) % 4;
 }
 #endif
 
@@ -2536,6 +2868,18 @@ void TftIli9341::drawRow() {
   const bool configMode = SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE;
   const bool panel = panelState != PanelState::Browse && panelState != PanelState::Screens;
   const bool style = custom && !configMode && !panel;
+#ifdef SUPLA_LUA_TFT
+  if (style && luaPage()) {
+    drawLuaRow(rotationChanged);
+    return;
+  }
+  if (renderedLuaPage) {
+    renderedLuaPage = 0;
+    clockBarHeight = headerHeight();
+    height = 0;
+    memset(tapTokens, 0, sizeof(tapTokens));
+  }
+#endif
   const bool list = tiles == 8 && !configMode && !panel && count;
   const uint16_t regionHeight = list ? (tileBounds(7, 8).height + 7) & ~7 :
       (viewHeight() / ((gridLayout && tilesPerPage == 1 ? 1 : 2) * pixelScale)) & ~7;
@@ -2824,6 +3168,9 @@ void TftIli9341::identifyTouch(TouchEvent& event, const TftTouch::Point& point) 
     if (point.x < bounds.x || point.x >= bounds.x + bounds.width ||
         point.y < bounds.y || point.y >= bounds.y + bounds.height) continue;
     event.tile = tile;
+#ifdef SUPLA_LUA_TFT
+    if (luaPage()) return;
+#endif
     event.screen = custom ? customScreens[tile].screenIndex : screens[currentFrame + tile].screenIndex;
     return;
   }
@@ -2890,6 +3237,14 @@ bool TftIli9341::handleTouchTap(const TouchEvent& event) {
   }
   const bool custom = screens[currentFrame].kind == DisplayKind::Custom;
   if (event.tile >= (custom ? tilesPerPage : pageSize(currentFrame))) return false;
+#ifdef SUPLA_LUA_TFT
+  if (luaPage()) {
+    if (event.page != (pagesEnabled ? screens[currentFrame].screenIndex : currentFrame) ||
+        !pressedToken || tapTokens[event.tile] != pressedToken || !NxLua::tapTftTile(pressedToken)) return false;
+    touchLastAction = "LUA: TAP";
+    return true;
+  }
+#endif
   const auto& screen = custom ? customScreens[event.tile] : screens[currentFrame + event.tile];
   if (screen.screenIndex != event.screen || !screen.channel || !screen.channel->isStateOnline()) return false;
 #ifdef SUPLA_TFT_RELAY_TOUCH
@@ -3092,7 +3447,11 @@ void TftIli9341::pollTouch() {
     touchTargetClockBar = clockBarHeight;
 #ifdef SUPLA_HVAC
     touchTargetSingle = false;
-    if (gridLayout && tilesPerPage == 1 && currentFrame < count) {
+    if (gridLayout && tilesPerPage == 1 && currentFrame < count
+#ifdef SUPLA_LUA_TFT
+        && !luaPage()
+#endif
+    ) {
       const auto& screen = screens[currentFrame].kind == DisplayKind::Custom ? customScreens[0] : screens[currentFrame];
       if (screen.kind == DisplayKind::Thermostat && screen.hvac && screen.channel && screen.channel->isStateOnline()) {
         touchTargetSingle = true;
@@ -3105,6 +3464,9 @@ void TftIli9341::pollTouch() {
     touchPage = event.page;
     touchTile = event.tile;
     touchScreen = event.screen;
+#ifdef SUPLA_LUA_TFT
+    pressedToken = event.tile < 8 ? tapTokens[event.tile] : 0;
+#endif
 #ifdef SUPLA_HVAC
     touchHoldAction = 0;
     touchHoldRepeated = false;
@@ -3179,12 +3541,22 @@ void TftIli9341::iterateAlways() {
   pollTouch();
   const bool flushing = flush();
   if (flushing) return;
-  const uint8_t barHeight = configuredClock() == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
+#ifdef SUPLA_LUA_TFT
+  syncLuaPages();
+#endif
+  const uint8_t barHeight = headerHeight();
   if (hiddenScreens != oledConfig.hiddenScreens || clockMode != configuredClock() ||
       clockBarHeight != barHeight || orderRevision != screenOrderRevision) {
     clockMode = configuredClock();
     collectScreens();
-    clockBarHeight = clockMode == 2 || connectionIndicatorEnabled() || (screenNumberEnabled() && count) ? 24 : 0;
+#ifdef SUPLA_LUA_TFT
+    luaPageCount = renderedLuaPage = 0;
+    luaSession = 0;
+    syncLuaPages();
+    memset(tapTokens, 0, sizeof(tapTokens));
+    pressedToken = 0;
+#endif
+    clockBarHeight = headerHeight();
     currentFrame = firstFrame = row = 0;
     panelState = PanelState::Browse;
     panelActive = panelConfirm = panelError = false;
@@ -3227,6 +3599,9 @@ void TftIli9341::iterateAlways() {
 
 #ifdef SUPLA_HVAC
 Supla::Control::HvacBase* TftIli9341::selectedHvac() {
+#ifdef SUPLA_LUA_TFT
+  if (luaPage()) return nullptr;
+#endif
   preparePage();
   if (currentFrame >= count) return nullptr;
   if (screens[currentFrame].kind != DisplayKind::Custom) return screens[currentFrame].hvac;

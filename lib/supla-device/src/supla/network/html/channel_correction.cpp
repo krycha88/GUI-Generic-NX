@@ -30,8 +30,10 @@ ChannelCorrection::ChannelCorrection(int channelNumber, const char *displayName,
 }
 
 ChannelCorrection::~ChannelCorrection() {
-  delete[] displayName;
-  displayName = nullptr;
+  if (displayName) {
+    delete[] displayName;
+    displayName = nullptr;
+  }
 }
 
 void ChannelCorrection::send(Supla::WebSender* sender) {

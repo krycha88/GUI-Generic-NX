@@ -1,3 +1,0 @@
-# Explicit opt-in preserving the full ESP-IDF default trust bundle.
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
-CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y

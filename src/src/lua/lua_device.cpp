@@ -7,6 +7,9 @@
 #include "lua_vm.h"
 
 #include "../device/channel_manager.h"
+#ifdef SUPLA_VIRTUAL_RELAY
+#include "../device/virtual_relays.h"
+#endif
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
@@ -47,7 +50,7 @@ namespace {
 constexpr char PendingPath[] = "/nx-lua.tmp";
 constexpr uint32_t FileFormat = 0x31584c4e;
 constexpr uint32_t ManualStart = 0x80000000U;
-constexpr uint32_t TaskStack = 10 * 1024;
+constexpr uint32_t TaskStack = 11 * 1024 + 512;
 constexpr uint32_t InternalReserve = 12 * 1024;
 constexpr uint32_t VmStartupBytes = 4 * 1024;
 constexpr uint32_t TaskCleanupInterval = 50;
@@ -67,6 +70,10 @@ enum class State : uint8_t { Queued, Loading, Ready, Testing, Prepared, Running,
 struct Snapshot {
   Sample *samples;
   size_t count;
+#ifdef SUPLA_LUA_TFT
+  uint32_t tap = 0;
+  uint32_t tappedAt = 0;
+#endif
 };
 
 struct Batch {
@@ -98,6 +105,12 @@ struct Session {
   bool useSecondBuffer = false;
   QueueHandle_t samples = nullptr;
   QueueHandle_t commands = nullptr;
+#ifdef SUPLA_LUA_TFT
+  QueueHandle_t tiles = nullptr;
+  std::atomic<uint32_t> tftSession{0};
+  uint32_t tap = 0;
+  uint32_t tappedAt = 0;
+#endif
   char report[512]{};
   size_t peak = 0;
   uint32_t lastSample = 0;
@@ -105,6 +118,9 @@ struct Session {
 
   ~Session() {
     if (samples) vQueueDelete(samples);
+#ifdef SUPLA_LUA_TFT
+    if (tiles) vQueueDelete(tiles);
+#endif
     if (commands) {
       Batch pending;
       if (xQueueReceive(commands, &pending, 0) == pdTRUE) heap_caps_free(pending.notification);
@@ -304,6 +320,9 @@ Supla::ActionHandler *relayFor(uint8_t number) {
     return pin->function == Supla::IoExpander::PIN_RELAY ?
         Supla::IoExpander::getRelayByChannelNumber(number) : nullptr;
 #endif
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+  if (auto *relay = VirtualRelays::findRelayActionHandler(number)) return relay;
+#endif
 #ifdef SUPLA_RELAY
   const auto found = cm.relays.find(number);
   return found == cm.relays.end() || found->second.relayGpio < 0 ?
@@ -315,6 +334,9 @@ Supla::ActionHandler *relayFor(uint8_t number) {
 
 bool trackedSource(int number) {
   if (isZigbee(number)) return true;
+#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+  if (VirtualRelays::findRelayActionHandler(number)) return true;
+#endif
 #ifdef SUPLA_IO_EXPANDER
   if (expanderPin(number)) return true;
 #endif
@@ -482,6 +504,11 @@ bool enqueueSnapshot(Session &session) {
       ++snapshot.count;
     });
   }
+#ifdef SUPLA_LUA_TFT
+  snapshot.tap = session.tap;
+  snapshot.tappedAt = session.tappedAt;
+  session.tap = 0;
+#endif
   if (snapshot.count != session.samplesPerBuffer || xQueueSend(session.samples, &snapshot, 0) != pdTRUE) return false;
   session.useSecondBuffer = !session.useSecondBuffer;
   return true;
@@ -593,6 +620,15 @@ void runVm(Session &session) {
     if (vm.error()[0]) snprintf(session.report, sizeof(session.report), "%s", vm.error());
   } else {
     if (session.fromStorage) session.source.reset();
+#ifdef SUPLA_LUA_TFT
+    if (vm.tftTiles()) {
+      session.tiles = xQueueCreate(1, sizeof(TftTiles));
+      if (!session.tiles) {
+        snprintf(session.report, sizeof(session.report), "%s (TFT)", S_LUA_NO_MEMORY);
+        return;
+      }
+    }
+#endif
     session.bindingCount = vm.bindingCount();
     for (size_t i = 0; i < session.bindingCount; ++i) {
       const auto &binding = vm.bindings()[i];
@@ -604,6 +640,11 @@ void runVm(Session &session) {
     while (!session.stop.load()) {
       if (xQueueReceive(session.samples, &snapshot, pdMS_TO_TICKS(50)) != pdTRUE) continue;
       if (session.stop.load() || !vm.step(snapshot.samples, snapshot.count)) break;
+#ifdef SUPLA_LUA_TFT
+      if (snapshot.tap && (snapshot.tap & ~3U) == session.tftSession.load() &&
+          millis() - snapshot.tappedAt <= ActionExpiry &&
+          !vm.dispatchTap(snapshot.tap & 3)) break;
+#endif
       Batch batch{};
       batch.count = vm.takeActions(batch.actions);
       batch.notification = vm.releaseNotification();
@@ -618,6 +659,9 @@ void runVm(Session &session) {
         snprintf(session.report, sizeof(session.report), "%s", S_LUA_QUEUE_FULL);
         break;
       }
+#ifdef SUPLA_LUA_TFT
+      if (session.tiles && vm.takeTftChange()) xQueueOverwrite(session.tiles, vm.tftTiles());
+#endif
       if (session.state.load() == State::Testing) session.state.store(State::Prepared);
     }
     if (vm.error()[0]) snprintf(session.report, sizeof(session.report), "%s", vm.error());
@@ -1175,6 +1219,37 @@ class Page : public Supla::CustomHtmlElement {
 
 }  // namespace
 
+#ifdef SUPLA_LUA_TFT
+uint32_t tftSession() {
+  if (!active || active->state.load() != State::Running || active->stop.load() || !active->tiles) return 0;
+  return active->tftSession.load();
+}
+
+bool readTftTiles(TftTiles &out) {
+  const uint32_t session = tftSession();
+  if (!session || xQueuePeek(active->tiles, &out, 0) != pdTRUE) return false;
+  out.session = session;
+  return true;
+}
+
+bool tapTftTile(uint32_t token) {
+  if (!active || active->state.load() != State::Running || active->stop.load() ||
+      !active->tiles || active->tap || (token & ~3U) != active->tftSession.load()) return false;
+  active->tap = token;
+  active->tappedAt = millis();
+  return true;
+}
+
+static void invalidateTftTaps() {
+  if (!active) return;
+  static uint32_t sessionId = 0;
+  sessionId += 4;
+  if (!sessionId) sessionId = 4;
+  active->tap = 0;
+  active->tftSession.store(sessionId);
+}
+#endif
+
 void registerPage() {
   static Page page;
   notificationRegistered = Supla::Notification::RegisterNotification(NotificationContext);
@@ -1234,6 +1309,9 @@ void iterate() {
       } else {
         active = candidate;
         candidate = nullptr;
+#ifdef SUPLA_LUA_TFT
+        invalidateTftTaps();
+#endif
         active->source.reset();
         active->state.store(State::Running);
         snprintf(report, sizeof(report), "%s (%s)", S_LUA_RUNNING,

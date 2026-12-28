@@ -109,7 +109,7 @@ void GeneralPurposeChannelBase::onLoadConfig(SuplaDeviceClass *sdc) {
     if (cfg->getBlob(key,
                      reinterpret_cast<char *>(&commonConfig),
                      sizeof(GPMCommonConfig))) {
-      SUPLA_LOG_INFO("GPM[%d] config loaded successfully", getChannelNumber());
+      SUPLA_LOG_INFO("GPM[%d]: config loaded successfully", getChannelNumber());
       setChannelRefreshIntervalMs(commonConfig.refreshIntervalMs);
       configLoaded = true;
     }
@@ -118,7 +118,7 @@ void GeneralPurposeChannelBase::onLoadConfig(SuplaDeviceClass *sdc) {
     loadConfigChangeFlag();
     lastReadTime = 0;
   } else {
-    SUPLA_LOG_WARNING("GPM[%d] Failed to load config", getChannelNumber());
+    SUPLA_LOG_WARNING("GPM[%d]: Failed to load config", getChannelNumber());
   }
 
   if (!configLoaded) {
@@ -131,8 +131,9 @@ void GeneralPurposeChannelBase::onLoadConfig(SuplaDeviceClass *sdc) {
     setUnitBeforeValue(unit, false);
     getDefaultUnitAfterValue(unit);
     setUnitAfterValue(unit, false);
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
   return;
 }
@@ -161,18 +162,18 @@ void GeneralPurposeChannelBase::iterateAlways() {
 
 void GeneralPurposeChannelBase::setDefaultValueDivider(int32_t divider) {
   SUPLA_LOG_DEBUG(
-      "GPM[%d] DefaultValueDivider %d", getChannelNumber(), divider);
+      "GPM[%d]: DefaultValueDivider %d", getChannelNumber(), divider);
   defaultValueDivider = divider;
 }
 
 void GeneralPurposeChannelBase::setDefaultValueMultiplier(int32_t multiplier) {
   SUPLA_LOG_DEBUG(
-      "GPM[%d] DefaultValueMultiplier %d", getChannelNumber(), multiplier);
+      "GPM[%d]: DefaultValueMultiplier %d", getChannelNumber(), multiplier);
   defaultValueMultiplier = multiplier;
 }
 
 void GeneralPurposeChannelBase::setDefaultValueAdded(int64_t added) {
-  SUPLA_LOG_DEBUG("GPM[%d] DefaultValueAdded %d",
+  SUPLA_LOG_DEBUG("GPM[%d]: DefaultValueAdded %d",
                   getChannelNumber(),
                   static_cast<int>(added));
   defaultValueAdded = added;
@@ -180,14 +181,14 @@ void GeneralPurposeChannelBase::setDefaultValueAdded(int64_t added) {
 
 void GeneralPurposeChannelBase::setDefaultValuePrecision(uint8_t precision) {
   SUPLA_LOG_DEBUG(
-      "GPM[%d] DefaultValuePrecision %d", getChannelNumber(), precision);
+      "GPM[%d]: DefaultValuePrecision %d", getChannelNumber(), precision);
   defaultValuePrecision = precision;
 }
 
 void GeneralPurposeChannelBase::setDefaultUnitBeforeValue(const char *unit) {
   if (unit) {
     SUPLA_LOG_DEBUG(
-        "GPM[%d] DefaultUnitBeforeValue \"%s\"", getChannelNumber(), unit);
+        "GPM[%d]: DefaultUnitBeforeValue \"%s\"", getChannelNumber(), unit);
     strncpy(defaultUnitBeforeValue, unit, SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1);
     defaultUnitBeforeValue[SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1] = '\0';
   }
@@ -196,7 +197,7 @@ void GeneralPurposeChannelBase::setDefaultUnitBeforeValue(const char *unit) {
 void GeneralPurposeChannelBase::setDefaultUnitAfterValue(const char *unit) {
   if (unit) {
     SUPLA_LOG_DEBUG(
-        "GPM[%d] DefaultUnitAfterValue \"%s\"", getChannelNumber(), unit);
+        "GPM[%d]: DefaultUnitAfterValue \"%s\"", getChannelNumber(), unit);
     strncpy(defaultUnitAfterValue, unit, SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1);
     defaultUnitAfterValue[SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1] = '\0';
   }
@@ -296,7 +297,7 @@ void GeneralPurposeChannelBase::setChannelRefreshIntervalMs(
     intervalMs = 200;
   }
   refreshIntervalMs = intervalMs;
-  SUPLA_LOG_DEBUG("GPM[%d] RefreshIntervalMs %d ms",
+  SUPLA_LOG_DEBUG("GPM[%d]: RefreshIntervalMs %d ms",
                   getChannelNumber(),
                   refreshIntervalMs);
 }
@@ -314,8 +315,9 @@ void GeneralPurposeChannelBase::setRefreshIntervalMs(int32_t intervalMs,
   commonConfig.refreshIntervalMs = intervalMs;
   setChannelRefreshIntervalMs(intervalMs);
   if (static_cast<uint16_t>(intervalMs) != oldIntervalMs && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -323,8 +325,9 @@ void GeneralPurposeChannelBase::setValueDivider(int32_t divider, bool local) {
   auto oldDivider = getValueDivider();
   commonConfig.divider = divider;
   if (divider != oldDivider && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -333,8 +336,9 @@ void GeneralPurposeChannelBase::setValueMultiplier(int32_t multiplier,
   auto oldMultiplier = getValueMultiplier();
   commonConfig.multiplier = multiplier;
   if (multiplier != oldMultiplier && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -342,8 +346,9 @@ void GeneralPurposeChannelBase::setValueAdded(int64_t added, bool local) {
   auto oldAdded = getValueAdded();
   commonConfig.added = added;
   if (added != oldAdded && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -352,8 +357,9 @@ void GeneralPurposeChannelBase::setValuePrecision(uint8_t precision,
   auto oldPrecision = getValuePrecision();
   commonConfig.precision = precision;
   if (precision != oldPrecision && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -368,8 +374,9 @@ void GeneralPurposeChannelBase::setUnitBeforeValue(const char *unit,
             SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1);
     commonConfig.unitBeforeValue[SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1] = '\0';
     if (local) {
-      setAndSaveConfigChangeFlag(true);
+      channelConfigState = Supla::ChannelConfigState::LocalChangePending;
       saveConfig();
+      saveConfigChangeFlag();
     }
   }
 }
@@ -384,8 +391,9 @@ void GeneralPurposeChannelBase::setUnitAfterValue(const char *unit,
         commonConfig.unitAfterValue, unit, SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1);
     commonConfig.unitAfterValue[SUPLA_GENERAL_PURPOSE_UNIT_SIZE - 1] = '\0';
     if (local) {
-      setAndSaveConfigChangeFlag(true);
+      channelConfigState = Supla::ChannelConfigState::LocalChangePending;
       saveConfig();
+      saveConfigChangeFlag();
     }
   }
 }
@@ -395,8 +403,9 @@ void GeneralPurposeChannelBase::setNoSpaceBeforeValue(
   auto oldNoSpaceBeforeValue = getNoSpaceBeforeValue();
   commonConfig.noSpaceBeforeValue = noSpaceBeforeValue;
   if (noSpaceBeforeValue != oldNoSpaceBeforeValue && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -405,8 +414,9 @@ void GeneralPurposeChannelBase::setNoSpaceAfterValue(uint8_t noSpaceAfterValue,
   auto oldNoSpaceAfterValue = getNoSpaceAfterValue();
   commonConfig.noSpaceAfterValue = noSpaceAfterValue;
   if (noSpaceAfterValue != oldNoSpaceAfterValue && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -415,8 +425,9 @@ void GeneralPurposeChannelBase::setKeepHistory(uint8_t keepHistory,
   auto oldKeepHistory = getKeepHistory();
   commonConfig.keepHistory = keepHistory;
   if (keepHistory != oldKeepHistory && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -424,8 +435,9 @@ void GeneralPurposeChannelBase::setChartType(uint8_t chartType, bool local) {
   auto oldChartType = getChartType();
   commonConfig.chartType = chartType;
   if (chartType != oldChartType && local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
     saveConfig();
+    saveConfigChangeFlag();
   }
 }
 
@@ -472,7 +484,8 @@ Supla::ApplyConfigResult GeneralPurposeChannelBase::applyChannelConfig(
               defaultUnitAfterValue,
               SUPLA_GENERAL_PURPOSE_UNIT_SIZE)) {
     if (local) {
-      setAndSaveConfigChangeFlag(true);
+      channelConfigState = Supla::ChannelConfigState::LocalChangePending;
+      saveConfigChangeFlag();
     }
     return Supla::ApplyConfigResult::SetChannelConfigNeeded;
   }
@@ -524,7 +537,7 @@ void GeneralPurposeChannelBase::fillChannelConfig(void *channelConfig,
 void GeneralPurposeChannelBase::saveConfig() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg) {
-    SUPLA_LOG_WARNING("GPM[%d] Failed to save config", getChannelNumber());
+    SUPLA_LOG_WARNING("GPM[%d]: Failed to save config", getChannelNumber());
     return;
   }
 
@@ -533,7 +546,7 @@ void GeneralPurposeChannelBase::saveConfig() {
   if (cfg->setBlob(key,
                    reinterpret_cast<char *>(&commonConfig),
                    sizeof(GPMCommonConfig))) {
-    SUPLA_LOG_INFO("GPM[%d] common config saved successfully",
+    SUPLA_LOG_INFO("GPM[%d]: common config saved successfully",
                    getChannelNumber());
     cfg->saveWithDelay(5000);
   }

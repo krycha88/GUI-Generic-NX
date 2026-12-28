@@ -603,21 +603,11 @@ TEST_F(HtmlCaptureTest, ButtonActionTriggerConfigRendersSelectedOption) {
   char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
   Supla::Config::generateKey(
       key, 3, Supla::ConfigTag::BtnActionTriggerCfgTagPrefix);
-  char localUnlockKey[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-  Supla::Config::generateKey(
-      localUnlockKey,
-      3,
-      Supla::ConfigTag::BtnActionTriggerLocalUnlockTagPrefix);
 
   EXPECT_CALL(cfg, getInt32(StrEq(key), _))
       .WillOnce([](const char*, int32_t* value) {
         *value = 1;
         return true;
-      });
-  EXPECT_CALL(cfg, getInt32(StrEq(localUnlockKey), _))
-      .WillOnce([](const char*, int32_t* value) {
-        *value = 0;
-        return false;
       });
   EXPECT_CALL(cfg, init()).WillOnce(Return(false));
   EXPECT_CALL(sender, send(_, _))
@@ -637,13 +627,6 @@ TEST_F(HtmlCaptureTest, ButtonActionTriggerConfigRendersSelectedOption) {
       "local function</option>"
       "<option value=\"2\">Publish all triggers, disable local "
       "function</option>"
-      "</select>"
-      "</div>"
-      "<div class=\"form-field\">"
-      "<label for=\"3_at_unlock\">IN2 local unlock while locked</label>"
-      "<select name=\"3_at_unlock\" id=\"3_at_unlock\">"
-      "<option value=\"0\" selected>Disabled</option>"
-      "<option value=\"1\">Enabled</option>"
       "</select>"
       "</div>");
 }
@@ -1545,7 +1528,7 @@ TEST_F(HtmlCaptureTest, EmPhaseLedParametersRendersSupportedOptions) {
   EXPECT_THAT(sendHtml, HasSubstr("em_phase_power"));
 }
 
-TEST_F(HtmlCaptureTest, ModbusParametersRendersSerialAndHidesNetworkSelectors) {
+TEST_F(HtmlCaptureTest, ModbusParametersRendersSerialAndNetworkSelectors) {
   SenderMock sender;
   sendHtml.clear();
 
@@ -1591,7 +1574,7 @@ TEST_F(HtmlCaptureTest, ModbusParametersRendersSerialAndHidesNetworkSelectors) {
   EXPECT_THAT(sendHtml, HasSubstr("Modbus serial mode"));
   EXPECT_THAT(sendHtml, HasSubstr("Baudrate"));
   EXPECT_THAT(sendHtml, HasSubstr("Stop bits"));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("Modbus network mode")));
+  EXPECT_THAT(sendHtml, HasSubstr("Modbus network mode"));
   EXPECT_THAT(
       sendHtml,
       HasSubstr("<option value=\"1\" selected>Master (client)</option>"));
@@ -1602,9 +1585,7 @@ TEST_F(HtmlCaptureTest, ModbusParametersRendersSerialAndHidesNetworkSelectors) {
   EXPECT_THAT(sendHtml,
               HasSubstr("<option value=\"57600\" selected>57600</option>"));
   EXPECT_THAT(sendHtml, HasSubstr("<option value=\"2\" selected>2</option>"));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("mb_network_mode")));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("TCP")));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("UDP")));
+  EXPECT_THAT(sendHtml, HasSubstr("<option value=\"1\" selected>TCP</option>"));
 }
 
 TEST_F(HtmlCaptureTest,
@@ -2357,60 +2338,6 @@ TEST_F(HtmlCaptureTest,
   Supla::Channel::resetToDefaults();
 }
 
-TEST_F(HtmlCaptureTest, HvacTemperatureResponsesPreserveMappingAndEmptyValues) {
-  NiceMock<ConfigMock> cfg;
-  OutputSimulatorWithCheck output;
-  SimpleTime time;
-  Supla::Control::HvacBase hvac(&output);
-
-  class PendingParameters : public Supla::Html::HvacParameters {
-   public:
-    explicit PendingParameters(Supla::Control::HvacBase* hvac)
-        : HvacParameters(hvac) {}
-    ~PendingParameters() override {
-      delete config;
-      delete newValue;
-    }
-    const THVACTemperatureCfg& temperatures() const {
-      return hvacConfig->Temperatures;
-    }
-  } param(&hvac);
-
-  const char* tags[] = {"t_freeze", "t_eco", "t_comfort", "t_boost", "t_heat",
-                        "t_hister", "t_below", "t_above", "t_aux_min",
-                        "t_aux_max"};
-  const unsigned int types[] = {
-      TEMPERATURE_FREEZE_PROTECTION, TEMPERATURE_ECO, TEMPERATURE_COMFORT,
-      TEMPERATURE_BOOST, TEMPERATURE_HEAT_PROTECTION, TEMPERATURE_HISTERESIS,
-      TEMPERATURE_BELOW_ALARM, TEMPERATURE_ABOVE_ALARM,
-      TEMPERATURE_AUX_MIN_SETPOINT, TEMPERATURE_AUX_MAX_SETPOINT};
-  const char* values[] = {"-12.3", "17.5", "21.0", "25.5", "35.0",
-                          "0.4", "-5.0", "40.2", "18.0", "29.5"};
-  const int16_t expected[] = {-1230, 1750, 2100, 2550, 3500,
-                              40, -500, 4020, 1800, 2950};
-
-  for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); ++i) {
-    SCOPED_TRACE(tags[i]);
-    char key[16] = {};
-    hvac.generateKey(key, tags[i]);
-    ASSERT_TRUE(param.handleResponse(key, values[i]));
-    EXPECT_EQ(expected[i], Supla::Control::HvacBase::getTemperatureFromStruct(
-                               &param.temperatures(), types[i]));
-    ASSERT_TRUE(param.handleResponse(key, ""));
-    EXPECT_EQ(expected[i], Supla::Control::HvacBase::getTemperatureFromStruct(
-                               &param.temperatures(), types[i]));
-  }
-
-  // Later fields must not overwrite values handled earlier in the same form.
-  for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); ++i) {
-    EXPECT_EQ(expected[i], Supla::Control::HvacBase::getTemperatureFromStruct(
-                               &param.temperatures(), types[i]));
-  }
-  EXPECT_FALSE(param.handleResponse("0_t_unknown", "19.0"));
-  EXPECT_FALSE(param.handleResponse("1_t_eco", "19.0"));
-  EXPECT_TRUE(param.handleResponse("0_aux_ctrl", "on"));
-}
-
 TEST_F(HtmlCaptureTest, HvacParametersRendersBasicThermostatFields) {
   NiceMock<ConfigMock> cfg;
   SenderMock sender;
@@ -2534,33 +2461,6 @@ TEST_F(HtmlCaptureTest, DeviceInfoRendersRegisterDeviceAndMainMac) {
             "</span><span>"
             "<br>Uptime: 0 s"
             "</span>");
-}
-
-TEST_F(HtmlCaptureTest, LoginPageShowsPasswordErrorOnlyAfterFailure) {
-  SenderMock sender;
-  expectAllSendCalls(sender);
-  Supla::HtmlGenerator generator;
-
-  generator.sendLoginPage(&sender);
-  EXPECT_THAT(sendHtml, Not(HasSubstr("Entered password is incorrect")));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("Too many failed login attempts")));
-
-  sendHtml.clear();
-  generator.sendLoginPage(&sender, true);
-  EXPECT_THAT(sendHtml, HasSubstr("Entered password is incorrect"));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("Too many failed login attempts")));
-}
-
-TEST_F(HtmlCaptureTest, BlockedLoginPageExplainsTemporaryBlock) {
-  SenderMock sender;
-  expectAllSendCalls(sender);
-  Supla::HtmlGenerator generator;
-
-  generator.sendLoginBlockedPage(&sender);
-  EXPECT_THAT(sendHtml, HasSubstr(
-      "Too many failed login attempts. Please try again later."));
-  EXPECT_THAT(sendHtml, Not(HasSubstr("Entered password is incorrect")));
-  EXPECT_THAT(sendHtml, HasSubstr("<form method=\"post\">"));
 }
 
 TEST_F(HtmlCaptureTest, HtmlGeneratorIncludesPrivacyToggleAssets) {

@@ -57,6 +57,10 @@ inline void attachRollerButton(Supla::Control::RollerShutter *roller,
 #include <supla/sensor/DHT.h>
 #endif
 
+#ifdef SUPLA_SI7021_SONOFF
+#include <supla/sensor/Si7021_sonoff.h>
+#endif
+
 #ifdef SUPLA_BME280
 #include "../sensor/BME280.h"
 #endif

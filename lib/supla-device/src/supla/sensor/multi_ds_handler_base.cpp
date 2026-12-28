@@ -42,12 +42,9 @@ MultiDsHandlerBase::~MultiDsHandlerBase() {
   }
 }
 
-void MultiDsHandlerBase::onLoadTopology(SuplaDeviceClass *) {
+void MultiDsHandlerBase::onLoadConfig(SuplaDeviceClass *) {
   auto config = Supla::Storage::ConfigInstance();
   if (!config) {
-    if (searchFirstDevice) {
-      initialSensorSearch();
-    }
     return;
   }
 
@@ -72,7 +69,7 @@ void MultiDsHandlerBase::onLoadTopology(SuplaDeviceClass *) {
       SUPLA_LOG_INFO("MultiDS: Adding device with address %s", addressString);
 
       auto device = addDevice(sensorConfig.address, sensorConfig.channelNumber,
-                              subDeviceId, true);
+                              subDeviceId);
       if (device == nullptr) {
         SUPLA_LOG_ERROR(
             "MultiDS: Failed to create a new device %d (address: %s)",
@@ -81,24 +78,20 @@ void MultiDsHandlerBase::onLoadTopology(SuplaDeviceClass *) {
       }
     }
   }
-  if (searchFirstDevice && !anySensorLoaded) {
-    initialSensorSearch();
-  }
 }
 
 void MultiDsHandlerBase::onInit() {
-  // A sensor discovered during topology reconstruction is persisted only
-  // after reconstruction, without initializing it twice or creating Channels.
-  if (searchFirstDevice && !anySensorLoaded && sensors[0]) {
-    sensors[0]->saveSensorConfig();
-  }
   if (sdc) {
     // SuplaDevice may still be in static construction when a handler is
     // created. Register runtime callbacks only during normal element init.
-    sdc->addChannelConflictResolver(this);
+    sdc->setChannelConflictResolver(this);
     sdc->addFlags(SUPLA_DEVICE_FLAG_CALCFG_SUBDEVICE_PAIRING);
     sdc->addFlags(SUPLA_DEVICE_FLAG_BLOCK_ADDING_CHANNELS_AFTER_DELETION);
     sdc->setSubdevicePairingHandler(this);
+  }
+
+  if (searchFirstDevice && !anySensorLoaded) {
+    initialSensorSearch();
   }
 }
 
@@ -230,8 +223,8 @@ bool MultiDsHandlerBase::iterateConnected() {
 }
 
 Supla::Sensor::MultiDsSensor *MultiDsHandlerBase::addDevice(
-    uint8_t *deviceAddress, int channelNumber, int subDeviceId,
-    bool restoring) {
+    uint8_t *deviceAddress, int channelNumber, int subDeviceId) {
+
   bool newDevice = (subDeviceId == -1);
   int sensorSlot = findFreeSensorSlot();
   if (sensorSlot == -1) {
@@ -279,14 +272,11 @@ Supla::Sensor::MultiDsSensor *MultiDsHandlerBase::addDevice(
   if (channelStateDisabled) {
     sensor->disableChannelState();
   }
-  bool numberRestored =
-      restoring ? sensor->getChannel()->restoreChannelNumber(channelNumber)
-                : sensor->getChannel()->setChannelNumber(channelNumber);
-  if (!numberRestored) {
+  if (!sensor->getChannel()->setChannelNumber(channelNumber)) {
     delete sensor;
     return nullptr;
   }
-  if (newDevice && !restoring) {
+  if (newDevice) {
     sensor->onLoadConfig(sdc);
     sensor->onInit();
     sensor->saveSensorConfig();
@@ -360,11 +350,6 @@ bool MultiDsHandlerBase::startPairing(Supla::Protocol::SuplaSrpc *srpc,
       }
 
       result->PairingResult = SUPLA_CALCFG_PAIRINGRESULT_ONGOING;
-      // Pairing may have been started locally without SRPC. The protocol
-      // layer tracks this request, so keep SRPC to send the final result.
-      if (srpc != nullptr) {
-        this->srpc = srpc;
-      }
       return false;
     }
 
@@ -418,12 +403,6 @@ bool MultiDsHandlerBase::onChannelConflictReport(
         SUPLA_LOG_DEBUG("MultiDS: Channel removed (subId: %d, number: %d)",
                         sensor->getSubDeviceId(), channelNumber);
 
-        if (!sensor->getChannel()->prepareForRemoval()) {
-          SUPLA_LOG_WARNING("MultiDS: Cannot persist channel removal (%d)",
-                            channelNumber);
-          notifyChannelConflictResolution(false);
-          return false;
-        }
         sensor->purgeConfig();
         delete sensor;
         sensor = nullptr;
@@ -487,13 +466,9 @@ void MultiDsHandlerBase::notifySrpcAboutParingEnd(
   notifySubdevicePairingFinished(result);
 
   if (srpc) {
-    srpc->sendPendingCalCfgResult(-1,
-                                 SUPLA_CALCFG_RESULT_TRUE,
-                                 SUPLA_CALCFG_CMD_START_SUBDEVICE_PAIRING,
-                                 sizeof(result),
-                                 &result);
-    srpc->clearPendingCalCfgResult(-1,
-                                  SUPLA_CALCFG_CMD_START_SUBDEVICE_PAIRING);
+    srpc->sendPendingCalCfgResult(-1, SUPLA_CALCFG_RESULT_TRUE, -1,
+        sizeof(result), &result);
+    srpc->clearPendingCalCfgResult(-1);
     pairingStartTimeMs = 0;
   }
 }
@@ -514,7 +489,7 @@ void MultiDsHandlerBase::initialSensorSearch() {
     return;
   }
 
-  auto newDevice = addDevice(address, -1, -1, true);
+  auto newDevice = addDevice(address);
   if (newDevice == nullptr) {
     SUPLA_LOG_ERROR("MultiDS: Adding initial device failed!");
     return;

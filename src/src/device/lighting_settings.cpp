@@ -10,7 +10,9 @@
 #include "../html/web_message.h"
 #include "../language/language.h"
 #include "../network/flash_web.h"
+#include <SuplaDevice.h>
 #include <supla-common/proto.h>
+#include <supla/control/button.h>
 #include <supla/control/lighting_pwm_base.h>
 #include <supla/storage/config_tags.h>
 #include <bitset>
@@ -26,13 +28,18 @@ namespace {
 constexpr char kKey[] = "lightPwm";
 constexpr uint8_t kVersion = 1;
 constexpr uint8_t kFirstPcaId = SUPLA_CHANNELMAXCOUNT;
+constexpr uint8_t kButtonSettingsId = 253;
+constexpr uint8_t kTransitionSettingsId = 254;
 constexpr uint8_t kGpioFrequencyId = 255;
 constexpr uint8_t kStoredPcaCount = 5;
-constexpr uint8_t kMaxRecords = SUPLA_CHANNELMAXCOUNT + kStoredPcaCount + 1;
+constexpr uint8_t kMaxRecords = SUPLA_CHANNELMAXCOUNT + kStoredPcaCount + 3;
 constexpr uint16_t kGpioDefaultHz = 500;
 constexpr uint16_t kPcaDefaultHz = 1000;
 constexpr uint16_t kGpioMinHz = 100;
 constexpr uint16_t kGpioMaxHz = 9000;
+constexpr uint16_t kRepeatMinMs = 10;
+constexpr uint16_t kRepeatMaxMs = 250;
+constexpr uint16_t kStepMax = 100;
 std::bitset<SUPLA_CHANNELMAXCOUNT> whiteChannels;
 std::bitset<SUPLA_CHANNELMAXCOUNT> colorChannels;
 bool hasGpioLighting = false;
@@ -48,14 +55,19 @@ struct Record {
 };
 static_assert(sizeof(Record) == 5, "Lighting configuration record size");
 
-Record defaults(uint8_t id) {
-  if (id < kFirstPcaId) return {id, {0, 100, 0, 100}};
-  const uint16_t hz = id == kGpioFrequencyId ? gpioDefaultHz : kPcaDefaultHz;
-  return {id, {uint8_t(hz), uint8_t(hz >> 8), 0, 0}};
+Record wordRecord(uint8_t id, uint16_t first, uint16_t second = 0) {
+  return {id, {uint8_t(first), uint8_t(first >> 8), uint8_t(second), uint8_t(second >> 8)}};
 }
 
-uint16_t frequencyOf(const Record &record) {
-  return record.values[0] | (uint16_t(record.values[1]) << 8);
+Record defaults(uint8_t id) {
+  if (id < kFirstPcaId) return {id, {0, 100, 0, 100}};
+  if (id == kButtonSettingsId) return wordRecord(id, 35, 1);
+  if (id == kTransitionSettingsId) return wordRecord(id, 500, 750);
+  return wordRecord(id, id == kGpioFrequencyId ? gpioDefaultHz : kPcaDefaultHz);
+}
+
+uint16_t wordValue(const Record &record, unsigned index = 0) {
+  return record.values[index * 2] | (uint16_t(record.values[index * 2 + 1]) << 8);
 }
 
 uint8_t *data = nullptr;
@@ -87,7 +99,14 @@ bool valid() {
       if (v[0] > v[1] || v[1] > 100 || v[2] > v[3] || v[3] > 100) return false;
       continue;
     }
-    const auto hz = frequencyOf(record);
+    if (record.id == kButtonSettingsId) {
+      const auto repeat = wordValue(record);
+      const auto step = wordValue(record, 1);
+      if (repeat < kRepeatMinMs || repeat > kRepeatMaxMs || !step || step > kStepMax) return false;
+      continue;
+    }
+    if (record.id == kTransitionSettingsId) continue;
+    const auto hz = wordValue(record);
     if (record.id == kGpioFrequencyId) {
       if (hz < kGpioMinHz || hz > kGpioMaxHz) return false;
     } else {
@@ -109,6 +128,9 @@ bool load(Supla::Config &cfg) {
     if (!data || !cfg.getBlob(kKey, reinterpret_cast<char *>(data), size) || data[0] != kVersion)
       return false;
     count = (size - 1) / sizeof(Record);
+    auto *button = find(kButtonSettingsId);
+    if (button && wordValue(*button) > 0 && wordValue(*button) < kRepeatMinMs)
+      button->values[0] = kRepeatMinMs;
     if (!valid()) return false;
   }
   loaded = true;
@@ -120,6 +142,8 @@ bool active(unsigned id, unsigned index = 0) {
     if (index >= 4) return false;
     return index < 2 ? whiteChannels[id] : colorChannels[id];
   }
+  if (id == kButtonSettingsId || id == kTransitionSettingsId)
+    return index < 2 && (whiteChannels.any() || colorChannels.any());
   if (index) return false;
   if (id == kGpioFrequencyId) return hasGpioLighting;
 #ifdef SUPLA_PCA9685
@@ -132,7 +156,8 @@ bool active(unsigned id, unsigned index = 0) {
 bool update(uint8_t id, unsigned index, uint16_t value) {
   auto *stored = find(id);
   const auto record = stored ? *stored : defaults(id);
-  if ((id < kFirstPcaId ? record.values[index] : frequencyOf(record)) == value) return true;
+  const bool wide = id >= kFirstPcaId;
+  if ((wide ? wordValue(record, index) : record.values[index]) == value) return true;
   if (!stored) {
     if (count >= kMaxRecords) return false;
     auto *next = static_cast<uint8_t *>(realloc(data, 1 + (count + 1) * sizeof(Record)));
@@ -142,8 +167,9 @@ bool update(uint8_t id, unsigned index, uint16_t value) {
     stored = &records()[count++];
     *stored = record;
   }
-  stored->values[index] = uint8_t(value);
-  if (id >= kFirstPcaId) stored->values[1] = uint8_t(value >> 8);
+  const unsigned offset = wide ? index * 2 : index;
+  stored->values[offset] = uint8_t(value);
+  if (wide) stored->values[offset + 1] = uint8_t(value >> 8);
   changed = true;
   return true;
 }
@@ -238,10 +264,19 @@ void send(Supla::WebSender *sender) {
   auto cfg = Supla::Storage::ConfigInstance();
   const bool pwmLoaded = cfg && load(*cfg);
   if (!pwmLoaded) sender->tag("p").body(flashText(sender, PSTR(S_LIGHTING_READ_ERROR)));
+  if (pwmLoaded && active(kButtonSettingsId)) {
+    const auto button = get(kButtonSettingsId);
+    const auto transition = get(kTransitionSettingsId);
+    sender->tag("h3").body(flashText(sender, PSTR(S_SHARED_DIMMING)));
+    field(sender, PSTR(S_DIMMING_HOLD_REPEAT), kButtonSettingsId, 0, wordValue(button), kRepeatMinMs, kRepeatMaxMs);
+    field(sender, PSTR(S_DIMMING_BUTTON_STEP), kButtonSettingsId, 1, wordValue(button, 1), 1, kStepMax);
+    field(sender, PSTR(S_DIMMING_FADE), kTransitionSettingsId, 0, wordValue(transition), 0, UINT16_MAX);
+    field(sender, PSTR(S_DIMMING_LIMIT_PAUSE), kTransitionSettingsId, 1, wordValue(transition, 1), 0, UINT16_MAX);
+  }
   if (pwmLoaded && hasGpioLighting) {
     sender->tag("h3").body(flashText(sender, PSTR(S_SHARED_PWM " · GPIO")));
     field(sender, PSTR(S_PWM_FREQUENCY_HZ), kGpioFrequencyId, 0,
-          frequencyOf(get(kGpioFrequencyId)), kGpioMinHz, kGpioMaxHz);
+          wordValue(get(kGpioFrequencyId)), kGpioMinHz, kGpioMaxHz);
   }
 #ifdef SUPLA_PCA9685
   for (uint8_t slot = 0; pwmLoaded && slot < kPcaCount; ++slot) {
@@ -250,7 +285,7 @@ void send(Supla::WebSender *sender) {
     SUPLA_WEB_SNPRINTF(title, sizeof(title), S_SHARED_PWM " · " S_EXPANDER_FMT, slot + 1);
     sender->tag("h3").body(title);
     const uint8_t id = kFirstPcaId + slot;
-    field(sender, PSTR(S_PWM_FREQUENCY_HZ), id, 0, frequencyOf(get(id)), PCA9685_MIN_FREQ, PCA9685_MAX_FREQ);
+    field(sender, PSTR(S_PWM_FREQUENCY_HZ), id, 0, wordValue(get(id)), PCA9685_MIN_FREQ, PCA9685_MAX_FREQ);
   }
 #endif
   for (uint8_t channel = 0; channel < SUPLA_CHANNELMAXCOUNT; ++channel) {
@@ -314,12 +349,16 @@ void loadForStartup() {
 void configure(uint8_t channel, Supla::Control::LightingPwmBase *lighting,
                uint8_t outputCount, bool gpio) {
   if (channel >= SUPLA_CHANNELMAXCOUNT) return;
+  const auto transition = get(kTransitionSettingsId);
+  lighting->setStep(wordValue(get(kButtonSettingsId), 1));
+  lighting->setFadeEffectTime(wordValue(transition));
+  lighting->setMinMaxIterationDelay(wordValue(transition, 1));
   whiteChannels[channel] = outputCount != 3;
   colorChannels[channel] = outputCount >= 3;
   if (gpio) {
     hasGpioLighting = true;
     if (const auto *setting = find(kGpioFrequencyId)) {
-      const auto hz = frequencyOf(*setting);
+      const auto hz = wordValue(*setting);
       // SUPLA loads pwm_freq again in onLoadConfig().
       lighting->setMinPwmFrequency(hz);
       lighting->setMaxPwmFrequency(hz);
@@ -333,9 +372,14 @@ void configure(uint8_t channel, Supla::Control::LightingPwmBase *lighting,
       .setColorBrightnessRatioLimits(v[2] / 100.0f, v[3] / 100.0f);
 }
 
+void configureButton(Supla::Control::Button *button) {
+  if (button->isMonostable() && !button->getHandlerForClient(&SuplaDevice, Supla::ON_HOLD))
+    button->repeatOnHoldEvery(wordValue(get(kButtonSettingsId)));
+}
+
 #ifdef SUPLA_PCA9685
 uint16_t frequency(uint8_t slot) {
-  return frequencyOf(get(kFirstPcaId + slot));
+  return wordValue(get(kFirstPcaId + slot));
 }
 #endif
 }

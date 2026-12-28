@@ -10,84 +10,6 @@ Channel functions: `SUPLA_CHANNELFNC_CONTROLLINGTHEGATE`, `SUPLA_CHANNELFNC_POWE
 
 ### Published topics
 
-#### Impulse relay button discovery
-
-- Topic: `homeassistant/button/supla/000000000000_{channel}_{sub_id}/config`
-- Payload type: `json`
-- QoS: `0`
-- Retain: `true`
-- Availability: Impulse relays for gates, garage doors, wickets and door locks.
-
-Adds an SBS or Open button alongside the cover. Pressing the button publishes OPEN_CLOSE without retaining the command.
-
-Example 1:
-
-```json
-{
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
-  "avty": [
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/state/connected",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    },
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/channels/0/state/available",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    }
-  ],
-  "avty_mode": "all",
-  "~": "prefix/supla/devices/my-device-0405ab/channels/0",
-  "uniq_id": "supla_000000000000_0_1",
-  "qos": 0,
-  "ret": false,
-  "opt": false,
-  "name": "#0 Open",
-  "cmd_t": "~/execute_action",
-  "pl_prs": "OPEN_CLOSE"
-}
-```
-
-Example 2:
-
-```json
-{
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
-  "avty": [
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/state/connected",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    },
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/channels/0/state/available",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    }
-  ],
-  "avty_mode": "all",
-  "~": "prefix/supla/devices/my-device-0405ab/channels/0",
-  "uniq_id": "supla_000000000000_0_1",
-  "qos": 0,
-  "ret": false,
-  "opt": false,
-  "name": "#0 SBS",
-  "cmd_t": "~/execute_action",
-  "pl_prs": "OPEN_CLOSE"
-}
-```
-
 #### Cover discovery configuration
 
 - Topic: `homeassistant/cover/supla/000000000000_{channel}_{sub_id}/config`
@@ -102,12 +24,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -122,11 +38,17 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Door lock",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Door lock",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "payload_open": "true",
@@ -140,12 +62,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -160,11 +76,17 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Garage door",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Garage door",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "payload_open": "true",
@@ -178,12 +100,6 @@ Example 3:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -198,11 +114,17 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Gate",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Gate",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "payload_open": "true",
@@ -216,12 +138,6 @@ Example 4:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -236,11 +152,17 @@ Example 4:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Gateway lock",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Gateway lock",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "payload_open": "true",
@@ -264,12 +186,6 @@ Example:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -284,11 +200,17 @@ Example:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Light switch",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Light switch",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "pl_on": "true",
@@ -310,12 +232,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -330,11 +246,17 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Heater/cooling switch",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Heater/cooling switch",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "pl_on": "true",
@@ -346,12 +268,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -366,11 +282,17 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Power switch",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Power switch",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "pl_on": "true",
@@ -382,12 +304,6 @@ Example 3:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -402,11 +318,17 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Pump switch",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Pump switch",
   "stat_t": "~/state/on",
   "cmd_t": "~/set/on",
   "pl_on": "true",
@@ -436,12 +358,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -456,11 +372,17 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Curtain",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Curtain",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -478,12 +400,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -498,11 +414,17 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Facade blind",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Facade blind",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -527,12 +449,6 @@ Example 3:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -547,11 +463,17 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Projector screen",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Projector screen",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -569,12 +491,6 @@ Example 4:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -589,11 +505,17 @@ Example 4:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Roller garage door",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Roller garage door",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -611,12 +533,6 @@ Example 5:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -631,11 +547,17 @@ Example 5:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Roller shutter",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Roller shutter",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -653,12 +575,6 @@ Example 6:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -673,11 +589,17 @@ Example 6:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Roof window",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Roof window",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -695,12 +617,6 @@ Example 7:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -715,11 +631,17 @@ Example 7:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Terrace awning",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Terrace awning",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -737,12 +659,6 @@ Example 8:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -757,11 +673,17 @@ Example 8:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Vertical blind",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Vertical blind",
   "cmd_t": "~/execute_action",
   "pl_open": "REVEAL",
   "pl_cls": "SHUT",
@@ -796,20 +718,14 @@ Channel function: `SUPLA_CHANNELFNC_DIMMER`
 - Payload type: `json`
 - QoS: `0`
 - Retain: `true`
-- Availability: DIMMER function on a legacy dimmer channel.
+- Availability: Light-switch relay functions.
 
-Home Assistant MQTT discovery configuration for a dimmer.
+Home Assistant MQTT discovery configuration for a light relay channel.
 
 Example:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -824,11 +740,17 @@ Example:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/4",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "Dimmer",
   "uniq_id": "supla_000000000000_4_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "Dimmer",
   "stat_t": "~/state/on",
   "cmd_t": "~/execute_action",
   "pl_on": "TURN_ON",
@@ -855,20 +777,14 @@ Channel function: `SUPLA_CHANNELFNC_RGBLIGHTING`
 - Payload type: `json`
 - QoS: `0`
 - Retain: `true`
-- Availability: RGBLIGHTING function on a legacy RGB channel.
+- Availability: Light-switch relay functions.
 
-Home Assistant MQTT discovery configuration for an RGB light.
+Home Assistant MQTT discovery configuration for a light relay channel.
 
 Example:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -883,11 +799,17 @@ Example:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/5",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "RGB Lighting",
   "uniq_id": "supla_000000000000_5_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "RGB Lighting",
   "stat_t": "~/state/on",
   "cmd_t": "~/execute_action",
   "pl_on": "TURN_ON",
@@ -906,7 +828,7 @@ Example:
 
 Channel type: `SUPLA_CHANNELTYPE_DIMMERANDRGBLED`
 
-Channel functions: `SUPLA_CHANNELFNC_DIMMER`, `SUPLA_CHANNELFNC_DIMMERANDRGBLIGHTING`, `SUPLA_CHANNELFNC_DIMMER_CCT`, `SUPLA_CHANNELFNC_DIMMER_CCT_AND_RGB`, `SUPLA_CHANNELFNC_RGBLIGHTING`
+Channel function: `SUPLA_CHANNELFNC_DIMMERANDRGBLIGHTING`
 
 ### Published topics
 
@@ -916,22 +838,14 @@ Channel functions: `SUPLA_CHANNELFNC_DIMMER`, `SUPLA_CHANNELFNC_DIMMERANDRGBLIGH
 - Payload type: `json`
 - QoS: `0`
 - Retain: `true`
-- Availability: Active functions on configurable lighting channels.
+- Availability: Light-switch relay functions.
 
-The active channel function determines whether discovery exposes a Dimmer, CCT or RGB entity. Combined functions expose two independent entities. The NONE function exposes no entities. The white part keeps sub-ID 0 and RGB keeps sub-ID 1.
-
-CCT discovery converts between the SUPLA scale and kelvins. Use the SDK build definitions `SUPLA_MQTT_CCT_MIN_KELVIN` and `SUPLA_MQTT_CCT_MAX_KELVIN` to override the default 2700–6500 K range.
+Home Assistant MQTT discovery configuration for a light relay channel.
 
 Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -939,18 +853,24 @@ Example 1:
       "pl_not_avail": "false"
     },
     {
-      "t": "prefix/supla/devices/my-device-0405ab/channels/0/state/available",
+      "t": "prefix/supla/devices/my-device-0405ab/channels/6/state/available",
       "pl_avail": "true",
       "pl_not_avail": "false"
     }
   ],
   "avty_mode": "all",
-  "~": "prefix/supla/devices/my-device-0405ab/channels/0",
-  "uniq_id": "supla_000000000000_0_0",
+  "~": "prefix/supla/devices/my-device-0405ab/channels/6",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "Dimmer",
+  "uniq_id": "supla_000000000000_6_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "CCT",
   "stat_t": "~/state/dimmer/on",
   "cmd_t": "~/execute_action/dimmer",
   "pl_on": "TURN_ON",
@@ -959,14 +879,7 @@ Example 1:
   "on_cmd_type": "last",
   "bri_cmd_t": "~/set/brightness",
   "bri_scl": 100,
-  "bri_stat_t": "~/state/brightness",
-  "color_temp_kelvin": true,
-  "min_kelvin": 2700,
-  "max_kelvin": 6500,
-  "color_temp_state_topic": "~/state/white_temperature",
-  "color_temp_command_topic": "~/set/white_temperature",
-  "color_temp_value_template": "{{ (2700 + (value | int) * 3800 / 100) | round(0) | int if value != '' else '' }}",
-  "color_temp_command_template": "{{ [0, [100, (((value | int) - 2700) * 100 / 3800) | round(0) | int] | min] | max }}"
+  "bri_stat_t": "~/state/brightness"
 }
 ```
 
@@ -974,53 +887,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
-  "avty": [
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/state/connected",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    },
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/channels/0/state/available",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    }
-  ],
-  "avty_mode": "all",
-  "~": "prefix/supla/devices/my-device-0405ab/channels/0",
-  "uniq_id": "supla_000000000000_0_0",
-  "qos": 0,
-  "ret": false,
-  "opt": false,
-  "name": "Dimmer",
-  "stat_t": "~/state/dimmer/on",
-  "cmd_t": "~/execute_action/dimmer",
-  "pl_on": "TURN_ON",
-  "pl_off": "TURN_OFF",
-  "stat_val_tpl": "{% if value == \"true\" %}TURN_ON{% else %}TURN_OFF{% endif %}",
-  "on_cmd_type": "last",
-  "bri_cmd_t": "~/set/brightness",
-  "bri_scl": 100,
-  "bri_stat_t": "~/state/brightness"
-}
-```
-
-Example 3:
-
-```json
-{
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1035,95 +901,17 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/6",
-  "uniq_id": "supla_000000000000_6_0",
-  "qos": 0,
-  "ret": false,
-  "opt": false,
-  "name": "Dimmer",
-  "stat_t": "~/state/dimmer/on",
-  "cmd_t": "~/execute_action/dimmer",
-  "pl_on": "TURN_ON",
-  "pl_off": "TURN_OFF",
-  "stat_val_tpl": "{% if value == \"true\" %}TURN_ON{% else %}TURN_OFF{% endif %}",
-  "on_cmd_type": "last",
-  "bri_cmd_t": "~/set/brightness",
-  "bri_scl": 100,
-  "bri_stat_t": "~/state/brightness"
-}
-```
-
-Example 4:
-
-```json
-{
   "dev": {
     "ids": "my-device-0405ab",
     "mf": "Unknown",
     "name": "My Device",
     "sw": ""
   },
-  "avty": [
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/state/connected",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    },
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/channels/0/state/available",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    }
-  ],
-  "avty_mode": "all",
-  "~": "prefix/supla/devices/my-device-0405ab/channels/0",
-  "uniq_id": "supla_000000000000_0_1",
-  "qos": 0,
-  "ret": false,
-  "opt": false,
   "name": "RGB Lighting",
-  "stat_t": "~/state/rgb/on",
-  "cmd_t": "~/execute_action/rgb",
-  "pl_on": "TURN_ON",
-  "pl_off": "TURN_OFF",
-  "stat_val_tpl": "{% if value == \"true\" %}TURN_ON{% else %}TURN_OFF{% endif %}",
-  "on_cmd_type": "last",
-  "bri_cmd_t": "~/set/color_brightness",
-  "bri_scl": 100,
-  "bri_stat_t": "~/state/color_brightness",
-  "rgb_stat_t": "~/state/color",
-  "rgb_cmd_t": "~/set/color"
-}
-```
-
-Example 5:
-
-```json
-{
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
-  "avty": [
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/state/connected",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    },
-    {
-      "t": "prefix/supla/devices/my-device-0405ab/channels/6/state/available",
-      "pl_avail": "true",
-      "pl_not_avail": "false"
-    }
-  ],
-  "avty_mode": "all",
-  "~": "prefix/supla/devices/my-device-0405ab/channels/6",
   "uniq_id": "supla_000000000000_6_1",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "RGB Lighting",
   "stat_t": "~/state/rgb/on",
   "cmd_t": "~/execute_action/rgb",
   "pl_on": "TURN_ON",
@@ -1160,12 +948,6 @@ Example:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1180,14 +962,20 @@ Example:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/2",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#2 Temperature",
   "uniq_id": "supla_000000000000_2_0",
+  "dev_cla": "temperature",
+  "unit_of_meas": "°C",
+  "stat_cla": "measurement",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#2 Temperature",
-  "dev_cla": "temperature",
-  "stat_cla": "measurement",
-  "unit_of_meas": "°C",
   "stat_t": "~/state/temperature"
 }
 ```
@@ -1214,12 +1002,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1234,14 +1016,20 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/3",
-  "uniq_id": "supla_000000000000_3_0",
-  "qos": 0,
-  "ret": false,
-  "opt": false,
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
   "name": "#3 Humidity",
   "dev_cla": "humidity",
   "stat_cla": "measurement",
   "unit_of_meas": "%",
+  "uniq_id": "supla_000000000000_3_0",
+  "qos": 0,
+  "ret": false,
+  "opt": false,
   "stat_t": "~/state/humidity"
 }
 ```
@@ -1250,12 +1038,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1270,14 +1052,20 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/3",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#3 Temperature",
   "uniq_id": "supla_000000000000_3_1",
+  "dev_cla": "temperature",
+  "unit_of_meas": "°C",
+  "stat_cla": "measurement",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#3 Temperature",
-  "dev_cla": "temperature",
-  "stat_cla": "measurement",
-  "unit_of_meas": "°C",
   "stat_t": "~/state/temperature"
 }
 ```
@@ -1304,12 +1092,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1324,11 +1106,17 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Thermostat",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Thermostat",
   "action_topic": "~/state/action",
   "current_temperature_topic": "prefix/supla/devices/my-device-0405ab/channels/-1/state/temperature",
   "current_humidity_topic": "None",
@@ -1355,12 +1143,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1375,11 +1157,17 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Thermostat",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Thermostat",
   "action_topic": "~/state/action",
   "current_temperature_topic": "prefix/supla/devices/my-device-0405ab/channels/-1/state/temperature",
   "current_humidity_topic": "None",
@@ -1399,10 +1187,10 @@ Example 2:
   "payload_on": "turn_on",
   "temperature_unit": "C",
   "temp_step": "0.1",
-  "temperature_high_command_topic": "~/set/temperature_setpoint_cool",
-  "temperature_high_state_topic": "~/state/temperature_setpoint_cool",
-  "temperature_low_command_topic": "~/set/temperature_setpoint_heat",
-  "temperature_low_state_topic": "~/state/temperature_setpoint_heat"
+  "temperature_high_command_topic": "~/set/temperature_setpoint_cool/",
+  "temperature_high_state_topic": "~/state/temperature_setpoint_cool/",
+  "temperature_low_command_topic": "~/set/temperature_setpoint_heat/",
+  "temperature_low_state_topic": "~/state/temperature_setpoint_heat/"
 }
 ```
 
@@ -1410,12 +1198,6 @@ Example 3:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1430,11 +1212,17 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Thermostat",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Thermostat",
   "action_topic": "~/state/action",
   "current_temperature_topic": "prefix/supla/devices/my-device-0405ab/channels/-1/state/temperature",
   "current_humidity_topic": "None",
@@ -1479,12 +1267,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1499,9 +1281,15 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward active energy)",
   "uniq_id": "supla_000000000000_0_1",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward active energy)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/total_forward_active_energy",
   "stat_cla": "total_increasing",
@@ -1513,12 +1301,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1533,9 +1315,15 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse active energy)",
   "uniq_id": "supla_000000000000_0_2",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse active energy)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/total_reverse_active_energy",
   "stat_cla": "total_increasing",
@@ -1547,12 +1335,6 @@ Example 3:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1567,9 +1349,15 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward balanced active energy)",
   "uniq_id": "supla_000000000000_0_3",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward balanced active energy)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/total_forward_balanced_active_energy",
   "stat_cla": "total_increasing",
@@ -1581,12 +1369,6 @@ Example 4:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1601,9 +1383,15 @@ Example 4:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse balanced active energy)",
   "uniq_id": "supla_000000000000_0_4",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse balanced active energy)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/total_reverse_balanced_active_energy",
   "stat_cla": "total_increasing",
@@ -1615,12 +1403,6 @@ Example 5:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1635,9 +1417,15 @@ Example 5:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward active energy - Phase 1)",
   "uniq_id": "supla_000000000000_0_5",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward active energy - Phase 1)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/phases/1/total_forward_active_energy",
   "stat_cla": "total_increasing",
@@ -1649,12 +1437,6 @@ Example 6:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1669,9 +1451,15 @@ Example 6:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse active energy - Phase 1)",
   "uniq_id": "supla_000000000000_0_6",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse active energy - Phase 1)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/phases/1/total_reverse_active_energy",
   "stat_cla": "total_increasing",
@@ -1683,12 +1471,6 @@ Example 7:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1703,9 +1485,15 @@ Example 7:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward reactive energy - Phase 1)",
   "uniq_id": "supla_000000000000_0_7",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward reactive energy - Phase 1)",
   "unit_of_meas": "kvarh",
   "stat_t": "~/state/phases/1/total_forward_reactive_energy",
   "stat_cla": "total_increasing",
@@ -1717,12 +1505,6 @@ Example 8:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1737,9 +1519,15 @@ Example 8:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse reactive energy - Phase 1)",
   "uniq_id": "supla_000000000000_0_8",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse reactive energy - Phase 1)",
   "unit_of_meas": "kvarh",
   "stat_t": "~/state/phases/1/total_reverse_reactive_energy",
   "stat_cla": "total_increasing",
@@ -1751,12 +1539,6 @@ Example 9:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1771,9 +1553,15 @@ Example 9:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Frequency - Phase 1)",
   "uniq_id": "supla_000000000000_0_9",
   "qos": 0,
-  "name": "#0 Electricity Meter (Frequency - Phase 1)",
   "unit_of_meas": "Hz",
   "stat_t": "~/state/phases/1/frequency",
   "stat_cla": "measurement",
@@ -1785,12 +1573,6 @@ Example 10:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1805,9 +1587,15 @@ Example 10:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Voltage - Phase 1)",
   "uniq_id": "supla_000000000000_0_10",
   "qos": 0,
-  "name": "#0 Electricity Meter (Voltage - Phase 1)",
   "unit_of_meas": "V",
   "stat_t": "~/state/phases/1/voltage",
   "stat_cla": "measurement",
@@ -1819,12 +1607,6 @@ Example 11:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1839,9 +1621,15 @@ Example 11:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Current - Phase 1)",
   "uniq_id": "supla_000000000000_0_11",
   "qos": 0,
-  "name": "#0 Electricity Meter (Current - Phase 1)",
   "unit_of_meas": "A",
   "stat_t": "~/state/phases/1/current",
   "stat_cla": "measurement",
@@ -1853,12 +1641,6 @@ Example 12:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1873,9 +1655,15 @@ Example 12:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power active - Phase 1)",
   "uniq_id": "supla_000000000000_0_12",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power active - Phase 1)",
   "unit_of_meas": "W",
   "stat_t": "~/state/phases/1/power_active",
   "stat_cla": "measurement",
@@ -1887,12 +1675,6 @@ Example 13:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1907,9 +1689,15 @@ Example 13:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power reactive - Phase 1)",
   "uniq_id": "supla_000000000000_0_13",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power reactive - Phase 1)",
   "unit_of_meas": "var",
   "stat_t": "~/state/phases/1/power_reactive",
   "stat_cla": "measurement",
@@ -1921,12 +1709,6 @@ Example 14:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1941,9 +1723,15 @@ Example 14:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power apparent - Phase 1)",
   "uniq_id": "supla_000000000000_0_14",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power apparent - Phase 1)",
   "unit_of_meas": "VA",
   "stat_t": "~/state/phases/1/power_apparent",
   "stat_cla": "measurement",
@@ -1955,12 +1743,6 @@ Example 15:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -1975,9 +1757,15 @@ Example 15:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power factor - Phase 1)",
   "uniq_id": "supla_000000000000_0_15",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power factor - Phase 1)",
   "unit_of_meas": "",
   "stat_t": "~/state/phases/1/power_factor",
   "stat_cla": "measurement",
@@ -1989,12 +1777,6 @@ Example 16:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2009,9 +1791,15 @@ Example 16:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Phase angle - Phase 1)",
   "uniq_id": "supla_000000000000_0_16",
   "qos": 0,
-  "name": "#0 Electricity Meter (Phase angle - Phase 1)",
   "unit_of_meas": "°",
   "stat_t": "~/state/phases/1/phase_angle",
   "stat_cla": "measurement"
@@ -2022,12 +1810,6 @@ Example 17:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2042,9 +1824,15 @@ Example 17:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward active energy - Phase 2)",
   "uniq_id": "supla_000000000000_0_17",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward active energy - Phase 2)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/phases/2/total_forward_active_energy",
   "stat_cla": "total_increasing",
@@ -2056,12 +1844,6 @@ Example 18:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2076,9 +1858,15 @@ Example 18:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse active energy - Phase 2)",
   "uniq_id": "supla_000000000000_0_18",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse active energy - Phase 2)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/phases/2/total_reverse_active_energy",
   "stat_cla": "total_increasing",
@@ -2090,12 +1878,6 @@ Example 19:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2110,9 +1892,15 @@ Example 19:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward reactive energy - Phase 2)",
   "uniq_id": "supla_000000000000_0_19",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward reactive energy - Phase 2)",
   "unit_of_meas": "kvarh",
   "stat_t": "~/state/phases/2/total_forward_reactive_energy",
   "stat_cla": "total_increasing",
@@ -2124,12 +1912,6 @@ Example 20:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2144,9 +1926,15 @@ Example 20:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse reactive energy - Phase 2)",
   "uniq_id": "supla_000000000000_0_20",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse reactive energy - Phase 2)",
   "unit_of_meas": "kvarh",
   "stat_t": "~/state/phases/2/total_reverse_reactive_energy",
   "stat_cla": "total_increasing",
@@ -2158,12 +1946,6 @@ Example 21:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2178,9 +1960,15 @@ Example 21:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Frequency - Phase 2)",
   "uniq_id": "supla_000000000000_0_21",
   "qos": 0,
-  "name": "#0 Electricity Meter (Frequency - Phase 2)",
   "unit_of_meas": "Hz",
   "stat_t": "~/state/phases/2/frequency",
   "stat_cla": "measurement",
@@ -2192,12 +1980,6 @@ Example 22:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2212,9 +1994,15 @@ Example 22:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Voltage - Phase 2)",
   "uniq_id": "supla_000000000000_0_22",
   "qos": 0,
-  "name": "#0 Electricity Meter (Voltage - Phase 2)",
   "unit_of_meas": "V",
   "stat_t": "~/state/phases/2/voltage",
   "stat_cla": "measurement",
@@ -2226,12 +2014,6 @@ Example 23:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2246,9 +2028,15 @@ Example 23:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Current - Phase 2)",
   "uniq_id": "supla_000000000000_0_23",
   "qos": 0,
-  "name": "#0 Electricity Meter (Current - Phase 2)",
   "unit_of_meas": "A",
   "stat_t": "~/state/phases/2/current",
   "stat_cla": "measurement",
@@ -2260,12 +2048,6 @@ Example 24:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2280,9 +2062,15 @@ Example 24:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power active - Phase 2)",
   "uniq_id": "supla_000000000000_0_24",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power active - Phase 2)",
   "unit_of_meas": "W",
   "stat_t": "~/state/phases/2/power_active",
   "stat_cla": "measurement",
@@ -2294,12 +2082,6 @@ Example 25:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2314,9 +2096,15 @@ Example 25:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power reactive - Phase 2)",
   "uniq_id": "supla_000000000000_0_25",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power reactive - Phase 2)",
   "unit_of_meas": "var",
   "stat_t": "~/state/phases/2/power_reactive",
   "stat_cla": "measurement",
@@ -2328,12 +2116,6 @@ Example 26:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2348,9 +2130,15 @@ Example 26:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power apparent - Phase 2)",
   "uniq_id": "supla_000000000000_0_26",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power apparent - Phase 2)",
   "unit_of_meas": "VA",
   "stat_t": "~/state/phases/2/power_apparent",
   "stat_cla": "measurement",
@@ -2362,12 +2150,6 @@ Example 27:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2382,9 +2164,15 @@ Example 27:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power factor - Phase 2)",
   "uniq_id": "supla_000000000000_0_27",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power factor - Phase 2)",
   "unit_of_meas": "",
   "stat_t": "~/state/phases/2/power_factor",
   "stat_cla": "measurement",
@@ -2396,12 +2184,6 @@ Example 28:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2416,9 +2198,15 @@ Example 28:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Phase angle - Phase 2)",
   "uniq_id": "supla_000000000000_0_28",
   "qos": 0,
-  "name": "#0 Electricity Meter (Phase angle - Phase 2)",
   "unit_of_meas": "°",
   "stat_t": "~/state/phases/2/phase_angle",
   "stat_cla": "measurement"
@@ -2429,12 +2217,6 @@ Example 29:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2449,9 +2231,15 @@ Example 29:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward active energy - Phase 3)",
   "uniq_id": "supla_000000000000_0_29",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward active energy - Phase 3)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/phases/3/total_forward_active_energy",
   "stat_cla": "total_increasing",
@@ -2463,12 +2251,6 @@ Example 30:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2483,9 +2265,15 @@ Example 30:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse active energy - Phase 3)",
   "uniq_id": "supla_000000000000_0_30",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse active energy - Phase 3)",
   "unit_of_meas": "kWh",
   "stat_t": "~/state/phases/3/total_reverse_active_energy",
   "stat_cla": "total_increasing",
@@ -2497,12 +2285,6 @@ Example 31:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2517,9 +2299,15 @@ Example 31:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total forward reactive energy - Phase 3)",
   "uniq_id": "supla_000000000000_0_31",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total forward reactive energy - Phase 3)",
   "unit_of_meas": "kvarh",
   "stat_t": "~/state/phases/3/total_forward_reactive_energy",
   "stat_cla": "total_increasing",
@@ -2531,12 +2319,6 @@ Example 32:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2551,9 +2333,15 @@ Example 32:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Total reverse reactive energy - Phase 3)",
   "uniq_id": "supla_000000000000_0_32",
   "qos": 0,
-  "name": "#0 Electricity Meter (Total reverse reactive energy - Phase 3)",
   "unit_of_meas": "kvarh",
   "stat_t": "~/state/phases/3/total_reverse_reactive_energy",
   "stat_cla": "total_increasing",
@@ -2565,12 +2353,6 @@ Example 33:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2585,9 +2367,15 @@ Example 33:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Frequency - Phase 3)",
   "uniq_id": "supla_000000000000_0_33",
   "qos": 0,
-  "name": "#0 Electricity Meter (Frequency - Phase 3)",
   "unit_of_meas": "Hz",
   "stat_t": "~/state/phases/3/frequency",
   "stat_cla": "measurement",
@@ -2599,12 +2387,6 @@ Example 34:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2619,9 +2401,15 @@ Example 34:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Voltage - Phase 3)",
   "uniq_id": "supla_000000000000_0_34",
   "qos": 0,
-  "name": "#0 Electricity Meter (Voltage - Phase 3)",
   "unit_of_meas": "V",
   "stat_t": "~/state/phases/3/voltage",
   "stat_cla": "measurement",
@@ -2633,12 +2421,6 @@ Example 35:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2653,9 +2435,15 @@ Example 35:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Current - Phase 3)",
   "uniq_id": "supla_000000000000_0_35",
   "qos": 0,
-  "name": "#0 Electricity Meter (Current - Phase 3)",
   "unit_of_meas": "A",
   "stat_t": "~/state/phases/3/current",
   "stat_cla": "measurement",
@@ -2667,12 +2455,6 @@ Example 36:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2687,9 +2469,15 @@ Example 36:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power active - Phase 3)",
   "uniq_id": "supla_000000000000_0_36",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power active - Phase 3)",
   "unit_of_meas": "W",
   "stat_t": "~/state/phases/3/power_active",
   "stat_cla": "measurement",
@@ -2701,12 +2489,6 @@ Example 37:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2721,9 +2503,15 @@ Example 37:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power reactive - Phase 3)",
   "uniq_id": "supla_000000000000_0_37",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power reactive - Phase 3)",
   "unit_of_meas": "var",
   "stat_t": "~/state/phases/3/power_reactive",
   "stat_cla": "measurement",
@@ -2735,12 +2523,6 @@ Example 38:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2755,9 +2537,15 @@ Example 38:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power apparent - Phase 3)",
   "uniq_id": "supla_000000000000_0_38",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power apparent - Phase 3)",
   "unit_of_meas": "VA",
   "stat_t": "~/state/phases/3/power_apparent",
   "stat_cla": "measurement",
@@ -2769,12 +2557,6 @@ Example 39:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2789,9 +2571,15 @@ Example 39:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Power factor - Phase 3)",
   "uniq_id": "supla_000000000000_0_39",
   "qos": 0,
-  "name": "#0 Electricity Meter (Power factor - Phase 3)",
   "unit_of_meas": "",
   "stat_t": "~/state/phases/3/power_factor",
   "stat_cla": "measurement",
@@ -2803,12 +2591,6 @@ Example 40:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2823,9 +2605,15 @@ Example 40:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Electricity Meter (Phase angle - Phase 3)",
   "uniq_id": "supla_000000000000_0_40",
   "qos": 0,
-  "name": "#0 Electricity Meter (Phase angle - Phase 3)",
   "unit_of_meas": "°",
   "stat_t": "~/state/phases/3/phase_angle",
   "stat_cla": "measurement"
@@ -2854,12 +2642,6 @@ Example 1:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2874,11 +2656,17 @@ Example 1:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Alarm armament sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Alarm armament sensor",
   "stat_t": "~/state"
 }
 ```
@@ -2887,12 +2675,6 @@ Example 2:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2907,11 +2689,17 @@ Example 2:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Binary sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Binary sensor",
   "stat_t": "~/state"
 }
 ```
@@ -2920,12 +2708,6 @@ Example 3:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2940,11 +2722,17 @@ Example 3:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Container level sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Container level sensor",
   "stat_t": "~/state"
 }
 ```
@@ -2953,12 +2741,6 @@ Example 4:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -2973,11 +2755,17 @@ Example 4:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Door sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Door sensor",
   "stat_t": "~/state",
   "dev_cla": "door",
   "payload_on": "open",
@@ -2989,12 +2777,6 @@ Example 5:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3009,11 +2791,17 @@ Example 5:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Flood sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Flood sensor",
   "stat_t": "~/state",
   "dev_cla": "moisture"
 }
@@ -3023,12 +2811,6 @@ Example 6:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3043,11 +2825,17 @@ Example 6:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Garage door sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Garage door sensor",
   "stat_t": "~/state",
   "dev_cla": "garage_door",
   "payload_on": "open",
@@ -3059,12 +2847,6 @@ Example 7:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3079,11 +2861,17 @@ Example 7:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Gate sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Gate sensor",
   "stat_t": "~/state",
   "dev_cla": "garage_door",
   "payload_on": "open",
@@ -3095,12 +2883,6 @@ Example 8:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3115,11 +2897,17 @@ Example 8:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Gateway sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Gateway sensor",
   "stat_t": "~/state",
   "dev_cla": "door",
   "payload_on": "open",
@@ -3131,12 +2919,6 @@ Example 9:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3151,11 +2933,17 @@ Example 9:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Hotel card sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Hotel card sensor",
   "stat_t": "~/state"
 }
 ```
@@ -3164,12 +2952,6 @@ Example 10:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3184,11 +2966,17 @@ Example 10:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Liquid sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Liquid sensor",
   "stat_t": "~/state",
   "dev_cla": "moisture"
 }
@@ -3198,12 +2986,6 @@ Example 11:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3218,11 +3000,17 @@ Example 11:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Mail sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Mail sensor",
   "stat_t": "~/state"
 }
 ```
@@ -3231,12 +3019,6 @@ Example 12:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3251,11 +3033,17 @@ Example 12:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Motion sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Motion sensor",
   "stat_t": "~/state"
 }
 ```
@@ -3264,12 +3052,6 @@ Example 13:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3284,11 +3066,17 @@ Example 13:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Roller shutter sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Roller shutter sensor",
   "stat_t": "~/state",
   "dev_cla": "window",
   "payload_on": "open",
@@ -3300,12 +3088,6 @@ Example 14:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3320,11 +3102,17 @@ Example 14:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Roof window sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Roof window sensor",
   "stat_t": "~/state",
   "dev_cla": "window",
   "payload_on": "open",
@@ -3336,12 +3124,6 @@ Example 15:
 
 ```json
 {
-  "dev": {
-    "ids": "my-device-0405ab",
-    "mf": "Unknown",
-    "name": "My Device",
-    "sw": ""
-  },
   "avty": [
     {
       "t": "prefix/supla/devices/my-device-0405ab/state/connected",
@@ -3356,11 +3138,17 @@ Example 15:
   ],
   "avty_mode": "all",
   "~": "prefix/supla/devices/my-device-0405ab/channels/0",
+  "dev": {
+    "ids": "my-device-0405ab",
+    "mf": "Unknown",
+    "name": "My Device",
+    "sw": ""
+  },
+  "name": "#0 Window sensor",
   "uniq_id": "supla_000000000000_0_0",
   "qos": 0,
   "ret": false,
   "opt": false,
-  "name": "#0 Window sensor",
   "stat_t": "~/state",
   "dev_cla": "window",
   "payload_on": "open",
@@ -3396,13 +3184,13 @@ Example 1:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_long_press",
   "type": "button_long_press",
   "subtype": "button_1",
-  "payload": "button_long_press"
+  "payload": "button_long_press",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3416,13 +3204,13 @@ Example 2:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_short_press",
   "type": "button_short_press",
   "subtype": "button_1",
-  "payload": "button_short_press"
+  "payload": "button_short_press",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3436,13 +3224,13 @@ Example 3:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_double_press",
   "type": "button_double_press",
   "subtype": "button_1",
-  "payload": "button_double_press"
+  "payload": "button_double_press",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3456,13 +3244,13 @@ Example 4:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_triple_press",
   "type": "button_triple_press",
   "subtype": "button_1",
-  "payload": "button_triple_press"
+  "payload": "button_triple_press",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3476,13 +3264,13 @@ Example 5:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_quadruple_press",
   "type": "button_quadruple_press",
   "subtype": "button_1",
-  "payload": "button_quadruple_press"
+  "payload": "button_quadruple_press",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3496,13 +3284,13 @@ Example 6:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_quintuple_press",
   "type": "button_quintuple_press",
   "subtype": "button_1",
-  "payload": "button_quintuple_press"
+  "payload": "button_quintuple_press",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3516,13 +3304,13 @@ Example 7:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_turn_on",
   "type": "button_turn_on",
   "subtype": "button_1",
-  "payload": "button_turn_on"
+  "payload": "button_turn_on",
+  "qos": 0,
+  "ret": false
 }
 ```
 
@@ -3536,12 +3324,12 @@ Example 8:
     "name": "My Device",
     "sw": ""
   },
-  "qos": 0,
-  "ret": false,
   "automation_type": "trigger",
   "topic": "prefix/supla/devices/my-device-0405ab/channels/0/button_turn_off",
   "type": "button_turn_off",
   "subtype": "button_1",
-  "payload": "button_turn_off"
+  "payload": "button_turn_off",
+  "qos": 0,
+  "ret": false
 }
 ```

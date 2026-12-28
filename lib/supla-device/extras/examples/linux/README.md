@@ -30,6 +30,10 @@ support is enabled by default when CURL is found. Use
 ## Compilation
 
 We use CMake to control build process.
+Please adjust SUPLA_DEVICE_PATH to the actual path where supla-device repository
+was cloned.
+
+    export SUPLA_DEVICE_PATH=~/supla-device
     cd supla-device/extras/examples/linux
     mkdir build
     cd build
@@ -104,12 +108,6 @@ routed to syslog and current working directory is changed to `/`
 (as in daemon mode). However, separate process isn't forked and application
 runs in foreground.
 
-Use `./supla-device-linux --help` to list all command-line options. In builds
-with the insecure debug interface enabled, `--debug-socket` reads local debug
-commands from a Unix socket and `--debug-log-port PORT` streams logs over TCP
-(`0` disables the stream). These interfaces are intended for development only.
-See `debug_socket/README.md` for build and usage details.
-
 ## Logs, problems, bugs, help
 
 In case of any problem, please check first logs from supla-device. By default,
@@ -147,49 +145,7 @@ You can specify your own config file:
 
     ./supla-device-linux -c /path/to/your/file/supla-cfg.yml
 
-## SupLAN
-
-Enable SupLAN with:
-
-```yaml
-supla:
-  proto: 30
-suplan:
-  enabled: true
-  unicast_port: 2016
-```
-
-The Server supplies channel identities and Source/Destination associations.
-SupLAN requires TLS for the Server connection. Restored associations permit
-D2D operation without an Internet connection; they do not require static peer
-credentials in YAML.
-
-To select a specific IPv4 interface, add `bind_address: 192.168.0.177`
-using that interface's current local address. This pins the SupLAN unicast
-source address and multicast interface; SRPC networking stays independent.
-The default `0.0.0.0` keeps automatic multicast interface selection.
-UDP opens after the network is ready and joins the discovery multicast group.
-When SupLAN is absent or disabled, no SupLAN protocol layer is created.
-
-The existing Unix debug socket supports `show-status`, `show-resources`,
-`show-counters`, `show-pools`, `remote-state`, `channel-state`, `hvac-config`,
-`read` and `control`. These commands remain
-subject to the existing debug-socket configuration and current authorization.
-
-### SupLAN test commands
-
-Remove `suplan.mode` and `suplan.role` from older YAML files. A previously used
-PoC fixture requires registration and real grants to communicate with peers.
-
-Test builds configured with `-DSUPLAN_BUILD_TEST_HARNESS=ON` enable
-`fault`, `mtu`, `sleep-hint`, `wake-hint`, `local-valve-open`,
-`local-channel-function`, `hvac-upload`, `forget-session`, `clear-endpoint`
-and `transport on|off`. The test build uses the same SupLAN configuration.
-Use `run_suplan_smoke.py` to check UDP startup and restart on a host with
-multicast support. Configure with `-DBUILD_TESTING=ON` to run the focused
-command-isolation test with CTest.
-
-## GUID, AUTHKEY and persistent state files
+## GUID, AUTHKEY, last_state.txt, state.bin
 
 GUID and AUTHKEY is automatically generated (if missing) and stored in location:
 `var/lib/supla-device/guid_auth.yaml`. Directory may be modified, but file
@@ -201,36 +157,18 @@ access to the `var/lib/supla-device` location. I.e. by calling:
     sudo chown supla_user /var/lib/supla-device
     sudo chmod 700 /var/lib/supla-device
 
-The application creates these persistent files with owner-only permissions
-(`0600`): `guid_auth.yaml`, `config_storage.bin`, `state.bin`, and
-`last_state.txt`.
-
-When rewriting these files, the application also restricts existing file
-permissions to `0600`.
-
-`config_storage.bin` stores runtime configuration in binary form, separately
-from the input YAML configuration file. It is rewritten when configuration
-changes are committed.
-
-Failed delayed configuration saves are retried every five seconds. SIGINT,
-SIGTERM, SIGHUP and SIGQUIT request termination even when delivered to a worker
-thread. Shutdown uses the SDK's shared reset/stop preparation: element reset
-callbacks, state storage, configuration commit and network teardown. A normal
-stop exits with status 0; a failed final configuration commit exits with status 1.
-Software reset retains its existing status 1 exit. Legacy configuration backends
-can keep overriding `commit()`; backends that report write errors override
-`commitWithResult()`.
+The application creates these state files with owner-only permissions (`0600`).
 
 Adjust "supla_user" to your user name.
 
-`last_state.txt` contains the last runtime "last state" log (similar to
+`last_state.txt` file contain last runtime "last state" log (similar to
 "last state" log available on web interface for i.e. ESP8266 devices). It is
 rewritten on each startup.
 
-The application will fail to start when it doesn't have access to this location.
+Application will fail not start when it doesn't have access to this location.
 
-The location for these files may be modified by providing `state_files_path` in
-your config YAML file.
+Location for those files may be modified by providing providing
+`state_files_path` in you config YAML file.
 
 ## Example supla-device.yaml config file
 
@@ -252,25 +190,11 @@ Example:
 
     name: My fancy device
 
-#### Parameter `manufacturer_id`
-
-Sets the manufacturer identifier sent in the device registration header.
-Parameter is optional. Default value is `0`.
-Allowed values are integers from `0` to `32767`. Values other than `0` are
-reserved for official Supla products.
-
-#### Parameter `product_id`
-
-Sets the product identifier sent in the device registration header.
-Parameter is optional. Default value is `0`.
-Allowed values are integers from `0` to `32767`. Values other than `0` are
-reserved for official Supla products.
-
 #### Parameter `log_level`
 
 Use it to change log level to different value.
 Parameter is optional. Default log level is `info`.
-Allowed values: `info`, `debug`, `verbose`, `warning`, `error`
+Allowed values: `debug`, `verbose`, `warning`, `error`
 
 Example:
 
@@ -289,7 +213,7 @@ Example:
 #### Parameter `state_files_path`
 
 Defines location where supla-device will read/write GUID, AUTHKEY and
-`config_storage.bin`, `last_state.txt`, and `state.bin`.
+`last_state.txt` and `state.bin`.
 Parameter is optional. Default value is: `var/lib/supla-device` (relative path).
 Allowed values: any valid relative or absolute path where supla-device will have
 proper rights to write and read files.
@@ -301,12 +225,11 @@ Example:
 
 #### Parameter `security_level`
 
-Defines if Supla server certificate should be validated against root CA.
+Defines if Supla server ceritficate should be validated against root CA.
 Values:
- - 0 - Supla root CA is used for validation (default).
- - 2 - skip certificate validation (not recommended).
-Value `1` (custom CA) is not supported by sd4linux and causes a configuration
-error.
+ - 0 - Supla root CA is used for validation (default) - not implemented yet
+ - 2 - skip certificate validation - not recommended, however this is the only
+ option for now.
 Parameter is optional. Default value 0.
 
 Example:
@@ -316,39 +239,35 @@ Example:
 ### Supla server connection
 
 Below parameters should be defined under `supla` key (as in examples below).
-sd4linux always uses the TLS connection on port `2016`; the port is fixed and is
-not configurable in YAML.
 
 #### Parameter `server`
 
 Defines Supla server address.
 Mandatory.
 
+#### Parameter `port`
+
+Defines Supla server port to which device should connect to. This application
+use only TLS encrypted connection, so by default port 2016 is used in Supla
+for this purpose.
+Parameter is optional - default value: 2016.
+
 #### Parameter `mail`
 
 Defines mail address which is used for user account on Supla Server.
 Mandatory.
 
-#### Parameter `proto`
-
-Defines the SUPLA protocol version used by sd4linux.
-Parameter is optional. Default value is `27`.
-Effective values are in the range `23`–`30`.
-Values below `23` are raised to `23`, and values above `30` are capped at `30`
-by the implementation.
-
 Example:
 
     supla:
       server: svr12.supla.org
+      port: 2016
       mail: user@my_mail_server.com
-      proto: 27
 
 ### MQTT broker connection
 
 Below parameters should be defined under `mqtt` key (as in examples below).
-Required if using [`MQTT` as source](#parsed-channel-source-parameter) or
-output.
+Required if using [`MQTT` as source](#parsed-channel-source-parameter)
 
 #### Parameter `host`
 
@@ -358,11 +277,9 @@ Mandatory.
 #### Parameter `port`
 
 Defines MQTT broker port to which device should connect to. This application
-can use SSL/TLS encrypted connection. Parameter is optional. The default is
-`1883` when `use_ssl` is `false` and `8883` when `use_ssl` is `true`. An
-explicit `port` value overrides these defaults, including custom TLS ports.
-Port `8883` requires `use_ssl: true`; `use_ssl: false` with this port is rejected.
-The port never enables TLS implicitly.
+can use SSL/TLS encrypted connection, but by default port 1883 is used in MQTT
+broker as not SSL/TLS.
+Parameter is optional - default value: 1883.
 
 #### Parameter `username`
 
@@ -382,21 +299,12 @@ Parameter is optional - default value: hostname.
 #### Parameter `use_ssl`
 
 Defines whether an encrypted SSL/TLS connection is to be used.
-Mandatory boolean whenever an MQTT source or output is used, including named
-sources and references through `use`. Set explicitly to `true` or `false`.
+Parameter is optional - default value: false.
 
 #### Parameter `verify_ca`
 
-Defines whether the MQTT broker certificate and host name are to be verified.
-Mandatory boolean when `use_ssl: true`; there is no implicit choice.
-With `use_ssl: false`, this parameter is not required. Explicit `false` keeps
-TLS encryption without verifying the broker identity and logs an INSECURE
-warning. Explicit `true` enables verification using system CAs or `ca_file`.
-
-Incomplete configurations and invalid boolean types are rejected at startup,
-before the MQTT client is created or connects. Existing MQTT configurations
-must add `use_ssl`, and TLS configurations must also add `verify_ca`.
-Configurations that do not use MQTT are unaffected.
+Defines whether the MQTT broker certificate is to be verified.
+Parameter is optional - default value: false.
 
 #### Parameter `ca_file`
 
@@ -404,15 +312,14 @@ Defines the location of the CA certificate file that will be
 used to verify the MQTT broker certificate.
 Parameter is optional - default value: "".
 
-Example (no SSL/TLS, anonymous):
+Example (no SSL/TSL, anonymous):
 
     mqtt:
       host: mqtt.example.org
       port: 1883
       client_name: sl4d_client_001
-      use_ssl: false
 
-Example (TLS with CA and host-name verification):
+Example (with SSL/TSL with login):
 
     mqtt:
       host: mqtt-ssl.example.org
@@ -421,23 +328,17 @@ Example (TLS with CA and host-name verification):
       password: my_s3cr3t-PSWD
       client_name: sl4d_client_001
       use_ssl: true
+
+It is recommended to verify the server certificate with an encrypted connection,
+so we should set `verify_ca` to `true`
+
       verify_ca: true
 
-If the server is trusted but its certificate is self-signed or its CA is not in
-the system's trusted certificate store, we can use a PEM file with the certificate
+If the server is trusted but its certificate is self-signed or its CA is not in 
+the system's trusted certificates tray, we can use a PEM file with the certificate
 path and specify the file location as `ca_file`.
 
       ca_file: ca_chain.pem
-
-Example (TLS without certificate verification, explicitly chosen by the operator):
-
-    mqtt:
-      host: mqtt-ssl.example.org
-      use_ssl: true
-      verify_ca: false
-
-This encrypts traffic but does not authenticate the broker. It is vulnerable to
-an attacker impersonating the broker; use verification whenever possible.
 
 # Supla channels configuration
 
@@ -457,28 +358,11 @@ It is ok to add channels later at the end of the list.
 Currently only limited number of channels are supported. Please let us know
 if you need something more.
 
-Relay channels and `ActionTriggerParsed` can opt in to the native weekly
-schedule with `weekly_schedule: true`. It defaults to `false`. For relays, use
-a function that supports schedules, such as `light_switch` or `power_switch`.
-After enabling it, the channel advertises weekly schedule support to Supla
-Cloud, where you can configure the schedule.
-The default ActionTrigger programs are unlocked and locked, with no time slots
-assigned.
-
-    - type: VirtualRelay
-      default_function: light_switch
-      weekly_schedule: true
-
-    - type: ActionTriggerParsed
-      name: scheduled_actions
-      weekly_schedule: true
-
 Supported channel types:
 * `VirtualRelay` - related class `Supla::Control::VirtualRelay`
 * `CmdRelay` - related class `Supla::Control::CmdRelay`
-* `CustomRelay` - related class `Supla::Control::CustomRelay`
 * `CmdValve` - related class `Supla::Control::CmdValve`
-* `CmdRollerShutter` - native shutter and blind control via commands, with optional state output.
+* `CmdRollerShutter` - related class `Supla::Control::CmdRollerShutter`
 * `Fronius` - related class `Supla::PV::Fronius`
 * `SolarEdge` - related class `Supla::PV::SolarEdge`
 * `Afore` - related class `Supla::PV::Afore`
@@ -488,7 +372,7 @@ Supported channel types:
 * `ElectricityMeterParsed` - related class `Supla::Sensor::ElectricityMeterParsed`
 * `BinaryParsed` - related class `Supla::Sensor::BinaryParsed`
 * `ActionTriggerParsed` - related class `Supla::Control::ActionTriggerParsed`
-* `HumidityParsed` - related class `Supla::Sensor::HumidityParsed`
+* `HumidityParsed` - related class `Supla::Sensor::HumidityParsed
 * `PressureParsed` - related class `Supla::Sensor::PressureParsed`
 * `WindParsed` - related class `Supla::Sensor::WindParsed`
 * `RainParsed` - related class `Supla::Sensor::RainParsed`
@@ -496,13 +380,11 @@ Supported channel types:
 * `GeneralPurposeMeterParsed` - related class `Supla::Sensor::GeneralPurposeMeter`
 * `WeightParsed` - related class `Supla::Sensor::Weight`
 * `DistanceParsed` - related class `Supla::Sensor::Distance`
-* `ContainerParsed` - related class `Supla::Sensor::ContainerParsed`
-* `Hvac`, `HvacRemote`, `CustomHvac` - related class `Supla::Control::HvacBase`
+* `Hvac`, `CustomHvac` - related class `Supla::Control::HvacBase`
 * `CustomChannel` - supports arbitrary channel type
-* `RgbCctParsed` - native PWM lighting (`LightingPwmBase`), with optional duty-cycle output and local buttons.
-* `RgbCctRemote` - logical commands and feedback for external lighting controllers.
+* `RgbCctParsed` - related class `Supla::Control::RgbCctBase` - not a real support for this function. Just a working class to test it.
 
-Example channels configuration (details are explained later):
+Example channels configuration (details are exaplained later):
 
     channels:
       - type: VirtualRelay
@@ -646,7 +528,7 @@ Example channels configuration (details are explained later):
         state: 1
         state_on_values: [1, true, "ON"]
         parser:
-          type: Json
+          type: JSON
           refresh_time_ms: 1000
         source:
           type: File
@@ -790,6 +672,7 @@ Example channels configuration (details are explained later):
       name: thermostat_2
       turn_on_payload: 1
       turn_off_payload: 0
+      set_state: state
       output:
         type: MQTT
         control_topic: "thermostat/2"
@@ -841,15 +724,8 @@ More examples can be found in subfolders of `extras/examples/linux`.
 
 ### Common parameters
 
-All channels accept the following parameters:
+All channels accept following parameter:
 `initial_caption` - allows to define initial caption for channel.
-`default_function_number` - numeric `SUPLA_CHANNELFNC_*` value used as the
-initial channel function.
-`channel_number` - optional channel number override. Allowed values are from
-`0` to `127`; explicitly configured channel numbers must be unique. Duplicate
-channel numbers cause a configuration error.
-`icon_id` - optional default icon identifier, from `0` to `255`. The server
-applies this value when the channel has no icon configured yet.
 
 ### VirtualRelay
 
@@ -859,7 +735,7 @@ and off from Supla App, etc.
 It is virtual, because it doesn't control anything - it just keeps state that
 was set on it.
 
-There are three optional parameters:
+There are two optional parameters:
 `name` - name of channel in YAML file - it doesn't have any functional meaning
 so far.
 `initial_state` - allows to define what state should be set on relay when
@@ -867,16 +743,6 @@ supla-device application is started. Following values are allowed:
 on, off, restore.
 "off" is default value.
 "restore" will use state storage file to keep and restore relay state.
-`default_function` - initial relay function. Accepted values are
-`gateway_lock`, `gate`, `garage_door`, `door_lock`, `power_switch`,
-`light_switch`, and `staircase_timer`. `default_function_number` can be used
-instead when a numeric function identifier is more convenient.
-
-For example, a virtual light switch exposes native weekly schedule support:
-
-    channels:
-      - type: VirtualRelay
-        default_function: light_switch
 
 ### CmdRelay
 
@@ -886,11 +752,11 @@ be executed on every turn on/off action.
 
 `CmdRelay` accepts the same parameters as `VirtualRelay`. Additionally it supports
 two extra configuration options:
-`cmd_on` - command to be executed on turn on.
+`cmd_on` - command to be exectued on turn on.
 `cmd_off` - command to be executed on turn off.
 
 When `CmdRelay` is added without `state` parameter, then it will use internal
-memory to keep its state, which will be always consistent with last executed
+memory to keep it's state, which will be always consistent with last executed
 action on relay channel. Such state can be saved to Storage.
 
 Another option for `CmdRelay` is to define `state` parameter. When `state`
@@ -906,7 +772,7 @@ when its state is invalid (i.e. source file wasn't modified for a long time, or
 value was set to -1).
 
 Parameter `state_on_values` allows to define array of integers, bools or strings, which are interpreted
-as state "on". I.e. `state_on_values = [3, "connect", "online"]` will set channel to "on"
+s state "on". I.e. `state_on_values = [3, "connect", "online"]` will set channel to "on"
 when state is `3`, `"connect"` or `"online"`. Otherwise, it will set channel to "off" with exception to
 value -1 which is used as invalid state. The default values for `state_on_values` are used. In addition 
 to the value `1`, the following values will be treated as state on: `true`, `"ON"`, `"On"`, `"on"`, `"Y"`,
@@ -916,9 +782,9 @@ Parameter `action_trigger` allows to use `ActionTriggerParsed` channel to send a
 to Supla server depending on channel state (or value). Example:
 
     action_trigger:
-      - use: at1
-      - on_state: [1, 0]
-      - on_state: [2, 1]
+      use: at1
+      on_state: [1, 0]
+      on_state: [2, 1]
 
 Exact values and configuration is explained in `ActionTriggerParsed` section.
 Parameter `use: at1` indicates which `ActionTriggerParsed` instance should be used
@@ -946,132 +812,15 @@ to send actions. "at1" is a name of `ActionTriggerParsed` instance.
 `CmdRollerShutter` is a "Parsed" channel, so it allows to use `parser` and
 `source` configuration with `battery` settings.
 
-`output` optionally publishes actual runtime state through `File`, `Cmd`
-or `MQTT`. `payload` defaults to `{type: Json}`. Specify `{type: Simple}` for one
-value per line in the order below, with booleans encoded as `0` or `1`.
-`Cmd` receives the complete payload as one argument. MQTT publishes it as
-one message.
-
-| Field | Meaning |
-| --- | --- |
-| `position` | `0` open, `100` closed, `-1` unknown. |
-| `tilt` | `0` at the up end of tilting, `100` at the down end, `-1` unknown or unavailable. |
-| `direction` | `0` stopped, `1` down, `2` up. |
-| `target_position` | `0`–`100`, `-1` unknown, `-2` stop, `-3` move up, `-4` move down. |
-| `target_tilt` | `0`–`100`, `-1` unknown or unavailable. |
-| `tilt_enabled` | The active function has tilt. |
-| `calibrated` | The native controller considers its position calibrated. |
-| `calibration_requested` | Calibration is pending and can start with the current settings. |
-| `calibration_in_progress` | Calibration is running. |
-| `calibration_failed` | The native controller reports a calibration failure. |
-| `calibration_lost` | The native controller reports loss of calibration. |
-
-These are positions tracked by the native timing algorithm. A configured
-tilt function can have an unknown tilt. Check the calibration fields even when
-a position is present.
-
-`output_interval_ms` sets the minimum time between output attempts. It
-defaults to `250` and accepts `10`–`60000` when an output is configured.
-The first iteration sends the initial or restored state. Later it sends only
-changes, including movement samples and the final stopped state. A failed
-output is retried with the latest state at the configured interval. The four
-motor commands work independently of the optional state output.
-
-Each motor command runs synchronously with a `motor_command_timeout_ms`
-limit (default `1000`, allowed `10`–`10000`). Use short foreground commands
-that exit with status zero only after completing the operation. A timeout
-terminates the command's process group. A failed motor command cancels the
-target, marks the position unknown and reports a motor fault. A failed
-`OFF` blocks the next `ON` in that operation. A new movement command checks
-the opposite output again before starting. While a motor command runs, it
-can delay the other timer callbacks.
-
-For a new shutter, `opening_time_ms` and `closing_time_ms` can provide both
-initial travel times (`1`–`600000` ms each). With neither set, the native
-defaults apply. To configure tilt timing in YAML, select a tilt function
-with `default_function_number` (`900` for a facade blind) and supply both
-`tilting_time_ms` (`1`–`600000`) and `tilt_control_type` (`1` stays in position
-while tilting, `2` changes position while tilting, `3` tilts only when fully
-closed). For modes `1` and `3` the tilt time must be shorter than both
-travel times. Native saved settings and remotely configured times take
-precedence. Calibrate before using percentage targets on a new device.
-See [shutter_state.yaml](shutter_state.yaml) for a shutter and a facade blind
-that log motor commands and publish their state to separate files.
-
-### Channel availability
-
-`availability` reads the channel's SUPLA status from a parser. A scalar uses
-the channel's parser. Use a JSON field name or JSON Pointer for `Json`, or a
-zero-based index for `Simple`. To read availability from a separate named
-parser, specify both `parser` and `field`:
-
-```yaml
-  - type: VirtualRelay
-    availability:
-      parser: boiler_status
-      field: /status
-```
-
-The parser can report an integer, a string containing its single-digit code,
-or one of the following names:
-
-| Code | Name |
-| --- | --- |
-| 0 | `online` |
-| 1 | `offline` |
-| 2 | `online_but_not_available` |
-| 3 | `offline_remote_wakeup_not_supported` |
-| 4 | `firmware_update_ongoing` |
-
-When the availability source disconnects, the channel reports `offline`.
-If the source is connected and the field is missing or invalid, the channel
-reports its normal status. On a two-channel element the setting applies to both
-channels. The setting changes the channel state used by SUPLA reports, the
-MQTT bridge, and local automation. A valid availability reading takes
-precedence over automatic online/offline updates from the value parser.
-
 ### Hvac
 
-`Hvac` is a local thermostat. It calculates heating or cooling demand and
-switches its outputs on and off.
+`Hvac` is a thermostat channel.
 
 Required parameters:
 
 `main_thermometer_channel_no` - channel number of a main thermometer channel for this HVAC device,
 `cmd_on` - command executed when thermostat starts heating or cooling,
 `cmd_off` - command executed when thermostat stops heating or cooling.
-
-Optional parameters:
-
-`cmd_on_secondary` and `cmd_off_secondary` - commands for the secondary heating
-or cooling output. They are required when `default_function` is `heat_cool`.
-`aux_thermometer_channel_no` - channel number of an auxiliary thermometer,
-`binary_sensor_channel_no` - channel number of a binary sensor used by HVAC.
-`default_function` - default HVAC function. Supported values are `heat`, `cool`,
-`heat_cool`, `dhw`, and `diff`.
-
-### Fronius
-
-`Fronius` reads data from a Fronius inverter or meter over HTTP.
-
-Required parameter: `ip` - inverter IP address.
-Optional parameters: `port` (default `80`), `device_id` (default `1`), and
-`device_type` (default `0`). Supported device types are `0` (single-phase
-inverter), `1` (three-phase inverter), and `2` (three-phase meter).
-
-### SolarEdge
-
-`SolarEdge` reads data from the SolarEdge monitoring API.
-
-Required parameters: `api_key`, `site_id`, and `inverter_serial_number`.
-The Linux client also requires a configured system clock.
-
-### Afore
-
-`Afore` reads data from an Afore inverter over HTTP.
-
-Required parameters: `ip` and `login_and_password`. The latter is Base64-encoded
-`login:password` text. Optional parameter: `port` (default `80`).
 
 ## Output channels which publish payloads
 
@@ -1081,16 +830,14 @@ channel state. It must be defined as a channel sub-element.
 
 `output` have one common mandatory parameter `type` which defines type
 of the used output. There is also an optional `name` parameter. If you name your
-output, then it can be reused by multiple channels.
+source, then it can be reused for multiple parsers.
 
-There are three supported output types:
+There are three supported parser types:
 1. `File` - use file as an output. File name is provided by `file` parameter
 2. `Cmd` - use Linux command line as an output. Command is provided by `command`
    field.
-3. `MQTT` - publish to an MQTT broker. The mandatory `control_topic` parameter
-   specifies the topic. Optional `qos` selects the MQTT publish QoS, defaults
-   to `0`, and accepts values from `0` to `2`. Other values cause a
-   configuration error.
+3. `MQTT` - use published topic to MQTT broker. A published topic name containing
+control information is provided by `control_topic`.
 
 `Cmd` uses a trusted command template executed by POSIX `/bin/sh`. Use portable
 POSIX shell syntax in the template; trusted redirections, pipelines, `&&`,
@@ -1111,7 +858,7 @@ syntax; shell operators in the payload are ordinary argument characters.
 ### `payload` parameter
 `payload` converts channel state change values to the values to be published to 
 a predefined `output`. I.e. in CustomRelay turn on/off commands are published
-to the `output` in format defined by `payload` based on the `set_state`. Then
+to the `output` in formar defined by `payload` based on the `set_state`. Then
 `turn_on_payload` and `turn_off_payload` are written to the `output`.
 
 There are two templates defined:
@@ -1126,86 +873,19 @@ to a specific `output` with each turn on/off action. Currently, there are 2 temp
 `Simple` and `Json`, for which there are 3 outputs: `File`, `Cmd` and `MQTT`.\
 Templates are functionally similar to parsers and outputs are functionally similar to sources.
 
-`CustomRelay` requires `output` and `payload` parameters. It accepts the same
-state-related parameters as `CmdRelay`: `initial_state`, `state`,
-`state_on_values`, `offline_on_invalid_state`, and `action_trigger`.
-`initial_state` accepts `on`, `off`, or `restore`. Without `state`, the relay
-uses its internal state.
-
-It supports the following payload options:\
-`set_state` - field name used by a `Json` payload. It is required for `Json` and
-optional for `Simple`, which publishes the raw value.\
+`CustomRelay` accepts the same parameters as `VirtualRelay`. Additionally, it supports
+three extra configuration options:\
+`set_state` - `state` equivalent for `payload` - it will use configured `payload` to publish turn on/off payloads,\
 `turn_on_payload` - value to be published on turn on,\
-`turn_off_payload` - value to be published on turn off.
-
-### HvacRemote
-
-`HvacRemote` connects SUPLA to a thermostat that regulates temperature itself.
-Provide a `parser` for device feedback, an `output` for desired settings, and
-`main_thermometer_channel_no` for the thermostat's temperature channel.
-
-Use `default_function: heat` (the default), `cool`, or `heat_cool`. For a
-heating output, choose `heating_opening` for 0–100% feedback or
-`heating_active` for binary feedback. A cooling output uses `cooling_active`.
-Binary feedback uses 0 and 1. A malformed field leaves the last valid output
-reading in place. Use a JSON key or pointer for `Json`, or a zero-based line
-index for `Simple`.
-When the feedback source disconnects, the channel goes offline and keeps its
-last valid output reading. A valid `availability` reading takes precedence.
-
-The optional fields `mode`, `setpoint_heat`, and `setpoint_cool` map the
-settings read back from the thermostat. Modes are `off`, `heat`, `cool`,
-and `heat_cool`. Temperatures are in degrees Celsius. The first complete
-readback and subsequent device-side changes update the SUPLA channel without
-sending the same settings back. With no settings feedback configured,
-sd4linux sends settings when the SUPLA mode or setpoint changes.
-
-The output receives one JSON object per change, for example
-`{"mode":"heat","setpoint_heat":21.5}`. The object includes the setpoints
-relevant to the mode when they are set.
-
-For app or server testing, use a file as the source and a separate file for
-outgoing settings. In this example, channel 0 is an existing thermometer.
-
-```yaml
-  - type: HvacRemote
-    main_thermometer_channel_no: 0
-    source:
-      type: File
-      file: hvac-test.txt
-    parser:
-      type: Simple
-      refresh_time_ms: 250
-    output:
-      type: File
-      file: hvac-command.json
-    heating_opening: 0
-    availability: 1
-```
-
-Write `35` on the first line of `hvac-test.txt` and `online` on the second.
-Edit either line while sd4linux is running. Changes made in the SUPLA app
-appear in `hvac-command.json`.
+`turn_off_payload` - value to be published on turn on.
 
 ### CustomHvac
 
 `CustomHvac` is `Hvac` channel with `output` support.
 
-`CustomHvac` requires `output`, `payload`, and
-`main_thermometer_channel_no` parameters. It accepts the following additional
-options:\
+`CustomHvac` accepts configuration options:\
 `turn_on_payload` - value to be published on turn on,\
-`turn_off_payload` - value to be published on turn off,\
-`set_state` - field name used by a `Json` payload. For a `Simple` payload,
-omit `set_state` because the output is the raw value,\
-`aux_thermometer_channel_no` - channel number of an auxiliary thermometer,\
-`binary_sensor_channel_no` - channel number of a binary sensor used by HVAC,\
-`default_function` - default HVAC function: `heat`, `cool`, `heat_cool`, `dhw`,
-or `diff`.
-
-For example, with `payload.type: Json` and `set_state: state`, the output is
-`{"state": "1"}` when the HVAC output is enabled and `{"state": "0"}` when it
-is disabled.
+`turn_off_payload` - value to be published on turn on.
 
 ### CustomChannel
 
@@ -1218,154 +898,10 @@ is disabled.
 
 ### RgbCctParsed
 
-`RgbCctParsed` uses the native PWM lighting channel type
-`SUPLA_CHANNELTYPE_DIMMERANDRGBLED`. `layout` selects the default native
-function and the available physical output count. As on `LightingPwmLeds`,
-the channel also advertises functions in the table that need fewer outputs.
-When the active function changes, the receiver must apply slots in the order
-for that function.
+`RgbCctParsed` is a channel which allows to control RGB+CCT light.
 
-| YAML `layout` | Active outputs | Slot order |
-| --- | ---: | --- |
-| `dimmer` | 1 | white |
-| `cct` | 2 | warm white, cold white |
-| `rgb` | 3 | red, green, blue |
-| `rgbw` | 4 | red, green, blue, white |
-| `rgbcct` | 5 | red, green, blue, warm white, cold white |
-| 2×CCT | 2 per channel | Two `layout: cct` entries, one per independently controlled pair |
-
-Omitting `layout` keeps the previous RGB+CCT default and full set of native
-functions. With an explicit layout, `default_function_number` can select a
-compatible initial function. Each half of a 2×CCT installation uses a
-distinct output or MQTT topic. There is no single native 2×CCT function.
-
-* `pwm_resolution_bits` defaults to `10` and accepts `1`–`15`. Duty cycles
-  are integers from `0` through `max_pwm` (`2^bits - 1`).
-* `fade_effect_ms` sets the native fade duration in ms (default `500`,
-  `0` for immediate changes).
-* `initial_state` selects `restore` (default), `on` or `off`, using native
-  startup and brightness behavior.
-* `output` is optional. `File`, `Cmd` and `MQTT` support the PWM state
-  payload. `payload: {type: Json}` is the default. `{type: Simple}` sends
-  seven lines with the five PWM slots, active output count, and maximum
-  PWM value in that order. With `Cmd`, the complete payload is one argument.
-* `output_interval_ms` sets the minimum time between output attempts.
-  It defaults to `250` and accepts `10`–`60000` when an output is configured.
-
-Example JSON payload for CCT at 10-bit resolution:
-
-```json
-{"pwm":[612,411,0,0,0],"active_outputs":2,"max_pwm":1023}
-```
-
-Each publication includes all five slots. Slots beyond `active_outputs`
-are always zero so the receiver can turn off outputs left over from a
-previous layout. A disabled channel publishes zeros with `active_outputs: 0`.
-Treat the payload as a complete snapshot and assign all physical slots
-as one update. The native SDK calculates the PWM values using the configured
-brightness, color, white temperature and fade.
-
-The fast timer keeps the latest snapshot. The main loop sends the initial
-frame and any changes, coalescing intermediate fade values. The final changed
-frame remains pending until it can be sent, including after an output failure.
-File and MQTT outputs suit frequent updates. A `Cmd` output runs one command
-per published frame and waits for it in the main loop. Use a short-running
-command and a longer interval for command-based consumers.
-
-See [pwm_lighting.yaml](pwm_lighting.yaml) for all layouts, both payload
-formats, File and Cmd outputs, and a local button. To publish the PWM
-snapshot to a broker, use the existing [MQTT configuration](#mqtt-broker-connection)
-and replace the channel's `output` with:
-
-```yaml
-output: {type: MQTT, control_topic: lights/dimmer/pwm, qos: 1}
-```
-
-### RgbCctRemote
-
-Use `RgbCctRemote` when the external controller handles its own dimming,
-color mixing and transitions. `RgbCctParsed` publishes native PWM duty
-cycles. `RgbCctRemote` sends a complete logical command for the current
-function. Both use the same native channel type, layout selection, local
-actions and button attachment.
-
-| Parameter | Meaning |
-| --- | --- |
-| `layout` | `dimmer`, `cct`, `rgb`, `rgbw`, or `rgbcct` (default). As with `RgbCctParsed`, the channel supports functions that use fewer outputs. |
-| `default_function_number` | Optional native function within the layout's capabilities. |
-| `initial_state` | `restore` (default), `on`, or `off`. With feedback, startup adopts valid external settings. In output-only mode, explicit `on` or `off` is sent at startup, and `restore` waits for a new local command. |
-| `output` | Required. Use `File`, `Cmd`, or `MQTT`. |
-| `payload` | `{type: Json}` (default) or `{type: Simple}`. A `Cmd` output receives the full payload as one argument. |
-| `source`, `parser` | Optional feedback. Map each desired field with a JSON key, JSON Pointer, or zero-based Simple line index. |
-| `output_interval_ms` | Minimum interval between publication attempts, default `100`, range `10`–`10000`. Fast changes coalesce to the latest request. |
-| `sync_timeout_ms` | Retry and feedback window starting at the first output attempt, default `2000` or `output_interval_ms` if larger. Set it between `output_interval_ms` and `60000`. Use a window longer than the external controller's transition and parser refresh interval. |
-| `availability` | Optional [generic override](#channel-availability). Applies to both feedback and output-only operation. |
-
-The table gives the exact output names and Simple line order. Fields for inactive
-parts of the layout are omitted and consume no lines. Feedback mappings are
-optional and may use different input names. Every mapped field applicable to
-the active function must be valid in the same sample.
-
-| Field | Range | Applicable layout |
-| --- | --- | --- |
-| `state` | JSON boolean or Simple `0`/`1`. Feedback also accepts `on`/`off`, `true`/`false`, and `0`/`1` as text. | All |
-| `white_brightness` | Integer `0`–`100` percent | Dimmer, CCT, RGBW, RGB+CCT |
-| `white_temperature` | Integer `0`–`100`. `0` is warm and `100` is cold. | CCT, RGB+CCT |
-| `rgb_brightness` | Integer `0`–`100` percent | RGB, RGBW, RGB+CCT |
-| `red`, `green`, `blue` | Integers `0`–`255`, in that order | RGB, RGBW, RGB+CCT |
-
-Zero brightness switches that part off. Feedback with `state: false`
-reports both parts off while remembering supplied nonzero brightness,
-color and temperature. A later native ON restores the remembered brightness.
-Without a state mapping, the mapped brightness fields determine whether
-their part is on. Feedback that says ON with all applicable brightness
-fields explicitly zero is invalid. PWM resolution and fade duration are
-configured on the external controller.
-
-The channel waits for valid feedback at startup and adopts it without echo.
-An explicit local command may be sent before feedback arrives. During
-synchronization, the latest local request wins until a newer sample agrees
-on the mapped fields or the window expires. Intermediate transition samples
-can update availability during this window. The command stays in effect
-in the SUPLA channel until synchronization ends. After timeout the latest
-valid sample wins, if available. Otherwise the channel keeps its last
-logical value and waits for valid feedback. A successful output call
-confirms submission only. Failed output attempts retry the latest command
-within the window. There is no command replay from restored state. Losing
-the source connection drops the pending command. New explicit commands can
-still use the output while feedback is unavailable. After reconnection the
-next valid sample is used, subject to any new bounded command window.
-A runtime function change discards commands for the old function.
-
-An invalid, missing, disconnected or expired sample makes a feedback-enabled
-channel offline until valid data returns, subject to the generic availability
-override. With no feedback mappings, the channel is available by default and
-follows its internal state. A parser may still be used for availability.
-An empty or unreadable File sample is invalid for feedback even during the
-File source's legacy cache grace period.
-
-See [remote_devices.yaml](remote_devices.yaml) for a meter and all five light
-layouts with File sources and outputs. To use MQTT with CCT, add the broker
-settings described in [MQTT broker connection](#mqtt-broker-connection) and
-use this entry under `channels`:
-
-```yaml
-- type: RgbCctRemote
-  name: kitchen
-  layout: cct
-  source: {type: MQTT, state_topic: lights/kitchen/state, expiration_time_sec: 120}
-  parser: {type: Json, refresh_time_ms: 100}
-  state: state
-  white_brightness: brightness
-  white_temperature: temperature
-  availability: availability
-  output: {type: MQTT, control_topic: lights/kitchen/set}
-```
-
-For feedback, the controller can publish
-`{"state":true,"brightness":80,"temperature":35,"availability":"online"}`.
-A command to the controller uses
-`{"state":true,"white_brightness":50,"white_temperature":70}`.
+`RgbCctParsed` accepts the following parameters:
+`fade_effect_ms` - fade effect time in milliseconds.
 
 ## Parsed channel `source` parameter
 
@@ -1400,7 +936,7 @@ additionally you can define `expiration_time_sec` parameter. If last modificatio
 time of a file is older than `expiration_time_sec` then this source will be
 considered as invalid. `expiration_time_sec` is by default set to 10 minutes. 
 In order to disable time expiration check, please set `expiration_time_sec` to 0.
-2. `Cmd` - use Linux command line as an input. Command is provided by `command`
+2. `Cmd` - use Linux command line as an input. Command is provided by `commonad`
    field.
 3. `MQTT` - use subscribe topic from MQTT broker. Requires defining the [`mqtt`](#mqtt-broker-connection)
    section. A subscribed topic name containing status information is provided by
@@ -1408,23 +944,15 @@ In order to disable time expiration check, please set `expiration_time_sec` to 0
    we can define them as a `sub_topics` array and assign them an index in this array
    in the parameters, just like with the `Simple` parser (index counting starts with 0).
    I.e. please take a look at `th5` channel above.
-   Optional `expiration_time_sec` defaults to `0` (no expiration).
-   The maximum is `2147483` seconds (about 24.8 days). Each source expires its
-   documents independently, even when other sources subscribe to the same topic.
    If source was already defined earlier, and you want to reuse it, you can specify
    `use` parameter with proper name of previously defined source. When `use`
    parameter is used, then no other source configuration parameters are allowed.
    When the connection to the MQTT broker is lost, all channels using `MQTT` source
    will be automatically set to offline state. They return to online state once the
    connection is restored and data is received.
-4. `HTTP` - use HTTP/HTTPS GET response body as an input. It supports `method`
-   (currently only `GET`, default), static headers, `auth.type: none`,
-   `auth.type: bearer_file` with `auth.token_file`, `refresh_time_ms`,
-   `timeout_ms`, `expiration_time_sec`, and `max_body_size_bytes`.
-   Defaults are `30000 ms`, `10000 ms`, `600 s`, and `1048576 bytes`,
-   respectively. `refresh_time_ms` must be at least `10`, `timeout_ms` must be
-   positive, `expiration_time_sec` must be non-negative, and
-   `max_body_size_bytes` must be positive. HTTP source keeps the last successful
+4. `HTTP` - use HTTP/HTTPS GET response body as an input. It supports static
+   headers, `auth.type: none`, `auth.type: bearer_file`, `refresh_time_ms`,
+   `timeout_ms` and `expiration_time_sec`. HTTP source keeps the last successful
    response in memory and returns cached content until `refresh_time_ms` expires.
    Failed requests don't clear the cache. If cached content is older than
    `expiration_time_sec`, the source is considered invalid. More details and an
@@ -1469,9 +997,8 @@ Type of parser is selected with a `type` parameter. You can provide a name for
 your parser with `name` parameter (named parsers can be reused for different
 channels). Additionally, parsers allow to configure `refresh_time_ms` parameter
 which provides period of time in ms, how often parser will try to refresh data
-from source. Values below `10 ms` are clamped to `10 ms`. Please keep in mind
-that it doesn't override refresh times which are used in channel itself. I.e.
-thermometers are refreshed every 10 s, while
+from source. Please keep in mind that it doesn't override refresh times which
+are used in channel itself. I.e. thermometers are refreshed every 10 s, while
 binary sensors are refreshed every 100 ms. Default refresh time for parser is
 set to 5 s, so in that case thermometer value will update every 10 s, and
 binary sensor every 5 s. If you'll set `refresh_time_ms` to `200`, then
@@ -1480,84 +1007,6 @@ update every 200 ms.
 
 If parser was already defined earlier, you can reuse it by providing `use`
 parameter with a parser name.
-
-### Multiple independent JSON documents
-
-`parser.multi_document` is optional and defaults to `false`. In the default
-mode, JSON keys and JSON Pointers (for example `/data/val`) work as before.
-`Simple` also keeps its existing newline/index behavior for multiple MQTT topics.
-
-With `type: Json` and `multi_document: true`, mappings use
-`document-id:/json-pointer`. Each MQTT `sub_topics` entry is a **text** document
-identifier, including leading zeroes. The full subscription is
-`state_topic + "/" + document-id`. Reordering `sub_topics` or receiving messages
-in a different order does not change mappings. Duplicate or empty identifiers,
-unknown identifiers in mappings, and malformed JSON Pointers are rejected when
-loading channels. JSON Pointer supports objects, array indices, `~0` for `~` and
-`~1` for `/` (RFC 6901).
-
-Each document is parsed independently; multiline JSON is preserved. No combined
-JSON document is generated. A source without subtopics exposes one document
-named `default`, so a mapping can use `default:/data/val`. Other ordinary sources
-also expose their existing content as the `default` document. Snapshot reads do
-not consume data, and named sources and parsers can be shared as before.
-
-MQTT sources accept optional `expiration_time_sec` (integer seconds,
-`0..4294967295`, default `0`, meaning no time expiration). Age is measured with a
-monotonic clock, independently for each topic. Receiving a new message renews
-only that topic. Expiration keeps the cached payload and identity but marks the
-document unavailable for parsing. No first message and a received empty payload
-are distinct source states; neither supplies a valid JSON measurement. With an
-explicit nonzero expiration, legacy `getContent()` returns an empty result if
-any topic has not received a message or has expired. Complete snapshots retain
-all positions, including received empty payloads, so `Simple` indices cannot
-shift. With the default `0`, the existing concatenation behavior is unchanged.
-
-In multi-document mode, a missing, expired, empty or malformed **required**
-document makes the parser source snapshot invalid until a later refresh succeeds.
-A missing field or failed numeric conversion invalidates the value read, while
-`isSourceValid()` still describes the successfully parsed documents.
-`ElectricityMeterParsed` checks all configured numeric measurements before
-updating them; incomplete or invalid measurements are unavailable (`m_count = 0`),
-rather than valid zero readings. Recovery happens on a subsequent parser/channel
-refresh. Freshness checks follow `parser.refresh_time_ms` and the channel's
-refresh interval. Broker disconnection continues to mark channels offline.
-
-Complete MQTT meter configuration (also in
-[`mqtt_meter.yaml`](mqtt_meter.yaml); supply your SUPLA credentials):
-
-```yaml
-supla:
-  server: svr1.supla.org
-  mail: user@example.com
-
-mqtt:
-  host: localhost
-  use_ssl: false
-
-channels:
-- type: ElectricityMeterParsed
-  name: meter
-  source:
-    type: MQTT
-    state_topic: "data/dev/1/0b04"
-    sub_topics: ["0505", "0508", "0509"]
-    expiration_time_sec: 600
-  parser:
-    type: Json
-    multi_document: true
-    refresh_time_ms: 1000
-  phase_1:
-  - voltage: "0505:/data/val"
-  - current: "0508:/data/val"
-  - power_active: "0509:/data/val"
-```
-
-Publish `{"data":{"val":"230.5"}}`, `{"data":{"val":"4.2"}}` and
-`{"data":{"val":"966.0"}}` to `data/dev/1/0b04/0505`,
-`data/dev/1/0b04/0508` and `data/dev/1/0b04/0509`, respectively.
-These values represent volts, amperes and watts. Energy mappings continue to use
-kWh. The identifiers are examples; choose the actual topics for your device.
 
 ### JSON parser
 JSON parser takes input from source and parse it as JSON format. Values can
@@ -1639,7 +1088,7 @@ Add channel with "thermometer + hygrometer" type.
 Mandatory parameters: `temperature` - defines key/index by which data is fetched
 from `parser` for temperature value, `humidity` - defines key/index by which
 data is fetched from `parser` for humidity value;
-Optional parameter: `multiplier_temp` - defines multiplier for temperature value
+Optional parameter: `multiplier_temp` - defines multiplier for temperatur value
 (you can put any floating point number), `multiplier_humi` - defines multiplier
 for humidity value.
 
@@ -1660,9 +1109,6 @@ function should report m3.
 Optional parameter: `default_function` - defines default impulse counter
 function. Supported values: `electricity_meter`, `energy_meter`, `gas_meter`,
 `water_meter`, `heat_meter`, `events`, `seconds`.
-Optional parameter: `default_function_number` - defines default impulse counter
-function by its numeric identifier. When both `default_function` and
-`default_function_number` are specified, the numeric value takes precedence.
 
 ### `BinaryParsed`
 
@@ -1688,27 +1134,9 @@ sensor. Allowed values: `opening_door`, `opening_window`, `opening_roller_shutte
 
 ### `ElectricityMeterParsed`
 
-* `supported_phases` is an optional non-empty list of distinct phase numbers
-  `1`, `2`, and `3`. Omit it to advertise all three phases, regardless of
-  the supplied mappings. A mapped measurement on an explicitly unsupported
-  phase is a configuration error.
-* `offline_on_invalid_measurements` defaults to `false`. Set it to `true`
-  to report offline when there is no valid sample, the source is disconnected
-  or expired, or any configured measurement is missing or invalid. All mapped
-  measurements must pass before the channel reports online. A value is
-  invalid if it does not fit the SDK field after unit conversion (for
-  example a negative or above 655.35 V voltage). With a `Simple` parser, a
-  line must contain only the number (`21.5C` is invalid). While a `File`
-  source serves its cached content after a failed read, the previous values
-  and status are kept. An explicit `availability` value takes precedence. Measurement reset and counter
-  retention follow the existing meter behavior.
-
-For a single-phase meter, see [remote_devices.yaml](remote_devices.yaml).
-
-
 Add 3-phase electricity meter channel.
 
-All parameters are optional, however it is reasonable to provide at least one ;).
+All paramters are optional, however it is reasonable to provide at least one ;).
 
 There are two "global" parameters, and few parameters associated with
 specific phases.
@@ -1740,7 +1168,7 @@ List of allowed parameters:
 
 `ElectricityMeterParsed` in example config file above contain definition of
 mapping that can be used with
-[wmbusmeters](https://github.com/weetmuts/wmbusmeters) integration with Tauron
+[wmbusmters](https://github.com/weetmuts/wmbusmeters) integration with Tauron
 AMIplus meter on two tariff billing. Supla doesn't provide tariffs, however
 in this example phase_1 energy is used for tariff 1 data, and phase_2 energy is
 used for tariff 2 data.
@@ -1750,7 +1178,7 @@ reverse active power fields and then shown as one positive or negative number
 (depending on actual value).
 
 Below example may be used for
-[wmbusmeters](https://github.com/weetmuts/wmbusmeters) integration for Tauron
+[wmbusmters](https://github.com/weetmuts/wmbusmeters) integration for Tauron
 AMIplus meter on standard single tariff:
 
       - type: ElectricityMeterParsed
@@ -1777,73 +1205,7 @@ AMIplus meter on standard single tariff:
 Creates instance of "action trigger" channel. There is only one mandatory
 parameter `name` which is used in other channels to reference this channel.
 
-Optional `temporary_unlock_duration_sec` sets the default temporary unlock
-duration (`TemporaryUnlockDurationSec` in the Action Trigger channel config).
-It accepts an integer from `0` to `64800` seconds. When present, it is applied
-at each startup as a local channel config change and synchronized with the
-SUPLA server. Other Action Trigger config fields are preserved. When omitted,
-the saved/server configuration is used. For example, to test a 30-second unlock:
-
-```yaml
-channels:
-  - type: ActionTriggerParsed
-    name: test_button
-    temporary_unlock_duration_sec: 30
-```
-
-Optional `temporary_unlock_sensor` names a `BinaryParsed` or another binary
-sensor channel in the same YAML file. Set `temporary_unlock_sensor_edge` together
-with it: `rising` (0 -> 1), `falling` (1 -> 0), or `both`. Names must be unique;
-the sensor may appear before or after the Action Trigger and channel 0 is valid.
-A missing reference, a reference to the AT itself, or a non-binary target is
-rejected. To clear a saved sensor binding, use
-`temporary_unlock_sensor_edge: none` and omit `temporary_unlock_sensor`.
-
-Like the duration override, sensor settings are applied at startup as a local
-channel config change and synchronized with the server. Omitted fields retain
-their saved/server values. A YAML override is applied again after each restart.
-The first sensor reading establishes a baseline and does not trigger an unlock.
-An edge unlocks only in mode 6 (locked with temporary unlock allowed); it does
-not restart or extend an already active timer. Set that mode in SUPLA Cloud.
-Without an active weekly program override, the configured default duration must
-be greater than zero.
-
-The complete [temporary unlock example](at_temporary_unlock.yaml) reads a binary
-sensor from `binary.txt`. Copy it to a separate working directory, set your
-SUPLA server and email, create a `state` directory, and start sd4linux from there
-with `-c config.yaml`. Use protocol 29 or newer. After the sensor's initial
-reading of `0`, set the AT to mode 6 and change the file to `1` to unlock:
-
-```sh
-printf '0\n' > binary.txt
-# Wait for the initial reading, then select mode 6 in SUPLA Cloud.
-printf '1\n' > binary.txt
-```
-
-Wait at least one parser refresh period between file changes (200 ms in the
-example). The AT should unlock for 30 seconds and then lock again. For another
-rising edge, write `0`, wait for it to be read, and write `1` again.
-
-Optional `related_channel` names another channel in the same YAML configuration.
-It accepts any channel type, including a relay, roller shutter or sensor. Several
-action triggers can reference the same channel. The target may appear before or
-after the action trigger; channel names used in these references must be unique.
-This declares a channel relationship and does not add local control actions.
-
-```yaml
-channels:
-  - type: VirtualRelay
-    name: motor
-  - type: ActionTriggerParsed
-    name: button_up
-    related_channel: motor
-  - type: ActionTriggerParsed
-    name: button_down
-    related_channel: motor
-```
-
-Action trigger can be used in `BinaryParsed`, `CmdRelay`, and `CustomRelay`
-channels.
+Action trigger can be used only in `BinaryParsed` and `CmdRelay` channels.
 Here is example configuration of action trigger for `BinaryParsed` channel:
 
     action_trigger:
@@ -1859,9 +1221,9 @@ Action "1" will be published when channel state changes from "0" (off) to "1" (o
 Action "2" will be published when value from `parser` is "5".
 Action "3" will be published when value from `parser` changes from "6" to "7".
 
-`BinaryParsed`, `CmdRelay`, and `CustomRelay` have state which can be equal to
-"0" (off) or "1" (on). Additionally `CmdRelay` can have state "-1" which is
-set when channel is offline.
+Both `BinaryParsed` and `CmdRelay` have state which can be equal to "0" (off) or
+"1" (on). Additionally `CmdRelay` can have state "-1" which is set when channel
+is offline.
 So `state` refers to channel state reported to Supla. On the other hand, `value` represents
 value which is read from `parser`. I.e. we can take input from file, which can have
 values from -1 to 10. Value "-1" for `CmdRelay` will be interpret as "offline" (when
@@ -1887,12 +1249,10 @@ trigger run when state or value changes between two selected values. Format is:
 
 It is allowed to configure multiple "on_" conditions to generate the same action.
 
-For action, please use only following numbers: 0, 1, 2, 3, 4, 5, 6, 7, 8, and
-10, 11, 12, 13, 14, 15. Action 7 is `ROTATE_RIGHT` and action 8 is `ROTATE_LEFT`.
-Unsupported action numbers are ignored. Events are suppressed while the action
-trigger is disabled or locked, including locks applied by its weekly schedule.
+For action, please use only following numbers: 0, 1, 2, 3, 4, 5, 6, and
+10, 11, 12, 13, 14, 15.
 
-When an action is used and device is registered in Cloud, there will be action
+When aciton is used and device is registered in Cloud, there will be action
 trigger channel with actions corresponding to buttons, as defined in:
 [proto.h](https://github.com/SUPLA/supla-device/blob/660a79b66676c995730b5aa8452543440f519772/src/supla-common/proto.h#L2111)
 
@@ -1901,7 +1261,8 @@ I.e. action 3 corresponds with:
     #define SUPLA_ACTION_CAP_TOGGLE_x2 (1 << 3)
 
 (last number in bracket is action number, please check above link to `proto.h`
-for more details). These action capabilities are reused for parsed events.
+ for more details). Currently in Supla only actions
+for buttons are defined, so we reuse them here.
 
 ### `HumidityParsed`
 Add channel with "humidity" type.
@@ -1985,14 +1346,6 @@ from `parser`.
 Optional parameter: `multiplier` - defines multiplier for fetched value
 (you can put any floating point number).
 
-### `ContainerParsed`
-Add channel with "container level" type.
-
-The channel requires a `parser`. Optional parameter: `level` - defines the
-key/index by which the container fill level is fetched from the parser.
-`multiplier` can be used to scale the fetched level. If `level` is omitted, the
-reported fill level is `0`.
-
 
 ## Battery information for Parsed channels
 
@@ -2016,7 +1369,7 @@ describes the battery powering the whole device instead of only this channel:
   battery_state: battery
   battery_state_applies_to_whole_device: true
   parser:
-    type: Json
+    type: JSON
   source:
     type: File
     file: sensor.json
@@ -2027,97 +1380,6 @@ Example `sensor.json`:
 ```json
 {"temperature": 21.5, "battery": "low"}
 ```
-
-The optional `battery_powered` field defines a parser key or index containing
-the battery-powered flag. It requires a parser. Use
-`force_battery_powered: true` to mark a channel as battery-powered with a fixed
-value, including channels without a parser.
-
-# Buttons configuration
-
-Optional top-level `buttons` section adds local buttons
-(`Supla::Control::ButtonParsed`, a regular `Supla::Control::Button` reading its
-input from `source`/`parser` instead of a GPIO). Buttons are not channels and
-are not visible in Supla Cloud. They can be attached to roller shutters
-(`CmdRollerShutter`), relays (`VirtualRelay`, `CmdRelay`, `CustomRelay`),
-and lights (`RgbCctParsed`, `RgbCctRemote`)
-and behave as physical buttons attached in firmware, which is useful for
-testing local button logic.
-
-Buttons are loaded after `channels`, so they refer to channels by `name`.
-
-Parameters:
-* `source`, `parser` - the same as for Parsed channels (mandatory parser).
-  For an inline parser without `refresh_time_ms` and a `File` or `MQTT`
-  source, 20 ms is used (the parser default of 5 s is too slow for a button).
-  For other sources (e.g. `Cmd`, which runs a process on each refresh) and for
-  named parsers set `refresh_time_ms` explicitly; otherwise the parser default
-  is used. For a `File` source set `expiration_time_sec: 0`, otherwise the
-  button is released when the file isn't modified for 10 minutes.
-* `state` - parser key/index with the input state (mandatory). Value 1 (or
-  `state_on_values`) means pressed. Invalid or unavailable input is treated
-  as released.
-* `state_on_values` - optional, as in `BinaryParsed`.
-* `name` - optional, used in logs.
-* `type` - `monostable` (default), `bistable`, `motion_sensor`, `central`.
-* `invert_logic` - optional, `true` makes 0 mean pressed.
-* `hold_time_ms` - default 700.
-* `multiclick_time_ms` - default 300.
-* `attach` - one entry or a list of entries:
-  * `channel` - channel name,
-  * `direction` - `up` or `down`, mandatory for roller shutters only,
-  * `internal` - roller shutters only, default `true`. Internal buttons follow
-    the "buttons upside down" setting from Supla Cloud.
-  * `button_control` - `RgbCctParsed` and `RgbCctRemote`. Select `all`, `rgb`, `white` or
-    `disabled`. Omit to use the native setting (normally `all`). Attach one
-    button per lighting channel. Monostable buttons toggle on click and
-    adjust brightness on hold. Bistable buttons toggle on a state change.
-    Motion-sensor and central modes follow press and release.
-
-Button actions are set up by the attached channel, the same way as in
-firmware. E.g. a monostable button on a roller shutter with tilt functions
-supported (as `CmdRollerShutter`) acts on click (up/down or stop) and on hold
-(move while held).
-
-Example with a roller shutter controlled by two buttons:
-
-    channels:
-      - type: CmdRollerShutter
-        name: blind
-        cmd_up_on: "echo up_on >> rs.log"
-        cmd_up_off: "echo up_off >> rs.log"
-        cmd_down_on: "echo down_on >> rs.log"
-        cmd_down_off: "echo down_off >> rs.log"
-
-    buttons:
-      - name: blind_up
-        state: 0
-        source:
-          type: File
-          file: btn_up.txt
-          expiration_time_sec: 0
-        parser:
-          type: Simple
-        attach:
-          channel: blind
-          direction: up
-      - name: blind_down
-        state: 0
-        source:
-          type: File
-          file: btn_down.txt
-          expiration_time_sec: 0
-        parser:
-          type: Simple
-        attach:
-          channel: blind
-          direction: down
-
-Click "up" from a shell:
-
-    echo 1 > btn_up.txt; sleep 0.2; echo 0 > btn_up.txt
-
-The same configuration is available in `rs_buttons.yaml`.
 
 # Running supla-device as a service
 
@@ -2168,7 +1430,7 @@ Example output:
              └─7944 /home/supla/supla-device/extras/examples/linux/build/supla-device-linux -s
 
     maj 18 14:38:52 supla-dev-01 supla-device-linux[7944]: Enter normal mode
-    maj 18 14:38:52 supla-dev-01 supla-device-linux[7944]: Using Supla protocol version 27
+    maj 18 14:38:52 supla-dev-01 supla-device-linux[7944]: Using Supla protocol version 16
     maj 18 14:38:52 supla-dev-01 supla-device-linux[7944]: LAST STATE ADDED: SuplaDevice initialized
     maj 18 14:38:52 supla-dev-01 supla-device-linux[7944]: Current status: [5] SuplaDevice initialized
     maj 18 14:38:52 supla-dev-01 supla-device-linux[7944]: Establishing connection with: beta-cloud.supla.org (port: 2016)

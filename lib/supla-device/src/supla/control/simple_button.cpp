@@ -81,12 +81,6 @@ enum Supla::Control::StateResults ButtonState::getLastState()
   }
 }
 
-bool ButtonState::isPressedOrPending() const {
-  return prevState != -1 &&
-         (prevState == valueOnPress() ||
-          newStatusCandidate == valueOnPress());
-}
-
 bool ButtonState::isReady() const {
   if (inputPin.io && !inputPin.io->isReady()) {
     return false;
@@ -133,7 +127,7 @@ void ButtonState::init(int buttonNumber) {
     }
     newStatusCandidate = prevState;
     SUPLA_LOG_DEBUG(
-        "Button[%d] Initialized: pin %d, pullUp %d, activeHigh %d, state %d",
+        "Button[%d]: Initialized: pin %d, pullUp %d, activeHigh %d, state %d",
         buttonNumber,
         inputPin.getPin(),
         inputPin.isPullUp(),

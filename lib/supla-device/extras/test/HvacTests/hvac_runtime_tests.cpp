@@ -38,9 +38,6 @@ class HvacRuntimeF : public ::testing::Test {
   Supla::Sensor::VirtualThermometer *t2 = {};
 
   void SetUp() override {
-    cfg.expectLegacyHvacBlobSizes(0);
-    // Failed V2 writes must not trigger staging rollback.
-    EXPECT_CALL(cfg, eraseKey(StrEq("0_hvac_cfg2"))).Times(0);
     Supla::Channel::resetToDefaults();
 
     hvac = new Supla::Control::HvacBase(&primaryOutput);
@@ -94,18 +91,12 @@ class HvacRuntimeF : public ::testing::Test {
 
 TEST_F(HvacRuntimeF, antifreezeCheck) {
   EXPECT_CALL(cfg, init());
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillRepeatedly(Return(false));
   EXPECT_EQ(hvac->getChannelNumber(), 0);
   EXPECT_EQ(hvac->getChannel()->getChannelType(), SUPLA_CHANNELTYPE_HVAC);
   EXPECT_EQ(hvac->getChannel()->getDefaultFunction(), 0);
   EXPECT_TRUE(hvac->getChannel()->isWeeklyScheduleAvailable());
 
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
-  TChannelConfig_WeeklySchedule storedWeeklySchedule = {};
-  bool weeklyScheduleStored = false;
 
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
@@ -124,29 +115,25 @@ TEST_F(HvacRuntimeF, antifreezeCheck) {
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg,
               setBlob(StrEq("0_hvac_weekly"), _, _))
-      .WillRepeatedly([&](const char *, const char *buf, int size) {
-        memcpy(&storedWeeklySchedule, buf, size);
-        weeklyScheduleStored = true;
-        return true;
-      });
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg,
               setBlob(StrEq("0_hvac_aweekly"), _, _))
-      .Times(0);
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg,
               setUInt8(StrEq("0_weekly_chng"), _))
       .WillRepeatedly(Return(true));
 
   EXPECT_CALL(cfg,
-              setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+              setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .WillRepeatedly(Return(false));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), _))
       .WillRepeatedly(Return(false));
@@ -224,8 +211,6 @@ TEST_F(HvacRuntimeF, antifreezeCheck) {
     time.advance(100);
   }
 
-  // Clear any countdown retained by the server after registration.
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 0, _, 0, true));
   hvac->onRegistered(nullptr);
 
   iterateAndMoveTime(50);
@@ -361,18 +346,12 @@ TEST_F(HvacRuntimeF, antifreezeCheck) {
 
 TEST_F(HvacRuntimeF, antifreezeCheckInCoolMode) {
   EXPECT_CALL(cfg, init());
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillRepeatedly(Return(false));
   EXPECT_EQ(hvac->getChannelNumber(), 0);
   EXPECT_EQ(hvac->getChannel()->getChannelType(), SUPLA_CHANNELTYPE_HVAC);
   EXPECT_EQ(hvac->getChannel()->getDefaultFunction(), 0);
   EXPECT_TRUE(hvac->getChannel()->isWeeklyScheduleAvailable());
 
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
-  TChannelConfig_WeeklySchedule storedWeeklySchedule = {};
-  bool weeklyScheduleStored = false;
 
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
@@ -391,19 +370,16 @@ TEST_F(HvacRuntimeF, antifreezeCheckInCoolMode) {
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg,
               setBlob(StrEq("0_hvac_weekly"), _, _))
-      .WillRepeatedly([&](const char *, const char *buf, int size) {
-        memcpy(&storedWeeklySchedule, buf, size);
-        weeklyScheduleStored = true;
-        return true;
-      });
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg,
               setBlob(StrEq("0_hvac_aweekly"), _, _))
       .WillRepeatedly(Return(true));
@@ -412,8 +388,7 @@ TEST_F(HvacRuntimeF, antifreezeCheckInCoolMode) {
       .WillRepeatedly(Return(true));
 
   EXPECT_CALL(cfg,
-              setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+              setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .WillRepeatedly(Return(false));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), _))
       .WillRepeatedly(Return(false));
@@ -493,7 +468,6 @@ TEST_F(HvacRuntimeF, antifreezeCheckInCoolMode) {
     time.advance(100);
   }
 
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 0, _, 0, true));
   hvac->onRegistered(nullptr);
 
   iterateAndMoveTime(50);
@@ -639,18 +613,12 @@ TEST_F(HvacRuntimeF, antifreezeCheckInCoolMode) {
 
 TEST_F(HvacRuntimeF, antifreezeCheckWithProgramAndOffMode) {
   EXPECT_CALL(cfg, init());
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillRepeatedly(Return(false));
   EXPECT_EQ(hvac->getChannelNumber(), 0);
   EXPECT_EQ(hvac->getChannel()->getChannelType(), SUPLA_CHANNELTYPE_HVAC);
   EXPECT_EQ(hvac->getChannel()->getDefaultFunction(), 0);
   EXPECT_TRUE(hvac->getChannel()->isWeeklyScheduleAvailable());
 
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
-  TChannelConfig_WeeklySchedule storedWeeklySchedule = {};
-  bool weeklyScheduleStored = false;
 
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
@@ -669,35 +637,16 @@ TEST_F(HvacRuntimeF, antifreezeCheckWithProgramAndOffMode) {
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(AtLeast(1))
-      .WillOnce(Return(false))
-      .WillRepeatedly([&](const char *,
-                         char *buf,
-                         int size) {
-        if (weeklyScheduleStored) {
-          memcpy(buf, &storedWeeklySchedule, size);
-          return true;
-        }
-        memset(buf, 0, size);
-        return false;
-      });
-  EXPECT_CALL(
-      cfg,
-      getBlob(StrEq("0_hvac_aweekly"), _,
-              sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg,
               setBlob(StrEq("0_hvac_weekly"), _, _))
-      .WillRepeatedly([&](const char *, const char *buf, int size) {
-        memcpy(&storedWeeklySchedule, buf, size);
-        weeklyScheduleStored = true;
-        return true;
-      });
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg,
               setBlob(StrEq("0_hvac_aweekly"), _, _))
       .WillRepeatedly(Return(true));
@@ -706,8 +655,7 @@ TEST_F(HvacRuntimeF, antifreezeCheckWithProgramAndOffMode) {
       .WillRepeatedly(Return(true));
 
   EXPECT_CALL(cfg,
-              setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+              setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .WillRepeatedly(Return(false));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), _))
       .WillRepeatedly(Return(false));
@@ -788,7 +736,6 @@ TEST_F(HvacRuntimeF, antifreezeCheckWithProgramAndOffMode) {
     time.advance(100);
   }
 
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 0, _, 0, true));
   hvac->onRegistered(nullptr);
 
   iterateAndMoveTime(50);
@@ -991,3 +938,4 @@ TEST_F(HvacRuntimeF, antifreezeCheckWithProgramAndOffMode) {
 
   iterateAndMoveTime(100);
 }
+

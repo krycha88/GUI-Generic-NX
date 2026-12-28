@@ -6,7 +6,6 @@
 #ifdef SUPLA_ESP_MQTT_AVAILABLE
 
 #include <errno.h>
-#include <string.h>
 
 #include <SuplaDevice.h>
 #include <sdkconfig.h>
@@ -97,31 +96,23 @@ Supla::ConnectionError mapMqttTransportError(
 }  // namespace
 
 void mqttEventDataProcess(esp_mqtt_event_handle_t event) {
-  if (event == nullptr || espMqtt == nullptr) {
-    return;
-  }
-
-  if (event->topic == nullptr || event->topic_len <= 0 ||
-      event->topic_len >= MAX_TOPIC_LEN || event->data_len < 0 ||
-      event->data_len >= MQTT_MAX_PAYLOAD_LEN ||
-      (event->data_len > 0 && event->data == nullptr) ||
-      event->current_data_offset != 0 ||
-      event->total_data_len != event->data_len ||
-      (event->data_len > 0 &&
-       memchr(event->data, '\0', event->data_len) != nullptr)) {
-    SUPLA_LOG_WARNING(
-        "MQTT: ignoring invalid, oversized or fragmented message");
+  if (event == nullptr) {
     return;
   }
 
   char topic[MAX_TOPIC_LEN] = {};
   char payload[MQTT_MAX_PAYLOAD_LEN] = {};
-  memcpy(topic, event->topic, event->topic_len);
-  topic[event->topic_len] = '\0';
-  if (event->data_len > 0) {
-    memcpy(payload, event->data, event->data_len);
+  int topicLen = MAX_TOPIC_LEN;
+  if (event->topic_len < topicLen) {
+    topicLen = event->topic_len;
   }
-  payload[event->data_len] = '\0';
+  int payloadLen = MQTT_MAX_PAYLOAD_LEN - 1;
+  if (event->data_len < payloadLen) {
+    payloadLen = event->data_len;
+  }
+
+  strncpy(topic, event->topic, topicLen);
+  strncpy(payload, event->data, payloadLen);
 
   espMqtt->processData(topic, payload);
 }
@@ -493,26 +484,24 @@ void Supla::Protocol::EspMqtt::publishImp(const char *topic,
   mutex->lock();
 }
 
-bool Supla::Protocol::EspMqtt::subscribeImp(const char *topic, int qos) {
+void Supla::Protocol::EspMqtt::subscribeImp(const char *topic, int qos) {
   if (!connected) {
-    return false;
+    return;
   }
 
   mutex->unlock();
-  const int result = esp_mqtt_client_subscribe(client, topic, qos);
+  esp_mqtt_client_subscribe(client, topic, qos);
   mutex->lock();
-  return result >= 0;
 }
 
-bool Supla::Protocol::EspMqtt::unsubscribeImp(const char *topic) {
+void Supla::Protocol::EspMqtt::unsubscribeImp(const char *topic) {
   if (!connected) {
-    return false;
+    return;
   }
 
   mutex->unlock();
-  const int result = esp_mqtt_client_unsubscribe(client, topic);
+  esp_mqtt_client_unsubscribe(client, topic);
   mutex->lock();
-  return result >= 0;
 }
 
 #endif  // SUPLA_ESP_MQTT_AVAILABLE

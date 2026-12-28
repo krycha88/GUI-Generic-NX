@@ -58,7 +58,8 @@ bool ProtocolParameters::handleResponse(const char* key, const char* value) {
     cfg->setMqttCommProtocolEnabled(enabled == 1);
     return true;
   } else if (strcmp(key, "svr") == 0) {
-    return cfg->setSuplaServer(value);
+    cfg->setSuplaServer(value);
+    return true;
   } else if (strcmp(key, "eml") == 0) {
     cfg->setEmail(value);
     return true;

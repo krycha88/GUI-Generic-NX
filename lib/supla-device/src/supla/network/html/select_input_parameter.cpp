@@ -17,7 +17,9 @@ namespace Supla {
 namespace Html {
 
 SelectValueMapElement::~SelectValueMapElement() {
-  delete[] name;
+  if (name) {
+    delete[] name;
+  }
   name = nullptr;
 }
 

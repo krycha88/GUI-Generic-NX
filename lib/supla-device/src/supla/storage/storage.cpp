@@ -137,56 +137,12 @@ bool Storage::DeleteSection(int sectionId) {
   return false;
 }
 
-StateStorageInterface *Storage::CreateSimpleStateStorage(Storage *storage,
-                                                        uint32_t offset,
-                                                        uint32_t) {
-  return new SimpleState(storage, offset);
-}
-
-StateStorageInterface *Storage::CreateByteStateStorage(Storage *storage,
-                                                      uint32_t offset,
-                                                      uint32_t) {
-  return new StateWearLevelingByte(storage, offset);
-}
-
-StateStorageInterface *Storage::CreateSectorStateStorage(Storage *storage,
-                                                        uint32_t offset,
-                                                        uint32_t size) {
-  return new StateWearLevelingSector(storage, offset, size);
-}
-
-Storage::StateStorageFactory Storage::GetStateStorageFactory(
-    WearLevelingMode mode) {
-  switch (mode) {
-    case WearLevelingMode::OFF:
-      return CreateSimpleStateStorage;
-    case WearLevelingMode::BYTE_WRITE_MODE:
-      return CreateByteStateStorage;
-    case WearLevelingMode::SECTOR_WRITE_MODE:
-      return CreateSectorStateStorage;
-  }
-  return nullptr;
-}
-
-Storage::Storage(unsigned int storageStartingOffset,
-                 unsigned int availableSize)
-    : Storage(storageStartingOffset, availableSize,
-              CreateSimpleStateStorage) {
-}
-
 Storage::Storage(unsigned int storageStartingOffset,
                  unsigned int availableSize,
                  enum WearLevelingMode wearLevelingMode)
-    : Storage(storageStartingOffset, availableSize,
-              GetStateStorageFactory(wearLevelingMode)) {
-}
-
-Storage::Storage(unsigned int storageStartingOffset,
-                 unsigned int availableSize,
-                 StateStorageFactory stateStorageFactory)
     : storageStartingOffset(storageStartingOffset),
       availableSize(availableSize),
-      stateStorageFactory(stateStorageFactory) {
+      wearLevelingMode(wearLevelingMode) {
   instance = this;
 }
 
@@ -200,8 +156,10 @@ Storage::~Storage() {
     delete ptr;
     ptr = nextPtr;
   }
-  delete stateStorage;
-  stateStorage = nullptr;
+  if (stateStorage != nullptr) {
+    delete stateStorage;
+    stateStorage = nullptr;
+  }
 }
 
 bool Storage::init() {
@@ -214,9 +172,21 @@ bool Storage::init() {
 
   uint32_t stateSectionPreambleOffset =
       storageStartingOffset + sizeof(Preamble);
-  if (stateStorageFactory != nullptr) {
-    stateStorage =
-        stateStorageFactory(this, stateSectionPreambleOffset, availableSize);
+  switch (wearLevelingMode) {
+    case WearLevelingMode::OFF: {
+      stateStorage = new Supla::SimpleState(this, stateSectionPreambleOffset);
+      break;
+    }
+    case WearLevelingMode::BYTE_WRITE_MODE: {
+      stateStorage =
+        new Supla::StateWearLevelingByte(this, stateSectionPreambleOffset);
+      break;
+    }
+    case WearLevelingMode::SECTOR_WRITE_MODE: {
+      stateStorage = new Supla::StateWearLevelingSector(
+          this, stateSectionPreambleOffset, availableSize);
+      break;
+    }
   }
 
   if (stateStorage == nullptr) {
@@ -251,9 +221,9 @@ int Storage::updateStorage(unsigned int offset,
   }
 
   unsigned char *currentData = new unsigned char[size];
-  const int bytesRead = readStorage(offset, currentData, size, false);
+  readStorage(offset, currentData, size, false);
 
-  if (bytesRead != size || memcmp(currentData, buf, size) != 0) {
+  if (memcmp(currentData, buf, size)) {
     delete[] currentData;
     if (stateStorage != nullptr) {
       stateStorage->notifyUpdate();
@@ -357,7 +327,7 @@ bool Storage::readSection(int sectionId, unsigned char *data, int size) {
         int offset = ptr->offset;
         offset += entry * (ptr->size + (ptr->addCrc ? sizeof(uint16_t) : 0));
 
-        SUPLA_LOG_DEBUG("Storage special section[%d] reading data from"
+        SUPLA_LOG_DEBUG("Storage special section[%d]: reading data from"
             " entry %d at offset %d, size %d",
             sectionId, entry, offset, ptr->size);
 
@@ -420,7 +390,7 @@ bool Storage::writeSection(int sectionId, const unsigned char *data, int size) {
         delete[] currentData;
 
         if (isDataDifferent) {
-          SUPLA_LOG_DEBUG("Storage special section[%d] writing data to"
+          SUPLA_LOG_DEBUG("Storage special section[%d]: writing data to"
               " entry %d at offset %d, size %d",
               sectionId, entry, offset, ptr->size);
           auto wroteBytes = writeStorage(offset, data, size);
@@ -457,7 +427,7 @@ bool Storage::deleteSection(int sectionId) {
         int offset = ptr->offset;
         offset += entry * (ptr->size + (ptr->addCrc ? sizeof(uint16_t) : 0));
 
-        SUPLA_LOG_DEBUG("Storage special section[%d] deleting data from"
+        SUPLA_LOG_DEBUG("Storage special section[%d]: deleting data from"
             " entry %d at offset %d, size %d",
             sectionId, entry, offset, ptr->size);
 

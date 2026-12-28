@@ -3,8 +3,6 @@
 
 #include "remote_device_config.h"
 
-#include <inttypes.h>
-
 #include <supla/element.h>
 #include <supla/time.h>
 #include <supla/storage/config.h>
@@ -12,9 +10,7 @@
 #include <supla/log_wrapper.h>
 #include <supla/clock/clock.h>
 #include <supla/storage/config_tags.h>
-#ifndef ARDUINO_ARCH_AVR
 #include <supla/modbus/modbus_configurator.h>
-#endif
 #include <supla/device/auto_update_policy.h>
 
 using Supla::Device::RemoteDeviceConfig;
@@ -57,9 +53,7 @@ size_t getDeviceConfigFieldSize(uint64_t fieldBit) {
 
 uint64_t RemoteDeviceConfig::fieldBitsUsedByDevice = 0;
 uint64_t RemoteDeviceConfig::homeScreenContentAvailable = 0;
-#ifndef ARDUINO_ARCH_AVR
 Supla::Modbus::ConfigProperties RemoteDeviceConfig::modbusProperties;
-#endif
 Supla::Device::ThermalProtectionProperties
     RemoteDeviceConfig::thermalProtectionProperties;
 Supla::Device::InputActivationProperties
@@ -120,22 +114,15 @@ void RemoteDeviceConfig::SetInputActivationPropertiesForTests(
 #endif
 
 void RemoteDeviceConfig::RegisterConfigField(uint64_t fieldBit) {
-#ifdef ARDUINO_ARCH_AVR
-  if (fieldBit == SUPLA_DEVICE_CONFIG_FIELD_MODBUS) {
-    return;
-  }
-#endif
   if (fieldBit == 0 || (fieldBit & (fieldBit - 1)) != 0) {
     // (fieldBit & (fieldBit) - 1) will evaluate to 0 only when fieldBit had
     // only one bit set to 1 (that number was power of 2)
-    SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid field 0x%" PRIX32
-                      "%08" PRIX32,
+    SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid field 0x%X%08X",
                       PRINTF_UINT64_HEX(fieldBit));
     return;
   }
   if (!(fieldBitsUsedByDevice & fieldBit)) {
-    SUPLA_LOG_INFO("RemoteDeviceConfig: Registering field 0x%" PRIX32
-                   "%08" PRIX32,
+    SUPLA_LOG_INFO("RemoteDeviceConfig: Registering field 0x%X%08X",
                    PRINTF_UINT64_HEX(fieldBit));
   }
   fieldBitsUsedByDevice |= fieldBit;
@@ -144,8 +131,7 @@ void RemoteDeviceConfig::RegisterConfigField(uint64_t fieldBit) {
 void RemoteDeviceConfig::SetHomeScreenContentAvailable(uint64_t allValues) {
   if (allValues != homeScreenContentAvailable) {
     homeScreenContentAvailable = allValues;
-    SUPLA_LOG_INFO("RemoteDeviceConfig: SetHomeScreenContentAvailable "
-                   "0x%" PRIX32 "%08" PRIX32,
+    SUPLA_LOG_INFO("RemoteDeviceConfig: SetHomeScreenContentAvailable 0x%X%08X",
                    PRINTF_UINT64_HEX(homeScreenContentAvailable));
   }
 }
@@ -159,8 +145,7 @@ enum Supla::HomeScreenContent RemoteDeviceConfig::HomeScreenContentBitToEnum(
   if (fieldBit == 0 || (fieldBit & (fieldBit - 1)) != 0) {
     // (fieldBit & (fieldBit) - 1) will evaluate to 0 only when fieldBit had
     // only one bit set to 1 (that number was power of 2)
-    SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid field 0x%" PRIX32
-                      "%08" PRIX32,
+    SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid field 0x%X%08X",
                       PRINTF_UINT64_HEX(fieldBit));
     return Supla::HomeScreenContent::HOME_SCREEN_OFF;
   }
@@ -207,14 +192,11 @@ uint64_t RemoteDeviceConfig::HomeScreenIntToBit(int mode) {
   return (1ULL << mode);
 }
 
-#ifndef ARDUINO_ARCH_AVR
 void RemoteDeviceConfig::SetModbusProperties(
     const Supla::Modbus::ConfigProperties &properties) {
   modbusProperties = properties;
   RegisterConfigField(SUPLA_DEVICE_CONFIG_FIELD_MODBUS);
 }
-
-#endif  // !ARDUINO_ARCH_AVR
 
 void RemoteDeviceConfig::SetThermalProtectionProperties(
     const ThermalProtectionProperties &properties) {
@@ -249,9 +231,8 @@ void RemoteDeviceConfig::processConfig(TSDS_SetDeviceConfig *config) {
       requireSetDeviceConfigFields =
           config->AvailableFields ^ fieldBitsUsedByDevice;
       SUPLA_LOG_INFO(
-          "RemoteDeviceConfig: Config fields mismatch (0x%" PRIX32 "%08" PRIX32
-          " != 0x%" PRIX32 "%08" PRIX32 ") - "
-          "sending device config for fields 0x%" PRIX32 "%08" PRIX32,
+          "RemoteDeviceConfig: Config fields mismatch (0x%X%08X != 0x%X%08X) - "
+          "sending device config for fields 0x%X%08X",
           PRINTF_UINT64_HEX(config->AvailableFields),
           PRINTF_UINT64_HEX(fieldBitsUsedByDevice),
           PRINTF_UINT64_HEX(requireSetDeviceConfigFields));
@@ -276,8 +257,7 @@ void RemoteDeviceConfig::processConfig(TSDS_SetDeviceConfig *config) {
     if (fieldBit & config->Fields) {
       size_t fieldSize = getDeviceConfigFieldSize(fieldBit);
       if (fieldSize == 0) {
-        SUPLA_LOG_WARNING("RemoteDeviceConfig: unknown field 0x%" PRIX32
-                          "%08" PRIX32,
+        SUPLA_LOG_WARNING("RemoteDeviceConfig: unknown field 0x%X%08X",
                           PRINTF_UINT64_HEX(fieldBit));
         resultCode = SUPLA_CONFIG_RESULT_TYPE_NOT_SUPPORTED;
         return;
@@ -298,97 +278,210 @@ void RemoteDeviceConfig::processConfig(TSDS_SetDeviceConfig *config) {
   fieldBit = 1;
   while (dataIndex < config->ConfigSize) {
     if (fieldBit & config->Fields) {
-      const auto fieldSize = getDeviceConfigFieldSize(fieldBit);
-      if (fieldSize == 0 || dataIndex + fieldSize > config->ConfigSize) {
-        SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
-        resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
-        return;
-      }
-      auto *fieldData = config->Config + dataIndex;
-      dataIndex += fieldSize;
       if (!(fieldBit & fieldBitsUsedByDevice)) {
         SUPLA_LOG_WARNING(
-            "RemoteDeviceConfig: ignoring unregistered field 0x%" PRIX32
-            "%08" PRIX32,
+            "RemoteDeviceConfig: ignoring unregistered field 0x%X%08X",
             PRINTF_UINT64_HEX(fieldBit));
+        dataIndex += getDeviceConfigFieldSize(fieldBit);
         fieldBit <<= 1;
         continue;
       }
-      SUPLA_LOG_DEBUG("RemoteDeviceConfig: processing field 0x%" PRIX32
-                      "%08" PRIX32,
-                      PRINTF_UINT64_HEX(fieldBit));
       switch (fieldBit) {
-        case SUPLA_DEVICE_CONFIG_FIELD_STATUS_LED:
-          processStatusLedConfig(
-              fieldBit, reinterpret_cast<TDeviceConfig_StatusLed *>(fieldData));
+        case SUPLA_DEVICE_CONFIG_FIELD_STATUS_LED: {
+          SUPLA_LOG_DEBUG("Processing StatusLed config");
+          if (dataIndex + sizeof(TDeviceConfig_StatusLed) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
+          processStatusLedConfig(fieldBit,
+                                 reinterpret_cast<TDeviceConfig_StatusLed *>(
+                                     config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_StatusLed);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_POWER_STATUS_LED:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_POWER_STATUS_LED: {
+          SUPLA_LOG_DEBUG("Processing PowerStatusLed config");
+          if (dataIndex + sizeof(TDeviceConfig_PowerStatusLed) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processPowerStatusLedConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_PowerStatusLed *>(fieldData));
+              reinterpret_cast<TDeviceConfig_PowerStatusLed *>(config->Config +
+                                                               dataIndex));
+          dataIndex += sizeof(TDeviceConfig_PowerStatusLed);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_SCREEN_BRIGHTNESS:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_SCREEN_BRIGHTNESS: {
+          SUPLA_LOG_DEBUG("Processing ScreenBrightness config");
+          if (dataIndex + sizeof(TDeviceConfig_ScreenBrightness) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processScreenBrightnessConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_ScreenBrightness *>(fieldData));
+              reinterpret_cast<TDeviceConfig_ScreenBrightness *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_ScreenBrightness);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_BUTTON_VOLUME:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_BUTTON_VOLUME: {
+          SUPLA_LOG_DEBUG("Processing ButtonVolume config");
+          if (dataIndex + sizeof(TDeviceConfig_ButtonVolume) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processButtonVolumeConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_ButtonVolume *>(fieldData));
+              reinterpret_cast<TDeviceConfig_ButtonVolume *>(config->Config +
+                                                             dataIndex));
+          dataIndex += sizeof(TDeviceConfig_ButtonVolume);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_DISABLE_USER_INTERFACE:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_DISABLE_USER_INTERFACE: {
+          SUPLA_LOG_DEBUG("Processing DisableUserInterface config");
+          if (dataIndex + sizeof(TDeviceConfig_DisableUserInterface) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processDisableUserInterfaceConfig(
               fieldBit,
               reinterpret_cast<TDeviceConfig_DisableUserInterface *>(
-                  fieldData));
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_DisableUserInterface);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_AUTOMATIC_TIME_SYNC:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_AUTOMATIC_TIME_SYNC: {
+          SUPLA_LOG_DEBUG("Processing AutomaticTimeSync config");
+          if (dataIndex + sizeof(TDeviceConfig_AutomaticTimeSync) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processAutomaticTimeSyncConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_AutomaticTimeSync *>(fieldData));
+              reinterpret_cast<TDeviceConfig_AutomaticTimeSync *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_AutomaticTimeSync);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY: {
+          SUPLA_LOG_DEBUG("Processing HomeScreenOffDelay config");
+          if (dataIndex + sizeof(TDeviceConfig_HomeScreenOffDelay) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processHomeScreenDelayConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_HomeScreenOffDelay *>(fieldData));
+              reinterpret_cast<TDeviceConfig_HomeScreenOffDelay *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_HomeScreenOffDelay);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_CONTENT:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_CONTENT: {
+          SUPLA_LOG_DEBUG("Processing HomeScreenContent config");
+          if (dataIndex + sizeof(TDeviceConfig_HomeScreenContent) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processHomeScreenContentConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_HomeScreenContent *>(fieldData));
+              reinterpret_cast<TDeviceConfig_HomeScreenContent *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_HomeScreenContent);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY_TYPE:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY_TYPE: {
+          SUPLA_LOG_DEBUG("Processing HomeScreenOffDelayType config");
+          if (dataIndex + sizeof(TDeviceConfig_HomeScreenOffDelayType) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processHomeScreenDelayTypeConfig(
               fieldBit,
               reinterpret_cast<TDeviceConfig_HomeScreenOffDelayType *>(
-                  fieldData));
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_HomeScreenOffDelayType);
           break;
-#ifndef ARDUINO_ARCH_AVR
-        case SUPLA_DEVICE_CONFIG_FIELD_MODBUS:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_MODBUS: {
+          SUPLA_LOG_DEBUG("Processing Modbus config");
+          if (dataIndex + sizeof(TDeviceConfig_Modbus) > config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processModbusConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_Modbus *>(fieldData));
+              reinterpret_cast<TDeviceConfig_Modbus *>(config->Config +
+                                                       dataIndex));
+          dataIndex += sizeof(TDeviceConfig_Modbus);
           break;
-#endif  // !ARDUINO_ARCH_AVR
-        case SUPLA_DEVICE_CONFIG_FIELD_FIRMWARE_UPDATE:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_FIRMWARE_UPDATE: {
+          SUPLA_LOG_DEBUG("Processing FirmwareUpdate config");
+          if (dataIndex + sizeof(TDeviceConfig_FirmwareUpdate) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processFirmwareUpdateConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_FirmwareUpdate *>(fieldData));
+              reinterpret_cast<TDeviceConfig_FirmwareUpdate *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_FirmwareUpdate);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_THERMAL_PROTECTION:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_THERMAL_PROTECTION: {
+          SUPLA_LOG_DEBUG("Processing ThermalProtection config");
+          if (dataIndex + sizeof(TDeviceConfig_ThermalProtection) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processThermalProtectionConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_ThermalProtection *>(fieldData));
+              reinterpret_cast<TDeviceConfig_ThermalProtection *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_ThermalProtection);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_INPUT_ACTIVATION:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_INPUT_ACTIVATION: {
+          SUPLA_LOG_DEBUG("Processing InputActivation config");
+          if (dataIndex + sizeof(TDeviceConfig_InputActivation) >
+              config->ConfigSize) {
+            SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid ConfigSize");
+            resultCode = SUPLA_CONFIG_RESULT_DATA_ERROR;
+            return;
+          }
           processInputActivationConfig(
               fieldBit,
-              reinterpret_cast<TDeviceConfig_InputActivation *>(fieldData));
+              reinterpret_cast<TDeviceConfig_InputActivation *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_InputActivation);
           break;
+        }
         default: {
-          SUPLA_LOG_WARNING("RemoteDeviceConfig: unknown field 0x%" PRIX32
-                            "%08" PRIX32,
+          SUPLA_LOG_WARNING("RemoteDeviceConfig: unknown field 0x%X%08X",
                             PRINTF_UINT64_HEX(fieldBit));
           resultCode = SUPLA_CONFIG_RESULT_TYPE_NOT_SUPPORTED;
           return;
@@ -531,14 +624,12 @@ void RemoteDeviceConfig::processHomeScreenContentConfig(uint64_t fieldBit,
     return;
   }
   SUPLA_LOG_DEBUG(
-      "config->HomeScreenContent %" PRIX32 "%08" PRIX32
-      ", homeScreenContentAvailable %" PRIX32 "%08" PRIX32,
+      "config->HomeScreenContent %X%08X, homeScreenContentAvailable %X%08X",
       PRINTF_UINT64_HEX(config->HomeScreenContent),
       PRINTF_UINT64_HEX(homeScreenContentAvailable));
   if ((config->HomeScreenContent & homeScreenContentAvailable) == 0) {
     SUPLA_LOG_WARNING(
-        "Selected HomeScreenContent %" PRIX32 "%08" PRIX32
-        " is not supported by this device",
+        "Selected HomeScreenContent %X%08X is not supported by this device",
         PRINTF_UINT64_HEX(config->HomeScreenContent));
     return;
   }
@@ -834,97 +925,193 @@ bool RemoteDeviceConfig::fillSetDeviceConfig(
   config->EndOfDataFlag = 1;
 
   int dataIndex = 0;
-  uint64_t remainingFields = fieldBitsUsedByDevice;
+  uint64_t remainingFileds = fieldBitsUsedByDevice;
   if (requireSetDeviceConfigFields != 0) {
-    remainingFields = requireSetDeviceConfigFields & fieldBitsUsedByDevice;
+    remainingFileds = requireSetDeviceConfigFields & fieldBitsUsedByDevice;
   }
   uint64_t fieldBit = 1;
-  while (remainingFields != 0) {
-    if (fieldBit & remainingFields) {
-      remainingFields &= ~fieldBit;
+  while (remainingFileds != 0) {
+    if (fieldBit & remainingFileds) {
+      // unset bit:
+      remainingFileds &= ~fieldBit;
       config->Fields |= fieldBit;
 
-      if (fieldBit == SUPLA_DEVICE_CONFIG_FIELD_INPUT_ACTIVATION &&
-          !isValidInputActivationProperties(inputActivationProperties)) {
-        SUPLA_LOG_ERROR(
-            "RemoteDeviceConfig: invalid input activation properties");
-        return false;
-      }
-      size_t fieldSize = getDeviceConfigFieldSize(fieldBit);
-#ifdef ARDUINO_ARCH_AVR
-      if (fieldBit == SUPLA_DEVICE_CONFIG_FIELD_MODBUS) {
-        fieldSize = 0;
-      }
-#endif
-      if (dataIndex + fieldSize > SUPLA_DEVICE_CONFIG_MAXSIZE) {
-        SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
-        return false;
-      }
-      auto *fieldData = config->Config + dataIndex;
-      dataIndex += fieldSize;
-      SUPLA_LOG_DEBUG("RemoteDeviceConfig: adding field 0x%" PRIX32
-                      "%08" PRIX32,
-                      PRINTF_UINT64_HEX(fieldBit));
       switch (fieldBit) {
-        case SUPLA_DEVICE_CONFIG_FIELD_STATUS_LED:
-          fillStatusLedConfig(
-              reinterpret_cast<TDeviceConfig_StatusLed *>(fieldData));
+        case SUPLA_DEVICE_CONFIG_FIELD_STATUS_LED: {
+          SUPLA_LOG_DEBUG("Adding StatusLed config field");
+          if (dataIndex + sizeof(TDeviceConfig_StatusLed) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
+          fillStatusLedConfig(reinterpret_cast<TDeviceConfig_StatusLed *>(
+              config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_StatusLed);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_POWER_STATUS_LED:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_POWER_STATUS_LED: {
+          SUPLA_LOG_DEBUG("Adding PowerStatusLed config field");
+          if (dataIndex + sizeof(TDeviceConfig_PowerStatusLed) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillPowerStatusLedConfig(
-              reinterpret_cast<TDeviceConfig_PowerStatusLed *>(fieldData));
+              reinterpret_cast<TDeviceConfig_PowerStatusLed *>(config->Config +
+                                                               dataIndex));
+          dataIndex += sizeof(TDeviceConfig_PowerStatusLed);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_SCREEN_BRIGHTNESS:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_SCREEN_BRIGHTNESS: {
+          SUPLA_LOG_DEBUG("Adding ScreenBrightness config field");
+          if (dataIndex + sizeof(TDeviceConfig_ScreenBrightness) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillScreenBrightnessConfig(
-              reinterpret_cast<TDeviceConfig_ScreenBrightness *>(fieldData));
+              reinterpret_cast<TDeviceConfig_ScreenBrightness *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_ScreenBrightness);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_BUTTON_VOLUME:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_BUTTON_VOLUME: {
+          SUPLA_LOG_DEBUG("Adding ButtonVolume config field");
+          if (dataIndex + sizeof(TDeviceConfig_ButtonVolume) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillButtonVolumeConfig(
-              reinterpret_cast<TDeviceConfig_ButtonVolume *>(fieldData));
+              reinterpret_cast<TDeviceConfig_ButtonVolume *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_ButtonVolume);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_DISABLE_USER_INTERFACE:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_DISABLE_USER_INTERFACE: {
+          SUPLA_LOG_DEBUG("Adding DisableUserInterface config field");
+          if (dataIndex + sizeof(TDeviceConfig_DisableUserInterface) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillDisableUserInterfaceConfig(
               reinterpret_cast<TDeviceConfig_DisableUserInterface *>(
-                  fieldData));
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_DisableUserInterface);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_AUTOMATIC_TIME_SYNC:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_AUTOMATIC_TIME_SYNC: {
+          SUPLA_LOG_DEBUG("Adding AutomaticTimeSync config field");
+          if (dataIndex + sizeof(TDeviceConfig_AutomaticTimeSync) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillAutomaticTimeSyncConfig(
-              reinterpret_cast<TDeviceConfig_AutomaticTimeSync *>(fieldData));
+              reinterpret_cast<TDeviceConfig_AutomaticTimeSync *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_AutomaticTimeSync);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY: {
+          SUPLA_LOG_DEBUG("Adding HomeScreenOffDelay config field");
+          if (dataIndex + sizeof(TDeviceConfig_HomeScreenOffDelay) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillHomeScreenDelayConfig(
-              reinterpret_cast<TDeviceConfig_HomeScreenOffDelay *>(fieldData));
+              reinterpret_cast<TDeviceConfig_HomeScreenOffDelay *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_HomeScreenOffDelay);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_CONTENT:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_CONTENT: {
+          SUPLA_LOG_DEBUG("Adding HomeScreenContent config field");
+          if (dataIndex + sizeof(TDeviceConfig_HomeScreenContent) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillHomeScreenContentConfig(
-              reinterpret_cast<TDeviceConfig_HomeScreenContent *>(fieldData));
+              reinterpret_cast<TDeviceConfig_HomeScreenContent *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_HomeScreenContent);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY_TYPE:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_HOME_SCREEN_OFF_DELAY_TYPE: {
+          SUPLA_LOG_DEBUG("Adding HomeScreenOffDelayType config field");
+          if (dataIndex + sizeof(TDeviceConfig_HomeScreenOffDelayType) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillHomeScreenDelayTypeConfig(
               reinterpret_cast<TDeviceConfig_HomeScreenOffDelayType *>(
-                  fieldData));
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_HomeScreenOffDelayType);
           break;
-#ifndef ARDUINO_ARCH_AVR
-        case SUPLA_DEVICE_CONFIG_FIELD_MODBUS:
-          fillModbusConfig(reinterpret_cast<TDeviceConfig_Modbus *>(fieldData));
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_MODBUS: {
+          SUPLA_LOG_DEBUG("Adding Modbus config field");
+          if (dataIndex + sizeof(TDeviceConfig_Modbus) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
+          fillModbusConfig(reinterpret_cast<TDeviceConfig_Modbus *>(
+              config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_Modbus);
           break;
-#endif  // !ARDUINO_ARCH_AVR
-        case SUPLA_DEVICE_CONFIG_FIELD_FIRMWARE_UPDATE:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_FIRMWARE_UPDATE: {
+          SUPLA_LOG_DEBUG("Adding FirmwareUpdate config field");
+          if (dataIndex + sizeof(TDeviceConfig_FirmwareUpdate) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillFirmwareUpdateConfig(
-              reinterpret_cast<TDeviceConfig_FirmwareUpdate *>(fieldData));
+              reinterpret_cast<TDeviceConfig_FirmwareUpdate *>(config->Config +
+                                                               dataIndex));
+          dataIndex += sizeof(TDeviceConfig_FirmwareUpdate);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_THERMAL_PROTECTION:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_THERMAL_PROTECTION: {
+          SUPLA_LOG_DEBUG("Adding ThermalProtection config field");
+          if (dataIndex + sizeof(TDeviceConfig_ThermalProtection) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillThermalProtectionConfig(
-              reinterpret_cast<TDeviceConfig_ThermalProtection *>(fieldData));
+              reinterpret_cast<TDeviceConfig_ThermalProtection *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_ThermalProtection);
           break;
-        case SUPLA_DEVICE_CONFIG_FIELD_INPUT_ACTIVATION:
+        }
+        case SUPLA_DEVICE_CONFIG_FIELD_INPUT_ACTIVATION: {
+          SUPLA_LOG_DEBUG("Adding InputActivation config field");
+          if (!isValidInputActivationProperties(inputActivationProperties)) {
+            SUPLA_LOG_ERROR(
+                "RemoteDeviceConfig: invalid input activation properties");
+            return false;
+          }
+          if (dataIndex + sizeof(TDeviceConfig_InputActivation) >
+              SUPLA_DEVICE_CONFIG_MAXSIZE) {
+            SUPLA_LOG_ERROR("RemoteDeviceConfig: ConfigSize too big");
+            return false;
+          }
           fillInputActivationConfig(
-              reinterpret_cast<TDeviceConfig_InputActivation *>(fieldData));
+              reinterpret_cast<TDeviceConfig_InputActivation *>(
+                  config->Config + dataIndex));
+          dataIndex += sizeof(TDeviceConfig_InputActivation);
           break;
+        }
 
         default: {
-          SUPLA_LOG_WARNING("RemoteDeviceConfig: unknown field 0x%" PRIX32
-                            "%08" PRIX32,
+          SUPLA_LOG_WARNING("RemoteDeviceConfig: unknown field 0x%X%08X",
                             PRINTF_UINT64_HEX(fieldBit));
           break;
         }
@@ -998,8 +1185,6 @@ void RemoteDeviceConfig::fillHomeScreenDelayTypeConfig(
     config->HomeScreenOffDelayType = value;
   }
 }
-
-#ifndef ARDUINO_ARCH_AVR
 void RemoteDeviceConfig::fillModbusConfig(TDeviceConfig_Modbus *config) const {
   if (config == nullptr) {
     return;
@@ -1103,27 +1288,6 @@ void RemoteDeviceConfig::processModbusConfig(uint64_t fieldBit,
       changed = true;
     }
 
-    if (config->NetworkConfig.Mode > MODBUS_NETWORK_MODE_UDP) {
-      SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid modbus network mode %d",
-                        config->NetworkConfig.Mode);
-      valid = false;
-    } else if (static_cast<unsigned char>(modbusConfig.network.mode) !=
-               config->NetworkConfig.Mode) {
-      modbusConfig.network.mode =
-          static_cast<Supla::Modbus::ModeNetwork>(config->NetworkConfig.Mode);
-      changed = true;
-    }
-
-    if (config->NetworkConfig.Port < 1 || config->NetworkConfig.Port > 65535) {
-      SUPLA_LOG_WARNING("RemoteDeviceConfig: invalid modbus network port %u",
-                        config->NetworkConfig.Port);
-      valid = false;
-    } else if (modbusConfig.network.port !=
-               static_cast<int>(config->NetworkConfig.Port)) {
-      modbusConfig.network.port = config->NetworkConfig.Port;
-      changed = true;
-    }
-
     if (modbusConfig.validateAndFix(modbusProperties)) {
       SUPLA_LOG_WARNING("RemoteDeviceConfig: modbus validation problem");
       valid = false;
@@ -1155,8 +1319,6 @@ void RemoteDeviceConfig::processModbusConfig(uint64_t fieldBit,
     }
   }
 }
-
-#endif  // !ARDUINO_ARCH_AVR
 
 void RemoteDeviceConfig::fillThermalProtectionConfig(
     TDeviceConfig_ThermalProtection *config) const {

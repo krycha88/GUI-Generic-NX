@@ -21,17 +21,16 @@ int ContainerParsed::readNewValue() {
   int value = 0;
 
   if (isParameterConfigured(Supla::Parser::Level)) {
-    const bool sourceRefreshed = refreshParserSource();
-    if (sourceRefreshed) {
+    if (refreshParserSource()) {
       value = getParameterValue(Supla::Parser::Level);
     }
-    if (!sourceRefreshed || !parser->isValid()) {
+    if (!parser->isValid()) {
       if (!isDataErrorLogged) {
         isDataErrorLogged = true;
-        SUPLA_LOG_WARNING("ContainerParsed[%d] source data error",
+        SUPLA_LOG_WARNING("ContainerParsed[%d]: source data error",
                           getChannelNumber());
       }
-      return -1;
+      return 0;
     }
     isDataErrorLogged = false;
   }

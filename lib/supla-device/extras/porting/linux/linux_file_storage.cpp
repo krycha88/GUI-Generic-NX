@@ -23,8 +23,10 @@ LinuxFileStorage::LinuxFileStorage(const std::string &path,
 }
 
 LinuxFileStorage::~LinuxFileStorage() {
-  delete[] data;
-  data = nullptr;
+  if (data) {
+    delete[] data;
+    data = nullptr;
+  }
 }
 
 bool LinuxFileStorage::init() {

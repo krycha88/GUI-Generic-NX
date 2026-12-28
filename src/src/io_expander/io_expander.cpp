@@ -13,6 +13,9 @@
 
 #include "../html/web_message.h"
 #include "../html/gpio_parameter.h"
+#ifdef SUPLA_BUTTON_LOCKS
+#include "../html/button_parameter.h"
+#endif
 #include "../network/flash_web.h"
 #include "../template/template_board.h"
 #ifdef SUPLA_ADC
@@ -132,6 +135,9 @@ struct ExpanderButton {
   Supla::Control::ActionTrigger *actionTrigger;
 };
 ExpanderButton expanderButtons[MAX_PINS] = {};
+#ifdef SUPLA_BUTTON_LOCKS
+Supla::Html::ButtonLockForm buttonLocks;
+#endif
 uint8_t expanderButtonCount = 0;
 bool jsonRestartPending = false;
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
@@ -853,7 +859,6 @@ void setup() {
     if (outputCount) {
       auto *lighting = new Supla::Control::LightingPwmLeds(
           nullptr, outputs[0], outputs[1], outputs[2], outputs[3], outputs[4]);
-      lighting->setStep(1);
       lighting->getChannel()->setChannelNumber(channelConfig->suplaChannel);
       LightingSettings::configure(channelConfig->suplaChannel, lighting, outputCount, false);
       OutputStartup::configure(channelConfig->suplaChannel, lighting);
@@ -947,7 +952,8 @@ void setup() {
         const uint8_t buttonFunction =
             decodeButtonFunction(pin.flags);
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
-        if (!configHold && button->isMonostable() && pin.group <= MAX_CONTROL_GROUPS &&
+        if (buttonFunction != BUTTON_FUNCTION_LEGACY && !configHold &&
+            button->isMonostable() && pin.group <= MAX_CONTROL_GROUPS &&
             lightingCountByGroup[pin.group])
           button->repeatOnHoldEvery(35);
 #endif
@@ -1016,6 +1022,7 @@ bool attachButtonToTargets(uint8_t group,
 #endif
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
   if (lightingCountByGroup[group]) {
+    if (function == BUTTON_FUNCTION_LEGACY) LightingSettings::configureButton(button);
     auto *control = new Supla::Control::GroupButtonControlRgbw;
     for (uint8_t i = 0; i < lightingCountByGroup[group]; ++i) {
       control->addToGroup(lightingByGroup[group][i]);
@@ -1028,6 +1035,18 @@ bool attachButtonToTargets(uint8_t group,
 #endif
   return attached;
 }
+
+#ifdef SUPLA_BUTTON_LOCKS
+Supla::Control::Button *nextGroupButton(uint8_t group, uint8_t &index, const ButtonLockSelection *selection) {
+  for (; index < expanderButtonCount;) {
+    const auto &entry = expanderButtons[index++];
+    if (entry.group != group || entry.function != BUTTON_FUNCTION_LEGACY) continue;
+    if (selection && !selection->contains(entry.actionTrigger->getChannel()->getChannelNumber())) continue;
+    return entry.button;
+  }
+  return nullptr;
+}
+#endif
 
 void connectButtons(ChannelManager &manager) {
 #ifdef SUPLA_BUTTON
@@ -1100,6 +1119,12 @@ static void sendButtonPinParameters(Supla::WebSender *sender, const PinConfig &p
       selectOptionP(sender, 2, PSTR(S_MOTION_SENSOR), selected == 2);
     });
   }, "form-field button-settings-field");
+#ifdef SUPLA_BUTTON_LOCKS
+  if (pin.group && !(pin.flags & BUTTON_TYPE_MASK) && decodeButtonFunction(pin.flags) == BUTTON_FUNCTION_LEGACY) {
+    snprintf(key, sizeof(key), "xb%u_%u_l", pin.deviceSlot, pin.pin);
+    buttonLocks.sendChoice(sender, key, pin.suplaChannel);
+  }
+#endif
   snprintf(key, sizeof(key), "xb%u_%u_c", pin.deviceSlot, pin.pin);
   labeledFieldP(sender, key, PSTR(S_CONFIG_MODE), [&]() {
     sender->selectInput(key, key, [&]() {
@@ -1139,6 +1164,9 @@ static void sendButtonPinParameters(Supla::WebSender *sender, const PinConfig &p
 
 void sendButtonParameters(Supla::WebSender *sender) {
   if (!sender || !hasButtons()) return;
+#ifdef SUPLA_BUTTON_LOCKS
+  buttonLocks.begin();
+#endif
   auto box = sender->tag("div");
   box.attr("class", "box").close();
   sender->tag("h3").body(flashText(sender, PSTR(S_EXP_BUTTON_PARAMS)));
@@ -1168,11 +1196,17 @@ bool handleButtonParameter(const char *key, const char *value) {
       slot >= MAX_DEVICES || pin >= 16) return false;
   auto *config = findPin(slot, pin);
   if (!config || config->function != PIN_BUTTON) return true;
+#ifdef SUPLA_BUTTON_LOCKS
+  if (field == 'l') {
+    buttonLocks.update(config->suplaChannel, value);
+    return true;
+  }
+#endif
   const uint8_t input = atoi(value);
   if (field == 't' && input <= 2) {
     config->flags = (config->flags & ~BUTTON_TYPE_MASK) |
                     (input << BUTTON_TYPE_SHIFT);
-  } else if (field == 'f' && isButtonFunctionValid(input)) {
+  } else if (field == 'f' && input <= BUTTON_FUNCTION_PANEL_OK && isButtonFunctionValid(input)) {
     config->flags = encodeButtonFunction(config->flags, input);
   } else if (field == 'c' && input <= 1) {
     config->flags = (config->flags & ~BUTTON_CONFIG_FLAG) |
@@ -1438,21 +1472,13 @@ void Parameter::sendCustom(Supla::WebSender *sender) {
         });
       });
       snprintf(key, sizeof(key), "ep%u_%u_i", slot, pin);
-      if (!pinCfg || pinCfg->function == PIN_RELAY ||
-          isRollerFunction(pinCfg->function) || isPwmFunction(pinCfg->function)) {
-        const bool activeLow = pinCfg && (pinCfg->flags & FLAG_INVERTED);
-        labeledFieldP(sender, key, PSTR(S_ACTIVE_LEVEL), [&]() {
-          sender->selectInput(key, key, [&]() {
-            sender->selectOption(0, "HIGH", !activeLow);
-            sender->selectOption(1, "LOW", activeLow);
-          });
+      const bool activeLow = pinCfg && (pinCfg->flags & FLAG_INVERTED);
+      labeledFieldP(sender, key, PSTR(S_ACTIVE_LEVEL), [&]() {
+        sender->selectInput(key, key, [&]() {
+          sender->selectOption(0, "HIGH", !activeLow);
+          sender->selectOption(1, "LOW", activeLow);
         });
-      } else {
-        labeledFieldP(sender, key, PSTR(S_INVERTED), [&]() {
-          sender->voidTag("input").attr("type", "hidden").attr("name", key).attr("value", 0);
-          sender->checkboxInput(key, key, pinCfg->flags & FLAG_INVERTED, "1");
-        });
-      }
+      });
       if (pinCfg && pinCfg->function == PIN_RELAY &&
           getOutputFlags(pinCfg->suplaChannel) == &pinCfg->flags) {
         snprintf(key, sizeof(key), "ep%u_%u_s", slot, pin);
@@ -1627,6 +1653,9 @@ bool Parameter::handleResponse(const char *key, const char *value) {
 
 void Parameter::onProcessingEnd() {
   if (invalid) {
+#ifdef SUPLA_BUTTON_LOCKS
+    buttonLocks.finish(false);
+#endif
     if (previous) {
       nextOutputChannel = previousOutputChannel;
       nextInputChannel = previousInputChannel;
@@ -1660,10 +1689,9 @@ void Parameter::onProcessingEnd() {
       (!pinCount || memcmp(pins, previous.get() + 2 + sizeof(devices),
                            pinCount * sizeof(PinConfig)) == 0)) {
     changed = false;
-    WebMessage::success(PSTR(S_EXP_SAVED));
   }
+  const char *error = nullptr;
   if (changed) {
-    const char *error = nullptr;
     uint8_t replaceable[(SUPLA_CHANNELMAXCOUNT + 7) / 8] = {};
     if (previous) {
       const uint8_t oldPinCount = previous[1];
@@ -1705,8 +1733,6 @@ void Parameter::onProcessingEnd() {
     if (error) {
       WebMessage::error(error);
     } else if (save()) {
-      WebMessage::success(
-          PSTR(S_EXP_SAVED));
       WebMessage::requireRestart();
     } else {
       error = PSTR(S_EXP_ERR_SAVE);
@@ -1721,6 +1747,11 @@ void Parameter::onProcessingEnd() {
       if (pinCount) memcpy(pins, previous.get() + 2 + sizeof(devices), pinCount * sizeof(PinConfig));
     }
   }
+  bool saved = !error;
+#ifdef SUPLA_BUTTON_LOCKS
+  saved = buttonLocks.finish(saved);
+#endif
+  if (previous && saved) WebMessage::success(PSTR(S_EXP_SAVED));
   previous.reset();
   changed = false;
   invalid = false;

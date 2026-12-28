@@ -196,13 +196,9 @@ class JsonCommandReader {
     return true;
   }
 
-  bool skipValue(unsigned depth = 0) {
+  bool skipValue() {
     skipWhitespace();
     if (pos == nullptr) {
-      return false;
-    }
-    // Limit containers in the skipped value; scalar leaves add no depth.
-    if (depth >= 16 && (*pos == '{' || *pos == '[')) {
       return false;
     }
     if (*pos == '"') {
@@ -216,7 +212,7 @@ class JsonCommandReader {
         return true;
       }
       while (true) {
-        if (!skipString() || !consume(':') || !skipValue(depth + 1)) {
+        if (!skipString() || !consume(':') || !skipValue()) {
           return false;
         }
         skipWhitespace();
@@ -237,7 +233,7 @@ class JsonCommandReader {
         return true;
       }
       while (true) {
-        if (!skipValue(depth + 1)) {
+        if (!skipValue()) {
           return false;
         }
         skipWhitespace();
@@ -305,8 +301,10 @@ struct Command {
   }
 
   void clear() {
-    delete[] definitionJson;
-    definitionJson = nullptr;
+    if (definitionJson != nullptr) {
+      delete[] definitionJson;
+      definitionJson = nullptr;
+    }
     operation[0] = '\0';
     instanceId = 0;
     definitionId = 0;

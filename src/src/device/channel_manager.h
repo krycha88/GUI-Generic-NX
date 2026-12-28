@@ -90,7 +90,7 @@ class ChannelManager {
 #endif
 
 #ifdef SUPLA_RGBW
-  void processLed(const ChannelConfig &c);
+  bool processLed(ChannelConfig &c);
 #endif
 
   void processLedStatus(const ChannelConfig &c);

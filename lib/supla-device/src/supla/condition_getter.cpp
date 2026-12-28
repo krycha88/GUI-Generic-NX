@@ -8,27 +8,22 @@
 
 namespace Supla {
 
-const TElectricityMeter_Measurement *ConditionGetter::getMeasurement(
+TElectricityMeter_Measurement *ConditionGetter::getMeasurement(
       Supla::Element *element, _supla_int_t *measuredValues) {
-  if (!element) {
+  if (!element || !element->getChannel() ||
+      !element->getChannel()->getExtValue() ||
+      element->getChannel()->getChannelType() !=
+      SUPLA_CHANNELTYPE_ELECTRICITY_METER) {
     return nullptr;
   }
 
-  auto emValue = element->getLocalMeterValue();
-  if (!emValue) {
-    auto channel = element->getChannel();
-    if (!channel ||
-        channel->getChannelType() != SUPLA_CHANNELTYPE_ELECTRICITY_METER) {
-      return nullptr;
-    }
-    auto extValue = channel->getExtValue();
-    if (!extValue ||
-        extValue->type != EV_TYPE_ELECTRICITY_METER_MEASUREMENT_V3) {
-      return nullptr;
-    }
-    emValue = reinterpret_cast<const TElectricityMeter_ExtendedValue_V3 *>(
-        extValue->value);
+  TSuplaChannelExtendedValue *extValue = element->getChannel()->getExtValue();
+  if (extValue->type != EV_TYPE_ELECTRICITY_METER_MEASUREMENT_V3) {
+    return nullptr;
   }
+
+  TElectricityMeter_ExtendedValue_V3 *emValue =
+    reinterpret_cast<TElectricityMeter_ExtendedValue_V3 *>(extValue->value);
 
   if (emValue->m_count < 1) {
     return nullptr;

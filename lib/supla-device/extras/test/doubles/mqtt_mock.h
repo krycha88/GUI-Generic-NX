@@ -23,9 +23,9 @@ class MqttInterface : public Supla::Protocol::Mqtt {
                            bool retain) = 0;
   void publishImp(const char *topic, const char *payload, int qos, bool retain);
   virtual void subscribeTest(std::string topic, int qos) = 0;
-  bool subscribeImp(const char *topic, int qos) override;
+  void subscribeImp(const char *topic, int qos) override;
   virtual void unsubscribeTest(std::string topic) = 0;
-  bool unsubscribeImp(const char *topic) override;
+  void unsubscribeImp(const char *topic) override;
   MqttDocumentationRecorder &documentationRecorder();
 
   void setDocumentationRecorder(MqttDocumentationRecorder *recorder);

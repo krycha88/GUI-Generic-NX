@@ -28,13 +28,6 @@ void KeyValue::removeAll() {
   removeAllMemory();
   commit();
 }
-bool KeyValue::removeAllChecked() {
-  // Honor existing backend removal overrides. KV contents must actually be
-  // gone and a commit must confirm the empty snapshot before reporting OK.
-  // Backends storing blobs outside KV must override the checked operation.
-  removeAll();
-  return first == nullptr && commit();
-}
 
 bool KeyValue::generateGuidAndAuthkey() {
   uint8_t guid[SUPLA_GUID_SIZE] = {};
@@ -142,9 +135,12 @@ bool KeyValue::initFromMemory(uint8_t* input, size_t inputSize) {
         uint16_t size;
         memcpy(&size, input, sizeof(size));
         input += 2;  // size
-        if (size == 0 || size > static_cast<size_t>(endPtr - input) ||
-            input[size - 1] != '\0' ||
-            !element->setString(reinterpret_cast<const char*>(input))) {
+        if (input + size - 1 < endPtr) {
+          char* buffer = new char[size];
+          memcpy(buffer, input, size);
+          element->setString(buffer);
+          delete[] buffer;
+        } else {
           return parseError(element);
         }
         input += size;
@@ -168,17 +164,9 @@ bool KeyValue::initFromMemory(uint8_t* input, size_t inputSize) {
   return true;
 }
 
-size_t KeyValue::serializeToMemory(uint8_t* output,
-                                   size_t outputMaxSize,
-                                   bool* success) {
-  if (success) {
-    *success = true;
-  }
+size_t KeyValue::serializeToMemory(uint8_t* output, size_t outputMaxSize) {
   size_t sizeCount = 0;
   for (auto element = first; element; element = element->getNext()) {
-    if (!element->hasValue()) {
-      continue;
-    }
     size_t bytesWritten = element->serialize(output, outputMaxSize - sizeCount);
     if (bytesWritten == 0) {
       SUPLA_LOG_ERROR(
@@ -186,11 +174,6 @@ size_t KeyValue::serializeToMemory(uint8_t* output,
           "sizeCount: %d",
           outputMaxSize,
           sizeCount);
-      if (success) {
-        *success = false;
-      } else {
-        return SIZE_MAX;
-      }
     }
     output += bytesWritten;
     sizeCount += bytesWritten;
@@ -372,14 +355,7 @@ bool KeyValueElement::setString(const char* value) {
   if (value == nullptr) {
     return false;
   }
-  const size_t newLength = strlen(value) + 1;
-  if (newLength > SUPLA_STORAGE_MAX_VALUE_SIZE) {
-    SUPLA_LOG_ERROR("KeyValue: string for key %s is too long (%u bytes)",
-                    key,
-                    static_cast<unsigned int>(newLength));
-    return false;
-  }
-  unsigned int newSize = static_cast<unsigned int>(newLength);
+  unsigned int newSize = strlen(value) + 1;
   if (dataType == DATA_TYPE_NOT_SET) {
     dataType = DATA_TYPE_STRING;
     size = newSize;
@@ -423,12 +399,6 @@ int KeyValueElement::getStringSize() {
 
 bool KeyValueElement::setBlob(const char* value, size_t blobSize) {
   if (value == nullptr && blobSize > 0) {
-    return false;
-  }
-  if (blobSize > SUPLA_STORAGE_MAX_VALUE_SIZE) {
-    SUPLA_LOG_ERROR("KeyValue: blob for key %s is too big (%u bytes)",
-                    key,
-                    static_cast<unsigned int>(blobSize));
     return false;
   }
   if (dataType == DATA_TYPE_NOT_SET) {
@@ -558,15 +528,7 @@ bool KeyValueElement::setUInt32(const uint32_t value) {
   return false;
 }
 
-bool KeyValueElement::hasValue() const {
-  return dataType != DATA_TYPE_NOT_SET;
-}
-
 size_t KeyValueElement::serialize(uint8_t* destination, size_t maxSize) {
-  if (size > SUPLA_STORAGE_MAX_VALUE_SIZE) {
-    SUPLA_LOG_ERROR("KeyValue: value for key %s exceeds format limit", key);
-    return 0;
-  }
   size_t blockSize = SUPLA_STORAGE_KEY_SIZE + 1 /* dataType */ + 2 /* size */
                      + size;
   switch (dataType) {
@@ -630,10 +592,9 @@ size_t KeyValueElement::serialize(uint8_t* destination, size_t maxSize) {
 }
 
 bool KeyValue::eraseKey(const char* key) {
-  if (!key || !key[0]) return false;
   auto elementToDelete = find(key);
   if (elementToDelete == nullptr) {
-    return true;
+    return false;
   }
 
   if (first == elementToDelete) {
@@ -654,29 +615,5 @@ bool KeyValue::eraseKey(const char* key) {
 }
 
 };  // namespace Supla
-
-Supla::ConfigValueType Supla::KeyValueElement::getValueType() const {
-  switch (dataType) {
-    case DATA_TYPE_INT8: return ConfigValueType::INT8;
-    case DATA_TYPE_UINT8: return ConfigValueType::UINT8;
-    case DATA_TYPE_INT32: return ConfigValueType::INT32;
-    case DATA_TYPE_UINT32: return ConfigValueType::UINT32;
-    case DATA_TYPE_STRING: return ConfigValueType::STRING;
-    case DATA_TYPE_BLOB: return ConfigValueType::BLOB;
-    default: return ConfigValueType::UNKNOWN;
-  }
-}
-
-Supla::ConfigIterationResult Supla::KeyValue::forEachKey(const char *filter,
-    ConfigKeyCallback callback, void *context) {
-  if (!filter || !callback) return ConfigIterationResult::ERROR;
-  for (auto entry = first; entry; entry = entry->getNext()) {
-    const auto type = entry->getValueType();
-    if (type != ConfigValueType::UNKNOWN && strstr(entry->getKey(), filter) &&
-        !callback(entry->getKey(), type, context))
-      return ConfigIterationResult::STOPPED;
-  }
-  return ConfigIterationResult::COMPLETED;
-}
 
 #endif  // !defined(ARDUINO_ARCH_AVR)

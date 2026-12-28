@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-FileCopyrightText: 2026 krycha88
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
@@ -11,8 +11,62 @@ struct lua_Debug;
 
 namespace NxLua {
 
-constexpr size_t MaxBindings = 8;
-static_assert(MaxBindings <= 8, "Binding dependencies must fit in one byte");
+#if defined(SUPLA_LUA) && defined(SUPLA_TFT_ILI9341) && defined(ARDUINO_ARCH_ESP32)
+#define SUPLA_LUA_TFT
+enum class TileStyle : uint8_t { Normal, Ok, Info, Warn, Alert, Offline };
+enum class TileIcon : uint8_t { None, Temperature, Humidity, Light, Power };
+enum class WeatherIcon : uint8_t { Sun, Partly, Cloud, Rain, Snow, Storm, Fog };
+struct Weather {
+  uint32_t updated;
+  float temperature;
+  float wind;
+  uint8_t humidity;
+  uint8_t page;
+  WeatherIcon icon;
+  char city[32];
+  struct {
+    char day[9];
+    float temperature;
+    WeatherIcon icon;
+  } forecast[4];
+};
+struct TftTile {
+  char id[16];
+  char title[32];
+  char value[32];
+  char unit[12];
+  uint8_t page;
+  uint8_t slot;
+  TileStyle style;
+  TileIcon icon;
+  bool tappable;
+};
+constexpr uint8_t MaxTftPages = 4;
+struct TftPage {
+  uint8_t number;
+  char title[32];
+};
+struct TftTiles {
+  uint32_t session;
+  TftTile items[4];
+  uint8_t count;
+  TftPage pages[MaxTftPages];
+  uint8_t pageCount;
+  Weather weather;
+};
+uint32_t tftSession();
+bool readTftTiles(TftTiles &out);
+bool tapTftTile(uint32_t token);
+#endif
+
+#ifdef ARDUINO_ARCH_ESP32
+constexpr size_t MaxResponse = 16 * 1024;
+struct HttpRequest;
+#endif
+
+constexpr size_t MaxBindings = 16;
+constexpr size_t MaxSubscriptions = 16;
+static_assert(MaxBindings <= 16, "Binding dependencies must fit in 16 bits");
 constexpr size_t MaxSamples = MaxBindings * 9;
 constexpr size_t MaxActions = 4;
 struct Limits {
@@ -85,6 +139,15 @@ class Vm {
   const char *error() const { return error_; }
   const char *lastLog() const { return log_; }
   size_t peak() const { return peak_; }
+#ifdef SUPLA_LUA_TFT
+  const TftTiles *tftTiles() const { return tiles_; }
+  bool dispatchTap(uint8_t index);
+  bool takeTftChange() {
+    const bool changed = tilesChanged_;
+    tilesChanged_ = false;
+    return changed;
+  }
+#endif
 
  private:
   struct Callback {
@@ -100,7 +163,7 @@ class Vm {
   struct Protection {
     int ref;
     uint8_t binding;
-    uint8_t dependencies;
+    uint16_t dependencies;
   };
 
   static Vm &self(lua_State *state);
@@ -114,6 +177,26 @@ class Vm {
   static int onStart(lua_State *state);
   static int action(lua_State *state);
   static int notify(lua_State *state);
+#ifdef SUPLA_LUA_TFT
+  TftTiles &ensureTiles(lua_State *state);
+  TftPage &ensurePage(lua_State *state, uint8_t number);
+  static int tftPage(lua_State *state);
+  static int tftWeather(lua_State *state);
+  static int tftTile(lua_State *state);
+  static int tftSet(lua_State *state);
+  static int onTap(lua_State *state);
+  int tapRefs_[4]{};
+  TftTiles *tiles_ = nullptr;
+  bool tilesChanged_ = false;
+#endif
+#ifdef ARDUINO_ARCH_ESP32
+  static int http(lua_State *state);
+  static int deliverHttp(lua_State *state);
+  bool pollHttp();
+  void releaseHttp();
+  HttpRequest *request_ = nullptr;
+  int httpRef_ = 0;
+#endif
   static int after(lua_State *state);
   static int cancel(lua_State *state);
   static int log(lua_State *state);
@@ -138,14 +221,14 @@ class Vm {
   unsigned instructions_ = 0;
   bool initializing_ = true;
   bool evaluating_ = false;
-  uint8_t dependencies_ = 0;
+  uint16_t dependencies_ = 0;
   Binding bindings_[MaxBindings]{};
   size_t bindingCount_ = 0;
   Protection protection_[4]{};
   Decision decisions_[4]{};
   size_t protectionCount_ = 0;
   int startRef_ = 0;
-  Callback callbacks_[8]{};
+  Callback callbacks_[MaxSubscriptions]{};
   size_t callbackCount_ = 0;
   Timer timers_[2]{};
   Sample samples_[MaxSamples]{};

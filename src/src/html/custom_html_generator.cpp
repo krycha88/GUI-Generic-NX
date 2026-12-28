@@ -8,6 +8,9 @@
 #include "settings_pages.h"
 #include "gpio_parameter.h"
 #include "../sensor/i2c_sensor_parameter.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #ifdef SUPLA_IO_EXPANDER
 #include "../io_expander/io_expander.h"
 #endif
@@ -16,7 +19,7 @@
 #include <math.h>
 #include <cstring>
 #include <supla/network/esp_web_server.h>
-#if defined(SUPLA_PZEM) || defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766) || \
+#if defined(SUPLA_SDM) || defined(SUPLA_PZEM) || defined(SUPLA_HLW8012) || defined(SUPLA_CSE7766) || \
     defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_ADE7953) || defined(SUPLA_INA219) || defined(SUPLA_ZIGBEE)
 #define SUPLA_CHANNEL_READINGS_METER
 #endif
@@ -64,6 +67,9 @@ void sendSupportBanner(Supla::WebSender *sender) {
 }
 
 void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
+  const bool configMode = SuplaDevice.getCurrentStatus() == STATUS_CONFIG_MODE;
+  if (configMode) Html::SettingsPage::sendGeneral(sender);
+  sendSupportBanner(sender);
   WebMessage::sendRestartNotice(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#cr{margin:12px 0 20px;border-radius:10px;overflow:hidden}"
@@ -84,7 +90,7 @@ void CustomHtmlGenerator::sendForm(Supla::WebSender *sender) {
       "document.getElementById('cr').innerHTML=t}}"
       "}catch(e){}setTimeout(u,2000)}setTimeout(u,2000)})();"
       "</script>"));
-  Html::SettingsPage::sendGeneral(sender);
+  if (!configMode) Html::SettingsPage::sendGeneral(sender);
   Supla::sendFlash(sender, PSTR("<style>"
       "#settings-menu .menu-group{margin:12px 0}"
       "#settings-menu .menu-group h3{overflow-wrap:anywhere}"
@@ -210,7 +216,29 @@ void sendMeterReadings(Supla::WebSender *sender, Supla::Channel *channel) {
     sendReadingText(sender, PSTR(S_READINGS_UNAVAILABLE));
     return;
   }
-  const auto flags = meter.measured_values;
+  auto flags = meter.measured_values;
+#ifdef SUPLA_SDM
+  const auto *sdm = Sdm::findByChannel(channel->getChannelNumber());
+  if (sdm) {
+    if (flags & EM_VAR_CURRENT_OVER_65A) flags |= EM_VAR_CURRENT;
+    if (flags & EM_VAR_POWER_ACTIVE_KW) flags |= EM_VAR_POWER_ACTIVE;
+    if (flags & EM_VAR_POWER_REACTIVE_KVAR) flags |= EM_VAR_POWER_REACTIVE;
+    if (flags & EM_VAR_POWER_APPARENT_KVA) flags |= EM_VAR_POWER_APPARENT;
+    if (sdm->meter.separateTotals()) {
+      sender->tag("strong").body(S_SDM_TOTAL);
+      if (flags & EM_VAR_FORWARD_ACTIVE_ENERGY)
+        sendReading(sender, PSTR(S_IMPORTED_ENERGY), meter.total_forward_active_energy[0] / 100000.0, PSTR("kWh"));
+      if (flags & EM_VAR_REVERSE_ACTIVE_ENERGY)
+        sendReading(sender, PSTR(S_EXPORTED_ENERGY), meter.total_reverse_active_energy[0] / 100000.0, PSTR("kWh"));
+      flags &= ~(EM_VAR_FORWARD_ACTIVE_ENERGY | EM_VAR_REVERSE_ACTIVE_ENERGY);
+      if (!sdm->meter.hasPhaseReadings()) {
+        if (meter.m_count && (flags & EM_VAR_POWER_ACTIVE))
+          sendReading(sender, PSTR(S_ACTIVE_POWER), meter.m[0].power_active[0] / 100000.0, (flags & EM_VAR_POWER_ACTIVE_KW) ? PSTR("kW") : PSTR("W"));
+        return;
+      }
+    }
+  }
+#endif
   if (meter.m_count > 0 && (flags & EM_VAR_FREQ))
     sendReading(sender, PSTR(S_FREQUENCY), meter.m[0].freq / 100.0, PSTR("Hz"));
   for (int phase = 0; phase < 3; ++phase) {
@@ -296,8 +324,14 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #ifdef SUPLA_PRESSURE_SENSOR
         case SUPLA_CHANNELTYPE_PRESSURESENSOR: sendReading(sender, PSTR(S_PRESSURE), channel->getValueDouble() == -1 ? NAN : channel->getValueDouble(), PSTR("hPa")); break;
 #endif
-#if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_ADC)
+#if defined(SUPLA_BH1750) || defined(SUPLA_ACS758) || defined(SUPLA_ZIGBEE) || defined(SUPLA_DISTANCE_SENSOR) || defined(SUPLA_ADC) || defined(SUPLA_SDM)
         case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_MEASUREMENT:
+#ifdef SUPLA_SDM
+          if (Sdm::findByChannel(channel->getChannelNumber())) {
+            sendReading(sender, PSTR(S_ACTIVE_POWER), channel->getValueDouble(), PSTR("W"));
+            break;
+          }
+#endif
           sendReading(sender, PSTR(S_VALUE), channel->getValueDouble(), PSTR("")); break;
 #endif
 #if defined(SUPLA_LIMIT_SWITCH) || defined(SUPLA_ZIGBEE)
@@ -321,6 +355,14 @@ void CustomHtmlGenerator::sendChannelReadings(Supla::WebSender *sender) {
 #endif
 #ifdef SUPLA_CHANNEL_READINGS_METER
         case SUPLA_CHANNELTYPE_ELECTRICITY_METER: sendMeterReadings(sender, channel); break;
+#endif
+#ifdef SUPLA_SDM
+        case SUPLA_CHANNELTYPE_GENERAL_PURPOSE_METER:
+          if (Sdm::findByChannel(channel->getChannelNumber()))
+            sendReading(sender, PSTR(S_VALUE), channel->getValueDouble(), PSTR("kWh"));
+          else
+            sendReadingText(sender, PSTR(S_UNSUPPORTED_CHANNEL_TYPE));
+          break;
 #endif
 #ifdef SUPLA_HVAC
         case SUPLA_CHANNELTYPE_HVAC:
@@ -395,7 +437,6 @@ void CustomHtmlGenerator::sendPage(Supla::WebSender *sender, bool dataSaved, boo
   Supla::sendFlash(sender, PSTR("<div id='loader'>" S_LOADING "</div>"));
   Supla::sendFlash(sender, PSTR("<div class='form' id='form_content'>"));
   sendDeviceInfo(sender);
-  sendSupportBanner(sender);
   sendForm(sender);
   if (includeSessionLinks) sendSessionLinks(sender);
   Supla::sendFlash(sender, PSTR("</div></div></div>"));
@@ -433,6 +474,9 @@ void CustomHtmlGenerator::sendPageEnd(Supla::WebSender *sender) {
   auto request = static_cast<Supla::EspWebServer*>(Supla::WebServer::Instance())->getServerPtr();
   const auto &uri = request->uri();
   if (uri == "/io-parameters" || uri == "/hvac" ||
+#ifdef SUPLA_SDM
+      uri == "/sdm" ||
+#endif
       uri == "/i2c-sensors" || uri == "/ultrasonic" || uri == "/adc")
     sender->tag("a").attr("href", "/gpio").attr("class", "wide-link")
         .body(flashText(sender, PSTR(S_GPIO_FUNCTIONS)));

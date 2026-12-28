@@ -45,165 +45,41 @@ void Button::onInit() {
   SimpleButton::onInit();
 }
 
-bool Button::runActionWithActionTriggerPolicy(uint16_t event) {
-  if (runtimeFlags.actionTriggerSuppressActionsUntilRelease) {
-    return true;
-  }
-  runtimeFlags.actionTriggerDispatching = true;
-  const bool hasLockAction = hasEnabledAction(event, Supla::LOCK) ||
-                             hasEnabledAction(event, Supla::UNLOCK) ||
-                             hasEnabledAction(event, Supla::TOGGLE_LOCK);
-  if (!runtimeFlags.actionTriggerModeLocked && !hasLockAction) {
-    runAction(event);
-    runtimeFlags.actionTriggerDispatching = false;
-    return false;
-  }
-
-  const bool allowConfigActions =
-      runtimeFlags.keepConfigButtonTriggerAlwaysAvailable &&
-      runtimeFlags.configButton;
-  // A locked button without local unlock permission may retain only its
-  // explicitly allowed configuration actions. Lock control actions belong to
-  // the AT that owns the binding and must not unlock another AT here.
-  if (runtimeFlags.actionTriggerModeLocked &&
-      !runtimeFlags.actionTriggerLocalUnlockAllowed) {
-    if (allowConfigActions) {
-      runAction(event,
-                {Supla::ENTER_CONFIG_MODE_OR_RESET_TO_FACTORY,
-                 Supla::LEAVE_CONFIG_MODE_AND_RESET});
-    } else {
-      runAction(event, {});
-    }
-    runtimeFlags.actionTriggerDispatching = false;
-    return false;
-  }
-
-  // Select one control action deterministically. A configuration can contain
-  // both LOCK and UNLOCK on one event; executing all of them would make the
-  // final mode depend on the allocation order of handlers.
-  int selectedLockAction = -1;
-  if (runtimeFlags.actionTriggerModeLocked) {
-    if (hasEnabledAction(event, Supla::UNLOCK)) {
-      selectedLockAction = Supla::UNLOCK;
-    } else if (hasEnabledAction(event, Supla::TOGGLE_LOCK)) {
-      selectedLockAction = Supla::TOGGLE_LOCK;
-    } else if (hasEnabledAction(event, Supla::LOCK)) {
-      selectedLockAction = Supla::LOCK;
-    }
-  } else if (hasEnabledAction(event, Supla::LOCK)) {
-    selectedLockAction = Supla::LOCK;
-  } else if (hasEnabledAction(event, Supla::TOGGLE_LOCK)) {
-    selectedLockAction = Supla::TOGGLE_LOCK;
-  } else if (hasEnabledAction(event, Supla::UNLOCK)) {
-    selectedLockAction = Supla::UNLOCK;
-  }
-
-  if (selectedLockAction < 0) {
-    if (allowConfigActions) {
-      runAction(event,
-                {Supla::ENTER_CONFIG_MODE_OR_RESET_TO_FACTORY,
-                 Supla::LEAVE_CONFIG_MODE_AND_RESET});
-    } else {
-      runAction(event, {});
-    }
-    runtimeFlags.actionTriggerDispatching = false;
-    return runtimeFlags.actionTriggerSuppressActionsUntilRelease;
-  }
-
-  if (allowConfigActions) {
-    runAction(event,
-              {static_cast<uint16_t>(selectedLockAction),
-               Supla::ENTER_CONFIG_MODE_OR_RESET_TO_FACTORY,
-               Supla::LEAVE_CONFIG_MODE_AND_RESET});
-  } else {
-    runAction(event, {static_cast<uint16_t>(selectedLockAction)});
-  }
-  runtimeFlags.actionTriggerDispatching = false;
-  return runtimeFlags.actionTriggerSuppressActionsUntilRelease;
-}
-
-Button::~Button() {
-  for (auto *element = Supla::Element::begin(); element;
-       element = element->next()) {
-    auto *trigger = element->getActionTrigger();
-    if (trigger && trigger->attachedButton == this) trigger->attach(nullptr);
-  }
-}
-
-void Button::setTemporaryUnlockDeadline(uint32_t startMs, uint32_t durationMs) {
-  temporaryUnlockDeadlineMs = startMs + durationMs;
-  runtimeFlags.temporaryUnlockDeadlineActive = durationMs != 0;
-}
-
 void Button::onTimer() {
-  // Durations are below half of the uint32_t range, allowing a wrap-safe
-  // deadline comparison without converting an out-of-range value to signed.
-  if (runtimeFlags.temporaryUnlockDeadlineActive &&
-      static_cast<uint32_t>(millis() - temporaryUnlockDeadlineMs) <
-          UINT32_C(0x80000000)) {
-    runtimeFlags.temporaryUnlockDeadlineActive = false;
-    setActionTriggerModeLocked(
-        true, runtimeFlags.actionTriggerLocalUnlockAllowed,
-        runtimeFlags.keepConfigButtonTriggerAlwaysAvailable);
-  }
-  int stateResult = state.update();
-  if (!state.isReady()) {
-    return;
-  }
-  if (runtimeFlags.disabled) {
-    return;
-  }
-  if (runtimeFlags.suppressActionsUntilRelease) {
-    if (stateResult == TO_RELEASED ||
-        (stateResult == RELEASED && !state.isPressedOrPending())) {
-      runtimeFlags.suppressActionsUntilRelease = false;
-    }
-    return;
-  }
-  if (runtimeFlags.actionTriggerSuppressActionsUntilRelease) {
-    if (stateResult == TO_RELEASED ||
-        (stateResult == RELEASED && !state.isPressedOrPending())) {
-      runtimeFlags.actionTriggerSuppressActionsUntilRelease = false;
-    }
+  if (disabled) {
     return;
   }
 
   uint32_t timeDelta = millis() - lastStateChangeMs;
   bool stateChanged = false;
-  const bool deferConditionalEdges =
-      runtimeFlags.conditionalActionsOnClick1 && isBistable() &&
-      multiclickTimeMs > 0;
+  int stateResult = state.update();
+  if (!state.isReady()) {
+    return;
+  }
   if (stateResult == TO_PRESSED) {
     SUPLA_LOG_DEBUG("Button[%d] pressed", getButtonNumber());
     stateChanged = true;
-    if (runActionWithActionTriggerPolicy(ON_PRESS)) return;
-    if (runActionWithActionTriggerPolicy(ON_CHANGE)) return;
-    if ((clickCounter <= 1 || runtimeFlags.actionTriggerRawEdges) &&
-        holdSend == 0) {
-      if (!deferConditionalEdges) {
-        if (runActionWithActionTriggerPolicy(CONDITIONAL_ON_PRESS)) return;
-      }
-      if (runActionWithActionTriggerPolicy(CONDITIONAL_ON_CHANGE)) return;
+    runAction(ON_PRESS);
+    runAction(ON_CHANGE);
+    if (clickCounter <= 1 && holdSend == 0) {
+      runAction(CONDITIONAL_ON_PRESS);
+      runAction(CONDITIONAL_ON_CHANGE);
     }
   } else if (stateResult == TO_RELEASED) {
     SUPLA_LOG_DEBUG("Button[%d] released", getButtonNumber());
     stateChanged = true;
-    if (runActionWithActionTriggerPolicy(ON_RELEASE)) return;
-    if (runActionWithActionTriggerPolicy(ON_CHANGE)) return;
-    if ((clickCounter <= 1 || runtimeFlags.actionTriggerRawEdges) &&
-        holdSend == 0) {
-      if (!deferConditionalEdges) {
-        if (runActionWithActionTriggerPolicy(CONDITIONAL_ON_RELEASE)) return;
-      }
-      if (runActionWithActionTriggerPolicy(CONDITIONAL_ON_CHANGE)) return;
+    runAction(ON_RELEASE);
+    runAction(ON_CHANGE);
+    if (clickCounter <= 1 && holdSend == 0) {
+      runAction(CONDITIONAL_ON_RELEASE);
+      runAction(CONDITIONAL_ON_CHANGE);
     }
-    if ((clickCounter <= 1 || runtimeFlags.actionTriggerRawEdges) &&
-        holdSend > 0) {
-      if (runActionWithActionTriggerPolicy(ON_HOLD_RELEASE)) return;
+    if (clickCounter <= 1 && holdSend > 0) {
+      runAction(ON_HOLD_RELEASE);
     }
   }
 
-  if (runtimeFlags.waitingForRelease) {
+  if (waitingForRelease) {
     if (stateResult != TO_RELEASED) {
       return;
     } else {
@@ -212,7 +88,7 @@ void Button::onTimer() {
       lastStateChangeMs = millis();
     }
   }
-  runtimeFlags.waitingForRelease = false;
+  waitingForRelease = false;
 
   if (stateChanged) {
     lastStateChangeMs = millis();
@@ -228,12 +104,11 @@ void Button::onTimer() {
   if (!stateChanged) {
     if (lastStateChangeMs) {
       if (isMonostable() && stateResult == PRESSED) {
-        if ((clickCounter <= 1 || runtimeFlags.actionTriggerRawEdges) &&
-            holdTimeMs > 0 &&
+        if (clickCounter <= 1 && holdTimeMs > 0 &&
             timeDelta > (holdTimeMs +
                          static_cast<uint32_t>(holdSend) * repeatOnHoldMs) &&
-            (runtimeFlags.repeatOnHoldEnabled || holdSend == 0)) {
-          if (runActionWithActionTriggerPolicy(ON_HOLD)) return;
+            (repeatOnHoldEnabled || holdSend == 0)) {
+          runAction(ON_HOLD);
           ++holdSend;
         }
         if (clickCounter >= 1 && stateResult == PRESSED &&
@@ -254,101 +129,90 @@ void Button::onTimer() {
           if (holdSend == 0 && clickCounter != 255) {
             switch (clickCounter) {
               case 1: {
-                if (deferConditionalEdges) {
-                  if (runActionWithActionTriggerPolicy(
-                          stateResult == PRESSED ? CONDITIONAL_ON_PRESS
-                                                 : CONDITIONAL_ON_RELEASE)) {
-                    return;
-                  }
-                }
-                if (runActionWithActionTriggerPolicy(ON_CLICK_1)) return;
+                runAction(ON_CLICK_1);
                 break;
               }
               case 2:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_2)) return;
+                runAction(ON_CLICK_2);
                 break;
               case 3:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_3)) return;
+                runAction(ON_CLICK_3);
                 break;
               case 4:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_4)) return;
+                runAction(ON_CLICK_4);
                 break;
               case 5:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_5)) return;
+                runAction(ON_CLICK_5);
                 break;
               case 6:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_6)) return;
+                runAction(ON_CLICK_6);
                 break;
               case 7:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_7)) return;
+                runAction(ON_CLICK_7);
                 break;
               case 8:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_8)) return;
+                runAction(ON_CLICK_8);
                 break;
               case 9:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_9)) return;
+                runAction(ON_CLICK_9);
                 break;
               case 10:
-                if (runActionWithActionTriggerPolicy(ON_CLICK_10)) return;
-                if (runActionWithActionTriggerPolicy(ON_CRAZY_CLICKER)) return;
+                runAction(ON_CLICK_10);
+                runAction(ON_CRAZY_CLICKER);
                 break;
             }
           } else {
             switch (clickCounter) {
               // LONG click is send for clicking after HOLD
               case 0:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_0)) return;
+                runAction(ON_LONG_CLICK_0);
                 break;
               case 1:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_1)) return;
+                runAction(ON_LONG_CLICK_1);
                 break;
               case 2:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_2)) return;
+                runAction(ON_LONG_CLICK_2);
                 break;
               case 3:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_3)) return;
+                runAction(ON_LONG_CLICK_3);
                 break;
               case 4:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_4)) return;
+                runAction(ON_LONG_CLICK_4);
                 break;
               case 5:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_5)) return;
+                runAction(ON_LONG_CLICK_5);
                 break;
               case 6:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_6)) return;
+                runAction(ON_LONG_CLICK_6);
                 break;
               case 7:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_7)) return;
+                runAction(ON_LONG_CLICK_7);
                 break;
               case 8:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_8)) return;
+                runAction(ON_LONG_CLICK_8);
                 break;
               case 9:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_9)) return;
+                runAction(ON_LONG_CLICK_9);
                 break;
               case 10:
-                if (runActionWithActionTriggerPolicy(ON_LONG_CLICK_10)) return;
+                runAction(ON_LONG_CLICK_10);
                 break;
             }
           }
           clickCounter = 255;
-          if (timeDelta > multiclickTimeMs ||
-              (deferConditionalEdges && maxMulticlickValueConfigured == 1)) {
-            // With no higher clicks configured, accept the next edge right
-            // away. In particular, never swallow the directional stop.
+          if (timeDelta > multiclickTimeMs) {
             holdSend = 0;
             clickCounter = 0;
           }
         }
       }
-    } else if (runtimeFlags.allowHoldOnPowerOn) {
+    } else if (allowHoldOnPowerOn) {
       if (isMonostable() && stateResult == PRESSED) {
-        if ((clickCounter <= 1 || runtimeFlags.actionTriggerRawEdges) &&
-            holdTimeMs > 0 &&
+        if (clickCounter <= 1 && holdTimeMs > 0 &&
             timeDelta > (holdTimeMs +
                          static_cast<uint32_t>(holdSend) * repeatOnHoldMs) &&
-            (runtimeFlags.repeatOnHoldEnabled || holdSend == 0)) {
-          if (runActionWithActionTriggerPolicy(ON_HOLD)) return;
+            (repeatOnHoldEnabled || holdSend == 0)) {
+          runAction(ON_HOLD);
           ++holdSend;
         }
         if (clickCounter >= 1 && stateResult == PRESSED &&
@@ -380,21 +244,10 @@ void Button::enableAction(int32_t action,
   evaluateMaxMulticlickValue();
 }
 
-void Button::setConditionalActionsOnClick1(bool enabled) {
-  if (runtimeFlags.conditionalActionsOnClick1 != enabled) {
-    // Reconfiguration must not replay an edge collected under the old policy.
-    clickCounter = 0;
-    holdSend = 0;
-  }
-  runtimeFlags.conditionalActionsOnClick1 = enabled;
-  evaluateMaxMulticlickValue();
-}
-
 void Button::evaluateMaxMulticlickValue() {
   auto ptr = ActionHandlerClient::begin;
   uint8_t clickCounterValueForEvent = 0;
-  maxMulticlickValueConfigured =
-      runtimeFlags.conditionalActionsOnClick1 ? 1 : 0;
+  maxMulticlickValueConfigured = 0;
   while (ptr) {
     if (ptr->trigger == this && ptr->isEnabled()) {
       switch (ptr->onEvent) {
@@ -497,7 +350,7 @@ void Button::repeatOnHoldEvery(unsigned int timeMs) {
     timeMs = UINT16_MAX;
   }
   repeatOnHoldMs = timeMs;
-  runtimeFlags.repeatOnHoldEnabled = (timeMs > 0);
+  repeatOnHoldEnabled = (timeMs > 0);
 }
 
 bool Button::isBistable() const {
@@ -614,7 +467,7 @@ void Button::onLoadConfig(SuplaDeviceClass *sdc) {
         // ON is "0", which is default value
         SUPLA_LOG_DEBUG("Button[%d] enabling IN as config button",
             getButtonNumber());
-        runtimeFlags.configButton = true;
+        configButton = true;
         addAction(Supla::ENTER_CONFIG_MODE_OR_RESET_TO_FACTORY,
                   sdc,
                   Supla::ON_CLICK_10,
@@ -631,8 +484,8 @@ void Button::onLoadConfig(SuplaDeviceClass *sdc) {
 }
 
 void Button::configureAsConfigButton(SuplaDeviceClass *sdc) {
-  SUPLA_LOG_DEBUG("Button[%d] configureAsConfigButton", getButtonNumber());
-  runtimeFlags.configButton = true;
+  SUPLA_LOG_DEBUG("Button[%d]::configureAsConfigButton", getButtonNumber());
+  configButton = true;
   dontUseOnLoadConfig();
   setHoldTime(CFG_MODE_ON_HOLD_TIME);
   setMulticlickTime(300, isBistable());
@@ -645,7 +498,7 @@ void Button::configureAsConfigButton(SuplaDeviceClass *sdc) {
 }
 
 bool Button::disableActionsInConfigMode() {
-  return runtimeFlags.configButton;
+  return configButton;
 }
 
 void Button::setButtonType(const ButtonType type) {
@@ -678,65 +531,24 @@ void Button::setOnLoadConfigType(OnLoadConfigType type) {
 
 void Button::disableRepeatOnHold(uint32_t threshold) {
   if (threshold == 0 || repeatOnHoldMs < threshold) {
-    runtimeFlags.repeatOnHoldEnabled = false;
+    repeatOnHoldEnabled = false;
   }
 }
 
 void Button::enableRepeatOnHold() {
-  runtimeFlags.repeatOnHoldEnabled = (repeatOnHoldMs > 0);
+  repeatOnHoldEnabled = (repeatOnHoldMs > 0);
 }
 
 void Button::disableButton() {
-  SUPLA_LOG_DEBUG("Button[%d] disabling button", getButtonNumber());
-  runtimeFlags.disabled = true;
+  SUPLA_LOG_DEBUG("Button[%d]: disabling button", getButtonNumber());
+  disabled = true;
 }
 
 void Button::enableButton() {
-  SUPLA_LOG_DEBUG("Button[%d] enabling button", getButtonNumber());
-  runtimeFlags.disabled = false;
-  runtimeFlags.suppressActionsUntilRelease = state.isPressedOrPending();
+  SUPLA_LOG_DEBUG("Button[%d]: enabling button", getButtonNumber());
+  disabled = false;
   clickCounter = 0;
   holdSend = 0;
-  lastStateChangeMs = millis();
-}
-
-void Button::setActionTriggerModeLocked(bool locked) {
-  setActionTriggerModeLocked(locked,
-                             runtimeFlags.actionTriggerLocalUnlockAllowed,
-                             runtimeFlags
-                                 .keepConfigButtonTriggerAlwaysAvailable);
-}
-
-void Button::setActionTriggerModeLocked(
-    bool locked,
-    bool localUnlockAllowed,
-    bool keepConfigButtonTriggerAlwaysAvailableValue) {
-  if (runtimeFlags.actionTriggerModeLocked == locked) {
-    const bool policyChanged =
-        runtimeFlags.actionTriggerLocalUnlockAllowed != localUnlockAllowed ||
-        runtimeFlags.keepConfigButtonTriggerAlwaysAvailable !=
-            keepConfigButtonTriggerAlwaysAvailableValue;
-    runtimeFlags.actionTriggerLocalUnlockAllowed = localUnlockAllowed;
-    runtimeFlags.keepConfigButtonTriggerAlwaysAvailable =
-        keepConfigButtonTriggerAlwaysAvailableValue;
-    if (policyChanged && state.isPressedOrPending()) {
-      runtimeFlags.actionTriggerSuppressActionsUntilRelease = true;
-      clickCounter = 0;
-      holdSend = 0;
-      runtimeFlags.waitingForRelease = false;
-      lastStateChangeMs = millis();
-    }
-    return;
-  }
-  runtimeFlags.actionTriggerModeLocked = locked;
-  runtimeFlags.actionTriggerLocalUnlockAllowed = localUnlockAllowed;
-  runtimeFlags.keepConfigButtonTriggerAlwaysAvailable =
-      keepConfigButtonTriggerAlwaysAvailableValue;
-  runtimeFlags.actionTriggerSuppressActionsUntilRelease =
-      state.isPressedOrPending() || runtimeFlags.actionTriggerDispatching;
-  clickCounter = 0;
-  holdSend = 0;
-  runtimeFlags.waitingForRelease = false;
   lastStateChangeMs = millis();
 }
 
@@ -754,7 +566,7 @@ void Button::handleAction(int event, int action) {
       break;
     }
     case Supla::TOGGLE: {
-      if (runtimeFlags.disabled) {
+      if (disabled) {
         enableButton();
       } else {
         disableButton();
@@ -769,7 +581,7 @@ uint32_t Button::getLastStateChange() const {
 }
 
 void Button::waitForRelease() {
-  runtimeFlags.waitingForRelease = true;
+  waitingForRelease = true;
 }
 
 

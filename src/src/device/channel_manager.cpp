@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "channel_manager.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #include "../display/tm1621.h"
 #include "../sensor/wts01.h"
 #ifdef SUPLA_VL53L0X
@@ -22,9 +25,13 @@
 #include "../sensor/calculated_sensors.h"
 #endif
 #include "channel_manager_config.h"
-#ifdef SUPLA_LOCAL_ACTION_TARGETS
+#if defined(SUPLA_LOCAL_ACTION_TARGETS) || defined(SUPLA_BUTTON_LOCKS)
 #include "../language/language.h"
 #include <supla/channels/channel.h>
+#endif
+#ifdef SUPLA_BUTTON_LOCKS
+#include "../html/web_message.h"
+#include <supla/control/virtual_relay.h>
 #endif
 #ifdef SUPLA_IMPULSE_COUNTER
 #include <supla/sensor/impulse_counter.h>
@@ -154,8 +161,11 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
   WakeOnLan::load();
 #endif
   (void)channels;
+#ifdef SUPLA_RGBW
+  bool lightingChanged = false;
+#endif
   for (uint8_t i = 0; i < count; i++) {
-    const auto &c = config.channels[i];
+    auto &c = config.channels[i];
     if (c.gpio < 0)
       continue;
 
@@ -214,7 +224,7 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_RGB_B:
       case CHANNEL_CCT_WARM:
       case CHANNEL_CCT_COLD:
-        processLed(c);
+        lightingChanged |= processLed(c);
         break;
 #endif
 
@@ -299,6 +309,14 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         processDht(c);
         break;
 #endif
+#ifdef SUPLA_SI7021_SONOFF
+      case CHANNEL_SI7021_SONOFF: {
+        if (!isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) break;
+        auto *sensor = new Supla::Sensor::Si7021Sonoff(c.gpio);
+        sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        break;
+      }
+#endif
 
 #ifdef SUPLA_HVAC
       case CHANNEL_HVAC:
@@ -321,6 +339,9 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
         break;
     }
   }
+#ifdef SUPLA_RGBW
+  if (lightingChanged) saveChannels();
+#endif
 }
 
 // ======================================================================
@@ -433,6 +454,14 @@ void ChannelManager::processButton(const ChannelConfig &c) {
   }
 #endif
 
+#ifdef SUPLA_STAIRCASE_BUTTON
+  if (function == BUTTON_FUNCTION_STAIRCASE) {
+    btn->dontUseOnLoadConfig();
+    btn->setButtonType(Supla::Control::Button::ButtonType::MONOSTABLE);
+    btn->setMulticlickTime(200);
+    btn->setHoldTime(2000);
+  } else
+#endif
   if (useConfigMode && !panelButton)
     configureConfigGesture(btn);
   auto *at = new Supla::Control::ActionTrigger();
@@ -462,15 +491,21 @@ void ChannelManager::processBinarySensor(const ChannelConfig &c) {
 // ======================================================================
 
 #ifdef SUPLA_RGBW
-void ChannelManager::processLed(const ChannelConfig &c) {
-  if (leds.full() && leds.find(c.group) == leds.end()) {
-    SUPLA_LOG_WARNING("LED map full, skipping group %u", c.group);
-    return;
+bool ChannelManager::processLed(ChannelConfig &c) {
+  uint8_t channel = c.suplaChannelNumber;
+  const auto led = leds.find(channel);
+  if (led != leds.end() && (led->second.index != c.group ||
+      (c.type == CHANNEL_CCT_WARM && led->second.warm >= 0))) {
+    channel = assignGroupedSuplaChannel(c.group, BASE_RGBW, CHANNEL_NONE, nullptr, nullptr, &c);
+    if (channel == 0xFF) return false;
   }
-  auto &E = leds[c.group];
+  if (leds.full() && leds.find(channel) == leds.end()) {
+    SUPLA_LOG_WARNING("LED map full, skipping group %u", c.group);
+    return false;
+  }
+  auto &E = leds[channel];
   E.index = c.group;
-  if (E.suplaChannel < 0 || c.suplaChannelNumber < E.suplaChannel)
-    E.suplaChannel = c.suplaChannelNumber;
+  E.suplaChannel = channel;
 
   switch (c.type) {
     case CHANNEL_RGB_R:
@@ -491,6 +526,9 @@ void ChannelManager::processLed(const ChannelConfig &c) {
     default:
       break;
   }
+  if (channel == c.suplaChannelNumber) return false;
+  c.suplaChannelNumber = channel;
+  return true;
 }
 #endif
 
@@ -793,7 +831,7 @@ void ChannelManager::initializeAll() {
   initRollers();
 #endif
 
-#ifdef SUPLA_BUTTON
+#if defined(SUPLA_BUTTON) && !defined(SUPLA_VIRTUAL_RELAY)
   initButtons();
 #endif
 
@@ -809,6 +847,9 @@ void ChannelManager::initializeAll() {
 
 #ifdef SUPLA_PZEM
   initPzem();
+#endif
+#ifdef SUPLA_SDM
+  Sdm::begin();
 #endif
 
 #ifdef SUPLA_HLW8012
@@ -833,6 +874,9 @@ void ChannelManager::initializeAll() {
 #endif
 #ifdef SUPLA_VIRTUAL_RELAY
   VirtualRelays::initialize();
+#ifdef SUPLA_BUTTON
+  initButtons();
+#endif
 #endif
 #ifdef SUPLA_WAKE_ON_LAN
   WakeOnLan::initialize();
@@ -1056,7 +1100,6 @@ void ChannelManager::initLeds() {
       if (outputs[i] >= 0) compact[outputCount++] = outputs[i];
     auto *lighting = new Supla::Control::LightingPwmLeds(
         nullptr, compact[0], compact[1], compact[2], compact[3], compact[4]);
-    lighting->setStep(1);
     lighting->getChannel()->setChannelNumber(ledConfig.suplaChannel);
     LightingSettings::configure(ledConfig.suplaChannel, lighting, outputCount, true);
     OutputStartup::configure(ledConfig.suplaChannel, lighting);
@@ -1122,6 +1165,9 @@ void ChannelManager::attachButtonToTargets(
   (void)function;
   (void)button;
   (void)actionTrigger;
+#if defined(SUPLA_VIRTUAL_RELAY) && defined(SUPLA_BUTTON)
+  VirtualRelays::attachButton(group, button, actionTrigger);
+#endif
 #ifdef SUPLA_RELAY
   for (auto &relayEntry : relays) {
     auto &relayConfig = relayEntry.second;
@@ -1158,13 +1204,74 @@ void ChannelManager::attachButtonToTargets(
     }
     actionTrigger->setRelatedChannel(ledConfig.pwm[0]);
   }
+  if (group && rgbGroupIndex && function == BUTTON_FUNCTION_LEGACY)
+    LightingSettings::configureButton(button);
   if (rgbGroup) rgbGroup->attach(button);
 #endif
 }
 #endif
 
+#ifdef SUPLA_BUTTON_LOCKS
+namespace {
+class ButtonLocks : public Supla::Element {
+ public:
+  ButtonLocks(const ChannelManager &manager, bool selectedOnly) : manager(manager), selectedOnly(selectedOnly) {}
+
+  void onLoadConfig(SuplaDeviceClass *) override {
+    ButtonLockSelection selection;
+    if (selectedOnly && !selection.load()) return;
+    for (uint8_t group = 1; group <= MAX_CONTROL_GROUPS; ++group) {
+      Supla::Control::VirtualRelay *lock = nullptr;
+      for (const auto &entry : manager.buttons) {
+        const auto &button = entry.second;
+        if (button.index != group || button.function != BUTTON_FUNCTION_LEGACY) continue;
+        if (selectedOnly && !selection.contains(entry.first)) continue;
+        if (!attach(lock, group, button.btn)) return;
+      }
+#ifdef SUPLA_IO_EXPANDER
+      for (uint8_t i = 0; auto *button = Supla::IoExpander::nextGroupButton(group, i, selectedOnly ? &selection : nullptr);)
+        if (!attach(lock, group, button)) return;
+#endif
+    }
+  }
+
+ private:
+  static bool attach(Supla::Control::VirtualRelay *&lock, uint8_t group, Supla::Control::Button *button) {
+    if (!button->isMonostable()) return true;
+    if (!lock) {
+      uint8_t channel = findLowestFreeSuplaChannel(BASE_RELAY);
+      if (channel == 0xFF) channel = findLowestFreeSuplaChannel(BASE_SENSOR_COMMON);
+      if (channel == 0xFF) {
+        WebMessage::error(PSTR(S_ERR_NO_FREE_CHANNEL));
+        return false;
+      }
+      lock = new Supla::Control::VirtualRelay(SUPLA_BIT_FUNC_POWERSWITCH);
+      lock->getChannel()->setChannelNumber(channel);
+      lock->setDefaultFunction(SUPLA_CHANNELFNC_POWERSWITCH);
+      lock->setDefaultStateRestore();
+      char caption[48];
+      SUPLA_WEB_SNPRINTF(caption, sizeof(caption), S_BUTTON_LOCK_FMT, group);
+      lock->setInitialCaption(caption);
+    }
+    lock->addAction(Supla::DISABLE, button, Supla::ON_TURN_ON);
+    lock->addAction(Supla::ENABLE, button, Supla::ON_TURN_OFF);
+    return true;
+  }
+
+  const ChannelManager &manager;
+  const bool selectedOnly;
+};
+}
+#endif
+
 #ifdef SUPLA_BUTTON
 void ChannelManager::initButtons() {
+#ifdef SUPLA_BUTTON_LOCKS
+  auto *cfg = Supla::Storage::ConfigInstance();
+  uint8_t mode = 0;
+  if (cfg && cfg->getUInt8("btn_lock", &mode) && (mode == BUTTON_LOCK_ALL || mode == BUTTON_LOCK_SELECTED))
+    new ButtonLocks(*this, mode == BUTTON_LOCK_SELECTED);
+#endif
   for (auto &buttonEntry : buttons) {
     auto &buttonConfig = buttonEntry.second;
 
@@ -1172,6 +1279,18 @@ void ChannelManager::initButtons() {
     auto *actionTrigger = buttonConfig.at;
 
     if (buttonConfig.dedicated) {
+#ifdef SUPLA_STAIRCASE_BUTTON
+      if (buttonConfig.function == BUTTON_FUNCTION_STAIRCASE && buttonConfig.index) {
+        for (auto &entry : relays) {
+          auto *relay = entry.second.ptr;
+          if (!relay || entry.second.index != buttonConfig.index) continue;
+          button->addAction(Supla::TOGGLE, relay, Supla::ON_CLICK_1);
+          button->addAction(Supla::TURN_ON_WITHOUT_TIMER, relay, Supla::ON_HOLD);
+          actionTrigger->setRelatedChannel(relay);
+        }
+        actionTrigger->attach(button);
+      }
+#endif
 #ifdef SUPLA_DISPLAY
       if (buttonConfig.function >= BUTTON_FUNCTION_PANEL_MINUS && buttonConfig.function <= BUTTON_FUNCTION_PANEL_OK)
         actionTrigger->attach(button);
@@ -1327,23 +1446,15 @@ void ChannelManager::initI2C() {
 #ifdef SUPLA_SECOND_I2C
   const uint8_t secondSda = getChannelGpio(CHANNEL_I2C_SDA, 2);
   const uint8_t secondScl = getChannelGpio(CHANNEL_I2C_SCL, 2);
-  if (secondSda != 255 && secondScl != 255) Wire1.begin(secondSda, secondScl);
+  const bool secondBusReady = secondSda != 255 && secondScl != 255 &&
+                              Wire1.begin(secondSda, secondScl);
 #endif
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
     auto &cfg = config.i2cSensors[i];
 
     if (!cfg.enabled || cfg.type == I2C_SENSOR_NONE)
       continue;
-    const I2CSensorDesc *desc = nullptr;
-
-    for (uint8_t j = 0; j < i2cSensorListCount; j++) {
-      const auto &d = i2cSensorList[j];
-      if (d.type == cfg.type) {
-        desc = &d;
-        break;
-      }
-    }
-
+    const auto *desc = getI2CSensorDesc(cfg.type);
     if (!desc)
       continue;
 
@@ -1358,33 +1469,17 @@ void ChannelManager::initI2C() {
 #if defined(SUPLA_OLED) && defined(SUPLA_TFT_ILI9341)
     if (desc->type == I2C_OLED && TftIli9341::isSupported(oledConfig.type)) continue;
 #endif
-#ifdef SUPLA_TMP102
-    const auto target = configuredI2CSensorLocation(cfg);
-    if (target.bus) {
-      TwoWire *bus = nullptr;
-      if (getChannelGpio(CHANNEL_I2C_SDA, target.bus) != 255 &&
-          getChannelGpio(CHANNEL_I2C_SCL, target.bus) != 255) {
-        if (target.bus == 1) bus = &Wire;
-#ifdef SUPLA_SECOND_I2C
-        if (target.bus == 2) bus = &Wire1;
-#endif
-      }
-      auto *sensor = new Supla::Sensor::TMP102(target.address, bus);
-      sensor->getChannel()->setChannelNumber(cfg.suplaChannelNumber);
-      continue;
-    }
-#endif
-    I2CSensorLocation location = detectI2CSensor(*desc);
+    auto location = cfg.slot ? desc->location(cfg.slot) : detectI2CSensor(*desc);
     if (!location.bus) {
-      if (desc->type == I2C_OLED) continue;
+      if (cfg.slot || desc->type == I2C_OLED) continue;
       location = {1, desc->address};
-      if (sdaPin < 0 || sclPin < 0) continue;
+      if (isI2CLocationInUse(location, cfg.type)) continue;
     }
-    TwoWire *wire = &Wire;
 #ifdef SUPLA_SECOND_I2C
-    if (location.bus == 2) wire = &Wire1;
+    if (location.bus == 2 && !secondBusReady) continue;
 #endif
-
+    TwoWire *wire = getI2CSensorBus(location.bus);
+    if (!wire) continue;
     switch (desc->type) {
 #ifdef SUPLA_TMP102
       case I2C_SENSOR_TMP102: {

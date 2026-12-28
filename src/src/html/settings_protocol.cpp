@@ -4,6 +4,7 @@
 #include "settings_views.h"
 #include "../network/flash_web.h"
 #include "../language/language.h"
+#include <supla-common/proto.h>
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #include <new>
@@ -56,13 +57,12 @@ void SettingsProtocolParameters::onProcessingEnd() {
 }
 #endif
 
-void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
+void sendSuplaSettings(Supla::WebSender* sender, bool showProtocolOptions, bool collectOnly) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg) return;
-  char buf[512] = {};
       sender->tag("div").attr("class", "box").body([&]() {
         sender->tag("h3").body(flashText(sender, PSTR(S_SUPLA_SETTINGS)));
-        sender->formField([&]() {
+        if (showProtocolOptions) sender->formField([&]() {
           labelForP(sender, "protocol_supla", PSTR(S_SUPLA_PROTOCOL));
           auto select = sender->selectTag("protocol_supla", "protocol_supla");
           select.attr("onchange", "protocolChanged()").body([&]() {
@@ -78,36 +78,21 @@ void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly) {
 #endif
         });
         sender->toggleBox("proto_supla", true, [&]() {
-          // Parameters for Supla protocol
-          sender->voidTag("input")
-              .attr("type", "hidden")
-              .attr("name", "pro")
-              .attr("value", "0")
-              .finish();
-          sender->formField([&]() {
-            labelForP(sender, "svr", PSTR(S_SERVER));
+          char buf[SUPLA_EMAIL_MAXSIZE] = {};
+          Supla::sendFlash(sender, PSTR("<input type=\"hidden\" name=\"pro\" value=\"0\">"));
+          labeledFieldP(sender, "svr", PSTR(S_SERVER), [&]() {
             auto input = sender->voidTag("input");
-            input.attr("maxlength", 64)
-                .attrStatic("placeholder",
-                      PSTR(S_CUSTOM_SERVER_PLACEHOLDER))
-                .attr("name", "svr")
-                .attr("id", "svr");
-            if (cfg->getSuplaServer(buf)) {
-              input.attr("value", buf);
-            }
+            input.attr("maxlength", SUPLA_SERVER_NAME_MAXSIZE - 1)
+                .attrStatic("placeholder", PSTR(S_CUSTOM_SERVER_PLACEHOLDER))
+                .attr("name", "svr").attr("id", "svr");
+            if (cfg->getSuplaServer(buf)) input.attr("value", buf);
             input.finish();
           });
-
-          sender->formField([&]() {
-            labelForP(sender, "eml", PSTR(S_EMAIL));
-            auto input = sender->voidTag("input");
-            input.attr("maxlength", 255).attr("name", "eml").attr("id", "eml");
-            if (cfg->getEmail(buf)) {
-              input.attr("value", buf);
-            }
-            input.finish();
+          labeledFieldP(sender, "eml", PSTR(S_EMAIL), [&]() {
+            sender->textInput("eml", "eml", cfg->getEmail(buf) ? buf : nullptr, SUPLA_EMAIL_MAXSIZE - 1);
           }, "form-field sensitive");
 
+          if (!showProtocolOptions) return;
           if (!collectOnly) sender->sendStatic(kSecurityScript, sizeof(kSecurityScript) - 1);
 
           uint8_t securityLevel = 0;

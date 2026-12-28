@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: AC SOFTWARE SP. Z O.O.
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#include <supla/crypto.h>
+#include <openssl/rand.h>
 #include <supla/log_wrapper.h>
 #include <supla/tools.h>
 
@@ -36,7 +36,7 @@ void Supla::fillRandom(uint8_t *buffer, int size) {
     std::exit(1);
   }
 
-  if (!Supla::Crypto::fillRandom(buffer, size)) {
+  if (RAND_bytes(buffer, size) != 1) {
     SUPLA_LOG_ERROR("fillRandom: OpenSSL RAND_bytes failed");
     std::exit(1);
   }

@@ -41,6 +41,9 @@ class CustomHtmlElement : public HtmlElement {
 
  private:
   static constexpr uint8_t MAX_ELEMENTS = 5
+#ifdef SUPLA_SDM
+      + 1
+#endif
 #ifdef SUPLA_MQTT
       + 1
 #endif
@@ -54,6 +57,9 @@ class CustomHtmlElement : public HtmlElement {
       + 1
 #endif
 #ifdef SUPLA_I2C_SENSOR_UI
+      + 1
+#endif
+#ifdef SUPLA_DS18B20
       + 1
 #endif
 #ifdef SUPLA_CALCULATED_SENSORS

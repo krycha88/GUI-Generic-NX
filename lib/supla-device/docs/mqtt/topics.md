@@ -126,12 +126,12 @@ Channel functions: `SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND`, `SUPLA_CHANNELF
 
 - Topic: `{prefix}/channels/{channel}/execute_action`
 - Payload type: `string`
-- Allowed values: `turn_on`, `turn_off`, `toggle`, `open_close`
+- Allowed values: `turn_on`, `turn_off`, `toggle`
 - QoS: `0`
 - Retain: `false`
-- Availability: Relay channels. OPEN_CLOSE is available only for impulse relay functions for gates, garage doors, wickets and door locks.
+- Availability: Power-switch relay channels.
 
-Switches the relay on, off, or toggles its current state. On an impulse relay, OPEN_CLOSE triggers a pulse using the configured duration. Matching is case-insensitive.
+Switches the relay on, off, or toggles its current state. Matching is case-insensitive.
 
 Example: `turn_on`
 
@@ -452,7 +452,7 @@ Example: `true`
 
 Channel type: `SUPLA_CHANNELTYPE_DIMMERANDRGBLED`
 
-Channel functions: `SUPLA_CHANNELFNC_DIMMER`, `SUPLA_CHANNELFNC_DIMMERANDRGBLIGHTING`, `SUPLA_CHANNELFNC_DIMMER_CCT`, `SUPLA_CHANNELFNC_DIMMER_CCT_AND_RGB`, `SUPLA_CHANNELFNC_RGBLIGHTING`
+Channel function: `SUPLA_CHANNELFNC_DIMMERANDRGBLIGHTING`
 
 ### Subscribed topics
 
@@ -463,9 +463,9 @@ Channel functions: `SUPLA_CHANNELFNC_DIMMER`, `SUPLA_CHANNELFNC_DIMMERANDRGBLIGH
 - Allowed values: `turn_on`, `turn_off`, `toggle`
 - QoS: `0`
 - Retain: `false`
-- Availability: Active white component on configurable lighting channels.
+- Availability: Combined dimmer and RGB channels.
 
-Controls the white component independently of RGB.
+Controls the dimmer part of a combined dimmer and RGB channel.
 
 Example: `turn_on`
 
@@ -476,9 +476,9 @@ Example: `turn_on`
 - Allowed values: `turn_on`, `turn_off`, `toggle`
 - QoS: `0`
 - Retain: `false`
-- Availability: Active RGB component on configurable lighting channels.
+- Availability: Combined dimmer and RGB channels.
 
-Controls the RGB component independently of white.
+Controls the RGB part of a combined dimmer and RGB channel.
 
 Example: `turn_off`
 
@@ -521,19 +521,6 @@ Sets RGB color brightness without changing the color.
 
 Example: `44`
 
-#### Set white color temperature
-
-- Topic: `{prefix}/channels/{channel}/set/white_temperature`
-- Payload type: `integer`
-- Range: `0..100`
-- QoS: `0`
-- Retain: `false`
-- Availability: DIMMER_CCT and DIMMER_CCT_AND_RGB functions.
-
-Sets white color temperature on the SUPLA scale. 0 is warm and 100 is cool. The command preserves on/off state, brightness, and RGB values.
-
-Example: `0`
-
 ### Published topics
 
 #### Brightness state
@@ -547,7 +534,7 @@ Example: `0`
 
 Current dimmer brightness.
 
-Examples: `30`, `8`
+Example: `8`
 
 #### RGB color
 
@@ -559,7 +546,7 @@ Examples: `30`, `8`
 
 Current RGB color as comma-separated red, green, and blue values.
 
-Examples: `5,6,7`, `9,8,7`
+Example: `5,6,7`
 
 #### Color brightness
 
@@ -573,7 +560,7 @@ Examples: `5,6,7`, `9,8,7`
 
 Current RGB color brightness.
 
-Examples: `11`, `42`
+Example: `11`
 
 #### Dimmer on state
 
@@ -582,9 +569,9 @@ Examples: `11`, `42`
 - Allowed values: `true`, `false`
 - QoS: `0`
 - Retain: `true`
-- Availability: Active white component on configurable lighting channels.
+- Availability: Combined dimmer and RGB channels.
 
-Current on/off state of the white component.
+Current on/off state of the dimmer part.
 
 Example: `true`
 
@@ -595,24 +582,11 @@ Example: `true`
 - Allowed values: `true`, `false`
 - QoS: `0`
 - Retain: `true`
-- Availability: Active RGB component on configurable lighting channels.
+- Availability: Combined dimmer and RGB channels.
 
-Current on/off state of the RGB component.
+Current on/off state of the RGB part.
 
 Example: `true`
-
-#### White color temperature
-
-- Topic: `{prefix}/channels/{channel}/state/white_temperature`
-- Payload type: `integer`
-- Range: `0..100`
-- QoS: `0`
-- Retain: `true`
-- Availability: DIMMER_CCT and DIMMER_CCT_AND_RGB functions.
-
-Current white color temperature on the SUPLA scale, from warm (0) to cool (100).
-
-Example: `25`
 
 ## Thermometer
 

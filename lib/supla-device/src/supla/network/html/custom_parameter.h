@@ -106,10 +106,14 @@ decimalPlaces(sanitizeDecimalPlaces(decimalPlaces)) {
 
 template <typename T>
 CustomParameterTemplate<T>::~CustomParameterTemplate() {
-  delete[] tag;
-  tag = nullptr;
-  delete[] label;
-  label = nullptr;
+  if (tag != nullptr) {
+    delete[] tag;
+    tag = nullptr;
+  }
+  if (label != nullptr) {
+    delete[] label;
+    label = nullptr;
+  }
 }
 
 template <typename T>

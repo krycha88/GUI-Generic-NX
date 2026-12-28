@@ -136,11 +136,9 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
       }
     }
     if (!desc) return false;
-    for (uint8_t i = 0; i < count; ++i)
-      if (sensors[i].type == desc->type) return false;
     uint8_t enabled = 0;
     auto &sensor = sensors[count];
-    sensor = {desc->type, false, 0xFF, 0xFF};
+    sensor = {desc->type, false, 0, 0xFF, 0xFF};
     if (!consume(',') || !number(enabled) || enabled > 1 ||
         !consume(',') || !number(sensor.suplaChannelNumber)) return false;
     sensor.enabled = enabled;
@@ -151,6 +149,20 @@ bool parseI2cSensors(const char *board, I2CSensorConfig *sensors,
         (desc->secondaryBase != BASE_NONE &&
          (sensor.pressureChannelNumber >= SUPLA_CHANNELMAXCOUNT ||
           sensor.pressureChannelNumber == sensor.suplaChannelNumber))) return false;
+    I2CSensorLocation target = {};
+    if (consume(',')) {
+      if (desc->type == I2C_OLED || !number(target.bus) || !consume(',') ||
+          !number(target.address)) return false;
+      sensor.slot = desc->slotFor(target);
+      if (!sensor.slot) return false;
+    }
+    for (uint8_t i = 0; i < count; ++i) {
+      const auto &other = sensors[i];
+      if (other.type == sensor.type && (!other.slot || !sensor.slot || other.slot == sensor.slot))
+        return false;
+      if (sensor.enabled && other.enabled && sensor.slot && other.slot &&
+          getI2CSensorLocation(other) == target) return false;
+    }
     if (!consume(']')) return false;
     ++count;
     cursor += strspn(cursor, " \t\r\n");
@@ -169,7 +181,11 @@ struct TemplateButtonConfig {
 
 const char *const templateButtonFunctionCodes[] = {
     "lighting", "hvac_minus", "hvac_plus", "hvac_mode", "roller_up",
-    "roller_down", "panel_minus", "panel_plus", "panel_ok"};
+    "roller_down", "panel_minus", "panel_plus", "panel_ok",
+#ifdef SUPLA_STAIRCASE_BUTTON
+    "staircase",
+#endif
+};
 
 bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
                         uint8_t &count) {
@@ -190,7 +206,7 @@ bool parseButtonConfigs(const char *board, TemplateButtonConfig *buttons,
     auto &button = buttons[count];
     button.gpio = static_cast<uint8_t>(gpio);
     button.function = 0xFF;
-    for (uint8_t i = 0; i < 9; ++i)
+    for (uint8_t i = 0; i < sizeof(templateButtonFunctionCodes) / sizeof(templateButtonFunctionCodes[0]); ++i)
       if (!strcmp(function, templateButtonFunctionCodes[i])) button.function = i;
     if (!isButtonFunctionValid(button.function)) return false;
     for (uint8_t i = 0; i < count; ++i)
@@ -578,6 +594,10 @@ GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
       return getFunctionByType(CHANNEL_DS18X20);
 
     case NewSI7021:
+#ifdef SUPLA_SI7021_SONOFF
+      return getFunctionByType(CHANNEL_SI7021_SONOFF);
+#endif
+    case NewAM2301:
       return getFunctionByType(CHANNEL_DHT22);
 
     case NewI2CSCL:
@@ -722,7 +742,11 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_DS18X20:
       return NewDS18x20;
     case CHANNEL_DHT22:
+      return NewAM2301;
+#ifdef SUPLA_SI7021_SONOFF
+    case CHANNEL_SI7021_SONOFF:
       return NewSI7021;
+#endif
     case CHANNEL_I2C_SCL:
       return channel.group == 2 ? NewI2CSCL2 : NewI2CSCL;
     case CHANNEL_I2C_SDA:
@@ -904,24 +928,20 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; ++i) {
     const auto &sensor = config.i2cSensors[i];
     if (sensor.type == I2C_SENSOR_NONE) continue;
-#ifdef SUPLA_TMP102
-    if (configuredI2CSensorLocation(sensor).bus) { unsupported = true; continue; }
-#endif
-    const I2CSensorDesc *desc = nullptr;
-    for (uint8_t j = 0; j < i2cSensorListCount; ++j)
-      if (i2cSensorList[j].type == sensor.type) desc = &i2cSensorList[j];
+    const auto *desc = getI2CSensorDesc(sensor.type);
     const char *name = i2cTemplateName(sensor.type);
     if (!desc || !name) { unsupported = true; continue; }
+    const auto location = desc->location(sensor.slot);
+    if (sensor.slot && !location.bus) { unsupported = true; continue; }
     sender->send(firstSensor ? ",\"I2C_SENSORS\":[" : ",");
     firstSensor = false;
-    char record[64];
-    if (desc->secondaryBase == BASE_NONE)
-      snprintf(record, sizeof(record), "[\"%s\",%u,%u]", name,
-               sensor.enabled ? 1U : 0U, unsigned(sensor.suplaChannelNumber));
-    else
-      snprintf(record, sizeof(record), "[\"%s\",%u,%u,%u]", name,
-               sensor.enabled ? 1U : 0U, unsigned(sensor.suplaChannelNumber),
-               unsigned(sensor.pressureChannelNumber));
+    char record[64], pressure[6] = {}, target[10] = {};
+    if (desc->secondaryBase != BASE_NONE)
+      snprintf(pressure, sizeof(pressure), ",%u", sensor.pressureChannelNumber);
+    if (sensor.slot)
+      snprintf(target, sizeof(target), ",%u,%u", location.bus, location.address);
+    snprintf(record, sizeof(record), "[\"%s\",%u,%u%s%s]", name, unsigned(sensor.enabled),
+             unsigned(sensor.suplaChannelNumber), pressure, target);
     sender->send(record);
   }
   if (!firstSensor) sender->send("]");
@@ -1641,14 +1661,12 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   if (!Adc::syncAndSave()) return;
 #endif
 #ifdef SUPLA_I2C_SENSOR_UI
-  bool i2cPinsAvailable = getChannelGpio(CHANNEL_I2C_SDA, 1) != 255 &&
-                          getChannelGpio(CHANNEL_I2C_SCL, 1) != 255;
-#ifdef SUPLA_SECOND_I2C
-  i2cPinsAvailable = i2cPinsAvailable ||
-      (getChannelGpio(CHANNEL_I2C_SDA, 2) != 255 &&
-       getChannelGpio(CHANNEL_I2C_SCL, 2) != 255);
-#endif
-  if (importedCount && !i2cPinsAvailable) {
+  for (uint8_t i = 0; i < importedCount; ++i) {
+    const auto &sensor = importedSensors[i];
+    const uint8_t bus = sensor.slot ? getI2CSensorLocation(sensor).bus : 0;
+    const bool pinsAvailable = bus ? getI2CSensorBus(bus) != nullptr :
+                                    getI2CSensorBus(1) || getI2CSensorBus(2);
+    if (pinsAvailable) continue;
     config = previousConfig;
     WebMessage::error("I2C sensor requires configured I2C GPIOs");
     return;
@@ -1799,6 +1817,8 @@ int TemplateParameter::convertOldToNew(int oldId) {
     // ========== SENSORS ==========
     case DS18x20:  // 4
       return NewDS18x20;
+    case OldAM2301:
+      return NewAM2301;
     case SI7021:  // 3
       return NewSI7021;
 

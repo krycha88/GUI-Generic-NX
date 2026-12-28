@@ -12,18 +12,13 @@
 
 namespace Supla {
 
-// Uses the shared LittleFS mount without unmounting it between operations.
-// Files and iterators are closed normally; the mount outlives this object.
 class LittleFsConfig : public KeyValue {
  public:
-  ConfigIterationResult forEachKey(const char *filter,
-      ConfigKeyCallback callback, void *context) override;
   explicit LittleFsConfig(int configMaxSize = SUPLA_LITTLEFS_CONFIG_BUF_SIZE);
   virtual ~LittleFsConfig();
   bool init() override;
-  bool commit() override;
+  void commit() override;
   void removeAll() override;
-  bool removeAllChecked() override;
 
   bool getCustomCA(char* result, int maxSize) override;
   int getCustomCASize() override;
@@ -39,7 +34,7 @@ class LittleFsConfig : public KeyValue {
 
  protected:
   int getBlobSize(const char* key) override;
-  bool initLittleFs(bool allowFormat = false);
+  bool initLittleFs();
   int configMaxSize = SUPLA_LITTLEFS_CONFIG_BUF_SIZE;
 };
 };  // namespace Supla

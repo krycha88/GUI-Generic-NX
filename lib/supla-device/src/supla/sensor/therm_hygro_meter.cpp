@@ -3,7 +3,6 @@
 
 #include "therm_hygro_meter.h"
 
-#include <supla/protocol/mqtt/thermo_hygro_mqtt.h>
 #include <supla/time.h>
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
@@ -11,18 +10,6 @@
 #include <supla/log_wrapper.h>
 
 #include <stdio.h>
-
-#ifndef ARDUINO_ARCH_AVR
-namespace Supla {
-namespace Protocol {
-
-void RegisterThermoHygroMqttIfLinked() {
-  RegisterThermoHygroMqttHandler();
-}
-
-}  // namespace Protocol
-}  // namespace Supla
-#endif
 
 Supla::Sensor::ThermHygroMeter::ThermHygroMeter() {
   channel.setType(SUPLA_CHANNELTYPE_HUMIDITYANDTEMPSENSOR);
@@ -207,8 +194,7 @@ Supla::ApplyConfigResult Supla::Sensor::ThermHygroMeter::applyChannelConfig(
         reinterpret_cast<TChannelConfig_TemperatureAndHumidity *>(
             result->Config);
 
-    if (getChannelConfigState() !=
-        Supla::ChannelConfigState::LocalChangePending) {
+    if (channelConfigState != Supla::ChannelConfigState::LocalChangePending) {
       if (configFromServer->MinTemperatureAdjustment !=
               -minMaxAllowedTemperatureAdjustment * 10 ||
           configFromServer->MaxTemperatureAdjustment !=
@@ -252,10 +238,9 @@ void Supla::Sensor::ThermHygroMeter::setHumidityCorrection(int32_t correction) {
 void Supla::Sensor::ThermHygroMeter::applyCorrectionsAndStoreIt(
     int32_t temperatureCorrection, int32_t humidityCorrection, bool local) {
   if (local) {
-    setAndSaveConfigChangeFlag(true);
+    channelConfigState = Supla::ChannelConfigState::LocalChangePending;
   } else {
-    setChannelConfigState(Supla::ChannelConfigState::None);
-    setAndSaveConfigChangeFlag(false);
+    channelConfigState = Supla::ChannelConfigState::None;
   }
 
   setTemperatureCorrection(temperatureCorrection);
@@ -265,6 +250,8 @@ void Supla::Sensor::ThermHygroMeter::applyCorrectionsAndStoreIt(
   if (!cfg) {
     return;
   }
+
+  saveConfigChangeFlag();
 
   // reload config
   onLoadConfig(nullptr);

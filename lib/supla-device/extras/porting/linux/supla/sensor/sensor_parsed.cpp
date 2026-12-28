@@ -98,7 +98,12 @@ std::variant<int, bool, std::string> SensorParsedBase::getStateParameterValue(
 bool SensorParsedBase::refreshParserSource(bool updateChannelState) {
   if (parser) {
     if (!parser->isSourceConnected()) {
-      setChannelStateOnline(false);
+      if (auto channel = getChannel()) {
+        channel->setStateOffline();
+      }
+      if (auto secondaryChannel = getSecondaryChannel()) {
+        secondaryChannel->setStateOffline();
+      }
       return false;
     }
     if (parser->refreshParserSource()) {
@@ -106,7 +111,12 @@ bool SensorParsedBase::refreshParserSource(bool updateChannelState) {
         return false;
       }
       if (updateChannelState) {
-        setChannelStateOnline(true);
+        if (auto channel = getChannel()) {
+          channel->setStateOnline();
+        }
+        if (auto secondaryChannel = getSecondaryChannel()) {
+          secondaryChannel->setStateOnline();
+        }
       }
       updateBatteryInfoFlags();
       return true;
@@ -124,17 +134,7 @@ bool SensorParsedBase::setOfflineIfSourceDisconnected() {
   return true;
 }
 
-std::optional<bool> SensorParsedBase::setAvailabilityOverrideActive(
-    bool active) {
-  availabilityOverrideActive = active;
-  return std::exchange(deferredAvailability, std::nullopt);
-}
-
 void SensorParsedBase::setChannelStateOnline(bool online) {
-  if (availabilityOverrideActive) {
-    deferredAvailability = online;
-    return;
-  }
   if (auto channel = getChannel()) {
     if (online) {
       channel->setStateOnline();

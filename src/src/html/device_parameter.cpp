@@ -11,6 +11,9 @@
 #include "device_parameter.h"
 #include "../display/tm1621.h"
 #include "../sensor/wts01.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #ifdef SUPLA_THERMOCOUPLE
 #include "../sensor/Thermocouple.h"
 #endif
@@ -47,6 +50,10 @@ namespace Html {
 #ifdef SUPLA_GPIO_CONFIG_LINKS
 static const char *gpioParameterPath(::ChannelType type) {
   switch (type) {
+#ifdef SUPLA_SDM
+    case CHANNEL_SDM_RX:
+    case CHANNEL_SDM_TX: return "/sdm";
+#endif
 #ifdef SUPLA_RF433
     case CHANNEL_RF433_DATA:
     case CHANNEL_RF433_RX:
@@ -355,6 +362,9 @@ void DeviceParameter::send(Supla::WebSender* sender) {
     Supla::sendFlash(sender, PSTR("')\">"));
     for (uint8_t k = 0; k < gpioFunctionsCount; k++) {
       const auto f = getGpioFunction(k);
+#ifdef SUPLA_SDM
+      if (f.type != selectedType && !Sdm::validAssignment(f.type, g.gpio)) continue;
+#endif
 #ifdef SUPLA_RF433
       if (!Rf433::validGpio(f.type, g.gpio)) continue;
 #endif
@@ -477,7 +487,7 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
         if (f.name && f.grouped && f.sharedChannel == CHANNEL_NONE) {
           if (f.base == BASE_ROLLER_SHUTTER && oldGroup != number)
             ch.suplaChannelNumber = 0xFF;
-          ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base);
+          ch.suplaChannelNumber = assignGroupedSuplaChannel(number, f.base, CHANNEL_NONE, nullptr, nullptr, &ch);
           if (ch.suplaChannelNumber == 0xFF) {
             ch.group = oldGroup;
             ch.suplaChannelNumber = oldChannel;
@@ -503,6 +513,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
 
   int16_t gpio = strcmp(key, "A0") == 0 ? 17 : atoi(key);
   ::ChannelType funcType = static_cast<::ChannelType>(atoi(value));
+#ifdef SUPLA_SDM
+  if (!Sdm::validAssignment(funcType, gpio)) {
+    WebMessage::error(PSTR(S_SDM_PORT));
+    return true;
+  }
+#endif
 #ifdef SUPLA_IMPULSE_COUNTER
   if (funcType == CHANNEL_IMPULSE_COUNTER && !isImpulseCounterGpio(gpio)) {
     WebMessage::error(PSTR("Invalid impulse counter GPIO"));
@@ -632,6 +648,10 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       bool sharedChannelChanged = false;
 
       if (newFunc.grouped) {
+#ifdef SUPLA_RGBW
+        if (newFunc.base == BASE_RGBW && oldFunc.base != BASE_RGBW)
+          ch.suplaChannelNumber = 0xFF;
+#endif
         if (newFunc.sharedChannel != oldFunc.sharedChannel)
           ch.suplaChannelNumber = 0xFF;
         if (newFunc.base == BASE_ROLLER_SHUTTER &&
@@ -639,11 +659,15 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
           ch.suplaChannelNumber = 0xFF;
         ch.suplaChannelNumber =
             assignGroupedSuplaChannel(ch.group, newFunc.base, newFunc.sharedChannel,
-                                      nullptr, &sharedChannelChanged);
+                                      nullptr, &sharedChannelChanged, &ch);
       }
       else {
         if (!oldFunc.name || oldFunc.base != newFunc.base || ch.suplaChannelNumber == 0xFF ||
             oldFunc.sharedChannel != CHANNEL_NONE
+#ifdef SUPLA_SDM
+            || ((oldType == CHANNEL_SDM_RX || newFunc.type == CHANNEL_SDM_RX) &&
+                getReservedChannelSpan(oldType) != getReservedChannelSpan(newFunc.type))
+#endif
 #ifdef SUPLA_CSE7761
             || ((oldType == CHANNEL_CSE7761_RX ||
                  oldType == CHANNEL_CSE7761_RX_DUAL_R3 ||
@@ -713,7 +737,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
   newCh.flags = 0;
 
   if (newFunc.grouped) {
-    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base, newFunc.sharedChannel);
+    newCh.suplaChannelNumber = 0xFF;
+    newCh.suplaChannelNumber = assignGroupedSuplaChannel(1, newFunc.base, newFunc.sharedChannel,
+                                                        nullptr, nullptr, &newCh);
   }
   else {
     newCh.suplaChannelNumber = getReservedChannelSpan(newFunc.type) > 1 ?

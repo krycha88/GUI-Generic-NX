@@ -20,8 +20,10 @@ H2Tag::H2Tag(const char *text) {
 }
 
 H2Tag::~H2Tag() {
-  delete[] text;
-  text = nullptr;
+  if (text) {
+    delete[] text;
+    text = nullptr;
+  }
 }
 
 void H2Tag::send(Supla::WebSender* sender) {

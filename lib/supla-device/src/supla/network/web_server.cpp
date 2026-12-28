@@ -6,7 +6,6 @@
 #include <SuplaDevice.h>
 #include <stdio.h>
 #include <string.h>
-#include <supla/crypto.h>
 #include <supla/log_wrapper.h>
 #include <supla/network/html_element.h>
 #include <supla/storage/storage.h>
@@ -204,12 +203,11 @@ const char *Supla::WebServer::getCsrfToken() {
 #endif  // ARDUINO_ARCH_AVR
 
 bool Supla::WebServer::isCsrfTokenValid(const char *token) {
-  const size_t tokenLength = sizeof(csrfToken) - 1;
-  if (token == nullptr || strnlen(token, sizeof(csrfToken)) != tokenLength) {
+  if (token == nullptr || token[0] == '\0') {
     return false;
   }
 
-  return Supla::Crypto::constantTimeEqual(getCsrfToken(), token, tokenLength);
+  return strcmp(getCsrfToken(), token) == 0;
 }
 
 void Supla::WebServer::addSecurityLog(Supla::SecurityLogSource source,

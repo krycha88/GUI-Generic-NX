@@ -37,64 +37,6 @@ class RollerShutterInterfaceFixture : public testing::Test {
   }
 };
 
-TEST_F(RollerShutterInterfaceFixture,
-       rejectsWrongConfigSizesWithoutChangingState) {
-  const struct {
-    int32_t function;
-    uint16_t size;
-  } cases[] = {
-      {SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER,
-       sizeof(TChannelConfig_RollerShutter)},
-      {SUPLA_CHANNELFNC_TERRACE_AWNING, sizeof(TChannelConfig_RollerShutter)},
-      {SUPLA_CHANNELFNC_ROLLER_GARAGE_DOOR,
-       sizeof(TChannelConfig_RollerShutter)},
-      {SUPLA_CHANNELFNC_CURTAIN, sizeof(TChannelConfig_RollerShutter)},
-      {SUPLA_CHANNELFNC_PROJECTOR_SCREEN, sizeof(TChannelConfig_RollerShutter)},
-      {SUPLA_CHANNELFNC_CONTROLLINGTHEROOFWINDOW,
-       sizeof(TChannelConfig_RollerShutter)},
-      {SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND,
-       sizeof(TChannelConfig_FacadeBlind)},
-      {SUPLA_CHANNELFNC_VERTICAL_BLIND, sizeof(TChannelConfig_FacadeBlind)},
-  };
-  for (const auto &testCase : cases) {
-    SCOPED_TRACE(testCase.function);
-    Supla::Control::RollerShutterInterface rs(true);
-    rs.setDefaultFunction(testCase.function);
-    rs.setOpenCloseTime(5000, 6000);
-    const int targetPosition = rs.getTargetPosition();
-    const int targetTilt = rs.getTargetTilt();
-    ConfigMock config;
-    EXPECT_CALL(config, setBlob(_, _, _)).Times(0);
-
-    for (int offset : {-1, 1}) {
-      TSD_ChannelConfig request = {};
-      request.ChannelNumber = rs.getChannelNumber();
-      request.Func = testCase.function;
-      request.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
-      request.ConfigSize = testCase.size + offset;
-      EXPECT_EQ(rs.handleChannelConfig(&request, false),
-                SUPLA_CONFIG_RESULT_DATA_ERROR);
-      EXPECT_EQ(rs.getClosingTimeMs(), 5000);
-      EXPECT_EQ(rs.getOpeningTimeMs(), 6000);
-      EXPECT_EQ(rs.getTargetPosition(), targetPosition);
-      EXPECT_EQ(rs.getTargetTilt(), targetTilt);
-    }
-  }
-}
-
-TEST_F(RollerShutterInterfaceFixture, emptyConfigStillRequestsDeviceConfig) {
-  for (int32_t function : {SUPLA_CHANNELFNC_CONTROLLINGTHEROLLERSHUTTER,
-                          SUPLA_CHANNELFNC_CONTROLLINGTHEFACADEBLIND}) {
-    Supla::Control::RollerShutterInterface rs(true);
-    rs.setDefaultFunction(function);
-    TSD_ChannelConfig request = {};
-    request.Func = function;
-    request.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
-    EXPECT_EQ(rs.applyChannelConfig(&request),
-              Supla::ApplyConfigResult::SetChannelConfigNeeded);
-  }
-}
-
 namespace {
 
 void setFacadeBlindConfig(TSD_ChannelConfig *channelConfig,
@@ -191,12 +133,6 @@ struct StoredRollerShutterState {
   int8_t currentPosition;
   int8_t tiltPosition;
 };
-
-struct StoredRollerShutterStateWithoutTilt {
-  uint32_t closingTimeMs;
-  uint32_t openingTimeMs;
-  int8_t currentPosition;
-};
 #pragma pack(pop)
 
 void loadInvalidStoredTiltConfig(Supla::Control::RollerShutterInterface *rs,
@@ -209,8 +145,6 @@ void loadInvalidStoredTiltConfig(Supla::Control::RollerShutterInterface *rs,
         *value = -1;
         return true;
       });
-  EXPECT_CALL(*config, getUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillOnce(Return(false));
   EXPECT_CALL(*config, getUInt8(StrEq("0_cfg_chng"), _))
       .WillOnce(Return(false));
   EXPECT_CALL(
@@ -309,30 +243,6 @@ TEST_F(RollerShutterInterfaceFixture, basicTests) {
   EXPECT_FALSE(rs.isFunctionSupported(0));
 
   EXPECT_FALSE(rs.isAutoCalibrationSupported());
-}
-
-TEST_F(RollerShutterInterfaceFixture,
-       unknownStoredPositionWithoutTimeSettingsDoesNotRequestCalibration) {
-  StorageMock storage;
-  Supla::Control::RollerShutterInterface rs;
-  rs.getChannel()->setFlag(SUPLA_CHANNEL_FLAG_TIME_SETTING_NOT_AVAILABLE);
-
-  StoredRollerShutterStateWithoutTilt state = {10000, 10000,
-                                               UNKNOWN_POSITION};
-  storage.defaultInitialization(sizeof(state));
-  EXPECT_CALL(storage, readStorage(_, _, sizeof(state), _))
-      .WillOnce([&state](uint32_t, unsigned char *data, int, bool) {
-        memcpy(data, &state, sizeof(state));
-        return sizeof(state);
-      });
-
-  Supla::Storage::LoadStateStorage();
-  rs.onInit();
-
-  EXPECT_EQ(rs.getCurrentPosition(), UNKNOWN_POSITION);
-  EXPECT_FALSE(rs.isCalibrated());
-  EXPECT_FALSE(rs.isCalibrationRequested());
-  EXPECT_FALSE(rs.isCalibrationInProgress());
 }
 
 TEST_F(RollerShutterInterfaceFixture, rsLocalMovement) {
@@ -775,8 +685,6 @@ TEST_F(RollerShutterInterfaceFixture,
   Supla::Control::RollerShutterConfig persistedRsConfig = {};
 
   EXPECT_CALL(config, init()).WillRepeatedly(Return(true));
-  EXPECT_CALL(config, getUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillRepeatedly(Return(false));
   EXPECT_CALL(
       config,
       setBlob(

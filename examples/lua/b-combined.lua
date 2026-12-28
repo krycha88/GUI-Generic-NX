@@ -1,4 +1,4 @@
--- SPDX-FileCopyrightText: 2026 OpenAI
+-- SPDX-FileCopyrightText: 2026 krycha88
 -- SPDX-License-Identifier: GPL-3.0-or-later
 
 nx.bind("grzalka", 1, 1)

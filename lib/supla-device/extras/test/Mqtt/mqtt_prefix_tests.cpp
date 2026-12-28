@@ -26,8 +26,10 @@ class MqttUT : public Supla::Protocol::Mqtt {
   }
   void publishImp(const char *, const char *, int, bool) override {
   }
-  bool subscribeImp(const char *, int) override { return true; }
-  bool unsubscribeImp(const char *) override { return true; }
+  void subscribeImp(const char *, int) override {
+  }
+  void unsubscribeImp(const char *) override {
+  }
 
   void test_generateClientId(char result[MQTT_CLIENTID_MAX_SIZE]) {
     generateClientId(result);

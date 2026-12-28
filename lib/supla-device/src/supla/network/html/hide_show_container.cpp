@@ -24,8 +24,10 @@ HideShowContainerBegin::HideShowContainerBegin(const char* displayName)
 }
 
 HideShowContainerBegin::~HideShowContainerBegin() {
-  delete[] name;
-  name = nullptr;
+  if (name) {
+    delete[] name;
+    name = nullptr;
+  }
 }
 
 void HideShowContainerBegin::send(Supla::WebSender* sender) {

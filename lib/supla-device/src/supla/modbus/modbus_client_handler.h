@@ -4,8 +4,6 @@
 #ifndef SRC_SUPLA_MODBUS_MODBUS_CLIENT_HANDLER_H_
 #define SRC_SUPLA_MODBUS_MODBUS_CLIENT_HANDLER_H_
 
-#ifndef ARDUINO_ARCH_AVR
-
 #include <stddef.h>
 #include <stdint.h>
 
@@ -104,6 +102,4 @@ class ModbusClientHandler {
 };
 
 }  // namespace Supla
-#endif  // !ARDUINO_ARCH_AVR
-
 #endif  // SRC_SUPLA_MODBUS_MODBUS_CLIENT_HANDLER_H_

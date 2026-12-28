@@ -7,7 +7,6 @@
 #include <supla/source/source.h>
 
 #include <map>
-#include <set>
 #include <string>
 #include <vector>
 #include <nlohmann/json.hpp>
@@ -18,9 +17,7 @@ namespace Supla {
 namespace Parser {
 class Json : public Parser {
  public:
-  explicit Json(Supla::Source::Source *, bool multiDocument = false);
-  void addKey(const std::string &key, int index) override;
-  void addOptionalKey(const std::string &key, int index) override;
+  explicit Json(Supla::Source::Source *);
   virtual ~Json();
 
   bool refreshSource() override;
@@ -33,16 +30,10 @@ class Json : public Parser {
   bool isValid() override;
   bool isSourceValid() override;
 
-  std::optional<NumberOrText> getNumberOrText(
-      const std::string &key) const override;
-
  protected:
-  const nlohmann::json& valueAt(const std::string& key) const;
-  std::string validateDocumentMapping(const std::string &key) const;
-  std::set<std::string> optionalDocuments;
+  bool valid = false;
   bool sourceValid = false;
-  bool multiDocument = false;
-  std::map<std::string, nlohmann::json> documents;
+  std::map<std::string, int> keys;
 
   nlohmann::json json;
 };

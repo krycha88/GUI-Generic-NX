@@ -3,7 +3,6 @@
 
 #include "binary_base.h"
 
-#include <supla/protocol/mqtt/binary_sensor_mqtt.h>
 #include <supla/time.h>
 #include <supla/events.h>
 #include <supla/log_wrapper.h>
@@ -13,18 +12,6 @@
 #include <supla/protocol/protocol_layer.h>
 #include <supla/element_with_channel_actions.h>
 #include <string.h>
-
-#ifndef ARDUINO_ARCH_AVR
-namespace Supla {
-namespace Protocol {
-
-void RegisterBinarySensorMqttIfLinked() {
-  RegisterBinarySensorMqttHandler();
-}
-
-}  // namespace Protocol
-}  // namespace Supla
-#endif
 
 using Supla::Sensor::BinaryBase;
 
@@ -41,7 +28,6 @@ BinaryBase::~BinaryBase() {
 void BinaryBase::beginInitialChannelValueRead() {
   localActionState = LocalActionState::Initializing;
   initialStateCandidatePending = false;
-  inputStateCandidatePending = false;
 }
 
 void BinaryBase::setChannelValueQuietly(bool value) {
@@ -61,7 +47,6 @@ void BinaryBase::setInitialChannelValue(bool value) {
 }
 
 void BinaryBase::notifyInputStateChangeCandidate() {
-  inputStateCandidatePending = true;
   if (localActionState == LocalActionState::Initializing) {
     initialStateCandidatePending = true;
   } else if (localActionState == LocalActionState::StartupSync) {
@@ -148,7 +133,11 @@ void BinaryBase::purgeConfig() {
 }
 
 Supla::ApplyConfigResult BinaryBase::applyChannelConfig(
-    TSD_ChannelConfig *newConfig, bool) {
+    TSD_ChannelConfig *newConfig, bool local) {
+  SUPLA_LOG_DEBUG("Binary[%d] processing%s channel config",
+                  getChannelNumber(),
+                  local ? " local" : "");
+
   if (newConfig->ConfigSize == 0) {
     SUPLA_LOG_DEBUG("Binary[%d] config missing on server",
         getChannelNumber());
@@ -161,6 +150,16 @@ Supla::ApplyConfigResult BinaryBase::applyChannelConfig(
 
   TChannelConfig_BinarySensor *serverConfig =
       reinterpret_cast<TChannelConfig_BinarySensor *>(newConfig->Config);
+
+  SUPLA_LOG_DEBUG("Binary[%d] received serverInvertLogic %d, timeoutDs %d, "
+                  "filteringTimeMs %d, sensitivity %d, "
+                  "localAlarmIndication %d",
+                  getChannelNumber(),
+                  serverConfig->InvertedLogic,
+                  serverConfig->Timeout,
+                  serverConfig->FilteringTimeMs,
+                  serverConfig->Sensitivity,
+                  serverConfig->LocalAlarmIndication);
 
   bool configChanged = false;
 
@@ -237,7 +236,6 @@ void BinaryBase::iterateAlways() {
 
     const uint32_t now = millis();
     if (localActionState == LocalActionState::StartupSync &&
-        !inputStateCandidatePending &&
         now - startupSyncStartTimeMs >= config.filteringTimeMs) {
       runAction(channel.getValueBool() ? Supla::ON_TURN_ON
                                        : Supla::ON_TURN_OFF);

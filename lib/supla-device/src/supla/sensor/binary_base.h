@@ -181,9 +181,6 @@ class BinaryBase : public ElementWithChannelActions {
                          uint8_t configType) override;
 
  protected:
-  bool hasChannelConfigSummary(uint8_t configType) const override {
-    return configType == SUPLA_CONFIG_TYPE_DEFAULT;
-  }
   void beginInitialChannelValueRead();
   void setInitialChannelValue(bool value);
   void notifyInputStateChangeCandidate();
@@ -205,7 +202,6 @@ class BinaryBase : public ElementWithChannelActions {
   LocalActionState localActionState = LocalActionState::LoadingConfig;
   bool turnActionSyncOnStartup = false;
   bool initialStateCandidatePending = false;
-  bool inputStateCandidatePending = false;
   BinarySensorChannel channel;
   BinarySensorConfig config;
 };

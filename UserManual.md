@@ -27,6 +27,27 @@ The banner invites users to support development and opens either donation page
 in a new tab. Contributions are voluntary; the software remains free.
 This feature adds no persistent configuration keys or external scripts or images.
 
+## Si7021 Sonoff TH
+
+Enable `SUPLA_SI7021_SONOFF` under **1WIRE** for the single-wire Sonoff TH
+probe. In **GPIO Functions**, assign **Si7021 Sonoff TH** to the probe's
+data pin, save and restart. Temperature and humidity share one SUPLA channel.
+This option does not support I2C Si7021 modules.
+
+Older NX templates exported DHT22 as GPIO code `1248`. When Si7021 support
+is enabled, that code selects the Sonoff probe. Use `1216` for DHT22.
+
+## DS18B20 pairing
+
+With `SUPLA_DS18B20` enabled, assign **DS18x20** to the data pin in
+**GPIO Functions**, save and restart. In the hardware menu, open **DS18B20**
+and select **Pair a new sensor**. NX searches the configured 1-Wire buses
+for up to five seconds and pairs one new sensor. Repeat for each additional sensor.
+
+The page lists each paired sensor by its 1-Wire ROM address, GPIO and SUPLA
+channel number. To remove a sensor, delete its channel in SUPLA Cloud.
+NX removes the local pairing when it receives the updated channel report.
+
 ## WS2812 status LED (ESP32)
 
 Support is enabled by default on ESP32. Assign **Status LED WS2812** to the LED's
@@ -78,85 +99,98 @@ One button uses 12–35 bytes, with a 545-byte maximum for 16 buttons.
 The NX configuration backup includes the blob when LittleFS stores it
 separately.
 
+## I2C sensor selection
+
+Enable the firmware flag for each model you use. Assign **I2C SDA** and
+**I2C SCL** in **GPIO Functions**, save and restart after changing pins.
+ESP8266 supports one bus. On ESP32 with `SUPLA_SECOND_I2C`, use a separate
+pair of pins for group 2. Both buses can use the same address.
+
+1. In **I2C Sensors**, enable a model and save to discover its addresses.
+2. Select the bus and address of each sensor you want to use, save and restart.
+3. Check the SUPLA channel numbers in brackets. For BMP180, BMP280 and
+   BME280 the second number is the pressure channel.
+
+Each bus/address pair can belong to one enabled sensor. Where models share
+an address, an ACK alone cannot identify the model. Select the actual model.
+A saved selection keeps its channels when the sensor is disconnected.
+To move it, update the selection and restart. Previously configured automatic
+sensors continue to use startup detection. When adding another sensor of
+the same type, keep the original location checked to retain its channels.
+Altitude correction is shared by sensors of the same model. OLED uses its
+existing single-device switch.
+
 ## SHT4x temperature and humidity
 
-Enable `-D SUPLA_SHT4X` for one SHT40, SHT41 or SHT45 at `0x44` or
-`0x45`. Assign **I2C SDA** and **I2C SCL** in **GPIO Functions**, enable
-**SHT4x** in **I2C Sensors**, save and use the shared restart notice.
-Detection tries both addresses on I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`).
-ACK detects an occupied address, not the model. Serial-number identification
-requires a delayed response and is not used by the synchronous detector.
-Do not enable SHT3x and SHT4x for the same physical device/address.
-The detected location remains in RAM; moving the sensor requires a restart.
-A missing device uses the existing fallback to I2C 1 and `0x44`, if configured.
+Enable `-D SUPLA_SHT4X` for SHT40, SHT41 or SHT45 at `0x44` or `0x45`.
+Detection uses ACK. Serial-number identification requires a delayed response.
+For two SHT40 probes at `0x44` on an ESP32-DevKitC with ESP32-WROOM-32,
+use free pins and a common ground. Example GPIO assignments:
+
+| I2C group | SDA | SCL |
+| --- | --- | --- |
+| 1 | GPIO21 | GPIO22 |
+| 2 | GPIO25 | GPIO26 |
+
+Enable **SHT4x**, save, select **I2C 1 - 0x44** and **I2C 2 - 0x44**,
+then save and restart. On ESP8266, two SHT4x probes require different addresses.
 
 The driver starts a high-precision measurement and reads it at least 10 ms
 later using `millis()`, without blocking. Both CRCs must pass; humidity is
 clamped to 0-100%. Read, CRC or command errors publish unavailable values.
 The next standard refresh interval retries on the same bus and address.
-One SUPLA temperature and humidity channel is created. Disabling the flag
+Each enabled probe creates one SUPLA temperature and humidity channel. Disabling the flag
 removes the driver and UI. No additional library or heater support is added.
 Protocol reference: [Sensirion SHT4x driver](https://github.com/Sensirion/embedded-i2c-sht4x).
 
-Project JSON templates based on Tasmota accept the optional field
-`"I2C_SENSORS":[["SHT4X",1,40]]`: sensor type, enabled (0/1), SUPLA channel.
-Export preserves these values, including disabled sensors. Multiple records
-are supported, up to the existing I2C configuration capacity (8 on ESP8266,
-16 on ESP32), with one record per type. Supported type names are `LM75`,
-`VL53L0X`, `BMP280`, `BMP180`, `BME280`, `SHT4X`, `SHT3X`, `AHT10`,
-`BH1750`, `INA219` and `OLED`, each requiring its existing firmware flag.
-BMP180, BMP280 and BME280 require a fourth value for the pressure channel,
-for example `["BME280",1,40,48]`. OLED uses 255 for its unused channel:
-`["OLED",1,255]`. An empty array configures no I2C devices.
-Configure a complete SDA/SCL pair in `GPIO`; bus/address detection still
-happens at startup. Unknown or disabled types, duplicate types/channels,
-out-of-range channels and excess records are rejected. The extension cannot
-be combined with `EXPANDERS`. It is a project extension, not an official
-Tasmota sensor ID. Legacy templates without the extension retain their
-existing behavior of clearing the I2C sensor configuration.
+## I2C sensor templates
 
-Storage reuses one existing four-byte I2C record in the `cfg` blob in
-`/supla-dev.cfg`: zero new keys, zero increase in serialized configuration
-size or configuration RAM, including a full configuration. No separate blob
-is needed; ESP8266 capacity and backup/restore paths remain unchanged.
+NX templates accept the optional `I2C_SENSORS` array. The original form
+`["SHT4X",1,40]` selects automatic detection for a single sensor of that type.
+The fields are model, enabled (0/1) and SUPLA channel. BMP180, BMP280 and
+BME280 also require a pressure channel. Append bus number and decimal address
+to select a location. For example, 68 is `0x44` and 118 is `0x76`.
+
+```json
+{"I2C_SENSORS":[["SHT4X",1,53,1,68],["SHT4X",1,54,2,68],["BME280",1,55,63,1,118]]}
+```
+
+Supported names are `LM75`, `TMP102`, `VL53L0X`, `BMP280`, `BMP180`, `BME280`,
+`SHT4X`, `SHT3X`, `AHT10`, `BH1750`, `INA219` and `OLED`. Enable each
+corresponding flag. OLED uses `["OLED",1,255]`. Each selected bus requires
+a complete SDA/SCL pair in `GPIO`. Repeated sensor types require explicit,
+distinct locations. Export includes disabled records. Import rejects invalid
+locations, duplicate channels and excess records. An empty array or an omitted
+field clears sensor assignments. This extension cannot be combined with
+`EXPANDERS`.
+
+Each selection uses one existing four-byte record in the `cfg` blob inside
+`/supla-dev.cfg`. Its enable byte also holds the selected location index.
+The 8 records on ESP8266 and 16 on ESP32 occupy 32 and 64 bytes respectively,
+including OLED. No new keys or backup paths are needed.
 
 ## SHT3x temperature and humidity
 
-Enable `-D SUPLA_SHT3X` for one SHT30, SHT31 or SHT35. Assign **I2C SDA**
+Enable `-D SUPLA_SHT3X` for SHT30, SHT31 or SHT35. Assign **I2C SDA**
 and **I2C SCL** in **GPIO Functions**, enable **SHT3x** in **I2C Sensors**,
-save and restart. Detection tries `0x44` and `0x45` on I2C 1, then I2C 2
-when `SUPLA_SECOND_I2C` is enabled. A status response with valid CRC confirms
-the SHT3x protocol; individual models in the family are not distinguished.
-The detected bus and address are kept only in RAM; moving a sensor requires
-a restart. One SUPLA temperature and humidity channel is created.
+save, select the desired locations and restart. Detection checks `0x44`
+and `0x45`. A status response with valid CRC confirms the SHT3x protocol.
+Each sensor creates a SUPLA temperature and humidity channel.
 
 The local SuplaDevice `ThermHygroMeter` wrapper uses nonblocking periodic
 measurements, validates both CRCs and publishes at the standard refresh
 interval. After four failed reads it reports unavailable and retries
-initialization on the same bus and address. A missing sensor on startup
-uses the existing I2C fallback: I2C 1 and `0x44` if that bus is configured;
-other locations require a restart for detection. Disabling `SUPLA_SHT3X`
+initialization on the same bus and address. Disabling `SUPLA_SHT3X`
 removes its driver, detection and UI. No additional library is required.
 Protocol reference: [Sensirion SHT3x driver](https://github.com/Sensirion/embedded-i2c-sht3x).
-
-Storage reuses one existing four-byte I2C record in the `cfg` blob in
-`/supla-dev.cfg`: zero new keys and zero increase in serialized size or
-configuration RAM, for either one sensor or a full I2C configuration.
-ESP8266 configuration capacity and backup/restore paths remain unchanged.
-No separate blob or persistent bus/address fields are needed.
 
 ## AHT10 temperature and humidity
 
 Enable `-D SUPLA_AHT10`; SuplaDevice uses the `Adafruit AHTX0` library.
 Connect VCC to 3.3 V, GND to ground, and SDA/SCL to GPIOs assigned as
 **I2C SDA** and **I2C SCL** in **GPIO Functions**. Enable **AHT10** in
-**I2C Sensors**, save and restart. One sensor at address `0x38` creates one
-SUPLA temperature and humidity channel, also shown on the home page.
-
-Configuration reuses an existing four-byte I2C record in the `cfg` blob in
-`/supla-dev.cfg`. No keys, serialized bytes or configuration RAM are added;
-the existing blob remains 114 bytes on ESP8266 and 226 bytes on ESP32.
-Existing sensor type values and backup/restore remain compatible.
+**I2C Sensors**, save, select each bus with a sensor at `0x38`, save and
+restart. Each sensor creates one SUPLA temperature and humidity channel.
 
 ## BME280 and BMP280 altitude correction
 
@@ -233,8 +267,7 @@ TMP102-compatible values. The chip has no unique model ID. Read errors report
 temperature as unavailable and the next scheduled read retries on the same
 bus and address. Update the selection after moving a sensor to a different
 bus or address. Full configuration backup preserves these assignments.
-NX templates support the existing single automatically detected `TMP102`
-entry in `I2C_SENSORS`.
+NX templates accept automatic and fixed `TMP102` locations.
 
 ## MB85RC64TA FRAM
 
@@ -334,17 +367,14 @@ scanned bus supply names,
 otherwise **Unknown** is shown. Bus errors stop the scan and display an error.
 No GPIO assignments, persistent configuration or periodic scanning is changed.
 
-Enabled I2C sensors (BME280, BMP280, BMP180, AHT10, BH1750, INA219 and
-VL53L0X and OLED, each under its existing `SUPLA_*` flag) select their bus at startup.
-The first matching device on configured I2C 1 is preferred, followed by I2C 2
+Automatic detection at startup prefers the first match on I2C 1, followed by I2C 2
 when `SUPLA_SECOND_I2C` is enabled. BME280/BMP280 check chip IDs at `0x76`
 and `0x77`; BMP180 checks its chip ID at `0x77`. BH1750 also accepts `0x5C`.
 Other sensors use their listed address; an address acknowledgement alone does
 not identify their model, so enable only the matching sensor type.
 **I2C Sensors** shows the detected address, bus and SUPLA channel (`[53]`
-means channel 53). An enabled sensor without a detected location is marked
-**Unknown**. Restart after moving a sensor. One device per configured sensor
-type is supported. OLED automatically checks `0x3C` and `0x3D`; manual bus
+means channel 53). Saved locations that fail detection are marked
+**Unavailable**. OLED automatically checks `0x3C` and `0x3D`; manual bus
 selection is removed and its previously stored value is ignored. The display
 controller type (SSD1306/SH1106) still needs to be selected manually.
 Detection uses RAM only (two bytes per supported list entry), adds no
@@ -389,8 +419,30 @@ On `/hvac`, select a thermostat by channel number; SAVE updates only that
 thermostat. The Wi-Fi tab includes the device name. GPIO Functions has its own
 page at `/gpio`. In **I/O Parameters**, **Additional** controls the status LED.
 With `SUPLA_BUTTON`, **Buttons** groups the multiclick interval, hold time and
-configuration mode gesture. Existing configuration keys, files and formats
-are unchanged; no persistent settings are added.
+configuration mode gesture. These settings keep their existing storage format.
+
+With `SUPLA_BUTTON` and `SUPLA_RELAY`, select **Staircase timer** under
+**Button Parameters → Function** for a momentary GPIO button. Both gestures
+control all GPIO relays in the same group, so group only staircase lights
+with this button. Save and restart. A click toggles the light using the timer
+configured in SUPLA Cloud. Hold for 2 seconds to keep it on until the next
+click. This button no longer enters configuration mode.
+
+With `SUPLA_BUTTON_LOCK` and `SUPLA_BUTTON`, **I/O Parameters → Buttons**
+offers three **Momentary button lock** modes. **No** is the default.
+**All grouped buttons** keeps the previous behavior for existing installations.
+For **Selected only**, set **Lock in “Selected only” mode** to **Yes** on each
+button you want to lock. GPIO buttons are under **Device groups**, resistor
+ladder buttons under **Additional**, and expander buttons under **I/O Expanders
+→ Buttons**. Save and restart to apply changes. The selection follows SUPLA
+channel numbers. If you reassign a channel to another button, review its
+lock setting.
+
+SUPLA adds one **Power switch** per group containing at least one eligible
+button. ON locks the included buttons and their setup gestures. OFF unlocks
+them. Other buttons in the same group still work. Only standard momentary
+buttons in numbered groups are eligible. The switch restores its last saved
+state after a restart. Relays and dimmers remain controllable from the app.
 
 The views are in `src/src/html/settings_*.cpp`. They reuse library configuration
 handlers and the existing Wi-Fi scan cache. Forms require authentication
@@ -580,6 +632,54 @@ states, clocks and a compact thermostat reading mixed on the same page. Each
 configured source occupies one row. The limits remain 32 pages and 32 assigned
 sources in total, including hidden pages. The existing one-, two- and four-tile
 layouts remain available.
+
+**TFT pages from Lua**
+
+On ESP32 with `SUPLA_LUA` and `SUPLA_TFT_ILI9341`, run a script in **Lua Scripts**.
+The device appends its pages after the native screens in declaration order.
+Use the normal screen navigation to reach them. The script's page numbers
+(1–32) are local identifiers. Stopping or replacing the script removes its
+pages. The web layouts and saved TFT configuration stay unchanged.
+
+Declare up to four pages with `nx.tft_page(page, title)` and four tiles in
+total with `nx.tft_tile(id, page, slot, title, icon)` at startup. A tile
+also creates its page if needed. The highest slot used selects one tile,
+two tiles, four tiles or an eight-row list. Use unique IDs and positions.
+The optional icon is `none`, `temperature`, `humidity`, `light` or `power`.
+Register `nx.on_tap(id, callback)` after declaring the tile. A mint outline
+or a stripe on a list row marks a tap handler. Touch must be enabled.
+
+`nx.tft_set(id, value, unit, style)` accepts a number, short text or `nil`
+for missing data. Unit and style are optional. Styles are `normal`, `ok`,
+`info`, `warn`, `alert` and `offline`. Maximum UTF-8 lengths in bytes are
+15 for the ID, 31 each for title and text, and 11 for the unit. Use
+`if nx.tft_tile then ... end` around TFT calls in portable scripts.
+
+- [H · Living room](examples/lua/h-tft-salon.lua) changes the reading's color when tapped.
+- [I · Boiler room](examples/lua/i-tft-kotlownia.lua) shows four tiles. Tap the pump to toggle its displayed state.
+- [J · Energy](examples/lua/j-tft-energia.lua) switches between daytime export and nighttime import when you tap PV production.
+- [K · Temperature](examples/lua/k-tft-temperatura.lua) uses a real sensor. Replace its channel number and token in `nx.bind` with the values from **Channels**.
+- [N · Home](examples/lua/n-tft-dom.lua) defines the labels, temperature thresholds and simulated light switch in Lua.
+
+**Weather from Lua**
+
+Use a separate script page for weather. Paste [L · Offline weather](examples/lua/l-tft-pogoda-offline.lua)
+into **Lua Scripts** to preview current conditions and four forecast days.
+For live forecasts, use [M · Open-Meteo](examples/lua/m-tft-open-meteo.lua).
+Set the city, latitude and longitude before running it. It sends the coordinates to the
+[Open-Meteo Forecast API](https://open-meteo.com/en/docs) every 30 minutes
+and retries a rejected request after one minute. It uses one timer and the
+script's single `nx.on_start` callback. When combining scripts, call
+`refresh()` from the existing startup callback. The example uses the
+[free API for non-commercial use](https://open-meteo.com/en/terms).
+
+For live data, declare the page at startup and call `nx.tft_weather(page, data)`
+after each successful update from your provider, e.g. via `nx.http` and
+`nx.json_decode`. Follow the field names in example L. Use °C (−100 to 100),
+humidity in percent (0–100), wind in km/h (0–500), and icons `sun`, `partly`,
+`cloud`, `rain`, `snow`, `storm` or `fog`. City and day labels allow 31 and
+8 UTF-8 bytes respectively. One weather page is supported per script. The
+age in minutes turns amber after an hour.
 
 For a binary source in **TFT Pages**, select a tile icon: **Contact** (default),
 **Door**, **Window**, **Bell**, or **Mailbox**. The setting applies to tiles and eight-row
@@ -1039,7 +1139,8 @@ blob or per-field keys would add storage overhead without providing extra data.
 Enable `-D SUPLA_INA219`. PlatformIO uses `Adafruit INA219` 1.2.3;
 SuplaDevice `OnePhaseElectricityMeter` handles reporting, units and remote
 counter reset. Assign **I2C SDA** and **I2C SCL**
-in **GPIO Functions**, enable **INA219** in **I2C Sensors**, save and restart.
+in **GPIO Functions**, enable **INA219** in **I2C Sensors**, save, select
+the desired locations, save and restart.
 One module at address `0x40` creates one electricity meter channel: voltage (V),
 current (A), active power (W) and forward/reverse active energy (kWh).
 The single-phase channel represents DC; AC frequency, power factor and reactive
@@ -1060,20 +1161,9 @@ blocking waits. The counters use the [energy meter save policy](#energy-meter-st
 so a sudden power loss can lose unsaved increments. Remote reset clears both
 counters and schedules a state save.
 
-Storage reuses one existing four-byte I2C record in the `cfg` blob; its layout,
-size and existing enum values remain compatible. Only one INA219 is supported,
-so the single-device and maximum-device costs are identical. No new application
-keys or files are introduced, and `cfg` remains 114 bytes on ESP8266 (226 on
-ESP32). A separate versioned blob would add a key and a header without reducing
-this existing storage. No new KeyValue keys are generated. Forward and reverse
-counters, including fractional energy, use two uint64_t values (16 bytes) in the
-existing EEPROM state storage, not an additional configuration file or blob.
-One configured device and the maximum of one device both add exactly 16 bytes
-of serialized state. There are no unused-slot records. Runtime RAM uses one
-existing meter object, one Adafruit driver, 16 bytes of counters and timing flags,
-allocated only when enabled in the saved configuration. Compared with three GPM
-channels, no six additional keys or 162-byte GPM payload is needed. EEPROM state
-is separate from the configuration TAR backup.
+Each INA219 uses a four-byte I2C record and stores its forward and reverse
+energy counters in 16 bytes of EEPROM state. With two buses the two meters
+use 32 bytes of state. EEPROM state is separate from the configuration backup.
 
 ## Zigbee subdevice
 
@@ -1528,11 +1618,13 @@ up to 33 bytes. No blob is stored when all results are disabled. The
 `/supla/calcSens1` path is included in backups.
 
 `SUPLA_VIRTUAL_RELAY` (requires `SUPLA_RELAY`) enables **Virtual Relays** in
-**I/O Parameters**. Set **Number of virtual relays**, select each channel's
-**Startup state** (**OFF**, **ON**, **Restore**) and press the shared **Save**.
-Changed configuration is applied after an automatic restart. The default is
-**Restore**. Reducing the count removes entries from the end of the list;
-remaining channels retain their numbers.
+**I/O Parameters → Additional**. Set **Number of virtual relays** and save.
+Each relay has a **Startup state** (**OFF**, **ON**, or **Restore** by default).
+With `SUPLA_BUTTON`, set **Device group** to the same number (1–64) as the
+button in **GPIO Functions** for local control. A button can control physical
+and virtual relays in the same group. **None** (the default) leaves the relay
+unassigned. Save and restart to apply changes. Reducing the count removes
+entries from the end of the list. Remaining channels retain their numbers.
 
 Virtual relays use the original `Supla::Control::VirtualRelay`, with no GPIO.
 They support SUPLA Cloud ON/OFF and are registered as targets of existing
@@ -1543,15 +1635,14 @@ Physical relays retain their limits of 8 on ESP8266 and 16 on ESP32.
 Virtual relays do not occupy `config.channels` or the physical relay map.
 The maximum count follows the two pools and available channels and RAM.
 
-Configuration uses the SUPLA Storage blob `vRelay1`, with one byte per relay:
-5 bits for the index in the two channel pools and 2 bits for Startup state.
-The format version is identified by the key; there is no header or stored count.
-All configurations fit below the 32-byte file threshold and are stored in
-`/supla-dev.cfg`, included in backup/restore. An empty list removes the key.
+The `vRelay2` blob stores two bytes per configured relay. The first byte holds
+the channel index and startup state. The second holds the group (0 for none).
+Storage uses `/supla-dev.cfg` for up to 15 relays and `/supla/vRelay2` for 16
+or more. Backup and restore cover both. An empty list removes the key.
 Settings are written once at the end of the form; invalid count changes do not
 add any relays. If a storage write fails, editing is disabled until a restart
 reloads the saved configuration.
-No migration from earlier Virtual Relay formats is provided. Disabling the flag
+Reconfigure virtual relays after upgrading from `vRelay1`. Disabling the flag
 stops creating virtual objects and hides the section.
 
 **Restore** uses only the standard SUPLA state storage. Adding, removing or
@@ -1614,11 +1705,12 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    Lista zawiera nazwy, pola, uprawnienia i powiązania, bez bieżących pomiarów.
    Tekst zawiera też zasady pisania skryptów, przykłady symulacji i dziewięć
    przykładów Lua w komentarzach. Wklej go do ChatGPT i opisz, co ma robić skrypt.
-   W jednym skrypcie użyj najwyżej 8 powiązań i 8 subskrypcji zmian.
+   W jednym skrypcie użyj najwyżej 16 powiązań i 16 subskrypcji zmian.
    Aby użyć pojedynczego kanału, rozwiń wiersz i wybierz **Wstaw do edytora** lub **Kopiuj
    odwołanie**. Wstawianie dodaje `nx.bind` na początku skryptu. Dopasuj nazwę
    aliasu do skryptu. Czwarty argument `true` daje skryptowi prawo wysłania
-   polecenia do wskazanego przekaźnika GPIO lub ekspandera. Na ekspanderach
+   polecenia do wskazanego przekaźnika GPIO, ekspandera lub przekaźnika
+   wirtualnego (`SUPLA_VIRTUAL_RELAY`). Na ekspanderach
    Lua obsługuje przekaźniki (`state`, odczyt i sterowanie) oraz wejścia
    binarne (`open`, tylko odczyt). Przy `SUPLA_RGBW` skrypt odczytuje także
    `state` lokalnych ściemniaczy i kanałów RGBW na GPIO lub PCA9685
@@ -1695,6 +1787,35 @@ jest widoczny na stronie Lua. Urządzenie wykonuje maksymalnie jedną próbę
 na minutę. Wymaga połączenia z SUPLA Cloud i pomija powiadomienia offline.
 Symulacja wyświetla planowane powiadomienie.
 
+### Harmonogram odbioru odpadów w Lua
+
+Na ESP32 z `SUPLA_LUA` wklej [przykład G](examples/lua/g-odpady.lua) w **Integracje → Skrypty Lua**.
+Zmień miejscowość, gminę, ulicę, numer domu, fragment nazwy wariantu zabudowy
+(`jedn` lub `wielo`) i godzinę. Wpisz nazwy dokładnie jak w EcoHarmonogramie.
+Jeśli miejscowość nie ma ulic, powtórz jej nazwę. Skrypt przesyła podany adres
+do ecoharmonogram.pl przez HTTPS. Przy niejednoznacznym adresie sprawdź wynik na stronie Lua.
+
+Skrypt sprawdza czas co 5 minut. Od 18:00 do końca dnia pobiera plan na jutro
+i łączy rodzaje odpadów w jedno powiadomienie SUPLA. Po błędzie pobierania
+ponawia próbę przy kolejnym sprawdzeniu. Po restarcie przypomnienie może się
+powtórzyć. Symulacja nie wykonuje zapytań sieciowych.
+
+- `nx.time()` zwraca `nil` przed synchronizacją, później tabelę z polami
+  `date` (RRRR-MM-DD), `year`, `month`, `day`, `hour` i `min`. Argument
+  `nx.time(1)` przesuwa datę o jeden dzień i zachowuje bieżącą godzinę.
+- `nx.http(url, formularz, funkcja)` zleca jedno zapytanie HTTPS w tle.
+  `nil` zamiast formularza wybiera GET, tekst wybiera POST typu
+  `application/x-www-form-urlencoded`. Koduj wartości przez `nx.urlencode(wartość)`.
+  Limity wynoszą 512 bajtów URL, 1024 bajty formularza i 16 KiB odpowiedzi.
+  Wynik `false` oznacza, że zapytania nie zlecono. Po przyjęciu Lua wywoła
+  `funkcja(kod, tekst)`, przy błędzie transportu lub przekroczeniu limitu odpowiedzi
+  przekaże `0, nil`. Przekierowania są wyłączone.
+- `nx.json_decode(tekst)` odczytuje JSON do 8 poziomów i 1024 przecinków poza napisami.
+  Błąd daje `nil`. Wariant `nx.json_decode(tekst, "schedules", "month", 12)`
+  kopiuje do Lua tylko pozycje tablicy `schedules` z tekstowym polem `month`
+  równym `"12"`. Pozostałe pola dokumentu zachowuje. `nx.contains(tekst, fragment)`
+  wyszukuje dosłowny fragment z uwzględnieniem wielkości liter.
+
 ## Output protection
 
 `SUPLA_OUTPUT_PROTECTION` enables a small **Basic output protection** section
@@ -1754,7 +1875,7 @@ Digital relay and roller shutter outputs use the same startup availability
 check and remain disabled when their expander is missing. Configuration can
 be saved while hardware is disconnected; availability is checked at startup.
 PCA9685 thermostat outputs operate in digital ON/OFF mode. Local HVAC GPIO assignment remains on the main
-GPIO page. Both sources share the limit of 2 thermostats on ESP8266 / 4 on ESP32.
+GPIO page. Both sources share the limit of 2 thermostats on ESP8266 / 6 on ESP32.
 Each thermostat currently has one control output. Expander HVAC uses the
 existing compact `ioExpanders` blob and is included in backup/restore.
 Firmware without this feature cannot load an expander blob containing HVAC
@@ -1786,6 +1907,14 @@ is 0–100%, and 0% on the SUPLA slider still turns the light off.
 PWM frequency is shared by GPIO lighting outputs and defaults to 500 Hz.
 Each PCA9685 has its own setting (24–1526 Hz, default 1000 Hz), shared by
 all outputs on that chip. Save and restart to apply the settings.
+
+The **Lighting** tab also has shared dimming settings for all local lights.
+For a momentary button assigned to the light's device group, set the hold
+repeat interval (10–250 ms, default 35 ms), the brightness step (1–100
+percentage points, default 1), and the pause at minimum and maximum brightness
+before reversing direction (0–65535 ms, default 750 ms). The fade duration is
+0–65535 ms (default 500 ms). Set it to 0 for immediate transitions. A button
+configured to enter setup mode on hold keeps that behavior.
 
 The Device group list links outputs and buttons to a device. PCF8574 and
 MCP23017 pins are marked as Button and assigned to a group on the I/O
@@ -1827,7 +1956,7 @@ expander changes instead of writing a partially processed configuration.
 
 Relays, roller shutters, lighting groups and HVAC share the output pool. Each
 relay, roller shutter, RGB/CCT/dimmer group or HVAC uses one SUPLA channel. HVAC
-retains its shared limit of 2 thermostats on ESP8266 / 4 on ESP32. A roller shutter
+retains its shared limit of 2 thermostats on ESP8266 / 6 on ESP32. A roller shutter
 uses two physical outputs and a lighting group uses the outputs of its colors;
 these outputs are not also configured as relays. Mixing these functions does
 not reserve a separate channel pool for each output type.
@@ -1896,6 +2025,61 @@ three meters on one RX/TX pair. Set the three meter addresses to 0x01,
 0x02 and 0x03 before connecting them to the shared serial bus. Tasmota
 templates use the same PZEM pin codes for both modes; importing a template
 selects 1F by default. Select 3F manually in GPIO Functions if needed.
+
+### SDM Modbus energy meters
+
+Enable `SUPLA_SDM` for experimental Modbus RTU support. Use one RS-485
+adapter with automatic direction control. Assign **SDM RX** and **SDM TX**
+in **GPIO Functions**. ESP32 uses the shared hardware UART. ESP8266 uses
+software serial. Avoid pins used by serial logging.
+
+Open **SDM Modbus 1F / 3F**. Match the baud rate and UART format to every
+meter on the bus. The defaults are 9600 bit/s, 8N1 and a two-second pause
+between successful reads of each meter. Actual cycle time also depends on
+bus speed and the number of meters. The driver reads input registers using
+function 04 and expects IEEE 754 floats with the high word first.
+
+Add up to nine meters in order. Set unique addresses from 1 to 247 on
+the meters before connecting them. NX reads measurements without writing to the meters.
+
+| Model | SUPLA channels |
+|---|---|
+| SDM120-Modbus, SDM220-Modbus, SDM230-Modbus | One single-phase meter |
+| SDM220-Standard | One single-phase meter for active and reactive energy in both directions |
+| DDM18SD | One single-phase meter for voltage, current, active and reactive power, power factor, frequency and imported active and reactive energy |
+| SDM630-Modbus V2, SDM630MCT V2 (3P4W) | One three-phase meter with per-phase import and export |
+| SDM72D-M V1 (W + 2 x kWh) | Original layout with total active power and two general purpose meters for imported and exported kWh |
+| SDM72D-M V1 (3F, history) | One electricity meter for total active power and energy in both directions, plus the same two kWh channels |
+| SDM72D-M V2 | One three-phase electricity meter for instantaneous phase readings and energy in both directions, plus two general purpose kWh channels |
+
+Use the main electricity meter channel for energy history. On SDM72D-M V2
+and V1 with history, the meter reports only combined import and export.
+SUPLA may display these totals under L1, with zero energy on L2 and L3.
+V1 also reports combined power under L1. V2 power, current and voltage
+remain separate per phase. NX labels combined readings as **Three-phase total**.
+The two extra kWh channels repeat the same totals. Avoid counting them twice.
+The firmware cannot reconstruct earlier intervals or infer vector balancing.
+Switching V1 to the history profile requires confirmation because it changes
+the type of the first channel. All three channel numbers stay the same.
+
+Select SDM220-Standard for the energy-only register map starting at 30073.
+The DDM18SD profile uses the FC04 map with active energy at offset 0x0100
+and reactive energy at 0x0400. Check parity on the meter, as some units
+require 8E1. All meters on the bus must share the same serial settings.
+For SDM630MCT V2 set the transformer ratio on the meter. NX uses the reported
+values directly. The SUPLA current field supports up to 655.35 A per phase.
+
+Channels are consecutive starting at the RX assignment. Keep the order
+when editing existing meters to preserve channel history. A change to the
+phase count, channel layout or energy-only mode requires confirmation because
+existing output protection rules may lose their source. Save once and use
+the shared restart button. **Diagnostics** shows the running configuration,
+sample age, errors, CRC failures and timeouts. **Read now** requests a new
+cycle. Channel readings use the last complete sample. L1 output conditions
+require a model that measures the corresponding phase value. A failed read
+marks that meter offline, invalidates instantaneous measurements for output
+protection rules and schedules a retry.
+Energy totals come from the physical meter and survive an ESP restart.
 
 ### Universal ADC input (KPOP)
 
@@ -2162,7 +2346,8 @@ with the ESP GPIO input voltage.
 
 Enable `SUPLA_VL53L0X` in the firmware build flags (Pololu VL53L0X 1.3.1).
 Configure SDA/SCL through GPIO Functions, then enable VL53L0X in **I2C Sensors**,
-save and restart. Its label links to the separate **VL53L0X** form (`/vl53l0x`).
+save, select the desired locations, save and restart. Its label links to
+the separate **VL53L0X** form (`/vl53l0x`).
 This form has no model selection and no second Enable control. The default I2C
 address is 0x29. The **Ultrasonic** form (`/ultrasonic`) configures only HC-SR04
 or JSN-SR04T. The two forms save independently; both sensors may run together.
@@ -2188,8 +2373,8 @@ one optional versioned key `vl_dist1`, created only when its form is saved:
 7 bytes for Distance or 11 bytes for Tank Level, excluding fixed model and
 Enabled (the latter already belongs to I2CSensorConfig). With 18-byte KeyValue
 framing the cost is 25 or 29 bytes. Unused tank calibration fields are omitted.
-There is no per-slot allocation: one configured VL53L0X and the maximum supported
-one VL53L0X have identical cost; no VL53L0X settings are written before Save.
+Both VL53L0X sensors share the range, interval, mode and tank calibration.
+The local correction field applies to the first enabled measurement channel.
 Separate entries per field would cost at least 79 bytes for the same four
 Distance fields; the 25-byte blob reduces this by over 25%. Both HC/JSN and
 VL53L0X configured for Tank Level use two keys and 60 serialized bytes total.
@@ -2308,14 +2493,12 @@ skonfigurowanych modułów. Osobny blob dublowałby przypisania GPIO.
 
 ## LM75 temperature
 
-Enable `-D SUPLA_LM75` for one LM75, LM75B or LM75C thermometer.
+Enable `-D SUPLA_LM75` for LM75, LM75B or LM75C thermometers.
 Assign **I2C SDA** and **I2C SCL** in **GPIO Functions**, enable **LM75**
-in **I2C Sensors**, save and use the shared restart notice. One temperature
-channel is created with 0.5°C resolution over -55°C to 125°C.
+in **I2C Sensors**, save, select the addresses, save and restart. Each sensor
+creates a temperature channel with 0.5°C resolution over -55°C to 125°C.
 
 Supported addresses are **0x48-0x4F**, selected by pins A2/A1/A0.
-Detection tries configured I2C 1 before I2C 2 (`SUPLA_SECOND_I2C`),
-checking addresses in ascending order and selecting the first responding device.
 ACK confirms only an occupied address: there is no common model-ID check,
 so ensure the responding device is an LM75. The driver reads the temperature
 register directly without additional libraries or waiting for conversions.
@@ -2323,9 +2506,7 @@ The sensor must operate in continuous mode (the power-on default); the driver
 does not change shutdown or thermostat settings and does not use the OS output.
 
 Read errors or out-of-range values publish temperature unavailable. The next
-scheduled read retries on the same bus and address. If absent at startup,
-the existing I2C path retries address 0x48 on configured I2C 1; changes of
-bus or address require a restart for detection. Disabling `SUPLA_LM75`
+scheduled read retries on the same bus and address. Disabling `SUPLA_LM75`
 removes its descriptor, UI option and runtime driver.
 
 Protocol reference: [Texas Instruments LM75B/LM75C datasheet](https://www.ti.com/lit/ds/symlink/lm75b.pdf).

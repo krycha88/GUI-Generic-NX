@@ -18,7 +18,9 @@ namespace Supla {
 namespace Html {
 
 RegisteredCmdActionMap::~RegisteredCmdActionMap() {
-  delete[] cmd;
+  if (cmd) {
+    delete[] cmd;
+  }
   cmd = nullptr;
 }
 

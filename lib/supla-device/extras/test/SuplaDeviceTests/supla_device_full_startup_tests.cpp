@@ -31,13 +31,6 @@ using ::testing::ReturnPointee;
 
 class SuplaDeviceFullStartupTests : public ::testing::Test {
  protected:
-  ~SuplaDeviceFullStartupTests() override {
-    Supla::Protocol::SuplaSrpc::isSuplaSSLEnabled = previousTls;
-  }
-
-  // Capture before derived NetworkMock constructors configure the global TLS
-  // default. Plaintext startup tests must not change later fixtures' policy.
-  const bool previousTls = Supla::Protocol::SuplaSrpc::isSuplaSSLEnabled;
   SimpleTime time;
   virtual void SetUp() {
     if (SuplaDevice.getClock()) {
@@ -81,9 +74,6 @@ class SuplaDeviceTestsFullStartupNoClient : public SuplaDeviceFullStartupTests {
 
   virtual void TearDown() {
     SuplaDeviceFullStartupTests::TearDown();
-    if (client && sd.getSrpcLayer() && sd.getSrpcLayer()->client == client) {
-      client->expectStopOnDestruction();
-    }
     client = nullptr;
   }
 };
@@ -117,9 +107,6 @@ class SuplaDeviceTestsFullStartupManual : public SuplaDeviceFullStartupTests {
 
   virtual void TearDown() {
     SuplaDeviceFullStartupTests::TearDown();
-    if (client && sd.getSrpcLayer() && sd.getSrpcLayer()->client == client) {
-      client->expectStopOnDestruction();
-    }
   }
 };
 

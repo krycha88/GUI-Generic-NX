@@ -64,7 +64,6 @@ class HvacTestWithChannelSetupF : public HvacTestsF {
   Supla::Sensor::ThermHygroMeter *t2 = {};
 
   void SetUp() override {
-    cfg.expectLegacyHvacBlobSizes(0);
     HvacTestsF::SetUp();
 
     hvac = new Supla::Control::HvacBase(&output);
@@ -95,57 +94,6 @@ class HvacTestWithChannelSetupF : public HvacTestsF {
     delete t2;
   }
 };
-
-// Run these lifecycle cases under Memcheck as well: a leaked initial template
-// can leave all functional assertions passing while consuming heap on unlink.
-TEST_F(HvacTestsF, InitialConfigDeleteBeforeInit) {
-  OutputSimulator output;
-  for (int i = 0; i < 3; ++i) {
-    auto hvac = new Supla::Control::HvacBase(&output);
-    const int number = hvac->getChannelNumber();
-    hvac->enableInitialConfig();
-    Supla::Element *element = hvac;
-    delete element;
-    EXPECT_EQ(Supla::Channel::GetByChannelNumber(number), nullptr);
-    EXPECT_EQ(Supla::Element::getElementByChannelNumber(number), nullptr);
-  }
-}
-
-TEST_F(HvacTestsF, InitialConfigDeleteAfterInitAndFunctionChange) {
-  OutputSimulator output;
-  for (int i = 0; i < 3; ++i) {
-    auto hvac = new Supla::Control::HvacBase(&output);
-    hvac->enableInitialConfig();
-    hvac->addAvailableAlgorithm(SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE);
-    hvac->enableDomesticHotWaterFunctionSupport();
-    hvac->setTemperatureHisteresis(70);
-    hvac->onInit();
-    EXPECT_EQ(hvac->getTemperatureHisteresis(), 70);
-    hvac->setTemperatureHisteresis(90);
-    // The template must stay alive after onInit for subsequent defaults resets.
-    hvac->changeFunction(SUPLA_CHANNELFNC_HVAC_DOMESTIC_HOT_WATER, false);
-    EXPECT_EQ(hvac->getTemperatureHisteresis(), 70);
-    const int number = hvac->getChannelNumber();
-    Supla::Element *element = hvac;
-    delete element;
-    EXPECT_EQ(Supla::Channel::GetByChannelNumber(number), nullptr);
-    EXPECT_EQ(Supla::Element::getElementByChannelNumber(number), nullptr);
-  }
-}
-
-TEST_F(HvacTestsF, InitialConfigRepeatedEnableAndDelete) {
-  OutputSimulator output;
-  for (int i = 0; i < 3; ++i) {
-    auto hvac = new Supla::Control::HvacBase(&output);
-    hvac->enableInitialConfig();
-    hvac->enableInitialConfig();
-    const int number = hvac->getChannelNumber();
-    Supla::Element *element = hvac;
-    delete element;
-    EXPECT_EQ(Supla::Channel::GetByChannelNumber(number), nullptr);
-    EXPECT_EQ(Supla::Element::getElementByChannelNumber(number), nullptr);
-  }
-}
 
 TEST_F(HvacTestsF, BasicChannelSetup) {
   OutputSimulatorWithCheck output;
@@ -506,32 +454,31 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvac.setTemperatureAuxMin(500);   // 5 degrees
   hvac.setTemperatureAuxMax(7500);  // 75 degrees
 
-  EXPECT_EQ(hvac.handleChannelConfig(nullptr, false),
-      SUPLA_CONFIG_RESULT_DATA_ERROR);
+  EXPECT_EQ(hvac.handleChannelConfig(nullptr), SUPLA_CONFIG_RESULT_DATA_ERROR);
 
   TSD_ChannelConfig configFromServer = {};
   configFromServer.ConfigType = SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE;
 
-  // NONE is only a valid DEFAULT configuration.
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
-            SUPLA_CONFIG_RESULT_DATA_ERROR);
+  // change to function 0 (none/disabled) is allowed
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
+            SUPLA_CONFIG_RESULT_TRUE);
 
   configFromServer.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   configFromServer.Func = SUPLA_CHANNELFNC_HVAC_THERMOSTAT;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   // invalid config size
   configFromServer.ConfigSize = sizeof(TChannelConfig_HVAC) - 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
 
   // main thermometer is not set, however we accept such config
   configFromServer.ConfigSize = sizeof(TChannelConfig_HVAC);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   TChannelConfig_HVAC *hvacConfig =
@@ -541,7 +488,7 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvacConfig->AuxThermometerType =
       SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET;
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
@@ -580,18 +527,18 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvac.clearChannelConfigChangedFlag();
 
   hvacConfig->MainThermometerChannelNo = 0;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   hvacConfig->MainThermometerChannelNo = 2;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // invalid thermometer channel number
   hvacConfig->MainThermometerChannelNo = 3;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
@@ -599,7 +546,7 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvacConfig->AuxThermometerType =
       SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR;
   hvacConfig->AuxThermometerChannelNo = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
@@ -607,7 +554,7 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvacConfig->AuxThermometerType =
       SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR;
   hvacConfig->AuxThermometerChannelNo = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
@@ -615,7 +562,7 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvacConfig->AuxThermometerType =
       SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR;
   hvacConfig->AuxThermometerChannelNo = 3;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
@@ -623,7 +570,7 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvacConfig->AuxThermometerType =
       SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR;
   hvacConfig->AuxThermometerChannelNo = 2;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
@@ -631,158 +578,158 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   hvacConfig->AuxThermometerType =
       SUPLA_HVAC_AUX_THERMOMETER_TYPE_FLOOR;
   hvacConfig->AuxThermometerChannelNo = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   hvacConfig->UsedAlgorithm = SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   hvacConfig->UsedAlgorithm = 15;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   hvacConfig->UsedAlgorithm = SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // Check hvacConfig with temperatures configured
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_ECO, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_ECO, 1600);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_COMFORT, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_COMFORT, 2200);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
 // TEMPERATURE_BOOST
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_BOOST, 10000);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_BOOST, 4000);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_FREEZE_PROTECTION
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_FREEZE_PROTECTION, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_FREEZE_PROTECTION, 1000);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_HEAT_PROTECTION
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_HEAT_PROTECTION, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_HEAT_PROTECTION, 3400);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_HISTERESIS
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_HISTERESIS, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_HISTERESIS, 100);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_AUX_HISTERESIS
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_HISTERESIS, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_HISTERESIS, 150);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_BELOW_ALARM
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_BELOW_ALARM, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_BELOW_ALARM, 1800);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_ABOVE_ALARM
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_ABOVE_ALARM, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_ABOVE_ALARM, 3500);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_AUX_MAX_SETPOINT
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MAX_SETPOINT, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MAX_SETPOINT, 2000);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   // TEMPERATURE_AUX_MIN_SETPOINT
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 0);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_DATA_ERROR);
   hvac.clearChannelConfigChangedFlag();
 
@@ -790,13 +737,13 @@ TEST_F(HvacTestsF, handleChannelConfigTestsOnEmptyElement) {
   // it will be corrected by device afterwards
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 2000);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   hvac.clearChannelConfigChangedFlag();
 
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 1000);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   // check if themperatures and other paramters were set on the hvac config
@@ -1255,10 +1202,6 @@ TEST_F(HvacTestsF, invalidRelayAssignmentsAreClearedOnInit) {
 }
 
 TEST_F(HvacTestWithChannelSetupF, handleChannelConfigWithConfigStorage) {
-  // This legacy validation/serialization fixture has no durable backend.
-  // Ordinary ChannelConfig must neither commit nor roll back.
-  EXPECT_CALL(cfg, commit()).Times(0);
-  EXPECT_CALL(cfg, eraseKey(StrEq("0_hvac_cfg2"))).Times(0);
   EXPECT_CALL(cfg, init());
   TSD_ChannelConfig configFromServer = {};
   configFromServer.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
@@ -1301,8 +1244,6 @@ TEST_F(HvacTestWithChannelSetupF, handleChannelConfigWithConfigStorage) {
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
       .WillOnce(Return(false));
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
-      .WillOnce(Return(false));
   EXPECT_CALL(cfg, getUInt8(StrEq("0_cfg_chng"), _))
       .Times(1)
       .WillOnce(Return(false));
@@ -1317,20 +1258,20 @@ TEST_F(HvacTestWithChannelSetupF, handleChannelConfigWithConfigStorage) {
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1)).WillRepeatedly(Return(true));
-
-  EXPECT_CALL(cfg,
-              setUInt32(StrEq("0_cfg_chng_t"), 0))
       .Times(1).WillOnce(Return(true));
 
-  EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+  EXPECT_CALL(cfg,
+              setUInt8(StrEq("0_cfg_chng"), 0))
+      .Times(1).WillOnce(Return(true));
+
+  EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .WillOnce(
-          [this](const char *, const char *buf, int size) {
+          [](const char *, const char *buf, int size) {
             TChannelConfig_HVAC expectedData = {};
             expectedData.MainThermometerChannelNo = 1;
             expectedData.AuxThermometerChannelNo = 2;
@@ -1398,12 +1339,7 @@ TEST_F(HvacTestWithChannelSetupF, handleChannelConfigWithConfigStorage) {
                 TEMPERATURE_AUX_MAX,
                 7500);
 
-            const auto expectedRecord = Supla::Control::storeHvacConfig(
-                Supla::Control::HvacConfiguration::fromLegacy(
-                    expectedData, hvac->getChannelNumber()),
-                hvac->getChannel()->getDefaultFunction());
-            EXPECT_EQ(size, sizeof(expectedRecord));
-            EXPECT_EQ(0, memcmp(buf, &expectedRecord, size));
+            EXPECT_EQ(0, memcmp(buf, &expectedData, size));
             return 1;
           });
   EXPECT_CALL(cfg,
@@ -1425,15 +1361,11 @@ TEST_F(HvacTestWithChannelSetupF, handleChannelConfigWithConfigStorage) {
     hvac->iterateAlways();
     hvac->iterateConnected();
   }
-  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer),
       SUPLA_CONFIG_RESULT_TRUE);
 }
 
 TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
-  // This legacy validation/serialization fixture has no durable backend.
-  // Ordinary ChannelConfig must neither commit nor roll back.
-  EXPECT_CALL(cfg, commit()).Times(0);
-  EXPECT_CALL(cfg, eraseKey(StrEq("0_hvac_cfg2"))).Times(0);
   EXPECT_CALL(cfg, init());
   // Config storage doesn't contain any data about HVAC channel, so it returns
   // false on each getxxx call. Then function is initialized and saved to
@@ -1442,8 +1374,6 @@ TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
       .WillOnce(Return(false));
   EXPECT_CALL(cfg, getUInt8(StrEq("0_cfg_chng"), _))
       .Times(1)
@@ -1459,12 +1389,13 @@ TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), 0))
+      .Times(1)
+      .WillOnce(Return(true));
+  EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), 0))
       .Times(1)
       .WillOnce(Return(true));
 
@@ -1478,10 +1409,9 @@ TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
               setUInt8(StrEq("0_weekly_chng"), _))
       .WillRepeatedly(Return(true));
 
-  EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+  EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .WillOnce(
-          [this](const char *, const char *buf, int size) {
+          [](const char *, const char *buf, int size) {
             TChannelConfig_HVAC expectedData = {};
             expectedData.MainThermometerChannelNo = 1;
             expectedData.AuxThermometerChannelNo = 2;
@@ -1548,12 +1478,7 @@ TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
                 TEMPERATURE_AUX_MAX,
                 7500);
 
-            const auto expectedRecord = Supla::Control::storeHvacConfig(
-                Supla::Control::HvacConfiguration::fromLegacy(
-                    expectedData, hvac->getChannelNumber()),
-                hvac->getChannel()->getDefaultFunction());
-            EXPECT_EQ(size, sizeof(expectedRecord));
-            EXPECT_EQ(0, memcmp(buf, &expectedRecord, size));
+            EXPECT_EQ(0, memcmp(buf, &expectedData, size));
             return 1;
           });
 
@@ -1604,7 +1529,7 @@ TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 2000);
 
-  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer),
       SUPLA_CONFIG_RESULT_TRUE);
 
   EXPECT_EQ(hvac->getMainThermometerChannelNo(), 1);
@@ -1612,10 +1537,6 @@ TEST_F(HvacTestWithChannelSetupF, startupProcedureWithEmptyConfig) {
 
 TEST_F(HvacTestWithChannelSetupF,
        startupProcedureWithConfigChangedBeforeConnection) {
-  // This legacy validation/serialization fixture has no durable backend.
-  // Ordinary ChannelConfig must neither commit nor roll back.
-  EXPECT_CALL(cfg, commit()).Times(0);
-  EXPECT_CALL(cfg, eraseKey(StrEq("0_hvac_cfg2"))).Times(0);
   EXPECT_CALL(cfg, init());
   ProtocolLayerMock proto;
   ::testing::Sequence s1, s2;
@@ -1627,8 +1548,6 @@ TEST_F(HvacTestWithChannelSetupF,
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
       .WillOnce(Return(false));
   EXPECT_CALL(cfg, getUInt8(StrEq("0_cfg_chng"), _))
       .Times(1)
@@ -1644,25 +1563,25 @@ TEST_F(HvacTestWithChannelSetupF,
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg,
-              setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+              setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .Times(1)
       .InSequence(s1)
       .WillOnce(Return(true));
 
-  EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), 1))
+  EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), 1))
       .Times(1)
       .InSequence(s2)
-      .WillRepeatedly(Return(true));
+      .WillOnce(Return(true));
 
-  EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), 0))
+  EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), 0))
       .Times(2)
       .InSequence(s2)
       .WillRepeatedly(Return(true));
@@ -1677,11 +1596,10 @@ TEST_F(HvacTestWithChannelSetupF,
               setUInt8(StrEq("0_weekly_chng"), _))
       .WillRepeatedly(Return(true));
 
-  EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+  EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .InSequence(s1)
       .WillOnce(
-          [this](const char *, const char *buf, int size) {
+          [](const char *, const char *buf, int size) {
             TChannelConfig_HVAC expectedData = {};
             expectedData.MainThermometerChannelNo = 1;
             expectedData.AuxThermometerChannelNo = 2;
@@ -1748,12 +1666,7 @@ TEST_F(HvacTestWithChannelSetupF,
                 TEMPERATURE_AUX_MAX,
                 7500);
 
-            const auto expectedRecord = Supla::Control::storeHvacConfig(
-                Supla::Control::HvacConfiguration::fromLegacy(
-                    expectedData, hvac->getChannelNumber()),
-                hvac->getChannel()->getDefaultFunction());
-            EXPECT_EQ(size, sizeof(expectedRecord));
-            EXPECT_EQ(0, memcmp(buf, &expectedRecord, size));
+            EXPECT_EQ(0, memcmp(buf, &expectedData, size));
             return 1;
           });
 
@@ -1807,7 +1720,7 @@ TEST_F(HvacTestWithChannelSetupF,
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 2000);
 
-  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer),
       SUPLA_CONFIG_RESULT_TRUE);
 
   // above set config from server should be ignored
@@ -1815,61 +1728,132 @@ TEST_F(HvacTestWithChannelSetupF,
 
   hvac->handleChannelConfigFinished();
 
-  EXPECT_CALL(proto,
-              setChannelConfig(0,
-                               SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
-                               _,
-                               sizeof(TChannelConfig_HVAC),
-                               SUPLA_CONFIG_TYPE_DEFAULT))
-      .Times(AtLeast(1))
-      .WillRepeatedly([](uint8_t,
-                         _supla_int_t,
-                         void *buf,
-                         int size,
-                         uint8_t) {
-        TChannelConfig_HVAC expectedData = {};
-        expectedData.MainThermometerChannelNo = 0;
-        expectedData.AuxThermometerChannelNo = 0;
-        expectedData.AuxThermometerType =
-            SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET;
-        expectedData.AntiFreezeAndOverheatProtectionEnabled = 0;
-        expectedData.AvailableAlgorithms =
-            SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE |
-            SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST;
-        expectedData.UsedAlgorithm =
-            SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE;
-        expectedData.MinOnTimeS = 0;
-        expectedData.MinOffTimeS = 0;
-        expectedData.Subfunction = SUPLA_HVAC_SUBFUNCTION_HEAT;
-        expectedData.TemperatureSetpointChangeSwitchesToManualMode = 1;
-        expectedData.Temperatures = {};
+  {
+    ::testing::InSequence seq;
 
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_ECO, 1600);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_ROOM_MIN, 500);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_ROOM_MAX, 4000);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_HISTERESIS_MIN, 20);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_HISTERESIS_MAX, 1000);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures,
-            TEMPERATURE_HEAT_COOL_OFFSET_MIN,
-            200);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures,
-            TEMPERATURE_HEAT_COOL_OFFSET_MAX,
-            1000);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_AUX_MIN, 500);
-        Supla::Control::HvacBase::setTemperatureInStruct(
-            &expectedData.Temperatures, TEMPERATURE_AUX_MAX, 7500);
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_HVAC),
+                                 SUPLA_CONFIG_TYPE_DEFAULT))
+        .Times(1)
+        .WillRepeatedly(Return(false));
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_WeeklySchedule),
+                                 SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE))
+        .Times(0);
+//        .WillRepeatedly(Return(false));
 
-        EXPECT_EQ(0, memcmp(buf, &expectedData, size));
-        return true;
-      });
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_HVAC),
+                                 SUPLA_CONFIG_TYPE_DEFAULT))
+        .Times(1)
+        .WillRepeatedly(Return(false));
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_WeeklySchedule),
+                                 SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE))
+        .Times(0);
+//        .WillRepeatedly(Return(false));
+
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_HVAC),
+                                 SUPLA_CONFIG_TYPE_DEFAULT))
+        .Times(1)
+        .WillRepeatedly(Return(false));
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_WeeklySchedule),
+                                 SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE))
+        .Times(0);
+//        .WillRepeatedly(Return(false));
+
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_HVAC),
+                                 SUPLA_CONFIG_TYPE_DEFAULT))
+        .WillOnce([](uint8_t,
+                     _supla_int_t,
+                     void *buf,
+                     int size,
+                     uint8_t) {
+          TChannelConfig_HVAC expectedData = {};
+          expectedData.MainThermometerChannelNo = 0;
+          expectedData.AuxThermometerChannelNo = 0;
+          expectedData.AuxThermometerType =
+              SUPLA_HVAC_AUX_THERMOMETER_TYPE_NOT_SET;
+          expectedData.AntiFreezeAndOverheatProtectionEnabled = 0;
+          expectedData.AvailableAlgorithms =
+              SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE |
+              SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_AT_MOST;
+          expectedData.UsedAlgorithm =
+              SUPLA_HVAC_ALGORITHM_ON_OFF_SETPOINT_MIDDLE;
+          expectedData.MinOnTimeS = 0;
+          expectedData.MinOffTimeS = 0;
+          expectedData.Subfunction = SUPLA_HVAC_SUBFUNCTION_HEAT;
+          expectedData.TemperatureSetpointChangeSwitchesToManualMode = 1;
+          expectedData.Temperatures = {};
+
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_ECO, 1600);
+
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_ROOM_MIN, 500);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_ROOM_MAX, 4000);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_HISTERESIS_MIN, 20);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_HISTERESIS_MAX, 1000);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures,
+              TEMPERATURE_HEAT_COOL_OFFSET_MIN,
+              200);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures,
+              TEMPERATURE_HEAT_COOL_OFFSET_MAX,
+              1000);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_AUX_MIN, 500);
+          Supla::Control::HvacBase::setTemperatureInStruct(
+              &expectedData.Temperatures, TEMPERATURE_AUX_MAX, 7500);
+
+          EXPECT_EQ(0, memcmp(buf, &expectedData, size));
+          return true;
+        });
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_WeeklySchedule),
+                                 SUPLA_CONFIG_TYPE_WEEKLY_SCHEDULE))
+        .Times(0);
+//        .WillRepeatedly(Return(true));
+    EXPECT_CALL(proto,
+                setChannelConfig(0,
+                                 SUPLA_CHANNELFNC_HVAC_THERMOSTAT,
+                                 _,
+                                 sizeof(TChannelConfig_WeeklySchedule),
+                                 SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE))
+        .Times(0);
+//        .WillRepeatedly(Return(true));
+  }
 
   for (int i = 0; i < 10; ++i) {
     hvac->iterateAlways();
@@ -1887,7 +1871,7 @@ TEST_F(HvacTestWithChannelSetupF,
 
   // send anothoer set channel config from server - this time it should be
   // applied to the channel
-  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer),
       SUPLA_CONFIG_RESULT_TRUE);
 }
 
@@ -1941,10 +1925,6 @@ TEST_F(HvacTestsF, checkTemperatureConfigCopy) {
 
 TEST_F(HvacTestWithChannelSetupF,
        startupProcedureWithInvalidConfigFromServerAfterRegister) {
-  // This legacy validation/serialization fixture has no durable backend.
-  // Ordinary ChannelConfig must neither commit nor roll back.
-  EXPECT_CALL(cfg, commit()).Times(0);
-  EXPECT_CALL(cfg, eraseKey(StrEq("0_hvac_cfg2"))).Times(0);
   EXPECT_CALL(cfg, init());
   ProtocolLayerMock proto;
   // Config storage doesn't contain any data about HVAC channel, so it returns
@@ -1955,8 +1935,6 @@ TEST_F(HvacTestWithChannelSetupF,
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
       .WillOnce(Return(false));
   EXPECT_CALL(cfg, getUInt8(StrEq("0_cfg_chng"), _))
       .Times(1)
@@ -1972,15 +1950,15 @@ TEST_F(HvacTestWithChannelSetupF,
       cfg,
       getBlob(
           StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg,
               setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg,
-              setBlob(StrEq("0_hvac_cfg2"), _,
-                      sizeof(Supla::Control::HvacStoredConfigV2)))
+              setBlob(StrEq("0_hvac_cfg"), _, sizeof(TChannelConfig_HVAC)))
       .Times(1)
       .WillOnce(Return(true));
 
@@ -2042,7 +2020,7 @@ TEST_F(HvacTestWithChannelSetupF,
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 2000);
 
-  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer),
       SUPLA_CONFIG_RESULT_DATA_ERROR);
 
   // above set config from server should be ignored beacuse of error in config
@@ -2138,9 +2116,8 @@ TEST_F(HvacTestWithChannelSetupF,
                                  SUPLA_CONFIG_TYPE_ALT_WEEKLY_SCHEDULE))
         .Times(0);
 //        .WillRepeatedly(Return(true));
-    EXPECT_CALL(cfg, setUInt32(StrEq("0_cfg_chng_t"), 0))
-        .Times(1)
-        .WillRepeatedly(Return(true));
+    EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), 0))
+      .Times(2).WillRepeatedly(Return(true));
   }
 
   for (int i = 0; i < 10; ++i) {
@@ -2160,7 +2137,7 @@ TEST_F(HvacTestWithChannelSetupF,
   // send anothoer set channel config from server - this time it should be
   // applied to the channel
   hvacConfig->AuxThermometerChannelNo = 2;
-  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac->handleChannelConfig(&configFromServer),
       SUPLA_CONFIG_RESULT_TRUE);
 }
 
@@ -2210,7 +2187,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   configFromServer.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
   configFromServer.Func = SUPLA_CHANNELFNC_HVAC_THERMOSTAT;
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   configFromServer.ConfigSize = sizeof(TChannelConfig_HVAC);
@@ -2254,7 +2231,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 1000);
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   // check if themperatures and other paramters were set on the hvac config
@@ -2307,7 +2284,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.MainThermometerChannelNoReadonly = 1;
   hvacConfig->MainThermometerChannelNo = 2;
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getMainThermometerChannelNo(), 1);
 
@@ -2315,7 +2292,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvacConfig->MainThermometerChannelNo = 2;
   hvac.clearChannelConfigChangedFlag();
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getMainThermometerChannelNo(), 2);
   hvac.clearChannelConfigChangedFlag();
@@ -2323,7 +2300,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.getAuxThermometerChannelNo(), -1);
   hvac.parameterFlags.AuxThermometerChannelNoReadonly = 1;
   hvacConfig->AuxThermometerChannelNo = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getAuxThermometerChannelNo(), -1);
   hvac.clearChannelConfigChangedFlag();
@@ -2331,7 +2308,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.getBinarySensorChannelNo(), -1);
   hvac.parameterFlags.BinarySensorChannelNoReadonly = 1;
   hvacConfig->BinarySensorChannelNo = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getBinarySensorChannelNo(), -1);
   hvac.clearChannelConfigChangedFlag();
@@ -2339,7 +2316,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.getAuxThermometerType(), 0);
   hvac.parameterFlags.AuxThermometerTypeReadonly = 1;
   hvacConfig->AuxThermometerType = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getAuxThermometerType(), 0);
   hvac.clearChannelConfigChangedFlag();
@@ -2347,7 +2324,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.isAntiFreezeAndHeatProtectionEnabled(), 0);
   hvac.parameterFlags.AntiFreezeAndOverheatProtectionEnabledReadonly = 1;
   hvacConfig->AntiFreezeAndOverheatProtectionEnabled = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.isAntiFreezeAndHeatProtectionEnabled(), 0);
   hvac.clearChannelConfigChangedFlag();
@@ -2355,7 +2332,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
     EXPECT_EQ(hvac.getUsedAlgorithm(), 1);
   hvac.parameterFlags.UsedAlgorithmReadonly = 1;
   hvacConfig->UsedAlgorithm = 2;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getUsedAlgorithm(), 1);
   hvac.clearChannelConfigChangedFlag();
@@ -2363,7 +2340,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.getMinOnTimeS(), 0);
   hvac.parameterFlags.MinOnTimeSReadonly = 1;
   hvacConfig->MinOnTimeS = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getMinOnTimeS(), 0);
   hvac.clearChannelConfigChangedFlag();
@@ -2371,7 +2348,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.getMinOffTimeS(), 0);
     hvac.parameterFlags.MinOffTimeSReadonly = 1;
   hvacConfig->MinOffTimeS = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getMinOffTimeS(), 0);
   hvac.clearChannelConfigChangedFlag();
@@ -2379,7 +2356,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_EQ(hvac.getOutputValueOnError(), 0);
   hvac.parameterFlags.OutputValueOnErrorReadonly = 1;
   hvacConfig->OutputValueOnError = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getOutputValueOnError(), 0);
   hvac.clearChannelConfigChangedFlag();
@@ -2387,7 +2364,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_TRUE(hvac.isHeatingSubfunction());
   hvac.parameterFlags.SubfunctionReadonly = 1;
   hvacConfig->Subfunction = SUPLA_HVAC_SUBFUNCTION_COOL;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_TRUE(hvac.isHeatingSubfunction());
   hvac.clearChannelConfigChangedFlag();
@@ -2395,7 +2372,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_FALSE(hvac.isTemperatureSetpointChangeSwitchesToManualMode());
   hvac.parameterFlags.TemperatureSetpointChangeSwitchesToManualModeReadonly = 1;
   hvacConfig->TemperatureSetpointChangeSwitchesToManualMode = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_FALSE(hvac.isTemperatureSetpointChangeSwitchesToManualMode());
   hvac.clearChannelConfigChangedFlag();
@@ -2403,7 +2380,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_FALSE(hvac.isAuxMinMaxSetpointEnabled());
   hvac.parameterFlags.AuxMinMaxSetpointEnabledReadonly = 1;
   hvacConfig->AuxMinMaxSetpointEnabled = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_FALSE(hvac.isAuxMinMaxSetpointEnabled());
   hvac.clearChannelConfigChangedFlag();
@@ -2411,7 +2388,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   EXPECT_FALSE(hvac.isUseSeparateHeatCoolOutputs());
   hvac.parameterFlags.UseSeparateHeatCoolOutputsReadonly = 1;
   hvacConfig->UseSeparateHeatCoolOutputs = 1;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_FALSE(hvac.isUseSeparateHeatCoolOutputs());
   hvac.clearChannelConfigChangedFlag();
@@ -2420,7 +2397,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesFreezeProtectionReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_FREEZE_PROTECTION, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureFreezeProtection(), 1000);
   hvac.clearChannelConfigChangedFlag();
@@ -2429,7 +2406,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesEcoReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_ECO, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureEco(), 1600);
   hvac.clearChannelConfigChangedFlag();
@@ -2438,7 +2415,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesComfortReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_COMFORT, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureComfort(), 2200);
   hvac.clearChannelConfigChangedFlag();
@@ -2447,7 +2424,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesBoostReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_BOOST, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureBoost(), 4000);
   hvac.clearChannelConfigChangedFlag();
@@ -2456,7 +2433,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesHeatProtectionReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_HEAT_PROTECTION, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureHeatProtection(), 3400);
   hvac.clearChannelConfigChangedFlag();
@@ -2465,7 +2442,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesHisteresisReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_HISTERESIS, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureHisteresis(), 100);
   hvac.clearChannelConfigChangedFlag();
@@ -2474,7 +2451,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesBelowAlarmReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_BELOW_ALARM, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureBelowAlarm(), 1800);
   hvac.clearChannelConfigChangedFlag();
@@ -2483,7 +2460,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesAboveAlarmReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_ABOVE_ALARM, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureAboveAlarm(), 3500);
   hvac.clearChannelConfigChangedFlag();
@@ -2492,7 +2469,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesAuxMinSetpointReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureAuxMinSetpoint(), 1000);
   hvac.clearChannelConfigChangedFlag();
@@ -2501,7 +2478,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvac.parameterFlags.TemperaturesAuxMaxSetpointReadonly = 1;
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MAX_SETPOINT, 2345);
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_EQ(hvac.getTemperatureAuxMaxSetpoint(), 2000);
   hvac.clearChannelConfigChangedFlag();
@@ -2511,7 +2488,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvacConfig->PumpSwitchChannelNo = 2;
   hvacConfig->PumpSwitchIsSet = 1;
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_FALSE(hvac.isPumpSwitchSet());
   EXPECT_EQ(hvac.getPumpSwitchChannelNo(), -1);
@@ -2521,7 +2498,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvacConfig->PumpSwitchIsSet = 1;
   hvac.clearChannelConfigChangedFlag();
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_TRUE(hvac.isPumpSwitchSet());
   EXPECT_EQ(hvac.getPumpSwitchChannelNo(), 2);
@@ -2532,7 +2509,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvacConfig->HeatOrColdSourceSwitchChannelNo = 3;
   hvacConfig->HeatOrColdSourceSwitchIsSet = 1;
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_FALSE(hvac.isHeatOrColdSourceSwitchSet());
   EXPECT_EQ(hvac.getHeatOrColdSourceSwitchChannelNo(), -1);
@@ -2542,7 +2519,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvacConfig->HeatOrColdSourceSwitchIsSet = 1;
   hvac.clearChannelConfigChangedFlag();
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_TRUE(hvac.isHeatOrColdSourceSwitchSet());
   EXPECT_EQ(hvac.getHeatOrColdSourceSwitchChannelNo(), 3);
@@ -2554,7 +2531,7 @@ TEST_F(HvacTestsF, handleChannelConfigAndReadonlyParameters) {
   hvacConfig->MasterThermostatChannelNo = 4;
   hvacConfig->MasterThermostatIsSet = 1;
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
   EXPECT_FALSE(hvac.isMasterThermostatSet());
   EXPECT_EQ(hvac.getMasterThermostatChannelNo(), -1);
@@ -2917,7 +2894,7 @@ TEST_F(HvacTestsF, handleChannelConfigWithTemperatureControlTypes) {
   TSD_ChannelConfig configFromServer = {};
   configFromServer.ConfigType = SUPLA_CONFIG_TYPE_DEFAULT;
   configFromServer.Func = SUPLA_CHANNELFNC_HVAC_THERMOSTAT;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   TChannelConfig_HVAC *hvacConfig =
@@ -2936,7 +2913,7 @@ TEST_F(HvacTestsF, handleChannelConfigWithTemperatureControlTypes) {
   Supla::Control::HvacBase::setTemperatureInStruct(
       &hvacConfig->Temperatures, TEMPERATURE_AUX_MIN_SETPOINT, 1000);
 
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   EXPECT_TRUE(hvac.isTemperatureControlTypeMain());
@@ -2944,7 +2921,7 @@ TEST_F(HvacTestsF, handleChannelConfigWithTemperatureControlTypes) {
 
   hvacConfig->TemperatureControlType =
       SUPLA_HVAC_TEMPERATURE_CONTROL_TYPE_AUX_HEATER_COOLER_TEMPERATURE;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   EXPECT_TRUE(hvac.isTemperatureControlTypeMain());
@@ -2959,7 +2936,7 @@ TEST_F(HvacTestsF, handleChannelConfigWithTemperatureControlTypes) {
 
   hvacConfig->TemperatureControlType =
       SUPLA_HVAC_TEMPERATURE_CONTROL_TYPE_AUX_HEATER_COOLER_TEMPERATURE;
-  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer, false),
+  EXPECT_EQ(hvac.handleChannelConfig(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   EXPECT_FALSE(hvac.isTemperatureControlTypeMain());

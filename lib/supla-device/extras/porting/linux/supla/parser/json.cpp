@@ -6,97 +6,19 @@
 #include <supla/log_wrapper.h>
 
 #include <cmath>
-#include <algorithm>
-#include <set>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
-Supla::Parser::Json::Json(Supla::Source::Source* src, bool multiDocument)
-    : Supla::Parser::Parser(src), multiDocument(multiDocument) {
+Supla::Parser::Json::Json(Supla::Source::Source* src)
+    : Supla::Parser::Parser(src) {
 }
 
 Supla::Parser::Json::~Json() {
 }
 
-void Supla::Parser::Json::addKey(const std::string& key, int index) {
-  if (multiDocument) {
-    validateDocumentMapping(key);
-  }
-  Parser::addKey(key, index);
-}
-
-void Supla::Parser::Json::addOptionalKey(const std::string& key, int) {
-  if (multiDocument) {
-    optionalDocuments.insert(validateDocumentMapping(key));
-  }
-}
-
-std::string Supla::Parser::Json::validateDocumentMapping(
-    const std::string& key) const {
-  const auto separator = key.find(":/");
-  if (separator == std::string::npos || separator == 0) {
-    throw std::invalid_argument("Expected document-id:/json-pointer");
-  }
-  try {
-    nlohmann::json::json_pointer pointer(key.substr(separator + 1));
-  } catch (const nlohmann::json::exception &) {
-    throw std::invalid_argument("Invalid document JSON Pointer");
-  }
-  if (!source) {
-    throw std::invalid_argument("JSON mapping requires a source");
-  }
-  const auto id = key.substr(0, separator);
-  const auto ids = source->getDocumentIds();
-  if (std::find(ids.begin(), ids.end(), id) == ids.end()) {
-    throw std::invalid_argument("Unknown document id in JSON mapping");
-  }
-  return id;
-}
-
-const nlohmann::json& Supla::Parser::Json::valueAt(
-    const std::string& key) const {
-  if (multiDocument) {
-    const auto separator = key.find(":/");
-    if (separator == std::string::npos || separator == 0) {
-      throw std::invalid_argument("Invalid document mapping");
-    }
-    return documents.at(key.substr(0, separator)).at(
-        nlohmann::json::json_pointer(key.substr(separator + 1)));
-  }
-  if (!key.empty() && key[0] == '/') {
-    return json.at(nlohmann::json::json_pointer(key));
-  }
-  return json.at(key);
-}
-
 bool Supla::Parser::Json::refreshSource() {
   valid = false;
   sourceValid = false;
-  if (source && multiDocument) {
-    documents.clear();
-    std::set<std::string> needed;
-    for (const auto& key : keys) {
-      needed.insert(key.first.substr(0, key.first.find(":/")));
-    }
-    for (const auto& document : source->getDocuments()) {
-      if ((!needed.count(document.id) &&
-           !optionalDocuments.count(document.id)) ||
-          !document.received || !document.fresh) {
-        continue;
-      }
-      auto parsed = nlohmann::json::parse(document.content, nullptr, false);
-      if (parsed.is_discarded()) {
-        SUPLA_LOG_ERROR("JSON document parsing error");
-        continue;
-      }
-      documents.emplace(document.id, std::move(parsed));
-    }
-    sourceValid = std::all_of(needed.begin(), needed.end(),
-        [&](const std::string &id) { return documents.count(id) != 0; });
-    valid = sourceValid;
-    return valid;
-  }
   if (source) {
     std::string sourceContent = source->getContent();
 
@@ -106,12 +28,9 @@ bool Supla::Parser::Json::refreshSource() {
 
     try {
       json = nlohmann::json::parse(sourceContent);
-    } catch (const nlohmann::json::parse_error &ex) {
+    } catch (nlohmann::json::parse_error& ex) {
       SUPLA_LOG_ERROR("JSON parsing error at byte %d", ex.byte);
-      return false;
-    } catch (const nlohmann::json::exception &ex) {
-      SUPLA_LOG_ERROR("JSON parsing error (code %d)", ex.id);
-      return false;
+      return valid;
     }
 
     sourceValid = true;
@@ -136,7 +55,27 @@ double Supla::Parser::Json::getValue(const std::string& key) {
 
   valid = true;
   try {
-    const auto* valuePtr = &valueAt(key);
+    const nlohmann::json* valuePtr = nullptr;
+
+    if (!key.empty() && key[0] == '/') {
+      nlohmann::json::json_pointer ptr(key);
+
+      if (!json.contains(ptr)) {
+        SUPLA_LOG_ERROR("JSON key \"%s\" not found", key.c_str());
+        valid = false;
+        return 0;
+      }
+
+      valuePtr = &json.at(ptr);
+    } else {
+      if (!json.contains(key)) {
+        SUPLA_LOG_ERROR("JSON key \"%s\" not found", key.c_str());
+        valid = false;
+        return 0;
+      }
+
+      valuePtr = &json.at(key);
+    }
 
     if (valuePtr->is_number()) {
       double value = valuePtr->get<double>();
@@ -180,7 +119,8 @@ double Supla::Parser::Json::getValue(const std::string& key) {
                     key.c_str());
     valid = false;
   } catch (const std::exception& ex) {
-    SUPLA_LOG_ERROR("JSON value lookup failed");
+    SUPLA_LOG_ERROR("JSON exception during getValue for key \"%s\": %s",
+                    key.c_str(), ex.what());
     valid = false;
   }
 
@@ -196,47 +136,43 @@ std::variant<int, bool, std::string> Supla::Parser::Json::getStateValue(
 
   valid = true;
   try {
-    const auto& value = valueAt(key);
-    if (value.is_boolean()) {
-      return value.get<bool>();
+    if (key[0] == '/') {
+      return json[nlohmann::json::json_pointer(key)].get<bool>();
+    } else {
+      return json[key].get<bool>();
     }
-    if (value.is_number()) {
-      return value.get<int>();
-    }
-    if (value.is_string()) {
-      return value.get<std::string>();
+  } catch (nlohmann::json::type_error& ex) {
+    try {
+      if (key[0] == '/') {
+        return json[nlohmann::json::json_pointer(key)].get<int>();
+      } else {
+        return json[key].get<int>();
+      }
+    } catch (nlohmann::json::type_error& ex) {
+      try {
+        if (key[0] == '/') {
+          return json[nlohmann::json::json_pointer(key)].get<std::string>();
+        } else {
+          return json[key].get<std::string>();
+        }
+      } catch (nlohmann::json::type_error& ex) {
+        valid = false;
+      } catch (...) {
+        SUPLA_LOG_ERROR("JSON exception during getStateValue for key \"%s\"",
+                        key.c_str());
+        valid = false;
+      }
+    } catch (...) {
+      SUPLA_LOG_ERROR("JSON exception during getStateValue for key \"%s\"",
+                      key.c_str());
+      valid = false;
     }
   } catch (...) {
-    SUPLA_LOG_ERROR("JSON state lookup failed");
+    SUPLA_LOG_ERROR("JSON exception during getStateValue for key \"%s\"",
+                    key.c_str());
+    valid = false;
   }
-  valid = false;
   return 0;
-}
-
-std::optional<Supla::Parser::NumberOrText>
-Supla::Parser::Json::getNumberOrText(const std::string &key) const {
-  if (!multiDocument && !sourceValid) {
-    return std::nullopt;
-  }
-  try {
-    const auto &value = valueAt(key);
-    if (value.is_number()) {
-      return value.get<double>();
-    }
-    if (value.is_string()) {
-      return value.get<std::string>();
-    }
-    if (value.is_boolean()) {
-      return value.get<bool>();
-    }
-  } catch (const nlohmann::json::exception &) {
-    return std::nullopt;
-  } catch (const std::out_of_range &) {
-    return std::nullopt;
-  } catch (const std::invalid_argument &) {
-    return std::nullopt;
-  }
-  return std::nullopt;
 }
 
 bool Supla::Parser::Json::isBasedOnIndex() {

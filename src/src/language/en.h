@@ -14,6 +14,17 @@
 
 #pragma once
 
+#ifndef S_DS_PAIR
+#define S_DS_PAIR "Pair a new sensor"
+#define S_DS_SETUP "Assign DS18x20 to a GPIO, save and restart to enable pairing."
+#define S_DS_SEARCHING "Searching for a new DS18B20 sensor…"
+#define S_DS_NO_NEW "No new sensor found."
+#define S_DS_FULL "Could not add the sensor. Check the available channels and the limit of 10 sensors per bus."
+#define S_DS_PAIRED "Sensor paired."
+#define S_DS_EMPTY "No paired sensors."
+#define S_DS_REMOVE_CLOUD "To remove a sensor, delete its channel in SUPLA Cloud."
+#endif
+
 #ifndef S_SUPPORT_TITLE
 #define S_SUPPORT_TITLE "Enjoying GUI-Generic NX?"
 #endif
@@ -320,11 +331,18 @@
 #define S_COLOR_BRIGHTNESS_MIN "Minimum color brightness (%)"
 #define S_COLOR_BRIGHTNESS_MAX "Maximum color brightness (%)"
 #endif
+#ifndef S_SHARED_DIMMING
+#define S_SHARED_DIMMING "Shared dimming settings"
+#define S_DIMMING_HOLD_REPEAT "Hold repeat interval (10–250 ms)"
+#define S_DIMMING_BUTTON_STEP "Button brightness step (percentage points, max 100)"
+#define S_DIMMING_FADE "Fade duration (ms, max 65535)"
+#define S_DIMMING_LIMIT_PAUSE "Pause at minimum and maximum brightness (ms, max 65535)"
+#endif
 #ifndef S_LIGHTING_INVALID
-#define S_LIGHTING_INVALID "Invalid PWM frequency or brightness range"
+#define S_LIGHTING_INVALID "Invalid lighting settings"
 #endif
 #ifndef S_LIGHTING_READ_ERROR
-#define S_LIGHTING_READ_ERROR "Could not read PWM settings."
+#define S_LIGHTING_READ_ERROR "Could not read lighting settings."
 #endif
 #ifndef S_WHITE_TEMPERATURE_RAW
 #define S_WHITE_TEMPERATURE_RAW "White temperature (raw)"
@@ -511,6 +529,9 @@
 #endif
 #ifndef S_LIGHTING_GROUP_ACTIONS
 #define S_LIGHTING_GROUP_ACTIONS "Lighting group actions"
+#endif
+#ifndef S_BUTTON_STAIRCASE
+#define S_BUTTON_STAIRCASE "Staircase timer (hold for 2 s to keep the light on)"
 #endif
 #ifndef S_RF_BUTTONS
 #define S_RF_BUTTONS "433 MHz RF buttons"
@@ -1306,6 +1327,21 @@
 #ifndef S_READ_INTERVAL
 #define S_READ_INTERVAL "Read interval (seconds)"
 #endif
+#ifndef S_SDM_METERS
+#define S_SDM_METERS "SDM meters"
+#define S_SDM_DIAGNOSTICS "Diagnostics"
+#define S_SDM_GPIO "Assign one SDM RX and SDM TX pair in GPIO Functions."
+#define S_SDM_HINT "Add up to 9 meters with unique addresses. Keep the channel order. SDM72D-M uses three channels. On V1 select the history profile to change the power channel to an electricity meter. On V2 and V1 with history, L1 energy in the app represents all three phases. SDM220-Standard reads energy only."
+#define S_SDM_TOTAL "Three-phase total"
+#define S_SDM_HISTORY "history"
+#define S_SDM_INVALID "Check addresses, meter order and UART settings."
+#define S_SDM_CONFIRM "I confirm the change to channels or measurements. Linked output protection rules may stop working."
+#define S_SDM_CONFIRM_REQUIRED "This model changes channels or available measurements. Confirm the change in the SDM meters tab."
+#define S_SDM_TEST "Read now"
+#define S_SDM_AGE "Last reading (s)"
+#define S_SDM_ERRORS "Errors"
+#define S_SDM_PORT "Check GPIO, UART availability and channel numbers."
+#endif
 #ifndef S_STATE
 #define S_STATE "State"
 #endif
@@ -1562,6 +1598,17 @@
 #endif
 #ifndef S_ENTER_CONFIG_MODE
 #define S_ENTER_CONFIG_MODE "Enter configuration mode"
+#endif
+#ifndef S_BUTTON_LOCK
+#define S_BUTTON_LOCK "Momentary button lock"
+#define S_BUTTON_LOCK_FMT "Button lock – group %u"
+#endif
+#ifndef S_BUTTON_LOCK_ALL
+#define S_BUTTON_LOCK_ALL "All grouped buttons"
+#define S_BUTTON_LOCK_SELECTED "Selected only"
+#define S_BUTTON_LOCK_READ_ERROR "Could not read button lock settings."
+#define S_BUTTON_LOCK_INCLUDE "Lock in “Selected only” mode"
+#define S_LADDER_BUTTON_LOCK_FMT "%s button %u: lock in “Selected only” mode"
 #endif
 #ifndef S_10_CLICKS
 #define S_10_CLICKS "10 clicks (default)"
@@ -3632,7 +3679,7 @@
 #define S_LUA_COPY_ALL "Copy channels and examples for ChatGPT"
 #define S_LUA_COPIED "Copied"
 #define S_LUA_MANUAL_COPY "Copy the selected text manually."
-#define S_LUA_EXPORT "SUPLA Generic NX Lua — select only the channels you need. Keep their nx.bind calls. Limit of 8 aliases, 8 subscriptions and 2 timers. Missing data is nil."
+#define S_LUA_EXPORT "SUPLA Generic NX Lua — select only the channels you need. Keep their nx.bind calls. Limit of 16 aliases, 16 subscriptions and 2 timers. Missing data is nil."
 #define S_LUA_EXPORT_RULES "Use only listed fields. Control only outputs bound with true. One nx.on_start per script. One push attempt per minute. nx.protect is simulation only."
 #define S_LUA_EXPORT_EXAMPLES "Independent examples. Replace sample aliases with matching aliases from the list above. Ask the user if a channel is missing."
 #define S_LUA_EXPORT_TEST "Provide separate simulation data as alias field phase value. Use 0 for non-phase fields and 1–3 for meters. Test nil too."

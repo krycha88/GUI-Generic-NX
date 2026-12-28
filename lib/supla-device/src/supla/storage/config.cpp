@@ -24,10 +24,6 @@
 #include <supla/time.h>
 #include <supla/tools.h>
 
-#ifndef ARDUINO_ARCH_AVR
-#include <supla/suplan/suplan_server_identity.h>
-#endif
-
 namespace Supla {
 
 namespace {
@@ -369,20 +365,7 @@ bool Config::setDeviceMode(enum DeviceMode mode) {
 }
 
 bool Config::setSuplaServer(const char* server) {
-  if (!server || strlen(server) > SUPLA_SERVER_NAME_MAXSIZE - 1) return false;
-#ifndef ARDUINO_ARCH_AVR
-  char previous[SUPLA_SERVER_NAME_MAXSIZE] = {};
-  const bool hadServer = getString("suplaserver", previous, sizeof(previous));
-  // Some backends persist setString immediately. Secure the old SupLAN scope
-  // first, then accept the new address even if migration fails.
-  if (!hadServer || strcmp(previous, server))
-    Supla::Device::ServerIdentity::configuredServerChanged(this);
-#endif
-  return setSuplaServerFromDiscovery(server);
-}
-
-bool Config::setSuplaServerFromDiscovery(const char* server) {
-  if (!server || strlen(server) > SUPLA_SERVER_NAME_MAXSIZE - 1) {
+  if (strlen(server) > SUPLA_SERVER_NAME_MAXSIZE - 1) {
     return false;
   }
   return setString("suplaserver", server);
@@ -471,12 +454,8 @@ int Config::getMqttCASize() {
   return size > 0 ? size - 1 : size;
 }
 
-bool Config::commit() {
-  return false;
-}
-
-bool Config::commitWithResult() {
-  return commit();
+void Config::commit() {
+  return;
 }
 
 bool Config::generateGuidAndAuthkey() {
@@ -539,14 +518,9 @@ void Config::saveWithDelay(uint16_t delayMs) {
 void Config::saveIfNeeded() {
   if (saveDelayMs) {
     if (millis() - saveDelayTimestamp > saveDelayMs) {
-      if (commitWithResult()) {
-        saveDelayMs = 0;
-        saveDelayTimestamp = 0;
-      } else {
-        SUPLA_LOG_WARNING("Configuration commit failed, retry in 5 s");
-        saveDelayMs = 5000;
-        saveDelayTimestamp = millis();
-      }
+      commit();
+      saveDelayMs = 0;
+      saveDelayTimestamp = 0;
     }
   }
   if (deviceConfigUpdateDelayTimestamp) {

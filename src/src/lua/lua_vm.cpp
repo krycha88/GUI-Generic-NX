@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2026 OpenAI
+// SPDX-FileCopyrightText: 2026 krycha88
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if defined(SUPLA_LUA) && (defined(ARDUINO_ARCH_ESP32) || defined(NX_LUA_HOST_TEST))
@@ -9,6 +9,15 @@
 #include <stdio.h>
 #include <string.h>
 #include <new>
+#ifdef SUPLA_LUA_TFT
+#include <math.h>
+#endif
+
+#ifdef ARDUINO_ARCH_ESP32
+#include <time.h>
+#include <supla/clock/clock.h>
+#include <cJSON.h>
+#endif
 
 extern "C" {
 #include "vendor/lauxlib.h"
@@ -22,6 +31,9 @@ Vm::Vm(Clock clock, Reallocate reallocate, bool simulation, Clock budgetClock, L
       reallocate_(reallocate), simulation_(simulation), limits_(limits) {}
 
 Vm::~Vm() {
+#ifdef ARDUINO_ARCH_ESP32
+  releaseHttp();
+#endif
   if (notification_) reallocate_(notification_, 0);
   if (state_) lua_close(state_);
 }
@@ -62,11 +74,143 @@ void Vm::startBudget() {
   lua_sethook(state_, hook, LUA_MASKCOUNT, 100);
 }
 
+#ifdef ARDUINO_ARCH_ESP32
+namespace {
+int localDate(lua_State *state) {
+  const auto days = luaL_optinteger(state, 1, 0);
+  luaL_argcheck(state, days >= -366 && days <= 366, 1, "day offset out of range");
+  if (!Supla::Clock::IsReady()) return 0;
+  const auto now = Supla::Clock::GetTimeStamp();
+  struct tm t{};
+  if (!localtime_r(&now, &t)) return 0;
+  const int hour = t.tm_hour, minute = t.tm_min;
+  t.tm_mday += static_cast<int>(days);
+  t.tm_hour = 12;
+  t.tm_isdst = -1;
+  if (mktime(&t) == -1) return 0;
+  char date[11];
+  if (!strftime(date, sizeof(date), "%Y-%m-%d", &t)) return 0;
+  lua_createtable(state, 0, 6);
+  lua_pushstring(state, date);
+  lua_setfield(state, -2, "date");
+  lua_pushinteger(state, t.tm_year + 1900);
+  lua_setfield(state, -2, "year");
+  lua_pushinteger(state, t.tm_mon + 1);
+  lua_setfield(state, -2, "month");
+  lua_pushinteger(state, t.tm_mday);
+  lua_setfield(state, -2, "day");
+  lua_pushinteger(state, hour);
+  lua_setfield(state, -2, "hour");
+  lua_pushinteger(state, minute);
+  lua_setfield(state, -2, "min");
+  return 1;
+}
+
+int urlEncode(lua_State *state) {
+  size_t len;
+  const char *s = luaL_checklstring(state, 1, &len);
+  luaL_argcheck(state, len <= 1024, 1, "input too long");
+  constexpr char hex[] = "0123456789ABCDEF";
+  luaL_Buffer buffer;
+  luaL_buffinit(state, &buffer);
+  for (size_t i = 0; i < len; ++i) {
+    const unsigned char c = s[i];
+    if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+        (c >= '0' && c <= '9') || (c && strchr("-._~", c))) {
+      luaL_addchar(&buffer, c);
+    } else {
+      luaL_addchar(&buffer, '%');
+      luaL_addchar(&buffer, hex[c >> 4]);
+      luaL_addchar(&buffer, hex[c & 15]);
+    }
+  }
+  luaL_pushresult(&buffer);
+  return 1;
+}
+
+int contains(lua_State *state) {
+  const char *s = luaL_checkstring(state, 1);
+  const char *part = luaL_checkstring(state, 2);
+  lua_pushboolean(state, strstr(s, part) != nullptr);
+  return 1;
+}
+
+void pushJson(lua_State *state, const cJSON *item, const cJSON *filtered) {
+  if (cJSON_IsString(item)) lua_pushstring(state, item->valuestring);
+  else if (cJSON_IsNumber(item)) lua_pushnumber(state, item->valuedouble);
+  else if (cJSON_IsBool(item)) lua_pushboolean(state, cJSON_IsTrue(item));
+  else if (cJSON_IsNull(item)) lua_pushnil(state);
+  else {
+    const bool array = cJSON_IsArray(item);
+    luaL_checkstack(state, 3, "JSON depth");
+    lua_createtable(state, 0, array ? 0 : cJSON_GetArraySize(item));
+    int i = 0;
+    for (auto *child = item->child; child; child = child->next) {
+      if (item == filtered) {
+        auto *field = cJSON_GetObjectItemCaseSensitive(child, lua_tostring(state, 3));
+        if (!cJSON_IsString(field) || strcmp(field->valuestring, lua_tostring(state, 4))) continue;
+      }
+      pushJson(state, child, filtered);
+      if (array) lua_rawseti(state, -2, ++i);
+      else lua_setfield(state, -2, child->string);
+    }
+  }
+}
+
+int decodeJson(lua_State *state) {
+  size_t len;
+  const char *s = luaL_checklstring(state, 1, &len);
+  if (len > MaxResponse || memchr(s, 0, len)) return 0;
+  const char *array = luaL_optstring(state, 2, nullptr);
+  if (array) {
+    luaL_checkstring(state, 3);
+    luaL_checkstring(state, 4);
+  }
+  // Bound recursion before cJSON touches untrusted input on the Lua task stack.
+  int depth = 0, separators = 0;
+  bool quoted = false;
+  for (size_t i = 0; i < len; ++i) {
+    if (quoted && s[i] == '\\') ++i;
+    else if (s[i] == '"') quoted = !quoted;
+    else if (!quoted && s[i] == ',' && ++separators > 1024) return 0;
+    else if (!quoted && (s[i] == '[' || s[i] == '{')) {
+      if (++depth > 8) return 0;
+    } else if (!quoted && (s[i] == ']' || s[i] == '}') && --depth < 0) return 0;
+  }
+  if (depth || quoted) return 0;
+  lua_settop(state, 4);
+  lua_pushcfunction(state, [](lua_State *L) -> int {
+    auto *root = static_cast<cJSON *>(lua_touserdata(L, 1));
+    const char *key = lua_tostring(L, 2);
+    pushJson(L, root, key ? cJSON_GetObjectItemCaseSensitive(root, key) : nullptr);
+    return 1;
+  });
+  cJSON *root = cJSON_ParseWithOpts(s, nullptr, true);
+  if (!root) return 0;
+  lua_pushlightuserdata(state, root);
+  lua_pushvalue(state, 2);
+  lua_pushvalue(state, 3);
+  lua_pushvalue(state, 4);
+  const int status = lua_pcall(state, 4, 1, 0);
+  cJSON_Delete(root);
+  return status == LUA_OK ? 1 : 0;
+}
+}  // namespace
+#endif
+
 int Vm::install(lua_State *state) {
   const luaL_Reg api[] = {
     {"bind", bind}, {"get", get}, {"on", on}, {"on_start", onStart},
     {"action", action}, {"after", after}, {"cancel", cancel}, {"protect", protect},
     {"log", log}, {"notify", notify},
+#ifdef SUPLA_LUA_TFT
+    {"tft_page", tftPage}, {"tft_tile", tftTile}, {"tft_set", tftSet}, {"tft_weather", tftWeather},
+    {"on_tap", onTap},
+#endif
+#ifdef ARDUINO_ARCH_ESP32
+    {"time", localDate}, {"urlencode", urlEncode}, {"contains", contains},
+    {"http", http}, {"json_decode", decodeJson},
+#endif
     {nullptr, nullptr}
   };
   luaL_newlib(state, api);
@@ -109,7 +253,7 @@ bool Vm::call(int ref) {
 
 bool Vm::step(const Sample *samples, size_t count) {
   if (!state_ || error_[0] || count > MaxSamples) return false;
-  bool changed[8]{};
+  bool changed[MaxSubscriptions]{};
   for (size_t i = 0; i < callbackCount_; ++i) {
     for (size_t j = 0; j < count; ++j) {
       const auto &s = samples[j];
@@ -123,6 +267,9 @@ bool Vm::step(const Sample *samples, size_t count) {
   if (count) memcpy(samples_, samples, count * sizeof(*samples));
   sampleCount_ = count;
   startBudget();
+#ifdef ARDUINO_ARCH_ESP32
+  if (request_ && !pollHttp()) return false;
+#endif
   for (size_t i = 0; i < protectionCount_; ++i)
     if (!evaluate(protection_[i], decisions_[i])) return false;
   if (initializing_) {
@@ -240,7 +387,7 @@ int Vm::protect(lua_State *state) {
       return luaL_error(state, "duplicate protected output");
   const auto count = lua_rawlen(state, 2);
   luaL_argcheck(state, count > 0 && count <= MaxBindings, 2, "invalid dependencies");
-  uint8_t dependencies = 0;
+  uint16_t dependencies = 0;
   for (size_t i = 1; i <= count; ++i) {
     lua_rawgeti(state, 2, i);
     dependencies |= 1U << bindingIndex(state, -1);
@@ -299,7 +446,7 @@ int Vm::on(lua_State *state) {
   const auto &binding = vm.bindings_[bindingIndex(state, 1)];
   luaL_argcheck(state, !strcmp(luaL_checkstring(state, 2), "change"), 2, "unknown event");
   luaL_checktype(state, 3, LUA_TFUNCTION);
-  if (vm.callbackCount_ == 8) return luaL_error(state, "subscription limit");
+  if (vm.callbackCount_ >= MaxSubscriptions) return luaL_error(state, "subscription limit");
   lua_pushvalue(state, 3);
   const int ref = luaL_ref(state, LUA_REGISTRYINDEX);
   vm.callbacks_[vm.callbackCount_++] = {ref, binding.channel, binding.identity};
@@ -314,6 +461,191 @@ int Vm::onStart(lua_State *state) {
   vm.startRef_ = luaL_ref(state, LUA_REGISTRYINDEX);
   return 0;
 }
+
+#ifdef SUPLA_LUA_TFT
+static const char *tileText(lua_State *state, int arg, size_t capacity, bool optional = false) {
+  if (optional && lua_isnoneornil(state, arg)) return "";
+  luaL_checktype(state, arg, LUA_TSTRING);
+  size_t len;
+  const char *text = lua_tolstring(state, arg, &len);
+  luaL_argcheck(state, (optional || len) && len < capacity && !memchr(text, 0, len) &&
+                !strpbrk(text, "\r\n\t"), arg, "invalid TFT text or length");
+  return text;
+}
+
+TftTiles &Vm::ensureTiles(lua_State *state) {
+  if (!tiles_) {
+    tiles_ = new (lua_newuserdatauv(state, sizeof(TftTiles), 0)) TftTiles{};
+    lua_rawsetp(state, LUA_REGISTRYINDEX, &tiles_);
+  }
+  tilesChanged_ = true;
+  return *tiles_;
+}
+
+TftPage &Vm::ensurePage(lua_State *state, uint8_t number) {
+  auto &tiles = ensureTiles(state);
+  for (uint8_t i = 0; i < tiles.pageCount; ++i)
+    if (tiles.pages[i].number == number) return tiles.pages[i];
+  if (!initializing_) luaL_error(state, "declare TFT pages at startup");
+  if (tiles.pageCount >= MaxTftPages) luaL_error(state, "TFT page limit");
+  auto &page = tiles.pages[tiles.pageCount++];
+  page.number = number;
+  return page;
+}
+
+int Vm::tftPage(lua_State *state) {
+  auto &vm = self(state);
+  if (!vm.initializing_) return luaL_error(state, "declare TFT pages at startup");
+  const auto number = luaL_checkinteger(state, 1);
+  luaL_argcheck(state, number >= 1 && number <= 32, 1, "TFT page must be 1..32");
+  auto &page = vm.ensurePage(state, number);
+  if (page.title[0]) return luaL_error(state, "duplicate TFT page");
+  strcpy(page.title, tileText(state, 2, sizeof(page.title)));
+  return 0;
+}
+
+int Vm::tftWeather(lua_State *state) {
+  auto &vm = self(state);
+  if (vm.evaluating_) return luaL_error(state, "TFT update during protection");
+  const auto page = luaL_checkinteger(state, 1);
+  luaL_argcheck(state, page >= 1 && page <= 32, 1, "TFT page must be 1..32");
+  if (!vm.initializing_ && !vm.tiles_) return luaL_error(state, "declare a TFT page at startup");
+  luaL_checktype(state, 2, LUA_TTABLE);
+  lua_settop(state, 2);
+  Weather data{};
+  data.page = page;
+  data.updated = vm.clock_();
+  const auto number = [state](const char *name, double lo, double hi) {
+    lua_getfield(state, -1, name);
+    const double n = luaL_checknumber(state, -1);
+    if (!isfinite(n) || n < lo || n > hi) luaL_error(state, "invalid weather field %s", name);
+    lua_pop(state, 1);
+    return n;
+  };
+  const auto icon = [state]() {
+    static const char *const icons[] = {"sun", "partly", "cloud", "rain", "snow", "storm", "fog", nullptr};
+    lua_getfield(state, -1, "icon");
+    const auto value = static_cast<WeatherIcon>(luaL_checkoption(state, -1, nullptr, icons));
+    lua_pop(state, 1);
+    return value;
+  };
+  lua_getfield(state, 2, "city");
+  strcpy(data.city, tileText(state, -1, sizeof(data.city)));
+  lua_pop(state, 1);
+  data.temperature = number("temperature", -100, 100);
+  data.humidity = lround(number("humidity", 0, 100));
+  data.wind = number("wind", 0, 500);
+  data.icon = icon();
+  lua_getfield(state, 2, "forecast");
+  luaL_checktype(state, -1, LUA_TTABLE);
+  for (int i = 0; i < 4; ++i) {
+    lua_rawgeti(state, -1, i + 1);
+    luaL_checktype(state, -1, LUA_TTABLE);
+    auto &day = data.forecast[i];
+    lua_getfield(state, -1, "day");
+    strcpy(day.day, tileText(state, -1, sizeof(day.day)));
+    lua_pop(state, 1);
+    day.temperature = number("temperature", -100, 100);
+    day.icon = icon();
+    lua_pop(state, 1);
+  }
+  vm.ensurePage(state, page);
+  auto &tiles = *vm.tiles_;
+  if (tiles.weather.page && tiles.weather.page != page) return luaL_error(state, "one TFT weather page per script");
+  for (uint8_t i = 0; i < tiles.count; ++i)
+    if (tiles.items[i].page == page) return luaL_error(state, "TFT page already contains tiles");
+  tiles.weather = data;
+  return 0;
+}
+
+int Vm::tftTile(lua_State *state) {
+  auto &vm = self(state);
+  if (!vm.initializing_) return luaL_error(state, "declare TFT tiles at startup");
+  const char *id = tileText(state, 1, sizeof(TftTile::id));
+  const auto page = luaL_checkinteger(state, 2);
+  const auto slot = luaL_checkinteger(state, 3);
+  const char *title = tileText(state, 4, sizeof(TftTile::title));
+  luaL_argcheck(state, page >= 1 && page <= 32, 2, "TFT page must be 1..32");
+  luaL_argcheck(state, slot >= 1 && slot <= 8, 3, "TFT slot must be 1..8");
+  static const char *const icons[] = {"none", "temperature", "humidity", "light", "power", nullptr};
+  const auto icon = static_cast<TileIcon>(luaL_checkoption(state, 5, "none", icons));
+  vm.ensurePage(state, page);
+  auto &tiles = *vm.tiles_;
+  if (tiles.weather.page == page) return luaL_error(state, "TFT page already contains weather");
+  if (tiles.count >= 4) return luaL_error(state, "TFT tile limit");
+  for (uint8_t i = 0; i < tiles.count; ++i) {
+    const auto &tile = tiles.items[i];
+    if (!strcmp(tile.id, id) || (tile.page == page && tile.slot == slot))
+      return luaL_error(state, "duplicate TFT id or slot");
+  }
+  auto &tile = tiles.items[tiles.count++];
+  strcpy(tile.id, id);
+  strcpy(tile.title, title);
+  tile.page = page;
+  tile.slot = slot;
+  tile.style = TileStyle::Offline;
+  tile.icon = icon;
+  return 0;
+}
+
+int Vm::onTap(lua_State *state) {
+  auto &vm = self(state);
+  if (!vm.initializing_) return luaL_error(state, "register TFT taps at startup");
+  const char *id = tileText(state, 1, sizeof(TftTile::id));
+  luaL_checktype(state, 2, LUA_TFUNCTION);
+  if (vm.tiles_) {
+    for (uint8_t i = 0; i < vm.tiles_->count; ++i) {
+      auto &tile = vm.tiles_->items[i];
+      if (strcmp(tile.id, id)) continue;
+      if (tile.tappable) return luaL_error(state, "duplicate TFT tap");
+      lua_pushvalue(state, 2);
+      vm.tapRefs_[i] = luaL_ref(state, LUA_REGISTRYINDEX);
+      tile.tappable = true;
+      return 0;
+    }
+  }
+  return luaL_error(state, "unknown TFT tile");
+}
+
+bool Vm::dispatchTap(uint8_t index) {
+  return tiles_ && index < tiles_->count && tapRefs_[index] && call(tapRefs_[index]);
+}
+
+int Vm::tftSet(lua_State *state) {
+  auto &vm = self(state);
+  if (vm.evaluating_) return luaL_error(state, "TFT update during protection");
+  const char *id = tileText(state, 1, sizeof(TftTile::id));
+  TftTile *tile = nullptr;
+  if (vm.tiles_) {
+    for (uint8_t i = 0; i < vm.tiles_->count; ++i)
+      if (!strcmp(vm.tiles_->items[i].id, id)) tile = &vm.tiles_->items[i];
+  }
+  if (!tile) return luaL_error(state, "unknown TFT tile");
+  const char *unit = tileText(state, 3, sizeof(TftTile::unit), true);
+  static const char *const styles[] = {"normal", "ok", "info", "warn", "alert", "offline", nullptr};
+  auto style = static_cast<TileStyle>(luaL_checkoption(state, 4, "normal", styles));
+  char number[sizeof(TftTile::value)];
+  const char *value = "";
+  if (lua_isnil(state, 2)) {
+    unit = "";
+    style = TileStyle::Offline;
+  } else if (lua_type(state, 2) == LUA_TNUMBER) {
+    const auto n = lua_tonumber(state, 2);
+    luaL_argcheck(state, isfinite(n), 2, "invalid TFT number");
+    snprintf(number, sizeof(number), "%.6g", double(n));
+    value = number;
+  } else {
+    value = tileText(state, 2, sizeof(TftTile::value));
+  }
+  if (tile->style != style || strcmp(tile->value, value) || strcmp(tile->unit, unit)) {
+    tile->style = style;
+    strcpy(tile->value, value);
+    strcpy(tile->unit, unit);
+    vm.tilesChanged_ = true;
+  }
+  return 0;
+}
+#endif
 
 int Vm::action(lua_State *state) {
   auto &vm = self(state);

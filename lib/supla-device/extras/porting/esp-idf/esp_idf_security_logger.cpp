@@ -160,8 +160,10 @@ void ESPIdfSecurityLogger::init() {
 }
 
 ESPIdfSecurityLogger::~ESPIdfSecurityLogger() {
-  delete htmlLog;
-  htmlLog = nullptr;
+  if (htmlLog != nullptr) {
+    delete htmlLog;
+    htmlLog = nullptr;
+  }
 }
 
 void ESPIdfSecurityLogger::deleteAll() {

@@ -30,6 +30,7 @@ class SettingsWifiParameters : public WifiParameters {
  public:
   void send(Supla::WebSender* sender) override;
 };
+void sendWifiSettings(Supla::WebSender* sender, bool showNetworkOptions);
 void sendWifiNetworkAddress(Supla::WebSender* sender);
 
 #ifdef SUPLA_ETHERNET_SETTINGS
@@ -56,7 +57,7 @@ class SettingsProtocolParameters : public ProtocolParameters {
 #endif
 };
 
-void sendSuplaSettings(Supla::WebSender* sender, bool collectOnly = false);
+void sendSuplaSettings(Supla::WebSender* sender, bool showProtocolOptions, bool collectOnly);
 
 class SettingsStatusLedParameters : public StatusLedParameters {
  public:

@@ -57,6 +57,9 @@
 #ifdef SUPLA_DISTANCE_SENSOR
 #include "src/sensor/distance_sensor_parameter.h"
 #endif
+#ifdef SUPLA_SDM
+#include "src/sensor/sdm.h"
+#endif
 #include "src/device/lighting_settings.h"
 #ifdef SUPLA_OUTPUT_PROTECTION
 #include "src/device/output_protection.h"
@@ -76,6 +79,9 @@
 #include "src/html/auth_parameters.h"
 #include "src/html/custom_html_generator.h"
 #include "src/html/i2c_diagnostics.h"
+#ifdef SUPLA_DS18B20
+#include "src/html/ds18b20_page.h"
+#endif
 #include "src/html/settings_pages.h"
 #include "src/html/mqtt_settings_page.h"
 #ifdef SUPLA_MQTT
@@ -188,6 +194,9 @@ void setup() {
 #endif
   new Supla::Html::SettingsPage("/gpio", SettingsPageKind::Gpio, gpioSettings);
   new Supla::Html::IoParameter;
+#ifdef SUPLA_DS18B20
+  static Supla::Html::Ds18b20Page ds18b20Page;
+#endif
 #ifdef SUPLA_ADC
   new Adc::Parameter;
 #endif
@@ -236,6 +245,9 @@ void setup() {
 #ifdef SUPLA_RF433
   Rf433::load();
 #endif
+#ifdef SUPLA_SDM
+  Sdm::load();
+#endif
   if (!loadChannels()) {
 #ifdef TEMPLATE_JSON
     Supla::Html::TemplateParameter::applyTemplateToChannels(TEMPLATE_JSON);
@@ -268,9 +280,6 @@ void setup() {
   Supla::IoExpander::setup();
 #endif
   cm.initializeAll();
-#ifdef SUPLA_RGBW
-  LightingSettings::release();
-#endif
 #ifdef SUPLA_MB85RC64TA
   if (cm.sdaPin >= 0 && cm.sclPin >= 0) Mb85rc64ta::select(Wire);
 #endif
@@ -279,6 +288,9 @@ void setup() {
 #endif
 #ifdef SUPLA_IO_EXPANDER
   Supla::IoExpander::connectButtons(cm);
+#endif
+#ifdef SUPLA_RGBW
+  LightingSettings::release();
 #endif
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();
@@ -307,6 +319,9 @@ void setup() {
 }
 
 void loop() {
+#ifdef SUPLA_SDM
+  Sdm::poll();
+#endif
 #ifdef SUPLA_RF433
   Rf433::loop();
 #endif

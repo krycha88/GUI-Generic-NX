@@ -14,6 +14,12 @@
 #define SUPLA_DISPLAY
 #endif
 
+#if defined(SUPLA_BUTTON) && defined(SUPLA_BUTTON_LOCK)
+#define SUPLA_BUTTON_LOCKS
+constexpr uint8_t BUTTON_LOCK_ALL = 1;
+constexpr uint8_t BUTTON_LOCK_SELECTED = 2;
+#endif
+
 #if defined(SUPLA_ULTRASONIC) || defined(SUPLA_VL53L0X)
 #define SUPLA_DISTANCE_SENSOR
 #endif
@@ -46,12 +52,12 @@
 #define SUPLA_I2C_THERM_HYGRO
 #endif
 
-#if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_BMP180) || \
+#if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_SI7021_SONOFF) || defined(SUPLA_BMP180) || \
     defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_LM75) || defined(SUPLA_TMP102) || defined(SUPLA_ZIGBEE) || defined(SUPLA_CALCULATED_SENSORS)
 #define SUPLA_THERMOMETER
 #endif
 
-#if defined(SUPLA_DHT22) || defined(SUPLA_I2C_THERM_HYGRO) || defined(SUPLA_ZIGBEE)
+#if defined(SUPLA_DHT22) || defined(SUPLA_SI7021_SONOFF) || defined(SUPLA_I2C_THERM_HYGRO) || defined(SUPLA_ZIGBEE)
 #define SUPLA_THERM_HYGRO
 #endif
 
@@ -63,7 +69,7 @@
 #define SUPLA_I2C_SENSOR_UI
 #endif
 
-#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_RF433) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC) || defined(SUPLA_DS1307)
+#if defined(SUPLA_IO_PARAMETERS) || defined(SUPLA_RF433) || defined(SUPLA_HVAC) || defined(SUPLA_I2C_SENSOR_UI) || defined(SUPLA_ULTRASONIC) || defined(SUPLA_ADC) || defined(SUPLA_DS1307) || defined(SUPLA_SDM)
 #define SUPLA_GPIO_CONFIG_LINKS
 #endif
 
@@ -94,7 +100,7 @@
 #endif
 #endif
 
-#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942))
+#if defined(ARDUINO_ARCH_ESP8266) && (defined(SUPLA_CSE7761) || defined(SUPLA_BL0939) || defined(SUPLA_BL0942) || defined(SUPLA_SDM))
 #define SUPLA_SOFTWARE_METER_UART
 #endif
 
@@ -206,6 +212,13 @@ enum ChannelType : uint8_t
 #ifdef SUPLA_CSE7761
   CHANNEL_CSE7761_RX_POWCT = 68,
 #endif
+#ifdef SUPLA_SDM
+  CHANNEL_SDM_RX = 69,
+  CHANNEL_SDM_TX = 70,
+#endif
+#ifdef SUPLA_SI7021_SONOFF
+  CHANNEL_SI7021_SONOFF = 71,
+#endif
 #ifdef SUPLA_TM1621
   CHANNEL_TM1621_CS = 224,
   CHANNEL_TM1621_WR = 225,
@@ -275,14 +288,12 @@ struct __attribute__((packed)) ChannelConfig {
 
 struct __attribute__((packed)) I2CSensorConfig {
   I2CSensorType type;
-  bool enabled;
+  uint8_t enabled : 1;
+  uint8_t slot : 7;  // 0 = automatic, 1..8 = I2C 1, 9..16 = I2C 2
   uint8_t suplaChannelNumber;
   uint8_t pressureChannelNumber;
-#ifdef SUPLA_TMP102
-  uint8_t getTmp102Location() const { return pressureChannelNumber; }
-  void setTmp102Location(uint8_t location) { pressureChannelNumber = location; }
-#endif
 };
+static_assert(sizeof(I2CSensorConfig) == 4, "Unexpected I2C record size");
 
 struct GpioFunction {
   constexpr GpioFunction(const char *name = nullptr, ChannelType type = CHANNEL_NONE,
@@ -313,7 +324,7 @@ struct GpioFunction {
 #define MAX_I2C_SENSORS 16
 #define MAX_RELAY_CHANNELS 16
 #define MAX_BUTTON_CHANNELS 64
-#define MAX_HVAC_CHANNELS 4
+#define MAX_HVAC_CHANNELS 6
 #endif
 
 constexpr uint8_t MAX_CONTROL_GROUPS = 64;

@@ -47,6 +47,7 @@ bool isSuplaChannelConfiguredOutsideExpanders(uint8_t channel);
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
                                   ChannelType sharedChannel = CHANNEL_NONE,
                                   const ConfigData *previous = nullptr,
-                                  bool *changed = nullptr);
+                                  bool *changed = nullptr,
+                                  const ChannelConfig *current = nullptr);
 GpioFunction getFunctionByType(ChannelType type);
 uint8_t getChannelGpio(ChannelType type, uint8_t group);

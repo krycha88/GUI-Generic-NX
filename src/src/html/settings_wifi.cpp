@@ -246,62 +246,63 @@ void sendWifiScanScript(Supla::WebSender *sender) {
 }  // namespace
 
 void SettingsWifiParameters::send(Supla::WebSender* sender) {
+  sendWifiSettings(sender, true);
+}
+
+void sendWifiSettings(Supla::WebSender* sender, bool showNetworkOptions) {
   auto cfg = Supla::Storage::ConfigInstance();
   if (cfg) {
     sender->tag("h3").body(flashText(sender, PSTR(S_WIFI_SETTINGS)));
-    char buf[256] = {};
 
     if (Supla::Network::GetNetIntfCount() > 1) {
       const char wifiEn[] = "wifi_en";  // HTML field
       uint8_t wifiDisabled = 0;
       cfg->getUInt8(Supla::WifiDisableTag, &wifiDisabled);
 
-      labeledFieldP(sender,
-          wifiEn,
-          PSTR(S_ENABLE_WIFI),
-          [&]() {
-            auto switchLabel = sender->tag("label");
-            switchLabel.body([&]() {
-              auto sw = sender->tag("span");
-              sw.attr("class", "switch");
-              sw.body([&]() {
-                sender->checkboxInput(wifiEn, wifiEn, wifiDisabled == 0);
+      if (!showNetworkOptions) {
+        if (!wifiDisabled)
+          Supla::sendFlash(sender, PSTR("<input type='hidden' name='wifi_en' value='on'>"));
+      } else {
+        labeledFieldP(sender,
+            wifiEn,
+            PSTR(S_ENABLE_WIFI),
+            [&]() {
+              auto switchLabel = sender->tag("label");
+              switchLabel.body([&]() {
+                auto sw = sender->tag("span");
+                sw.attr("class", "switch");
+                sw.body([&]() {
+                  sender->checkboxInput(wifiEn, wifiEn, wifiDisabled == 0);
 
-                auto slider = sender->tag("span");
-                slider.attr("class", "slider");
-                slider.body("");
+                  auto slider = sender->tag("span");
+                  slider.attr("class", "slider");
+                  slider.body("");
+                });
               });
-            });
-          },
-          "form-field right-checkbox");
+            },
+            "form-field right-checkbox");
+      }
     }
 
-    const char key[] = "sid";
-    labeledFieldP(sender, key, PSTR(S_NETWORK_NAME), [&]() {
-      auto inputAndHint = sender->tag("div");
-      inputAndHint.body([&]() {
-        const char *listId = hasFreshWifiScanResults() ? WifiSsidListId
-                                                       : nullptr;
-        if (cfg->getWiFiSSID(buf)) {
-          sender->textInput(
-              key, key, buf, -1, listId, WifiSsidChanged, WifiSsidChanged);
-          sendWifiScanHint(sender, buf);
-        } else {
-          sender->textInput(
-              key, key, nullptr, -1, listId, WifiSsidChanged, WifiSsidChanged);
-          sendWifiScanHint(sender, nullptr);
+    char buf[MAX_SSID_SIZE] = {};
+    const char* ssid = cfg->getWiFiSSID(buf) ? buf : nullptr;
+    labeledFieldP(sender, "sid", PSTR(S_NETWORK_NAME), [&]() {
+      sender->tag("div").body([&]() {
+        const char* list = showNetworkOptions && hasFreshWifiScanResults() ? WifiSsidListId : nullptr;
+        const char* changed = showNetworkOptions ? WifiSsidChanged : nullptr;
+        sender->textInput("sid", "sid", ssid, -1, list, changed, changed);
+        if (showNetworkOptions) {
+          sendWifiScanHint(sender, ssid);
+          sendWifiSsidDatalist(sender);
+          sendWifiScanScript(sender);
         }
-        sendWifiSsidDatalist(sender);
-        sendWifiScanScript(sender);
       });
     }, "form-field sensitive");
-
-    const char keyPass[] = "wpw";
-    labeledFieldP(sender, keyPass, PSTR(S_PASSWORD), [&]() {
-      sender->passwordInput(keyPass, keyPass);
+    labeledFieldP(sender, "wpw", PSTR(S_PASSWORD), [&]() {
+      sender->passwordInput("wpw", "wpw");
     }, "form-field sensitive");
 
-    sendWifiNetworkAddress(sender);
+    if (showNetworkOptions) sendWifiNetworkAddress(sender);
   }
 }
 

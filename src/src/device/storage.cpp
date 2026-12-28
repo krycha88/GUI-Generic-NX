@@ -9,6 +9,38 @@
 
 ConfigData config;
 
+#ifdef SUPLA_BUTTON_LOCKS
+static constexpr char kButtonLockKey[] = "btnMask1";
+
+bool ButtonLockSelection::load() {
+  memset(mask, 0, sizeof(mask));
+  auto *cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return false;
+  const int size = cfg->getBlobSize(kButtonLockKey);
+  return size <= 0 || (size <= static_cast<int>(sizeof(mask)) &&
+                       cfg->getBlob(kButtonLockKey, reinterpret_cast<char *>(mask), size));
+}
+
+bool ButtonLockSelection::contains(uint8_t channel) const {
+  return channel < SUPLA_CHANNELMAXCOUNT && bitRead(mask[channel / 8], channel % 8);
+}
+
+void ButtonLockSelection::set(uint8_t channel, bool selected) {
+  if (channel < SUPLA_CHANNELMAXCOUNT) bitWrite(mask[channel / 8], channel % 8, selected);
+}
+
+bool ButtonLockSelection::save() const {
+  auto *cfg = Supla::Storage::ConfigInstance();
+  if (!cfg) return false;
+  size_t size = sizeof(mask);
+  while (size && !mask[size - 1]) --size;
+  const bool saved = size ? cfg->setBlob(kButtonLockKey, reinterpret_cast<const char *>(mask), size)
+                          : cfg->eraseKey(kButtonLockKey);
+  if (saved) cfg->saveWithDelay(500);
+  return saved;
+}
+#endif
+
 bool loadChannels() {
   auto cfg = Supla::Storage::ConfigInstance();
   if (!cfg)
@@ -79,7 +111,7 @@ void cleanupChannelsAndI2C() {
 
   // --- I2C Sensory ---
   for (uint8_t i = 0; i < MAX_I2C_SENSORS; i++) {
-    config.i2cSensors[i] = {I2C_SENSOR_NONE, false, 0};
+    config.i2cSensors[i] = {};
   }
   config.i2cSensorCount = 0;
 }
@@ -192,6 +224,9 @@ bool cfgSetInt32(const char *key, int32_t value, int32_t minVal, int32_t maxVal,
 }
 
 bool isButtonFunctionValid(int32_t value) {
+#ifdef SUPLA_STAIRCASE_BUTTON
+  if (value == BUTTON_FUNCTION_STAIRCASE) return true;
+#endif
   return (value >= BUTTON_FUNCTION_LEGACY && value <= BUTTON_FUNCTION_ROLLER_DOWN) ||
          (value >= BUTTON_FUNCTION_PANEL_MINUS && value <= BUTTON_FUNCTION_PANEL_OK);
 }
@@ -266,8 +301,7 @@ bool setButtonFunction(int gpio, uint8_t function) {
     auto &channel = config.channels[i];
     if (channel.gpio == gpio && channel.type == CHANNEL_BUTTON) {
       channel.buttonType = (channel.buttonType & ~BUTTON_FUNCTION_MASK) | (function << BUTTON_FUNCTION_SHIFT);
-      saveChannels();
-      return true;
+      return saveChannels();
     }
   }
   return false;

@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "device_config.h"
+#ifdef SUPLA_SDM
+#include "../sensor/sdm.h"
+#endif
 #include "../language/language.h"
 #ifdef SUPLA_RF433
 #include "../rf/rf433.h"
@@ -81,6 +84,9 @@ static const char gpioStatusLedWs2812[] PROGMEM = S_FN_STATUS_LED " WS2812";
 #endif
 static const char gpioFunctionsText9[] PROGMEM = "DS18x20";
 static const char gpioFunctionsText10[] PROGMEM = "DHT22";
+#ifdef SUPLA_SI7021_SONOFF
+static const char gpioSi7021Sonoff[] PROGMEM = "Si7021 Sonoff TH";
+#endif
 static const char gpioFunctionsText11[] PROGMEM = S_FN_HVAC_OUTPUT;
 static const char gpioFunctionsText12[] PROGMEM = "PZEM TX 1F";
 static const char gpioFunctionsText13[] PROGMEM = "PZEM RX 1F";
@@ -139,6 +145,15 @@ static const char gpioFunctionsAde7953Irq[] PROGMEM = "ADE7953 IRQ model";
 static const char gpioFunctionsAde7953Rst[] PROGMEM = "ADE7953 RST";
 #endif
 static const char gpioFunctionsText32[] PROGMEM = S_FN_BINARY_SENSOR;
+#ifdef SUPLA_SDM
+static const char sdmRx[] PROGMEM = "SDM RX";
+static const char sdmTx[] PROGMEM = "SDM TX";
+#ifdef ARDUINO_ARCH_ESP8266
+constexpr bool sdmHardwareUart = false;
+#else
+constexpr bool sdmHardwareUart = true;
+#endif
+#endif
 #ifdef SUPLA_PZEM
 #if defined(ESP32)
 constexpr bool pzemHardwareUart = true;
@@ -234,11 +249,18 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #ifdef SUPLA_DHT22
     {gpioFunctionsText10, CHANNEL_DHT22, BASE_TEMP_HUMID, true, false},
 #endif
+#ifdef SUPLA_SI7021_SONOFF
+    {gpioSi7021Sonoff, CHANNEL_SI7021_SONOFF, BASE_TEMP_HUMID, true, false},
+#endif
 
 #ifdef SUPLA_HVAC
   {gpioFunctionsText11, CHANNEL_HVAC, BASE_THERMOSTAT, true, false},
 #endif
 
+#ifdef SUPLA_SDM
+    {sdmRx, CHANNEL_SDM_RX, BASE_ELECTRICITY_METER, false, false, CHANNEL_SDM_RX, sdmHardwareUart},
+    {sdmTx, CHANNEL_SDM_TX, BASE_NONE, false, false, CHANNEL_SDM_RX, sdmHardwareUart},
+#endif
 #ifdef SUPLA_PZEM
     {gpioFunctionsText12, CHANNEL_PZEM_TX, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
     {gpioFunctionsText13, CHANNEL_PZEM_RX, BASE_ELECTRICITY_METER, false, true, CHANNEL_PZEM_RX, pzemHardwareUart},
@@ -329,6 +351,9 @@ bool isSuplaChannelConfigured(uint8_t channelNumber) {
 }
 
 uint8_t getReservedChannelSpan(ChannelType type) {
+#ifdef SUPLA_SDM
+  if (type == CHANNEL_SDM_RX) return Sdm::channelSpan();
+#endif
 #ifdef SUPLA_BL0939
   if (type == CHANNEL_BL0939_RX) return 2;
 #endif
@@ -481,6 +506,10 @@ uint8_t findFreeSensorChannel(SuplaBase base, uint8_t width,
   const uint8_t primary = freeInRange(base, rangeEnd(base), width,
                                       excluded, secondExcluded);
   if (primary != 0xFF) return primary;
+#ifdef SUPLA_SDM
+  if (base == BASE_ELECTRICITY_METER && width > BASE_TEMP - BASE_ELECTRICITY_METER)
+    return freeInRange(base, SUPLA_CHANNELMAXCOUNT, width, excluded, secondExcluded);
+#endif
   const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, width,
                                       excluded, secondExcluded);
   if (common != 0xFF) return common;
@@ -498,12 +527,18 @@ uint8_t findLowestFreeSuplaChannel(SuplaBase base) {
   const uint8_t primary = base >= BASE_TEMP && base < BASE_RGBW ?
       findFreeSensorChannel(base) : freeInRange(base, rangeEnd(base), 1);
   if (primary != 0xFF) return primary;
+
+  bool useCommonPool = false;
 #ifdef SUPLA_ROLLERSHUTTER
-  if (base == BASE_ROLLER_SHUTTER) {
+  if (base == BASE_ROLLER_SHUTTER) useCommonPool = true;
+#endif
+#ifdef SUPLA_HVAC
+  if (base == BASE_THERMOSTAT) useCommonPool = true;
+#endif
+  if (useCommonPool) {
     const uint8_t common = freeInRange(BASE_SENSOR_COMMON, BASE_RGBW, 1);
     if (common != 0xFF) return common;
   }
-#endif
 #ifdef SUPLA_IO_EXPANDER
   if (Supla::IoExpander::hasDevices())
     return findFreeExpanderTemplateChannel(base, nullptr);
@@ -561,7 +596,8 @@ uint8_t findFreeExpanderTemplateChannel(SuplaBase base, const uint8_t *reserved,
 
 uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
                                   ChannelType sharedChannel,
-                                  const ConfigData *previous, bool *changed) {
+                                  const ConfigData *previous, bool *changed,
+                                  const ChannelConfig *current) {
   if (sharedChannel != CHANNEL_NONE) {
     uint8_t number = 0xFF;
     const ConfigData *sources[] = {&config, previous};
@@ -606,15 +642,28 @@ uint8_t assignGroupedSuplaChannel(uint8_t group, SuplaBase base,
   if (base == BASE_NONE || group <= 0)
     return (base == BASE_NONE) ? 0xFF : base;
 
+#ifdef SUPLA_RGBW
   if (base == BASE_RGBW) {
+    const uint8_t original = current ? current->suplaChannelNumber : 0xFF;
+    uint8_t shared = 0xFF;
+    bool conflict = false;
+    bool separateDimmer = false;
     for (uint8_t i = 0; i < config.channelCount; ++i) {
-      const auto function = getFunctionByType(config.channels[i].type);
-      if (function.name && function.base == base &&
-          config.channels[i].group == group)
-        return config.channels[i].suplaChannelNumber;
+      const auto &pin = config.channels[i];
+      if (&pin == current || getFunctionByType(pin.type).base != base) continue;
+      const bool bothWarm = current && current->type == CHANNEL_CCT_WARM && pin.type == CHANNEL_CCT_WARM;
+      if (pin.suplaChannelNumber == original && (pin.group != group || bothWarm)) conflict = true;
+      if (pin.group != group) continue;
+      if (bothWarm) separateDimmer = true;
+      if (shared == 0xFF) shared = pin.suplaChannelNumber;
     }
+    if (!separateDimmer && shared != 0xFF && shared != original) return shared;
+    if (!conflict && original != 0xFF) return original;
     return findLowestFreeSuplaChannel(base);
   }
+#else
+  (void)current;
+#endif
 
   uint16_t candidate = static_cast<uint16_t>(base) + group - 1;
 #ifdef SUPLA_ROLLERSHUTTER

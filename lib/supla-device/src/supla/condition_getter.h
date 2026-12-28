@@ -16,7 +16,7 @@ class ConditionGetter {
   virtual ~ConditionGetter() {}
   virtual double getValue(Supla::Element *element, bool *isValid) = 0;
  protected:
-  const TElectricityMeter_Measurement *getMeasurement(Supla::Element *element,
+  TElectricityMeter_Measurement *getMeasurement(Supla::Element *element,
       _supla_int_t *measuredValues);
 };
 

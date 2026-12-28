@@ -9,8 +9,7 @@
 #include <supla/protocol/mqtt_channel_handler.h>
 
 #ifndef SUPLA_MQTT_HANDLER_REGISTRY_MAX_HANDLERS
-// Eight built-in handlers and five slots for SDK extensions.
-#define SUPLA_MQTT_HANDLER_REGISTRY_MAX_HANDLERS 13
+#define SUPLA_MQTT_HANDLER_REGISTRY_MAX_HANDLERS 8
 #endif
 
 namespace Supla {

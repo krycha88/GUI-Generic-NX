@@ -128,9 +128,8 @@ class InMemoryConfig : public Supla::Config {
     return erased;
   }
 
-  bool commit() override {
+  void commit() override {
     commitCount++;
-    return true;
   }
 
   std::map<std::string, std::vector<char>> blobs;
@@ -152,9 +151,8 @@ class KeyValueConfig : public Supla::KeyValue {
     removeAllMemory();
   }
 
-  bool commit() override {
+  void commit() override {
     commitCount++;
-    return true;
   }
 
   int commitCount = 0;

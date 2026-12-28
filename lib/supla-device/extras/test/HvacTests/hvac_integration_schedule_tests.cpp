@@ -34,7 +34,6 @@ class HvacIntegrationScheduleF : public ::testing::Test {
   Supla::Sensor::VirtualThermometer *t2 = {};
 
   void SetUp() override {
-    cfg.expectLegacyHvacBlobSizes(0);
     Supla::Channel::resetToDefaults();
 
     hvac = new Supla::Control::HvacBase(&primaryOutput);
@@ -74,13 +73,9 @@ TEST_F(HvacIntegrationScheduleF, startupWithEmptyConfigHeating) {
   EXPECT_TRUE(hvac->getChannel()->isWeeklyScheduleAvailable());
 
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
-  TChannelConfig_WeeklySchedule storedWeeklySchedule = {};
-  bool weeklyScheduleStored = false;
 
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
       .WillOnce(Return(false));
   EXPECT_CALL(cfg, getUInt8(StrEq("0_cfg_chng"), _))
       .Times(1)
@@ -94,38 +89,19 @@ TEST_F(HvacIntegrationScheduleF, startupWithEmptyConfigHeating) {
   EXPECT_CALL(
       cfg,
       getBlob(StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(AtLeast(1))
-      .WillRepeatedly([&](const char *,
-                         char *buf,
-                         int size) {
-        if (weeklyScheduleStored) {
-          memcpy(buf, &storedWeeklySchedule, size);
-          return true;
-        }
-        memset(buf, 0, size);
-        return false;
-      });
-  EXPECT_CALL(cfg,
-              getBlob(StrEq("0_hvac_aweekly"), _,
-                      sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(0);
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(cfg, setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_weekly"), _, _))
-      .WillRepeatedly([&](const char *, const char *buf, int size) {
-        memcpy(&storedWeeklySchedule, buf, size);
-        weeklyScheduleStored = true;
-        return true;
-      });
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_aweekly"), _, _))
-      .Times(0);
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_weekly_ignr"), _))
       .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_weekly_chng"), _))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), _))
       .WillRepeatedly(Return(true));
 
   EXPECT_CALL(storage, readStorage(_, _, sizeof(THVACValue), _))
@@ -272,7 +248,7 @@ TEST_F(HvacIntegrationScheduleF, startupWithEmptyConfigHeating) {
   weeklySchedule->Quarters[0] = (1 | (2 << 4));
   weeklySchedule->Quarters[1] = 3;
 
-  EXPECT_EQ(hvac->handleWeeklySchedule(&configFromServer, false, false),
+  EXPECT_EQ(hvac->handleWeeklySchedule(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   for (int i = 0; i < 60; ++i) {
@@ -314,10 +290,6 @@ TEST_F(HvacIntegrationScheduleF, startupWithEmptyConfigHeating) {
   }
 
   ClockStub clock;
-  // With the clock ready, clear the server's previously reported countdown.
-  ::testing::Sequence timerReports;
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 0, _, 0, true))
-      .InSequence(timerReports);
 
   EXPECT_CALL(proto, sendChannelValueChanged(0, _, 0, 0))
       .InSequence(seq1)
@@ -443,8 +415,6 @@ TEST_F(HvacIntegrationScheduleF, startupWithEmptyConfigHeating) {
   hvacValue->SetpointTemperatureCool = 2700;
   newValue.DurationSec = 20;
   EXPECT_EQ(hvac->handleNewValueFromServer(&newValue), 1);
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 20, _, 0, true))
-      .InSequence(timerReports);
 
   EXPECT_CALL(primaryOutput, setOutputValueCheck(1)).Times(1).InSequence(seq1);
   EXPECT_CALL(proto, sendChannelValueChanged(0, _, 0, 0))
@@ -472,8 +442,6 @@ TEST_F(HvacIntegrationScheduleF, startupWithEmptyConfigHeating) {
     time.advance(1000);
   }
 
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 0, _, 0, true))
-      .InSequence(timerReports);
   EXPECT_CALL(primaryOutput, setOutputValueCheck(0)).Times(1).InSequence(seq1);
   EXPECT_CALL(proto, sendChannelValueChanged(0, _, 0, 0))
       .InSequence(seq1)
@@ -511,13 +479,9 @@ TEST_F(HvacIntegrationScheduleF, mixedCommandsCheck) {
   EXPECT_TRUE(hvac->getChannel()->isWeeklyScheduleAvailable());
 
   EXPECT_CALL(cfg, saveWithDelay(_)).Times(AtLeast(1));
-  TChannelConfig_WeeklySchedule storedWeeklySchedule = {};
-  bool weeklyScheduleStored = false;
 
   EXPECT_CALL(cfg, getInt32(StrEq("0_fnc"), _))
       .Times(1)
-      .WillOnce(Return(false));
-  EXPECT_CALL(cfg, getUInt32(StrEq("0_cfg_chng_t"), _))
       .WillOnce(Return(false));
   EXPECT_CALL(cfg, getUInt8(StrEq("0_cfg_chng"), _))
       .Times(1)
@@ -531,35 +495,20 @@ TEST_F(HvacIntegrationScheduleF, mixedCommandsCheck) {
   EXPECT_CALL(
       cfg,
       getBlob(StrEq("0_hvac_weekly"), _, sizeof(TChannelConfig_WeeklySchedule)))
-      .Times(AtLeast(1))
-      .WillRepeatedly([&](const char *,
-                         char *buf,
-                         int size) {
-        if (weeklyScheduleStored) {
-          memcpy(buf, &storedWeeklySchedule, size);
-          return true;
-        }
-        memset(buf, 0, size);
-        return false;
-      });
+      .Times(1)
+      .WillOnce(Return(false));
   EXPECT_CALL(
       cfg, setInt32(StrEq("0_fnc"), SUPLA_CHANNELFNC_HVAC_THERMOSTAT_HEAT_COOL))
-      .Times(testing::AtLeast(1))
-      .WillRepeatedly(Return(true));
+      .Times(1)
+      .WillOnce(Return(true));
 
   EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_weekly"), _, _))
-      .WillRepeatedly([&](const char *, const char *buf, int size) {
-        memcpy(&storedWeeklySchedule, buf, size);
-        weeklyScheduleStored = true;
-        return true;
-      });
+      .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg, setBlob(StrEq("0_hvac_aweekly"), _, _))
       .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_weekly_ignr"), _))
       .WillRepeatedly(Return(true));
   EXPECT_CALL(cfg, setUInt8(StrEq("0_weekly_chng"), _))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(cfg, setUInt8(StrEq("0_cfg_chng"), _))
       .WillRepeatedly(Return(true));
 
   EXPECT_CALL(storage, readStorage(_, _, sizeof(THVACValue), _))
@@ -608,7 +557,6 @@ TEST_F(HvacIntegrationScheduleF, mixedCommandsCheck) {
     time.advance(100);
   }
 
-  EXPECT_CALL(proto, sendRemainingTimeValue(0, 0, _, 0, true));
   hvac->onRegistered(nullptr);
 
   EXPECT_CALL(proto, sendChannelValueChanged(0, _, 0, 0))
@@ -683,7 +631,7 @@ TEST_F(HvacIntegrationScheduleF, mixedCommandsCheck) {
   weeklySchedule->Quarters[0] = (1 | (2 << 4));
   weeklySchedule->Quarters[1] = 3;
 
-  EXPECT_EQ(hvac->handleWeeklySchedule(&configFromServer, false, false),
+  EXPECT_EQ(hvac->handleWeeklySchedule(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   for (int i = 0; i < 60; ++i) {
@@ -862,7 +810,7 @@ TEST_F(HvacIntegrationScheduleF, mixedCommandsCheck) {
   weeklySchedule->Quarters[0] = (1 | (2 << 4));
   weeklySchedule->Quarters[1] = 3;
 
-  EXPECT_EQ(hvac->handleWeeklySchedule(&configFromServer, false, false),
+  EXPECT_EQ(hvac->handleWeeklySchedule(&configFromServer),
             SUPLA_CONFIG_RESULT_TRUE);
 
   EXPECT_CALL(proto, sendChannelValueChanged(0, _, 0, 0))

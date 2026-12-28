@@ -161,8 +161,10 @@ bool StateWearLevelingSector::tryLoadPreamblesFrom(uint32_t offset) {
 
       // read current slot id
       uint8_t bitmap = 0;
-      uint32_t i = 0;
-      for (; i < partitionSlotAreaBytes && bitmap == 0; i++) {
+      int i = 0;
+      for (; i < static_cast<int>(availableSize) - 2 * getSectorSize() &&
+             bitmap == 0;
+           i++) {
         currentOffset += readStorage(currentOffset, &bitmap, sizeof(bitmap));
       }
       int lastByteValue = 0;
@@ -466,8 +468,10 @@ bool StateWearLevelingSector::writeSectionPreamble() {
                    reinterpret_cast<unsigned char *>(&preamble),
                    sizeof(preamble));
     }
-    delete[] dataFromSector;
-    dataFromSector = nullptr;
+    if (dataFromSector) {
+      delete[] dataFromSector;
+      dataFromSector = nullptr;
+    }
   }
   if (!initDone) {
     // erase first data sector, so it'll be ready for write

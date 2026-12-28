@@ -7,19 +7,8 @@
 #include <stdio.h>
 #include <time.h>
 
-#include <supla/protocol/mqtt/thermo_hygro_mqtt.h>
 #include <supla/log_wrapper.h>
 #include <supla/time.h>
-
-namespace Supla {
-namespace Protocol {
-
-void RegisterSolarEdgeThermometerMqttIfLinked() {
-  RegisterThermoHygroMqttHandler();
-}
-
-}  // namespace Protocol
-}  // namespace Supla
 
 // Allow insecure external TLS (not recommended)
 // #define SUPLA_ALLOW_INSECURE_EXTERNAL_TLS
@@ -87,26 +76,23 @@ SolarEdge::SolarEdge(const char *apiKeyValue,
   // min
   refreshRateSec = 6 * 60;  // refresh every 6 min
 
-  size_t len = strlen(apiKeyValue);
-  if (len >= sizeof(apiKey)) {
-    len = sizeof(apiKey) - 1;
+  int len = strlen(apiKeyValue);
+  if (len > APIKEY_MAX_LENGTH) {
+    len = APIKEY_MAX_LENGTH;
   }
-  memcpy(apiKey, apiKeyValue, len);
-  apiKey[len] = '\0';
+  strncpy(apiKey, apiKeyValue, len);
 
   len = strlen(siteIdValue);
-  if (len >= sizeof(siteId)) {
-    len = sizeof(siteId) - 1;
+  if (len > PARAMETER_MAX_LENGTH) {
+    len = PARAMETER_MAX_LENGTH;
   }
-  memcpy(siteId, siteIdValue, len);
-  siteId[len] = '\0';
+  strncpy(siteId, siteIdValue, len);
 
   len = strlen(inverterSerialNumberValue);
-  if (len >= sizeof(inverterSerialNumber)) {
-    len = sizeof(inverterSerialNumber) - 1;
+  if (len > PARAMETER_MAX_LENGTH) {
+    len = PARAMETER_MAX_LENGTH;
   }
-  memcpy(inverterSerialNumber, inverterSerialNumberValue, len);
-  inverterSerialNumber[len] = '\0';
+  strncpy(inverterSerialNumber, inverterSerialNumberValue, len);
 
   temperatureChannel.setType(SUPLA_CHANNELTYPE_THERMOMETER);
   temperatureChannel.setDefaultFunction(SUPLA_CHANNELFNC_THERMOMETER);
@@ -156,26 +142,16 @@ void SolarEdge::iterateAlways() {
               headerFound = true;
             }
           } else {
-            constexpr int columnCount = 35;
-            char *fields[columnCount] = {buf};
-            int fieldCount = 1;
-            for (char *cursor = buf; *cursor != '\0'; cursor++) {
-              if (*cursor == ',') {
-                if (fieldCount == columnCount) {
-                  fieldCount++;
-                  break;
-                }
-                *cursor = '\0';
-                fields[fieldCount++] = cursor + 1;
-              }
+            int commaCount = 0;
+            for (unsigned int i = 0; i < strlen(buf); i++) {
+              if (buf[i] == ',') commaCount++;
             }
-            // Validate the entire row before updating any measurements.
-            // Empty optional measurements retain their positions and convert
-            // to zero through atof, e.g. unused phases of a single-phase unit.
-            if (fieldCount == columnCount &&
-                strncmp(fields[1], "MPPT", 4) == 0) {
+            // proper line of data should contain at least 34 commas
+            if (commaCount >= 34) {
+              strtok(buf, ",");
               for (int i = 1; i < 34; i++) {
-                const char *value = fields[i];
+                char *value =
+                    strtok(nullptr, ",");  // NOLINT(runtime/threadsafe_fn)
                 /*
 0 date,
 1 inverterMode,
@@ -214,6 +190,13 @@ void SolarEdge::iterateAlways() {
 34 L3-cosPhi
 */
                 switch (i) {
+                  case 1: {  // inverterMode
+                    if (strncmp(value, "MPPT", 4) != 0) {
+                      // ignoring data for inverter in mode other than MPPT
+                      i = commaCount;
+                    }
+                    break;
+                  }
                   case 2: {  // temperature
                     temperature = atof(value);
                     break;
