@@ -413,6 +413,16 @@ OLED and TFT display with the value. Units support up to 14 UTF-8 bytes; missing
 `unit` preserves the channel's existing unit, while null or an empty string clears
 it. This update does not request configuration writes. The raw impulse count is
 not exported. This uses `SUPLA_DIRECT_LINKS` and the existing settings format.
+
+On ESP32 boards, enable the optional `SUPLA_SUPLAN` flag to use **Integrations →
+SupLAN** (`/suplan`). SupLAN requires TLS and SUPLA protocol version 30 or later.
+Enter the global ChannelId from SUPLA Cloud and approve the access request in
+Cloud. Configure up to eight links. A remote temperature can control a local
+relay using two thresholds, a remote click can toggle a local relay, and a
+local relay can control a remote relay. For a temperature reading without
+relay control, leave the relay unassigned. The **via server** mode requires
+a server connection. Save changes and use the shared restart button to apply them.
+
 Distance sensor pages conservatively request a restart on each successful form
 save, including saves that only change a correction applied at runtime.
 On `/hvac`, select a thermostat by channel number; SAVE updates only that

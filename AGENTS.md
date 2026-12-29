@@ -36,6 +36,22 @@ intentionally strict to keep context, token usage, and the change set small.
 * Do not add comments, documentation, tests, or logging unless needed for the
   requested behavior or explicitly requested.
 
+## SuplaDevice versions by platform
+
+* ESP8266 uses the frozen `SuplaDevice` 26.8 in `lib/supla-device/` with
+  `patches/esp8266/`. Keep this version pinned unless the user explicitly
+  requests an ESP8266 library update. Do not copy ESP32 updates or patches
+  into the ESP8266 tree.
+* ESP32 uses `SuplaDeviceESP32` in `lib/supla-device-esp32/` with
+  `patches/esp32/`. For a requested SuplaDevice update, use
+  `scripts/update_supla_device.py` for ESP32 only.
+* Preserve the library selection, `lib_ignore` and platform-specific patch
+  paths in `scripts/patch_supla_device.py`. Keep the 693888-byte
+  `firmware.bin` limit for `GUI-Generic-NX-ESP8266-1MB-HashBuilder`.
+* Check shared NX code against the frozen ESP8266 API. If a newer API
+  is available only on ESP32, guard its use with `ARDUINO_ARCH_ESP32`
+  and preserve the existing ESP8266 behavior.
+
 ## Copyright and licensing
 
 * Add SPDX copyright and license headers to every new project-authored source

@@ -5,9 +5,13 @@
 
 #ifdef SUPLA_VIRTUAL_RELAY
 #include <stdint.h>
+#include "device_types.h"
 namespace Supla { class WebSender; }
 #if defined(SUPLA_LUA) && defined(ARDUINO_ARCH_ESP32)
 #define SUPLA_LUA_VIRTUAL_RELAYS
+#endif
+#if defined(SUPLA_LUA_VIRTUAL_RELAYS) || defined(SUPLA_SUPLAN_ENABLED)
+#define SUPLA_VIRTUAL_RELAY_ACTION_LOOKUP
 namespace Supla { class ActionHandler; }
 #endif
 #ifdef SUPLA_BUTTON
@@ -17,7 +21,7 @@ class VirtualRelays {
  public:
   static void load();
   static void initialize();
-#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+#ifdef SUPLA_VIRTUAL_RELAY_ACTION_LOOKUP
   static Supla::ActionHandler *findRelayActionHandler(uint8_t channel);
 #endif
 #ifdef SUPLA_BUTTON

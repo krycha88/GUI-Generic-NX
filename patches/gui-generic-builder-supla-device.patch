@@ -1,0 +1,97 @@
+--- a/web/app/src/Sources/SuplaDeviceVersion.php
++++ b/web/app/src/Sources/SuplaDeviceVersion.php
+@@ -25,8 +25,21 @@
+     /**
+      * @param string $sourceDir katalog repozytorium GUI-Generic (np. app_data/github/gg)
+      */
+-    public static function fromSourceDir(string $sourceDir): ?string
++    public static function fromSourceDir(string $sourceDir, ?string $soc = null): ?string
+     {
++        $esp8266 = $sourceDir . '/lib/supla-device' . self::VERSION_FILE;
++        $esp32 = $sourceDir . '/lib/supla-device-esp32' . self::VERSION_FILE;
++        if (is_file($esp8266) && is_file($esp32)) {
++            if ($soc === null) {
++                return 'ESP8266/ESP8285 ' . (self::fromFile($esp8266) ?? '?') . ', ESP32 ' . (self::fromFile($esp32) ?? '?');
++            }
++            if ($soc === 'esp8266' || $soc === 'esp8285') {
++                return self::fromFile($esp8266);
++            }
++
++            return str_starts_with($soc, 'esp32') ? self::fromFile($esp32) : null;
++        }
++
+         foreach (glob($sourceDir . '/lib/*' . self::VERSION_FILE) ?: [] as $file) {
+             $version = self::fromFile($file);
+             if ($version !== null) {
+--- a/web/app/src/Controller/FirmwareController.php
++++ b/web/app/src/Controller/FirmwareController.php
+@@ -25,6 +25,7 @@
+ use App\Sources\Changelog;
+ use App\Sources\SourceMode;
+ use App\Sources\SourceUnavailablePage;
++use App\Sources\SuplaDeviceVersion;
+ use App\View\Fragments;
+ use Config\Languages;
+ use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+@@ -148,7 +149,7 @@
+             // Rdzenie Arduino używane przez PlatformIO — nagłówek pokazuje je po wybraniu tego kompilatora
+             'platformioBoardVersion'   => $platformioVersion !== null ? implode(', ', $frameworks['esp8266']) : '',
+             'platformioBoard32Version' => $platformioVersion !== null ? implode(', ', $frameworks['esp32']) : '',
+-            'suplaDeviceVersion'      => defined('SUPLADEVICE_VERSION') ? SUPLADEVICE_VERSION : '',
++            'suplaDeviceVersion'      => defined('GUI_SOURCE_DIR') ? SuplaDeviceVersion::fromSourceDir(GUI_SOURCE_DIR, BoardCatalog::current()->soc($defaultBoard)) : null,
+             'espWebToolsVersion'      => $this->espWebTools->version() ?? '',
+             'baseUrl'             => BASEURL,
+             'isProduction'        => defined('PRODUCTION') && PRODUCTION,
+@@ -486,6 +487,9 @@
+             return $json;
+         }
+         $data['soc'] = BoardCatalog::current()->soc($board);
++        if (defined('GUI_SOURCE_DIR')) {
++            $data['suplaDeviceVersion'] = SuplaDeviceVersion::fromSourceDir(GUI_SOURCE_DIR, $data['soc']);
++        }
+ 
+         return (string) json_encode($data);
+     }
+--- a/web/app/src/Command/BuildStartedCommand.php
++++ b/web/app/src/Command/BuildStartedCommand.php
+@@ -15,6 +15,7 @@
+ use App\Repository\FirmwareBuildRepository;
+ use App\Repository\FirmwareBuildVersionRepository;
+ use App\Sources\SuplaDeviceVersion;
++use arduino_cli\BoardCatalog;
+ use DateTimeImmutable;
+ use Symfony\Component\Console\Attribute\AsCommand;
+ use Symfony\Component\Console\Command\Command;
+@@ -71,7 +72,7 @@
+             $run->describe(
+                 $build->getBuilderVer(),
+                 $build->getGuiVer(),
+-                SuplaDeviceVersion::fromSourceDir($this->sourceDir()) ?? '',
++                SuplaDeviceVersion::fromSourceDir($this->sourceDir(), BoardCatalog::current()->soc($build->getBoard())) ?? '',
+                 $build->getLang(),
+                 $build->getMode(),
+                 $build->getBoard(),
+--- a/web/app/templates/page/index.html.twig
++++ b/web/app/templates/page/index.html.twig
+@@ -66,7 +66,7 @@
+         <h1>GUI-Generic NX Builder<span class="version-tag">{{ isProduction ? '' : ' [DEV]' }}{{ isTest ? ' [TEST]' : '' }}{{ isFork ? ' [FORK]' : '' }}</span></h1>
+ 
+         <p class="versions">GUI-Generic: v<strong>{{ guiVersion }}</strong>{% if hasChangelog %} (<a href="{{ baseUrl|trim('/', 'right') }}/changelog#{{ guiVersion }}" class="link-white" target="_blank" rel="noopener">{{ 'changelog.link'|trans }}</a>){% endif %}; Builder: v<strong>{{ builderVersion }}</strong><br>
+-        Arduino CLI: v<strong>{{ arduinoVersion }}</strong>;{% if platformioVersion is not null %} PlatformIO: v<strong>{{ platformioVersion ?: '?' }}</strong>;{% endif %} SuplaDevice: v<strong>{{ suplaDeviceVersion ?: '?' }}</strong><br>
++        Arduino CLI: v<strong>{{ arduinoVersion }}</strong>;{% if platformioVersion is not null %} PlatformIO: v<strong>{{ platformioVersion ?: '?' }}</strong>;{% endif %} SuplaDevice: v<strong id="supla-device-version">{{ suplaDeviceVersion ?: '?' }}</strong><br>
+         {# Wersje rdzeni zależą od kompilatora — skrypt podmienia je po zmianie pola „Kompilator” #}
+         Board ESP8266: v<strong class="board-version" data-arduino="{{ boardVersion }}"{% if platformioBoardVersion %} data-platformio="{{ platformioBoardVersion }}"{% endif %}>{{ boardVersion }}</strong>; Board ESP32: v<strong class="board-version" data-arduino="{{ board32Version }}"{% if platformioBoard32Version %} data-platformio="{{ platformioBoard32Version }}"{% endif %}>{{ board32Version }}</strong><br>
+         ESP Web Tools: v<strong>{{ espWebToolsVersion ?: '?' }}</strong></p>
+--- a/web/app/public/scripts/script.js
++++ b/web/app/public/scripts/script.js
+@@ -205,6 +205,10 @@
+ 
+ 	// Opcje niedostępne na układzie płytki
+ 	applySoc(data.soc || '');
++	const sdkVersion = document.getElementById('supla-device-version');
++	if (sdkVersion && data.suplaDeviceVersion !== undefined) {
++		sdkVersion.textContent = data.suplaDeviceVersion || '?';
++	}
+ 	applyOta();
+ 	applyPartitions();
+ }

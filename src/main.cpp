@@ -99,6 +99,9 @@
 #ifdef SUPLA_DIRECT_LINKS
 #include "src/sensor/direct_links.h"
 #endif
+#ifdef SUPLA_SUPLAN_ENABLED
+#include "src/suplan/suplan_links.h"
+#endif
 #ifdef SUPLA_DISPLAY
 #include "src/display/display_common.h"
 #endif
@@ -295,6 +298,9 @@ void setup() {
 #ifdef SUPLA_DIRECT_LINKS
   setupDirectLinks();
 #endif
+#ifdef SUPLA_SUPLAN_ENABLED
+  setupSupLanLinks();
+#endif
 #ifdef SUPLA_RF433
   Rf433::begin(cm, authServer);
 #endif
@@ -306,7 +312,13 @@ void setup() {
 
   SuplaDevice.setSwVersion(BUILD_VERSION);
   
+#ifdef SUPLA_SUPLAN_ENABLED
+  if (!SuplaDevice.enableSupLan())
+    SUPLA_LOG_ERROR("SupLAN: initialization failed");
+  SuplaDevice.begin(SUPLA_SUPLAN_MIN_PROTO_VERSION);
+#else
   SuplaDevice.begin(25);
+#endif
 
 #ifdef SUPLA_OUTPUT_PROTECTION
   OutputProtection::bind();

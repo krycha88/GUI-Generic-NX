@@ -1,5 +1,24 @@
 # Lista zmian
 
+## NX26.12.28.2
+
+<!-- codex-changelog: be44436e89a9b22dae65d73291262c3efcd2fc2e..7c6aa00574caea67246445280e53df222ae8ad6c -->
+<!-- Opis na podstawie różnic w kodzie i konfiguracji oraz lokalnej zmiany BUILD_VERSION. Strony Lua na TFT i przykłady opisano w NX26.12.28.1. Pominięto zmiany redakcyjne, instrukcje dla agentów i lokalny wybór flag w platformio.ini. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Testowa funkcja SupLAN (`SUPLA_SUPLAN`, tylko ESP32) pozwala skonfigurować do 8 powiązań ze zdalnymi kanałami w panelu **Integracje → SupLAN**.
+- Temperatura odczytana przez sieć lokalną lub serwer SUPLA może sterować lokalnym przekaźnikiem według osobnych progów włączenia i wyłączenia.
+- Kliknięcie przycisku na innym urządzeniu może przełączać lokalny przekaźnik.
+- Lokalny przekaźnik może sterować zdalnym, a SupLAN co 3 sekundy sprawdza zgodność ich stanów.
+- Przy edycji ustawień termostatu w panelu WWW można zachować zdalne kanały przypisane w SUPLA Cloud.
+- Ekrany termostatu na OLED i TFT pokazują odczyty ze zdalnego termometru głównego i pomocniczego.
+- Kopia zapasowa obejmuje także powiązania SupLAN.
+
+### Zmiany techniczne
+
+- ESP32 korzysta z biblioteki SuplaDevice 26.12, a ESP8266 pozostaje przy wersji 26.8.
+
 ## NX26.12.28.1
 
 <!-- codex-changelog: 7d78661d3d7de210e98b788c6d43c9a7f598ca04..be44436e89a9b22dae65d73291262c3efcd2fc2e -->

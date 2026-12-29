@@ -86,6 +86,9 @@ class CustomHtmlElement : public HtmlElement {
 #ifdef SUPLA_DIRECT_LINKS
       + 1
 #endif
+#ifdef SUPLA_SUPLAN_ENABLED
+      + 1
+#endif
 #ifdef SUPLA_METER_CALIBRATION
       + 1
 #endif

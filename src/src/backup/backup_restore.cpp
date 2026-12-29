@@ -345,6 +345,9 @@ void BackupRestore::download() {
                     sendExistingArchiveFile(nativeServer, NxLua::SourcePath) &&
                     sendExistingArchiveFile(nativeServer, NxLua::PreviousPath) &&
 #endif
+#ifdef SUPLA_SUPLAN_ENABLED
+                    sendExistingArchiveFile(nativeServer, "/supla/sl") &&
+#endif
                     sendExistingArchiveFile(nativeServer, "/supla/outProtect") &&
                     sendExistingArchiveFile(nativeServer, "/supla/outConds");
       for (uint8_t slot = 0; result && slot < 6; ++slot) {

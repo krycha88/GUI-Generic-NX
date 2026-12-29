@@ -28,7 +28,7 @@
 #include "output_protection.h"
 #endif
 
-#if defined(SUPLA_BUTTON) || defined(SUPLA_LUA_VIRTUAL_RELAYS)
+#if defined(SUPLA_BUTTON) || defined(SUPLA_VIRTUAL_RELAY_ACTION_LOOKUP)
 #define SUPLA_VIRTUAL_RELAY_RUNTIME_LOOKUP
 #endif
 
@@ -52,7 +52,7 @@ Record *data = nullptr;
 #ifdef SUPLA_VIRTUAL_RELAY_RUNTIME_LOOKUP
 Supla::Control::VirtualRelay *runtimeRelays = nullptr;
 #endif
-#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+#ifdef SUPLA_VIRTUAL_RELAY_ACTION_LOOKUP
 uint8_t runtimeRelayCount = 0;
 #endif
 uint8_t count = 0;
@@ -129,12 +129,12 @@ void VirtualRelays::initialize() {
 #ifdef SUPLA_VIRTUAL_RELAY_RUNTIME_LOOKUP
   runtimeRelays = relays;
 #endif
-#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+#ifdef SUPLA_VIRTUAL_RELAY_ACTION_LOOKUP
   runtimeRelayCount = count;
 #endif
 }
 
-#ifdef SUPLA_LUA_VIRTUAL_RELAYS
+#ifdef SUPLA_VIRTUAL_RELAY_ACTION_LOOKUP
 Supla::ActionHandler *VirtualRelays::findRelayActionHandler(uint8_t channel) {
   for (uint8_t i = 0; i < runtimeRelayCount; ++i)
     if (runtimeRelays[i].getChannel()->getChannelNumber() == channel) return &runtimeRelays[i];

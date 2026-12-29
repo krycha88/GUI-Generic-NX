@@ -1089,6 +1089,9 @@
 #ifndef S_HVAC_HOCS_FMT
 #define S_HVAC_HOCS_FMT "Heat or cold source switch #%d"
 #endif
+#ifndef S_HVAC_REMOTE_KEEP_FMT
+#define S_HVAC_REMOTE_KEEP_FMT "Remote channel #%lu - keep assignment"
+#endif
 #ifndef S_HVAC_ALGORITHM
 #define S_HVAC_ALGORITHM "Algorithm"
 #endif
@@ -2496,6 +2499,55 @@
 
 #ifndef S_INACTIVE
 #define S_INACTIVE "Inactive"
+#endif
+
+#ifndef S_SUPLAN
+#define S_SUPLAN "SupLAN"
+#endif
+#ifndef S_SL_HINT
+#define S_SL_HINT "Links to channels of other devices in the local network, without the server and Internet. The \"via server\" mode reads the channel through the server connection, so it also works with a device in another location or a virtual channel. ChannelId is the global channel ID from Cloud, not the channel number on the device. Approve the access request in Cloud. Changes require a restart."
+#endif
+#ifndef S_SL_LINK_FMT
+#define S_SL_LINK_FMT "Link %u"
+#endif
+#ifndef S_SL_MODE
+#define S_SL_MODE "Mode"
+#endif
+#ifndef S_SL_MODE_OFF
+#define S_SL_MODE_OFF "Disabled"
+#endif
+#ifndef S_SL_MODE_TEMP
+#define S_SL_MODE_TEMP "Remote temperature → local relay"
+#endif
+#ifndef S_SL_MODE_SERVER_TEMP
+#define S_SL_MODE_SERVER_TEMP "Temperature via server → local relay"
+#endif
+#ifndef S_SL_MODE_ACTION
+#define S_SL_MODE_ACTION "Remote action (click) → toggle local relay"
+#endif
+#ifndef S_SL_MODE_RELAY
+#define S_SL_MODE_RELAY "Local relay → remote relay"
+#endif
+#ifndef S_SL_CHANNEL_ID
+#define S_SL_CHANNEL_ID "Remote ChannelId"
+#endif
+#ifndef S_SL_LOCAL_RELAY
+#define S_SL_LOCAL_RELAY "Local relay (channel)"
+#endif
+#ifndef S_SL_ON_BELOW
+#define S_SL_ON_BELOW "Turn on below (°C)"
+#endif
+#ifndef S_SL_OFF_ABOVE
+#define S_SL_OFF_ABOVE "Turn off above (°C)"
+#endif
+#ifndef S_SL_SAVED
+#define S_SL_SAVED "SupLAN settings saved."
+#endif
+#ifndef S_SL_INVALID
+#define S_SL_INVALID "SupLAN: check the channel ID, relay and temperature limits."
+#endif
+#ifndef S_SL_SAVE_FAILED
+#define S_SL_SAVE_FAILED "SupLAN: could not save the configuration."
 #endif
 
 // Zigbee gateway
