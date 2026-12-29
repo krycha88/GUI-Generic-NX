@@ -127,8 +127,6 @@ Supla::EspWebServer::EspWebServer(Supla::HtmlGenerator *generator)
 
 Supla::EspWebServer::~EspWebServer() {
   serverInstance = nullptr;
-  delete[] sendBuf;
-  sendBuf = nullptr;
 }
 
 bool Supla::EspWebServer::handlePost(bool beta) {
@@ -200,13 +198,6 @@ void Supla::EspWebServer::start() {
   }
 
   started = true;
-  if (!sendBuf) {
-    sendBuf = new char[SUPLA_HTML_OUTPUT_BUFFER_SIZE];
-    if (sendBuf) {
-      memset(sendBuf, 0, SUPLA_HTML_OUTPUT_BUFFER_SIZE);
-    }
-  }
-
   SUPLA_LOG_INFO("Starting local web server");
 
   server.on("/", HTTP_GET, getHandler);

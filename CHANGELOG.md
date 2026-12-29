@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.29.1
+
+<!-- codex-changelog: 7c6aa00574caea67246445280e53df222ae8ad6c..58b0cacc82f038051ccffea5bc280a81dee299b9 -->
+<!-- Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION, patch bufora HTML dla ESP32 i jego obsługę w skryptach. Pominięto wpis poprzedniego wydania, zmiany etykiet w builder.yaml i niezwiązane zmiany lokalne. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 przywrócono buforowanie HTML, aby przyspieszyć ładowanie stron konfiguracyjnych.
+
 ## NX26.12.28.2
 
 <!-- codex-changelog: be44436e89a9b22dae65d73291262c3efcd2fc2e..7c6aa00574caea67246445280e53df222ae8ad6c -->
