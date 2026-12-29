@@ -50,7 +50,7 @@ class EspWebServer : public Supla::WebServer, public Supla::Element {
  protected:
   ::ESPWebServer server;
   bool started = false;
-  char *sendBuf = nullptr;
+  mutable char sendBuf[SUPLA_HTML_OUTPUT_BUFFER_SIZE] = {};
 };
 
 };  // namespace Supla

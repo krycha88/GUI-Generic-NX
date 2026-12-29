@@ -32,6 +32,8 @@ patch_names = (
     "supla-device-unused-html.patch",
     "supla-device-beta-html.patch",
 )
+if esp32:
+    patch_names += ("supla-device-html-buffer.patch",)
 
 
 def apply_patch(patch_path, *options):

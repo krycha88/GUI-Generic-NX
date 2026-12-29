@@ -1,0 +1,27 @@
+--- a/lib/supla-device-esp32/src/supla/network/esp_web_server.cpp
++++ b/lib/supla-device-esp32/src/supla/network/esp_web_server.cpp
+@@ -128,5 +128,3 @@
+ Supla::EspWebServer::~EspWebServer() {
+   serverInstance = nullptr;
+-  delete[] sendBuf;
+-  sendBuf = nullptr;
+ }
+@@ -202,9 +200,2 @@ void Supla::EspWebServer::start() {
+   started = true;
+-  if (!sendBuf) {
+-    sendBuf = new char[SUPLA_HTML_OUTPUT_BUFFER_SIZE];
+-    if (sendBuf) {
+-      memset(sendBuf, 0, SUPLA_HTML_OUTPUT_BUFFER_SIZE);
+-    }
+-  }
+-
+   SUPLA_LOG_INFO("Starting local web server");
+--- a/lib/supla-device-esp32/src/supla/network/esp_web_server.h
++++ b/lib/supla-device-esp32/src/supla/network/esp_web_server.h
+@@ -50,5 +50,5 @@
+  protected:
+   ::ESPWebServer server;
+   bool started = false;
+-  char *sendBuf = nullptr;
++  mutable char sendBuf[SUPLA_HTML_OUTPUT_BUFFER_SIZE] = {};
+ };

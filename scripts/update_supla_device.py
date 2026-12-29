@@ -31,7 +31,7 @@ def update():
             UPSTREAM, str(checkout))
         revision = git(checkout, "rev-parse", "HEAD")
         patches = [str(ROOT / "patches" / "esp32" / f"supla-device-{name}.patch")
-                   for name in ("settings-pages", "unused-html", "beta-html")]
+                   for name in ("settings-pages", "unused-html", "beta-html", "html-buffer")]
         for patch in patches:
             git(checkout, "apply", "--ignore-space-change", "-p3", patch)
         for patch in patches:
