@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.30.2
+
+<!-- codex-changelog: 0a542c6bcc11807a03dd8e8dc0c1588f4e450b49..94739f7f7d8e0b67d4a65e306cb606c33dabb3b5 -->
+<!-- Obsługę NTC 10K opisano w NX26.12.30.1. Uwzględniono lokalną zmianę BUILD_VERSION, diagnostykę nx.http i przykład O. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 z `SUPLA_LUA` wynik skryptu pokazuje przyczynę błędu HTTPS, gdy `nx.http` zwraca kod 0.
+
 ## NX26.12.30.1
 
 <!-- codex-changelog: 58b0cacc82f038051ccffea5bc280a81dee299b9..0a542c6bcc11807a03dd8e8dc0c1588f4e450b49 -->

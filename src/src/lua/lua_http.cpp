@@ -7,9 +7,11 @@
 
 #include <atomic>
 #include <new>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <esp_crt_bundle.h>
+#include <esp_err.h>
 #include <esp_http_client.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -23,6 +25,11 @@ struct HttpRequest {
   std::atomic<unsigned> owners{1};
   bool started = false;
   int status = 0;
+  const char *failure = nullptr;
+  esp_err_t error = ESP_OK;
+  esp_err_t tlsError = ESP_OK;
+  int tlsCode = 0;
+  int tlsFlags = 0;
   char *data = nullptr;
   size_t size = 0;
   char url[513];
@@ -53,11 +60,11 @@ void fetch(void *arg) {
   config.event_handler = [](esp_http_client_event_t *event) -> esp_err_t {
     if (event->event_id != HTTP_EVENT_ON_DATA || event->data_len <= 0) return ESP_OK;
     auto *r = static_cast<HttpRequest *>(event->user_data);
-    if (r->size > MaxResponse || r->owners.load() < 2) return ESP_FAIL;
+    if (r->failure || r->owners.load() < 2) return ESP_FAIL;
     const size_t end = r->size + event->data_len;
     auto *data = end > MaxResponse ? nullptr : static_cast<char *>(realloc(r->data, end));
     if (!data) {
-      r->size = MaxResponse + 1;
+      r->failure = end > MaxResponse ? "response exceeds 16 KiB" : "no memory for response";
       return ESP_FAIL;
     }
     r->data = data;
@@ -66,13 +73,27 @@ void fetch(void *arg) {
     return ESP_OK;
   };
   auto client = esp_http_client_init(&config);
-  if (client) {
-    const bool ready = !r->post ||
-        (esp_http_client_set_header(client, "Content-Type", "application/x-www-form-urlencoded") == ESP_OK &&
-         esp_http_client_set_post_field(client, r->form, strlen(r->form)) == ESP_OK);
-    if (ready && esp_http_client_perform(client) == ESP_OK && r->size <= MaxResponse &&
-        esp_http_client_is_complete_data_received(client)) {
-      r->status = esp_http_client_get_status_code(client);
+  if (!client) {
+    r->failure = "esp_http_client_init failed";
+  } else {
+    if (r->post) {
+      r->error = esp_http_client_set_header(client, "Content-Type", "application/x-www-form-urlencoded");
+      if (r->error == ESP_OK)
+        r->error = esp_http_client_set_post_field(client, r->form, strlen(r->form));
+    }
+    if (r->error == ESP_OK) {
+      r->error = esp_http_client_perform(client);
+      if (r->error == ESP_ERR_HTTP_CONNECT)
+        r->tlsError = esp_http_client_get_and_clear_last_tls_error(client, &r->tlsCode, &r->tlsFlags);
+    }
+    if (!r->failure && r->error == ESP_OK) {
+      if (!esp_http_client_is_complete_data_received(client)) {
+        r->failure = "incomplete response";
+      } else {
+        const int status = esp_http_client_get_status_code(client);
+        if (status > 0) r->status = status;
+        else r->failure = "missing HTTP status";
+      }
     }
     esp_http_client_cleanup(client);
   }
@@ -119,22 +140,51 @@ int Vm::http(lua_State *state) {
 
 int Vm::deliverHttp(lua_State *state) {
   auto &vm = self(state);
+  const auto *r = vm.request_;
+  char reason[80]{};
+  if (r->failure) {
+    snprintf(reason, sizeof(reason), "%s", r->failure);
+  } else if (r->error != ESP_OK) {
+    const int used = snprintf(reason, sizeof(reason), "%s (0x%X)",
+                              esp_err_to_name(r->error), static_cast<unsigned>(r->error));
+    if (used > 0 && size_t(used) < sizeof(reason) &&
+        (r->tlsError != ESP_OK || r->tlsCode || r->tlsFlags)) {
+      snprintf(reason + used, sizeof(reason) - used, " TLS 0x%X/%d flags 0x%X",
+               static_cast<unsigned>(r->tlsError), r->tlsCode, static_cast<unsigned>(r->tlsFlags));
+    }
+  }
   lua_rawgeti(state, LUA_REGISTRYINDEX, vm.httpRef_);
   luaL_unref(state, LUA_REGISTRYINDEX, vm.httpRef_);
   lua_pushcfunction(state, [](lua_State *L) -> int {
     const auto *response = self(L).request_;
     lua_pushinteger(L, response->status);
-    if (response->status) lua_pushlstring(L, response->data ? response->data : "", response->size);
-    else lua_pushnil(L);
-    return 2;
+    if (response->status) {
+      lua_pushlstring(L, response->data ? response->data : "", response->size);
+      return 2;
+    }
+    lua_pushnil(L);
+    lua_pushstring(L, static_cast<const char *>(lua_touserdata(L, 1)));
+    return 3;
   });
-  if (lua_pcall(state, 0, 2, 0) != LUA_OK) {
-    lua_pop(state, 1);
+  lua_pushlightuserdata(state, reason);
+  int args = r->status ? 2 : 3;
+  if (lua_pcall(state, 1, args, 0) != LUA_OK) {
+    if (!reason[0]) snprintf(reason, sizeof(reason), "Lua response allocation failed");
     lua_pushinteger(state, 0);
     lua_pushnil(state);
+    lua_rotate(state, -3, -1);
+    args = 3;
   }
   vm.releaseHttp();
-  lua_call(state, 2, 0);
+  if (reason[0]) vm.log_[0] = 0;
+  lua_call(state, args, 0);
+  if (reason[0] && !strstr(vm.log_, reason)) {
+    const size_t used = strlen(vm.log_);
+    if (used && used + 1 + strlen(reason) < sizeof(vm.log_))
+      snprintf(vm.log_ + used, sizeof(vm.log_) - used, "\n%s", reason);
+    else
+      snprintf(vm.log_, sizeof(vm.log_), "HTTP 0\n%s", reason);
+  }
   return 0;
 }
 
@@ -145,8 +195,11 @@ bool Vm::pollHttp() {
       request_->owners.fetch_add(1);
       if (xTaskCreate(fetch, "NX Lua HTTPS", 8192, request_, tskIDLE_PRIORITY + 1, nullptr) == pdPASS)
         return true;
+      request_->failure = "HTTPS task creation failed";
       request_->release();
       busy.store(false);
+    } else {
+      request_->failure = "HTTPS busy";
     }
   }
   if (request_->owners.load() != 1) return true;

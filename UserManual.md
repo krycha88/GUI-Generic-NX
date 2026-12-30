@@ -1817,14 +1817,24 @@ powtórzyć. Symulacja nie wykonuje zapytań sieciowych.
   `nil` zamiast formularza wybiera GET, tekst wybiera POST typu
   `application/x-www-form-urlencoded`. Koduj wartości przez `nx.urlencode(wartość)`.
   Limity wynoszą 512 bajtów URL, 1024 bajty formularza i 16 KiB odpowiedzi.
-  Wynik `false` oznacza, że zapytania nie zlecono. Po przyjęciu Lua wywoła
-  `funkcja(kod, tekst)`, przy błędzie transportu lub przekroczeniu limitu odpowiedzi
-  przekaże `0, nil`. Przekierowania są wyłączone.
+  Wynik `false` oznacza, że zapytania nie zlecono. Po odebraniu odpowiedzi
+  Lua wywołuje `funkcja(kod, tekst)`, również dla kodów HTTP 4xx i 5xx.
+  Przy błędzie wywołuje `funkcja(0, nil, przyczyna)` i pokazuje przyczynę
+  w wyniku skryptu. Tekst zawiera kod błędu `esp_http_client` i dostępne
+  szczegóły TLS lub opis problemu lokalnego, np. przekroczenia limitu
+  odpowiedzi. Przekierowania są wyłączone.
 - `nx.json_decode(tekst)` odczytuje JSON do 8 poziomów i 1024 przecinków poza napisami.
   Błąd daje `nil`. Wariant `nx.json_decode(tekst, "schedules", "month", 12)`
   kopiuje do Lua tylko pozycje tablicy `schedules` z tekstowym polem `month`
   równym `"12"`. Pozostałe pola dokumentu zachowuje. `nx.contains(tekst, fragment)`
   wyszukuje dosłowny fragment z uwzględnieniem wielkości liter.
+
+### Test HTTPS w Lua
+
+[Przykład O](examples/lua/o-https.lua) sprawdza połączenia z Open-Meteo
+(`M`, pogoda dla Krakowa) i EcoHarmonogramem (`E`). Pierwsza próba zaczyna się
+po 30 s, a kolejna 60 s po zakończeniu poprzedniej. `X` oznacza, że zapytania
+nie zlecono. Przy dwóch błędach skrypt pokazuje drugi opis po 30 s.
 
 ## Output protection
 
