@@ -3,7 +3,7 @@
 # Schemat: builder.schema.json. Każda zmiana wymaga podbicia "version" (format RR.MM.DD, kolejna zmiana tego samego dnia RR.MM.DD.N).
 # Teksty tylko po polsku i angielsku (en). Pozostałe języki tłumaczy builder na podstawie tekstów en.
 
-version: "26.12.29"
+version: "26.12.30"
 Opis struktury:
   źródło: Builder czyta opis opcji z builder.yaml. Plik jest sprawdzany schematem builder.schema.json.
   flagi techniczne build_flags:
@@ -495,6 +495,15 @@ ENERGY_METER:
       name: Energy meter CSE7766 / CSE7759B
       desc: Enables power and energy consumption monitoring.
 ANALOG:
+  SUPLA_NTC10K:
+    name: Termistor NTC 10K
+    new: true
+    desc: 'Mierzy temperaturę w °C na osobnym kanale termometru SUPLA. W Parametrach GPIO przypisz NTC 10K do A0 na ESP8266 lub wejścia ADC1 na ESP32. Szablony Shelly Plus 2PM (PCB v0.1.9), 2PM Gen3 i Gen4 przypisują pin automatycznie.'
+    defOn: false
+    gpio: [NewTemperatureAnalog]
+    en:
+      name: NTC 10K thermistor
+      desc: 'Reports °C on a dedicated SUPLA thermometer channel. In GPIO Parameters assign NTC 10K to A0 on ESP8266 or an ADC1 input on ESP32. The Shelly Plus 2PM (PCB v0.1.9), 2PM Gen3 and Gen4 templates assign the pin automatically.'
   SUPLA_ADC:
     name: Pomiar analogowy
     new: true
@@ -651,6 +660,7 @@ GPIO:
     NewBL0942Rx: 8
     NewCSE7761Rx: 2
     NewADE7953_IRQ: 6
+    NewTemperatureAnalog: 8
 SECTIONS:
   SPI:
     pl: SPI

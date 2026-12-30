@@ -2,6 +2,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #pragma once
+#include "../device/device_types.h"
+
+#ifdef SUPLA_ADC_INPUT
+namespace Adc {
+bool validPin(int pin);
+bool validAssignment(ChannelType type, int pin);
+#ifdef SUPLA_NTC10K
+constexpr uint8_t ntcGroups = 8;
+#endif
+}
+#endif
+
 #ifdef SUPLA_ADC
 #include <Arduino.h>
 #include <supla/sensor/general_purpose_measurement.h>
@@ -19,7 +31,6 @@ struct Settings {
   uint8_t samples = 8;
   uint8_t clamp = 0;
 };
-bool validPin(int pin);
 bool validSettings(const Settings &s);
 double calibrate(double raw, const Settings &s);
 bool syncAndSave();

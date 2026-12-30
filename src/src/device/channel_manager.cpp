@@ -103,8 +103,11 @@ void configureConfigGesture(Supla::Control::Button *button) {
 #endif
 
 #include <HardwareSerial.h>
-#ifdef SUPLA_ADC
+#ifdef SUPLA_ADC_INPUT
 #include "../sensor/AdcPin.h"
+#endif
+#ifdef SUPLA_NTC10K
+#include "../sensor/Ntc10kThermometer.h"
 #endif
 #ifdef SUPLA_ACS758
 #include "../sensor/ACS758.h"
@@ -272,6 +275,15 @@ void ChannelManager::processAllChannels(const ChannelConfig channels[], uint8_t 
       case CHANNEL_ADC:
         Adc::begin(c);
         break;
+#endif
+#ifdef SUPLA_NTC10K
+      case CHANNEL_NTC10K: {
+        if (!Adc::validPin(c.gpio) ||
+            !isSuplaChannelRangeAvailable(c.suplaChannelNumber, 1, &c)) break;
+        auto *sensor = new Supla::Sensor::Ntc10kThermometer(c.gpio);
+        sensor->getChannel()->setChannelNumber(c.suplaChannelNumber);
+        break;
+      }
 #endif
 
 #ifdef SUPLA_DS18B20

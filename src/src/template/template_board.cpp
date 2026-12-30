@@ -5,7 +5,7 @@
 #include "../language/language.h"
 
 #include "template_board.h"
-#ifdef SUPLA_ADC
+#ifdef SUPLA_ADC_INPUT
 #include "../sensor/AdcPin.h"
 #endif
 
@@ -235,6 +235,13 @@ constexpr uint8_t kGpioSlots = 36;
 constexpr uint8_t kGpioSlots = 14;
 #endif
 
+#ifdef SUPLA_NTC10K
+uint8_t ntcTemplateGroup(int id) {
+  return id >= NewTemperatureAnalog && id < NewTemperatureAnalog + Adc::ntcGroups
+             ? id - NewTemperatureAnalog + 1 : 0;
+}
+#endif
+
 void sendTemplateName(Supla::WebSender *sender) {
   sender->send("{\"NAME\":\"");
   const char *name = Supla::RegisterDevice::getName();
@@ -444,6 +451,9 @@ uint8_t TemplateParameter::getGPIO(uint8_t gpio) {
 
 GpioFunction TemplateParameter::mapTemplateToFunction(int id, uint8_t &flags) {
   flags = 0;
+#ifdef SUPLA_NTC10K
+  if (ntcTemplateGroup(id)) return getFunctionByType(CHANNEL_NTC10K);
+#endif
 #ifdef SUPLA_IMPULSE_COUNTER
   if (id >= NewCounter1 && id < NewCounter1 + 4)
     return getFunctionByType(CHANNEL_IMPULSE_COUNTER);
@@ -832,6 +842,10 @@ int TemplateParameter::mapFunctionToTemplate(const ChannelConfig &channel) {
     case CHANNEL_ADC:
       return NewAdcPin;
 #endif
+#ifdef SUPLA_NTC10K
+    case CHANNEL_NTC10K:
+      return group <= Adc::ntcGroups ? NewTemperatureAnalog + group - 1 : NewNone;
+#endif
     default:
       return NewNone;
   }
@@ -976,6 +990,9 @@ bool TemplateParameter::sendTemplateJson(Supla::WebSender *sender) {
 }
 
 int TemplateParameter::getFunctionIndexFromEnum(int id) {
+#ifdef SUPLA_NTC10K
+  if (const uint8_t group = ntcTemplateGroup(id)) return group;
+#endif
 #ifdef SUPLA_THERMOCOUPLE
   if (id >= NewMax31855Cs && id < NewMax31855Cs + 32) return id - NewMax31855Cs + 1;
   if (id >= SuplaMax6675Cs && id < SuplaMax6675Cs + 64) return id - SuplaMax6675Cs + 1;
@@ -1072,8 +1089,8 @@ bool TemplateParameter::prepareGpioImport(const uint16_t *values, uint8_t count,
     if (!TftIli9341::validGpio(function.type, gpio) ||
         !TftIli9341::gpioRoleAvailable(function.type, gpio)) return fail(PSTR(S_TPL_TFT_GPIO));
 #endif
-#ifdef SUPLA_ADC
-    if (function.type == CHANNEL_ADC && !Adc::validPin(gpio)) return fail(PSTR(S_TPL_ADC_GPIO));
+#ifdef SUPLA_ADC_INPUT
+    if (!Adc::validAssignment(function.type, gpio)) return fail(PSTR(S_TPL_ADC_GPIO));
 #endif
     if (!available || lanPinFunction(gpio) || !function.name ||
         function.type == CHANNEL_BUTTON_RESISTOR_LADDER || config.channelCount >= MAX_CHANNELS)
@@ -1298,7 +1315,7 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
   bool bl0942Template = false;
 #endif
   uint8_t pwmCount = 0;
-#ifdef SUPLA_ADC
+#ifdef SUPLA_ADC_INPUT
   uint8_t adcSlot = 0;
 #endif
   for (const char *pwmStart = gpioStart; pwmStart < gpioEnd;) {
@@ -1333,8 +1350,15 @@ void TemplateParameter::applyTemplateToChannels(const char *board) {
 #endif
     if (pwm >= NewPWM1 && pwm <= NewPWM5)
       ++pwmCount;
+#ifdef SUPLA_ADC_INPUT
+    bool adcInput = false;
 #ifdef SUPLA_ADC
-    if (pwm == NewAdcPin && !Adc::validPin(getGPIO(adcSlot))) {
+    adcInput = pwm == NewAdcPin;
+#endif
+#ifdef SUPLA_NTC10K
+    adcInput |= ntcTemplateGroup(pwm) != 0;
+#endif
+    if (adcInput && !Adc::validPin(getGPIO(adcSlot))) {
       WebMessage::error(PSTR(S_TPL_ADC_INPUT));
       return;
     }

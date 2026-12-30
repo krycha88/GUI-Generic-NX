@@ -3,6 +3,38 @@
 
 #include "AdcPin.h"
 #include "../language/language.h"
+#ifdef SUPLA_ADC_INPUT
+#ifdef ARDUINO_ARCH_ESP32
+#include <esp_adc/adc_oneshot.h>
+#endif
+
+bool Adc::validPin(int pin) {
+#ifdef ARDUINO_ARCH_ESP8266
+  return pin == A0;
+#elif defined(ARDUINO_ARCH_ESP32)
+  adc_unit_t unit;
+  adc_channel_t channel;
+  return pin >= 0 && adc_oneshot_io_to_channel(pin, &unit, &channel) == ESP_OK && unit == ADC_UNIT_1;
+#else
+  return false;
+#endif
+}
+
+bool Adc::validAssignment(ChannelType type, int pin) {
+  switch (type) {
+#ifdef SUPLA_ADC
+    case CHANNEL_ADC:
+#endif
+#ifdef SUPLA_NTC10K
+    case CHANNEL_NTC10K:
+#endif
+      return validPin(pin);
+    default:
+      return true;
+  }
+}
+#endif
+
 #ifdef SUPLA_ADC
 #include <math.h>
 #include <float.h>
@@ -16,9 +48,6 @@
 #include "../html/web_message.h"
 #include "../template/template_board.h"
 #include "../network/flash_web.h"
-#ifdef ARDUINO_ARCH_ESP32
-#include <esp_adc/adc_oneshot.h>
-#endif
 
 namespace Adc {
 namespace {
@@ -202,17 +231,6 @@ bool save() {
 }
 }
 
-bool validPin(int pin) {
-#ifdef ARDUINO_ARCH_ESP8266
-  return pin == A0;
-#elif defined(ARDUINO_ARCH_ESP32)
-  adc_unit_t unit;
-  adc_channel_t channel;
-  return pin >= 0 && adc_oneshot_io_to_channel(pin, &unit, &channel) == ESP_OK && unit == ADC_UNIT_1;
-#else
-  return false;
-#endif
-}
 bool validSettings(const Settings &s) {
   return s.adc1 != s.adc2 && isfinite(s.value1) && isfinite(s.value2) &&
          s.interval >= 100 && s.interval <= 3600000 && s.samples >= 1 &&

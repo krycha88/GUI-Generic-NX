@@ -24,7 +24,7 @@
 #ifdef SUPLA_TFT_ILI9341
 #include "../display/tft_ili9341.h"
 #endif
-#ifdef SUPLA_ADC
+#ifdef SUPLA_ADC_INPUT
 #include "../sensor/AdcPin.h"
 #endif
 #include "../sensor/i2c_sensor_parameter.h"
@@ -377,8 +377,8 @@ void DeviceParameter::send(Supla::WebSender* sender) {
 #ifdef SUPLA_THERMOCOUPLE
       if (!Supla::Sensor::Thermocouple::validGpio(f.type, g.gpio)) continue;
 #endif
-#ifdef SUPLA_ADC
-      if (f.type == CHANNEL_ADC && !Adc::validPin(g.gpio)) continue;
+#ifdef SUPLA_ADC_INPUT
+      if (!Adc::validAssignment(f.type, g.gpio)) continue;
 #endif
 #ifdef SUPLA_TFT_ILI9341
       if (!TftIli9341::validGpio(f.type, g.gpio))
@@ -474,6 +474,12 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
           return true;
         }
         const uint8_t oldGroup = ch.group;
+#ifdef SUPLA_NTC10K
+        if (ch.type == CHANNEL_NTC10K && number > Adc::ntcGroups) {
+          WebMessage::error(PSTR("NTC 10K: 1-8"));
+          return true;
+        }
+#endif
 #ifdef SUPLA_ADC
         if (ch.type == CHANNEL_ADC) return true;
 #endif
@@ -571,8 +577,8 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
     return true;
   }
 #endif
-#ifdef SUPLA_ADC
-  if (funcType == CHANNEL_ADC && !Adc::validPin(gpio)) {
+#ifdef SUPLA_ADC_INPUT
+  if (!Adc::validAssignment(funcType, gpio)) {
     WebMessage::error(PSTR(S_ERR_ADC_PIN));
     return true;
   }
@@ -701,6 +707,9 @@ bool DeviceParameter::handleResponse(const char* key, const char* value) {
       }
 #ifdef SUPLA_ADC
       if (newFunc.type == CHANNEL_ADC && oldType != CHANNEL_ADC) ch.group = 0;
+#endif
+#ifdef SUPLA_NTC10K
+      if (newFunc.type == CHANNEL_NTC10K && oldType != CHANNEL_NTC10K) ch.group = 1;
 #endif
       const bool changed = oldType != ch.type || oldChannel != ch.suplaChannelNumber ||
                            sharedChannelChanged;
