@@ -105,6 +105,9 @@ static const char gpioFunctionsText28[] PROGMEM = "Power CF";
 #ifdef SUPLA_ADC
 static const char gpioFunctionsAdc[] PROGMEM = S_FN_ADC_PIN;
 #endif
+#ifdef SUPLA_NTC10K
+static const char gpioFunctionsNtc10k[] PROGMEM = "NTC 10K";
+#endif
 static const char gpioFunctionsText29[] PROGMEM = "Power CF1";
 static const char gpioFunctionsText30[] PROGMEM = "Power SEL";
 static const char gpioFunctionsText31[] PROGMEM = "CSE7766 RX";
@@ -310,6 +313,9 @@ const GpioFunction gpioFunctions[] PROGMEM = {
 #endif
 #ifdef SUPLA_ADC
     {gpioFunctionsAdc, CHANNEL_ADC, BASE_KPOP, false, false},
+#endif
+#ifdef SUPLA_NTC10K
+    {gpioFunctionsNtc10k, CHANNEL_NTC10K, BASE_TEMP, true, false},
 #endif
 #ifdef SUPLA_ULTRASONIC
     {gpioFunctionsUltrasonicTrig, CHANNEL_ULTRASONIC_TRIG, BASE_KPOP, false, false},

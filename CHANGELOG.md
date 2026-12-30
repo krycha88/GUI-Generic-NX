@@ -1,5 +1,16 @@
 # Lista zmian
 
+## NX26.12.30.1
+
+<!-- codex-changelog: 58b0cacc82f038051ccffea5bc280a81dee299b9..0a542c6bcc11807a03dd8e8dc0c1588f4e450b49 -->
+<!-- Commit 0a542c6b opisano w NX26.12.29.1. Poza zakresem commitów uwzględniono lokalną obsługę NTC 10K, szablony Shelly i zmianę BUILD_VERSION. Pominięto niezwiązane zmiany lokalne. Weryfikacja statyczna i symulacja przeliczeń bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Termistor NTC 10K (`SUPLA_NTC10K`) udostępnia temperaturę w °C na osobnym kanale SUPLA z wejścia A0 na ESP8266 lub ADC1 na ESP32.
+- Szablony Tasmota obsługują import i eksport przypisań termistorów NTC 10K w grupach 1–8.
+- Dodano szablony Shelly Plus 2PM (PCB v0.1.9) i Shelly 2PM Gen4, a istniejący szablon Shelly 2PM Gen3 obsługuje teraz pomiar temperatury wewnętrznej.
+
 ## NX26.12.29.1
 
 <!-- codex-changelog: 7c6aa00574caea67246445280e53df222ae8ad6c..58b0cacc82f038051ccffea5bc280a81dee299b9 -->

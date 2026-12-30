@@ -2091,6 +2091,34 @@ marks that meter offline, invalidates instantaneous measurements for output
 protection rules and schedules a retry.
 Energy totals come from the physical meter and survive an ESP restart.
 
+### NTC 10K thermistor
+
+Enable `-D SUPLA_NTC10K` or select **NTC 10K thermistor** under **Analog
+measurement** in the builder. Assign **NTC 10K** in GPIO Parameters to A0
+on ESP8266 or an ADC1 pin on ESP32. Save and restart. Each input creates
+one SUPLA thermometer channel in °C. Template codes 4736–4743 select
+groups 1–8. This works independently of `SUPLA_ADC`.
+
+| Board template | Input | Series resistor | Beta |
+| --- | --- | --- | --- |
+| Shelly Plus 2PM PCB v0.1.9 | GPIO35 | 10 kΩ | 3350 K |
+| Shelly 2PM Gen3 | GPIO4 | 10 kΩ | 4000 K |
+| Shelly 2PM Gen4 | GPIO4 | 10 kΩ | 3350 K |
+| Shelly 1PM / 2.5 (10 kOhm NTC) | A0 | 32 kΩ | 3350 K |
+
+The divider uses a fixed resistor to 3.3 V and a 10 kΩ NTC at 25 °C to
+ground. The defaults above apply by chip family. ESP32-C3 uses 4000 K,
+other chips use 3350 K. ESP8266 assumes a 32 kΩ resistor and 1000 mV
+full scale at A0. ESP32 uses 10 kΩ and calibrated millivolts. Override
+`SUPLA_NTC10K_BETA`, `SUPLA_NTC10K_SERIES_OHM`, `SUPLA_NTC10K_SUPPLY_MV`
+or, on ESP8266, `SUPLA_NTC10K_ADC_RANGE_MV` at build time for other
+dividers. These values apply to all inputs. Saturated ADC readings are
+reported as unavailable.
+
+Check the board revision and compare the reading with a reference thermometer.
+The Shelly sensor measures internal temperature. Enabling it does not
+automatically switch off the relays on overheating.
+
 ### Universal ADC input (KPOP)
 
 Enable `SUPLA_ADC` in `platformio.ini`, select **ADC Pin** under GPIO Functions,

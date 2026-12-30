@@ -56,7 +56,11 @@ constexpr uint8_t BUTTON_LOCK_SELECTED = 2;
 #define SUPLA_I2C_THERM_HYGRO
 #endif
 
-#if defined(SUPLA_DS18B20) || defined(SUPLA_DHT22) || defined(SUPLA_SI7021_SONOFF) || defined(SUPLA_BMP180) || \
+#if defined(SUPLA_ADC) || defined(SUPLA_NTC10K)
+#define SUPLA_ADC_INPUT
+#endif
+
+#if defined(SUPLA_DS18B20) || defined(SUPLA_NTC10K) || defined(SUPLA_DHT22) || defined(SUPLA_SI7021_SONOFF) || defined(SUPLA_BMP180) || \
     defined(SUPLA_BMP280) || defined(SUPLA_BME280) || defined(SUPLA_LM75) || defined(SUPLA_TMP102) || defined(SUPLA_ZIGBEE) || defined(SUPLA_CALCULATED_SENSORS)
 #define SUPLA_THERMOMETER
 #endif
@@ -222,6 +226,9 @@ enum ChannelType : uint8_t
 #endif
 #ifdef SUPLA_SI7021_SONOFF
   CHANNEL_SI7021_SONOFF = 71,
+#endif
+#ifdef SUPLA_NTC10K
+  CHANNEL_NTC10K = 72,
 #endif
 #ifdef SUPLA_TM1621
   CHANNEL_TM1621_CS = 224,
