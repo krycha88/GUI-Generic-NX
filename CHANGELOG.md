@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.31.6
+
+<!-- codex-changelog: e4f0eae41ccac6090393ddb244d1f9115eb0bba8..78cec0af071889b35f3789af7e01f4cc7c69690d -->
+<!-- Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION i pominięcie flagi BEARSSL_SSL_BASIC podczas wczytywania ESP_SSLClient.h na ESP32. Weryfikacja statyczna bez kompilacji. -->
+
+### Poprawki
+
+- Poprawiono obsługę ESP_SSLClient w builderze dla ESP32, gdy kompilacja kończyła się błędem `esp_ssl_debug_print`.
+
 ## NX26.12.31.5
 
 <!-- codex-changelog: 9d2e35085018b4871b1b7cea822be181b420a296..e4f0eae41ccac6090393ddb244d1f9115eb0bba8 -->

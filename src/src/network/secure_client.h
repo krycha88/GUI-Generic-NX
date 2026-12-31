@@ -7,6 +7,12 @@
 #ifdef SUPLA_ESP_SSLCLIENT
 #include <NetworkClient.h>
 
+// The builder also passes this ESP8266-only flag to ESP32 builds.
+#pragma push_macro("BEARSSL_SSL_BASIC")
+#undef BEARSSL_SSL_BASIC
+#include <ESP_SSLClient.h>
+#pragma pop_macro("BEARSSL_SSL_BASIC")
+
 class NxSecureClient final : public NetworkClient {
  public:
   enum Error {

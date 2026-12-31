@@ -13,7 +13,6 @@
 #include <new>
 #include <sys/poll.h>
 #include <time.h>
-#include <ESP_SSLClient.h>
 
 #if defined(SUPLA_LUA) && CONFIG_MBEDTLS_CERTIFICATE_BUNDLE
 #define SUPLA_LUA_TLS_BUNDLE
