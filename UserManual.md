@@ -1124,9 +1124,12 @@ register overflow cannot corrupt the total. Communication gaps and failed or
 partial I2C reads are excluded. After three read failures both channels go
 offline and the driver performs a delayed reset/retry without blocking.
 
-Scaling uses the Tasmota/ESPHome defaults: 26000 counts/V, 100000 counts/A
-and 154 counts/W. These do not guarantee factory accuracy for every Shelly
-revision. References can be overridden at build time with
+All Shelly 2PM templates (IRQ model 3) use the same starting calibration
+based on [measurements from one Gen4 unit](https://github.com/automatous-io/shelly-gen4-esphome/blob/main/configs/shelly-2pm-gen4.yaml#L20-L36).
+The default multipliers are 0.9811 for voltage, 3.747 and 3.808 for current
+on A and B, and 3.679 and 3.718 for active power on A and B. Verify both
+channels against a reference meter. The correction affects future energy
+increments only. References can be overridden at build time with
 `SUPLA_ADE7953_VOLTAGE_REFERENCE`, `SUPLA_ADE7953_CURRENT_REFERENCE_A/B`
 and `SUPLA_ADE7953_POWER_REFERENCE_A/B` (separate macros for A and B).
 There is no calibration form or persistent calibration configuration;

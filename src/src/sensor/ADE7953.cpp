@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 krycha88
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Register initialization and default scaling are based on the GPL-3.0-or-later
+// Register initialization and base references are based on the GPL-3.0-or-later
 // ADE7953 driver from Tasmota (xnrg_07_ade7953.ino).
 
 #ifdef SUPLA_ADE7953
@@ -14,19 +14,19 @@
 #include <supla/storage/storage.h>
 
 #ifndef SUPLA_ADE7953_VOLTAGE_REFERENCE
-#define SUPLA_ADE7953_VOLTAGE_REFERENCE 26000UL
+#define SUPLA_ADE7953_VOLTAGE_REFERENCE (26000.0 / 0.9811)
 #endif
 #ifndef SUPLA_ADE7953_CURRENT_REFERENCE_A
-#define SUPLA_ADE7953_CURRENT_REFERENCE_A 100000UL
+#define SUPLA_ADE7953_CURRENT_REFERENCE_A (100000.0 / 3.747)
 #endif
 #ifndef SUPLA_ADE7953_CURRENT_REFERENCE_B
-#define SUPLA_ADE7953_CURRENT_REFERENCE_B 100000UL
+#define SUPLA_ADE7953_CURRENT_REFERENCE_B (100000.0 / 3.808)
 #endif
 #ifndef SUPLA_ADE7953_POWER_REFERENCE_A
-#define SUPLA_ADE7953_POWER_REFERENCE_A 154UL
+#define SUPLA_ADE7953_POWER_REFERENCE_A (154.0 / 3.679)
 #endif
 #ifndef SUPLA_ADE7953_POWER_REFERENCE_B
-#define SUPLA_ADE7953_POWER_REFERENCE_B 154UL
+#define SUPLA_ADE7953_POWER_REFERENCE_B (154.0 / 3.718)
 #endif
 
 namespace Supla {

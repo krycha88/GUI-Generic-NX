@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.31.2
+
+<!-- codex-changelog: 2959731001579f5eb3d4e9f2cf6b3569f203725b..2f1273d7b2df6132bb9806a64dcdb5a07c41b696 -->
+<!-- Zmianę Lua opisano w NX26.12.31.1. Poza zakresem commitów uwzględniono lokalną korektę ADE7953, aktualizację UserManual.md i BUILD_VERSION. Weryfikacja obliczeń bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- W Shelly Plus 2PM, 2PM Gen3 i Gen4 skorygowano pomiary napięcia, prądu i mocy na obu wyjściach oraz naliczanie energii bez zmiany zapisanych stanów liczników.
+
 ## NX26.12.31.1
 
 <!-- codex-changelog: 94739f7f7d8e0b67d4a65e306cb606c33dabb3b5..2959731001579f5eb3d4e9f2cf6b3569f203725b -->
