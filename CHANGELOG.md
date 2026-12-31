@@ -1,5 +1,19 @@
 # Lista zmian
 
+## NX26.12.31.1
+
+<!-- codex-changelog: 94739f7f7d8e0b67d4a65e306cb606c33dabb3b5..2959731001579f5eb3d4e9f2cf6b3569f203725b -->
+<!-- Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION i rozszerzenie pierwszeństwa rejestracji SUPLA na wszystkie ESP32 w lua_device.cpp. Diagnostykę HTTPS z c1ffdd45 opisano w NX26.12.30.2. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na wszystkich ESP32 skrypty Lua większe niż 4 KiB czekają do 5 sekund na rejestrację w SUPLA, a w trybie offline startują bez tego oczekiwania.
+- Przykład M pokazuje wynik pobierania prognozy z Open-Meteo i po błędzie ponawia próbę po minucie.
+
+### Zmiany techniczne
+
+- Na ESP32 domyślnie włączona flaga `SUPLA_ESP_SSLCLIENT` pozwala testować wspólną obsługę TLS dla połączeń z SUPLA i żądań HTTPS.
+
 ## NX26.12.30.2
 
 <!-- codex-changelog: 0a542c6bcc11807a03dd8e8dc0c1588f4e450b49..94739f7f7d8e0b67d4a65e306cb606c33dabb3b5 -->

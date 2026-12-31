@@ -27,8 +27,8 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 #include <supla/actions.h>
-#ifdef SUPLA_LUA_TFT
 #include <SuplaDevice.h>
+#ifdef SUPLA_LUA_TFT
 #include <supla/storage/config.h>
 #include <supla/storage/storage.h>
 #endif
@@ -66,9 +66,7 @@ constexpr uint32_t InternalReserve = 12 * 1024;
 constexpr uint32_t VmStartupBytes = 4 * 1024;
 constexpr uint32_t TaskCleanupInterval = 50;
 constexpr uint32_t RequestReleaseInterval = 500;
-#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
 constexpr uint32_t RegistrationGraceMs = 5000;
-#endif
 constexpr uint32_t SampleInterval = 50;
 constexpr uint32_t ActionExpiry = 250;
 constexpr uint32_t NotificationInterval = 60000;
@@ -1069,11 +1067,7 @@ class Page : public Supla::CustomHtmlElement {
         "body.set('statusOnly','1');"
         "nxLuaPending=body;"
         "let busy=await nxLuaRefresh(fetch('/lua',{method:'POST',body,cache:'no-store'}),body);"
-#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
         "for(const wait of [150,350,750,1000,1500,2000,1500]){"
-#else
-        "for(const wait of [150,350]){"
-#endif
         "if(!busy)break;"
         "await new Promise(resolve=>setTimeout(resolve,wait));"
         "if(nxLuaPending!==body)return;"
@@ -1363,14 +1357,12 @@ void iterate() {
       if (candidate->operation == Operation::Run && active) {
         active->stop.store(true);
       } else {
-#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
-        if (candidate->operation == Operation::Run && candidate->useCanvas &&
-            candidate->length > InternalLimits.sourceBytes && now - queuedAt < RegistrationGraceMs) {
+        if (candidate->operation == Operation::Run && candidate->length > InternalLimits.sourceBytes &&
+            now - queuedAt < RegistrationGraceMs) {
           const auto status = SuplaDevice.getCurrentStatus();
           if (status != STATUS_REGISTERED_AND_READY && status != STATUS_OFFLINE_MODE &&
               status != STATUS_SUPLA_PROTOCOL_DISABLED && status != STATUS_CONFIG_MODE) return;
         }
-#endif
         launch();
       }
     }
