@@ -1,5 +1,15 @@
 # Lista zmian
 
+## NX26.12.31.3
+
+<!-- codex-changelog: 2f1273d7b2df6132bb9806a64dcdb5a07c41b696..deba88ecfb507b18e296873b90c75bdcbff020fa -->
+<!-- Kalibrację ADE7953 opisano w NX26.12.31.2. Uwzględniono lokalne zmiany Lua, przykłady Q i R, instrukcję i BUILD_VERSION. W builder.yaml domyślnie zaznaczono SUPLA_ESP_SSLCLIENT dla ESP32. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Skrypty Lua na ESP32 mogą odczytać, czy termostat grzeje i czy przycisk jest wciśnięty, oraz reagować na kliknięcie, dwuklik i przytrzymanie.
+- Przykłady Q i R pokazują sterowanie pompą CO z dwóch termostatów i obsługę dwóch przycisków.
+
 ## NX26.12.31.2
 
 <!-- codex-changelog: 2959731001579f5eb3d4e9f2cf6b3569f203725b..2f1273d7b2df6132bb9806a64dcdb5a07c41b696 -->

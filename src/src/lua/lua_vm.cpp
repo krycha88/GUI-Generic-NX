@@ -276,9 +276,11 @@ bool Vm::step(const Sample *samples, size_t count) {
   if (!state_ || error_[0] || count > MaxSamples) return false;
   bool changed[MaxSubscriptions]{};
   for (size_t i = 0; i < callbackCount_; ++i) {
+    if (callbacks_[i].event) continue;
+    const auto &binding = bindings_[callbacks_[i].binding];
     for (size_t j = 0; j < count; ++j) {
       const auto &s = samples[j];
-      if (s.channel != callbacks_[i].channel || s.identity != callbacks_[i].identity)
+      if (s.channel != binding.channel || s.identity != binding.identity)
         continue;
       // The adapter publishes a fixed field ordering for the life of a VM.
       if (j >= sampleCount_ || samples_[j].valid != s.valid ||
@@ -317,6 +319,23 @@ bool Vm::step(const Sample *samples, size_t count) {
   }
   return true;
 }
+
+#ifdef SUPLA_BUTTON
+uint8_t buttonEvent(const char *name) {
+  if (!strcmp(name, "click")) return Click;
+  if (!strcmp(name, "double_click")) return DoubleClick;
+  if (!strcmp(name, "hold")) return Hold;
+  return 0;
+}
+
+bool Vm::dispatchButtons(const uint8_t *events) {
+  for (size_t i = 0; i < callbackCount_; ++i) {
+    const auto &callback = callbacks_[i];
+    if ((events[callback.binding] & callback.event) && !call(callback.ref)) return false;
+  }
+  return true;
+}
+#endif
 
 size_t Vm::takeActions(Action *out) {
   memcpy(out, actions_, actionCount_ * sizeof(*out));
@@ -451,7 +470,7 @@ int Vm::get(lua_State *state) {
     const auto &sample = vm.samples_[i];
     if (sample.channel != binding.channel || sample.identity != binding.identity ||
         sample.field != field || sample.phase != phase || !sample.valid) continue;
-    if (field == Field::State || field == Field::Open)
+    if (isBooleanField(field))
       lua_pushboolean(state, sample.value != 0);
     else
       lua_pushnumber(state, sample.value);
@@ -464,13 +483,22 @@ int Vm::get(lua_State *state) {
 int Vm::on(lua_State *state) {
   auto &vm = self(state);
   if (!vm.initializing_) return luaL_error(state, "register callbacks during initialization");
-  const auto &binding = vm.bindings_[bindingIndex(state, 1)];
-  luaL_argcheck(state, !strcmp(luaL_checkstring(state, 2), "change"), 2, "unknown event");
+  const auto index = bindingIndex(state, 1);
+  const auto *name = luaL_checkstring(state, 2);
+#ifdef SUPLA_BUTTON
+  const uint8_t event = buttonEvent(name);
+#else
+  constexpr uint8_t event = 0;
+#endif
+  luaL_argcheck(state, event || !strcmp(name, "change"), 2, "unknown event");
   luaL_checktype(state, 3, LUA_TFUNCTION);
   if (vm.callbackCount_ >= MaxSubscriptions) return luaL_error(state, "subscription limit");
   lua_pushvalue(state, 3);
   const int ref = luaL_ref(state, LUA_REGISTRYINDEX);
-  vm.callbacks_[vm.callbackCount_++] = {ref, binding.channel, binding.identity};
+#ifdef SUPLA_BUTTON
+  vm.bindings_[index].buttonEvents |= event;
+#endif
+  vm.callbacks_[vm.callbackCount_++] = {ref, index, event};
   return 0;
 }
 

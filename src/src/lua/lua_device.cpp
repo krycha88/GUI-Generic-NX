@@ -33,6 +33,11 @@
 #include <supla/storage/storage.h>
 #endif
 #include <supla/action_handler.h>
+#ifdef SUPLA_BUTTON
+#include <supla/auto_lock.h>
+#include <supla/events.h>
+#include <supla/local_action.h>
+#endif
 #include <supla/channel.h>
 #include <supla/device/notifications.h>
 #include <supla/log_wrapper.h>
@@ -45,7 +50,7 @@
 #include <type_traits>
 #include <utility>
 
-#if defined(SUPLA_RELAY) || defined(SUPLA_RGBW)
+#if defined(SUPLA_RELAY) || defined(SUPLA_RGBW) || defined(SUPLA_BUTTON) || defined(SUPLA_HVAC)
 extern ChannelManager cm;
 #endif
 
@@ -82,11 +87,23 @@ enum class State : uint8_t { Queued, Loading, Ready, Testing, Prepared, Running,
 struct Snapshot {
   Sample *samples;
   size_t count;
+#ifdef SUPLA_BUTTON
+  uint8_t buttonEvents[MaxBindings]{};
+#endif
 #ifdef SUPLA_LUA_TFT
   Gesture gesture{};
   uint32_t tap = 0;
   uint32_t tappedAt = 0;
 #endif
+
+  bool apply(Vm &vm) const {
+    if (!vm.step(samples, count)) return false;
+#ifdef SUPLA_BUTTON
+    return vm.dispatchButtons(buttonEvents);
+#else
+    return true;
+#endif
+  }
 };
 
 struct Batch {
@@ -114,6 +131,9 @@ struct Session {
     uint32_t identity;
     uint8_t channel;
     bool output;
+#ifdef SUPLA_BUTTON
+    uint8_t buttonEvents = 0;
+#endif
   } bindings[MaxBindings]{};
   size_t bindingCount = 0;
   Sample *sampleBuffers = nullptr;
@@ -401,6 +421,16 @@ struct ChannelInfo {
 ChannelInfo channelInfo(const Supla::Channel &channel) {
   switch (channel.getChannelType()) {
     case SUPLA_CHANNELTYPE_RELAY: return {S_LUA_RELAY};
+#ifdef SUPLA_HVAC
+    case SUPLA_CHANNELTYPE_HVAC:
+      if (!cm.getHvacByChannelNumber(channel.getChannelNumber())) return {};
+      return {S_FN_HVAC_OUTPUT, "heat"};
+#endif
+#ifdef SUPLA_BUTTON
+    case SUPLA_CHANNELTYPE_ACTIONTRIGGER:
+      if (!cm.getButtonByChannelNumber(channel.getChannelNumber())) return {};
+      return {S_FN_BUTTON, "button"};
+#endif
 #ifdef SUPLA_RGBW
     case SUPLA_CHANNELTYPE_DIMMERANDRGBLED:
       if (!lightFor(channel)) return {};
@@ -428,6 +458,9 @@ bool checkBindings(const Session &session, uint32_t token) {
     auto *channel = Supla::Channel::GetByChannelNumber(binding.channel);
     if (!channel || !channelInfo(*channel).name || bindingToken(token, *channel) != binding.identity ||
         (binding.output && !canWrite(binding.channel))) return false;
+#ifdef SUPLA_BUTTON
+    if (binding.buttonEvents && channel->getChannelType() != SUPLA_CHANNELTYPE_ACTIONTRIGGER) return false;
+#endif
   }
   return true;
 }
@@ -440,6 +473,17 @@ void collect(Supla::Channel &channel, Emit emit) {
   };
   switch (channel.getChannelType()) {
     case SUPLA_CHANNELTYPE_RELAY: add(Field::State, channel.getValueBool(), true); break;
+#ifdef SUPLA_HVAC
+    case SUPLA_CHANNELTYPE_HVAC: add(Field::Heating, channel.isHvacFlagHeating(), true); break;
+#endif
+#ifdef SUPLA_BUTTON
+    case SUPLA_CHANNELTYPE_ACTIONTRIGGER: {
+      auto *button = cm.getButtonByChannelNumber(channel.getChannelNumber());
+      add(Field::Pressed, button && button->getLastState() == Supla::Control::PRESSED,
+          button && button->isReady());
+      break;
+    }
+#endif
 #ifdef SUPLA_RGBW
     case SUPLA_CHANNELTYPE_DIMMERANDRGBLED: {
       auto *light = lightFor(channel);
@@ -499,6 +543,55 @@ void collect(Supla::Channel &channel, Emit emit) {
   }
 }
 
+#ifdef SUPLA_BUTTON
+struct ButtonListener : Supla::ActionHandler {
+  static constexpr uint16_t FirstAction = 0x8000;
+  std::atomic<uint8_t> pending[MaxBindings]{};
+  uint16_t held = 0;
+
+  void handleAction(int event, int action) override {
+    const unsigned i = action - FirstAction;
+    if (i >= MaxBindings) return;
+    const uint16_t bit = 1U << i;
+    if (event == Supla::ON_PRESS) {
+      held &= ~bit;
+    } else if (event == Supla::ON_HOLD) {
+      if (held & bit) return;
+      held |= bit;
+      pending[i].fetch_or(Hold);
+    } else if (event == Supla::ON_CLICK_1) {
+      pending[i].fetch_or(Click);
+    } else if (event == Supla::ON_CLICK_2) {
+      pending[i].fetch_or(DoubleClick);
+    }
+  }
+
+  void listen(const Session &session, bool enable) {
+    Supla::AutoLock lock(SuplaDevice.getTimerAccessMutex());
+    held = 0;
+    for (size_t i = 0; i < session.bindingCount; ++i) {
+      const auto &binding = session.bindings[i];
+      if (!binding.buttonEvents) continue;
+      pending[i].store(0);
+      auto *button = cm.getButtonByChannelNumber(binding.channel);
+      if (!button) continue;
+      if (!enable) {
+        button->disableAction(-1, this, -1);
+        continue;
+      }
+      const uint16_t action = FirstAction + i;
+      if (binding.buttonEvents & Click) button->addAction(action, this, Supla::ON_CLICK_1);
+      if (binding.buttonEvents & DoubleClick) button->addAction(action, this, Supla::ON_CLICK_2);
+      if (binding.buttonEvents & Hold) {
+        button->addAction(action, this, Supla::ON_PRESS);
+        button->addAction(action, this, Supla::ON_HOLD);
+      }
+    }
+    if (!enable) Supla::LocalAction::DeleteActionsHandledBy(this);
+  }
+} buttonListener;
+#endif
+
 bool allocateSampleBuffers(Session &session) {
   for (size_t i = 0; i < session.bindingCount; ++i) {
     auto *channel = Supla::Channel::GetByChannelNumber(session.bindings[i].channel);
@@ -518,6 +611,9 @@ bool enqueueSnapshot(Session &session) {
   if (session.useSecondBuffer && snapshot.samples) snapshot.samples += session.samplesPerBuffer;
   for (size_t i = 0; i < session.bindingCount; ++i) {
     const auto &binding = session.bindings[i];
+#ifdef SUPLA_BUTTON
+    if (binding.buttonEvents) snapshot.buttonEvents[i] = buttonListener.pending[i].exchange(0);
+#endif
     auto *channel = Supla::Channel::GetByChannelNumber(binding.channel);
     if (channel) collect(*channel, [&](Field field, double value, bool valid, uint8_t phase) {
       if (snapshot.count < session.samplesPerBuffer)
@@ -550,6 +646,14 @@ bool simulationSamples(char *input, const Vm &vm, Snapshot &snapshot, size_t cap
       if (!strcmp(vm.bindings()[i].alias, alias)) break;
     if (i == vm.bindingCount()) return false;
     const auto &binding = vm.bindings()[i];
+#ifdef SUPLA_BUTTON
+    if (const auto event = buttonEvent(field)) {
+      if (phase || strcmp(value, "true") || !(binding.buttonEvents & event) ||
+          snapshot.buttonEvents[i]) return false;
+      snapshot.buttonEvents[i] = event;
+      continue;
+    }
+#endif
     size_t f = 0;
     for (; f < sizeof(names) / sizeof(names[0]); ++f)
       if (!strcmp(names[f], field)) break;
@@ -559,7 +663,7 @@ bool simulationSamples(char *input, const Vm &vm, Snapshot &snapshot, size_t cap
     const auto sampleField = static_cast<Field>(f);
     const bool valid = strcmp(value, "nil") != 0;
     double number = 0;
-    if (valid && f <= static_cast<size_t>(Field::Open)) {
+    if (valid && isBooleanField(sampleField)) {
       if (!strcmp(value, "true")) number = 1;
       else if (strcmp(value, "false")) return false;
     } else if (valid) {
@@ -636,7 +740,7 @@ void runVm(Session &session) {
       snprintf(session.report, sizeof(session.report), "%s", S_LUA_INVALID_SAMPLES);
     } else {
       session.source.reset();
-      if (vm.step(snapshot.samples, snapshot.count)) {
+      if (snapshot.apply(vm)) {
         addSimulationResult(session, vm);
         if (session.simulatedAdvance) {
           simulatedTime = session.simulatedAdvance;
@@ -663,13 +767,16 @@ void runVm(Session &session) {
     for (size_t i = 0; i < session.bindingCount; ++i) {
       const auto &binding = vm.bindings()[i];
       session.bindings[i] = {binding.identity, binding.channel, binding.output};
+#ifdef SUPLA_BUTTON
+      session.bindings[i].buttonEvents = binding.buttonEvents;
+#endif
     }
     session.state.store(State::Ready);
     Snapshot snapshot{};
     char publishedLog[96]{};
     while (!session.stop.load()) {
       if (xQueueReceive(session.samples, &snapshot, pdMS_TO_TICKS(50)) != pdTRUE) continue;
-      if (session.stop.load() || !vm.step(snapshot.samples, snapshot.count)) break;
+      if (session.stop.load() || !snapshot.apply(vm)) break;
 #ifdef SUPLA_LUA_TFT
       if (snapshot.tap && (snapshot.tap & ~3U) == session.tftSession.load() &&
           millis() - snapshot.tappedAt <= ActionExpiry &&
@@ -829,6 +936,9 @@ void startSavedScript() {
 }
 
 void releaseTask(Session *&session) {
+#ifdef SUPLA_BUTTON
+  if (session == active) buttonListener.listen(*session, false);
+#endif
   delete session;
   session = nullptr;
   taskFinishedAt = millis();
@@ -1025,7 +1135,31 @@ class Page : public Supla::CustomHtmlElement {
         "'-- end',"
         "'-- nx.on_start(door)',"
         "'-- nx.on(\"contact\", \"change\", door)',"
+#ifdef SUPLA_HVAC
+        "'-- " S_HVAC_HEAT " / relay',"
+        "'-- local function pump()',"
+        "'--   local h = nx.get(\"heat\", \"heating\")',"
+        "'--   if h ~= nil then nx.action(\"relay\", h and \"on\" or \"off\") end',"
+        "'-- end',"
+        "'-- nx.on_start(pump)',"
+        "'-- nx.on(\"heat\", \"change\", pump)',"
+#endif
+#ifdef SUPLA_BUTTON
+        "'-- " S_FN_BUTTON "',"
+        "'-- nx.on(\"button\", \"change\", function()',"
+        "'--   if nx.get(\"button\", \"pressed\") then nx.log(\"pressed\") end',"
+        "'-- end)',"
+        "'-- nx.on(\"button\", \"click\", function() nx.log(\"click\") end)',"
+        "'-- nx.on(\"button\", \"double_click\", function() nx.log(\"double click\") end)',"
+        "'-- nx.on(\"button\", \"hold\", function() nx.log(\"hold\") end)',"
+#endif
         "'-- " S_LUA_EXPORT_TEST "',"
+#ifdef SUPLA_HVAC
+        "'-- heat heating 0 true',"
+#endif
+#ifdef SUPLA_BUTTON
+        "'-- button pressed 0 false', '-- button double_click 0 true',"
+#endif
         "'-- sensor humidity 0 85', '-- meter current 1 10.5', '-- sensor temperature 0 nil');"
         "nxLuaCopy(btn,lines.join('\\n'))}"
         "function nxLuaBinding(btn,insert){"
@@ -1193,15 +1327,23 @@ class Page : public Supla::CustomHtmlElement {
         collect(*channel, [&](Field field, double value, bool valid, uint8_t phase) {
           if ((phase == 2 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED)) ||
               (phase == 3 && (channel->getFlags() & SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED))) return;
-          const char *labels[] = {S_STATE, S_LUA_OPEN, S_TEMPERATURE, S_HUMIDITY, S_VALUE, S_CURRENT, S_POWER, S_VOLTAGE};
-          const char *units[] = {"", "", " °C", " %", "", " A", " W", " V"};
+          const char *labels[] = {S_STATE, S_LUA_OPEN,
+#ifdef SUPLA_HVAC
+                                  S_HVAC_HEAT,
+#endif
+#ifdef SUPLA_BUTTON
+                                  S_PRESS,
+#endif
+                                  S_TEMPERATURE, S_HUMIDITY, S_VALUE, S_CURRENT, S_POWER, S_VOLTAGE};
+          const char *units[] = {" °C", " %", "", " A", " W", " V"};
           const auto f = static_cast<size_t>(field);
           char reading[32] = S_NO_DATA " (nil)";
           if (valid) {
-            if (field == Field::State || field == Field::Open)
+            if (isBooleanField(field))
               snprintf(reading, sizeof(reading), "%s (%s)", value ? S_ON : S_OFF, value ? "true" : "false");
             else
-              snprintf(reading, sizeof(reading), "%.*f%s", field == Field::Current ? 3 : 2, value, units[f]);
+              snprintf(reading, sizeof(reading), "%.*f%s", field == Field::Current ? 3 : 2, value,
+                       units[f - static_cast<size_t>(Field::Temperature)]);
           }
           char suffix[8] = {};
           if (phase) snprintf(suffix, sizeof(suffix), " L%u", phase);
@@ -1391,6 +1533,9 @@ void iterate() {
       } else {
         active = candidate;
         candidate = nullptr;
+#ifdef SUPLA_BUTTON
+        buttonListener.listen(*active, true);
+#endif
 #ifdef SUPLA_LUA_TFT
         invalidateTftTaps();
 #endif

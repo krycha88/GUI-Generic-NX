@@ -107,10 +107,35 @@ constexpr Limits ExternalLimits{8192, 48 * 1024};
 constexpr Limits CanvasLimits{16 * 1024, 160 * 1024};
 #endif
 
-enum class Field : uint8_t { State, Open, Temperature, Humidity, Value, Current, Power, Voltage };
-constexpr const char *FieldNames[] = {
-  "state", "open", "temperature", "humidity", "value", "current", "power", "voltage"
+enum class Field : uint8_t {
+  State, Open,
+#ifdef SUPLA_HVAC
+  Heating,
+#endif
+#ifdef SUPLA_BUTTON
+  Pressed,
+#endif
+  Temperature, Humidity, Value, Current, Power, Voltage
 };
+constexpr const char *FieldNames[] = {
+  "state", "open",
+#ifdef SUPLA_HVAC
+  "heating",
+#endif
+#ifdef SUPLA_BUTTON
+  "pressed",
+#endif
+  "temperature", "humidity", "value", "current", "power", "voltage"
+};
+
+constexpr bool isBooleanField(Field field) {
+  return field < Field::Temperature;
+}
+
+#ifdef SUPLA_BUTTON
+enum ButtonEvent : uint8_t { Click = 1, DoubleClick = 2, Hold = 4 };
+uint8_t buttonEvent(const char *name);
+#endif
 
 struct Sample {
   uint32_t identity;
@@ -142,6 +167,9 @@ struct Binding {
   uint32_t identity;
   uint8_t channel;
   bool output;
+#ifdef SUPLA_BUTTON
+  uint8_t buttonEvents;
+#endif
 };
 
 struct Decision {
@@ -160,6 +188,9 @@ class Vm {
 
   bool load(const char *source, size_t length);
   bool step(const Sample *samples, size_t count);
+#ifdef SUPLA_BUTTON
+  bool dispatchButtons(const uint8_t *events);
+#endif
   size_t takeActions(Action *out);
   void takeNotification(PushNotification &out);
   PushNotification *releaseNotification();
@@ -186,8 +217,8 @@ class Vm {
  private:
   struct Callback {
     int ref;
-    uint8_t channel;
-    uint32_t identity;
+    uint8_t binding;
+    uint8_t event;
   };
   struct Timer {
     char id[16];

@@ -1761,9 +1761,9 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    nazwie, źródle (np. `Zigbee` lub `Ekspander`) albo polu (np. `state`).
    **Kopiuj kanały i przykłady dla ChatGPT** kopiuje także kanały ukryte przez filtr.
    Lista zawiera nazwy, pola, uprawnienia i powiązania, bez bieżących pomiarów.
-   Tekst zawiera też zasady pisania skryptów, przykłady symulacji i dziewięć
-   przykładów Lua w komentarzach. Wklej go do ChatGPT i opisz, co ma robić skrypt.
-   W jednym skrypcie użyj najwyżej 16 powiązań i 16 subskrypcji zmian.
+   Tekst zawiera też zasady pisania skryptów, przykłady symulacji i przykłady
+   Lua w komentarzach. Wklej go do ChatGPT i opisz, co ma robić skrypt.
+   W jednym skrypcie użyj najwyżej 16 powiązań i 16 subskrypcji zdarzeń.
    Aby użyć pojedynczego kanału, rozwiń wiersz i wybierz **Wstaw do edytora** lub **Kopiuj
    odwołanie**. Wstawianie dodaje `nx.bind` na początku skryptu. Dopasuj nazwę
    aliasu do skryptu. Czwarty argument `true` daje skryptowi prawo wysłania
@@ -1801,6 +1801,22 @@ Instrukcja i limity Lua są też dostępne w komunikacie po włączeniu opcji **
    Aby wyłączyć autostart, odznacz opcję i wybierz **Zapisz i uruchom**.
    Kopia zapasowa zawiera ustawienie każdej wersji. Po restarcie urządzenie
    sprawdza powiązania i uruchamia tylko bieżącą wersję z włączonym autostartem.
+
+W [przykładzie Q](examples/lua/q-heating-pump.lua) dwa termostaty (`SUPLA_HVAC`)
+sterują osobnym przekaźnikiem pompy. Pole `heating` wskazuje aktywne grzanie.
+Samo wybranie trybu HEAT nie oznacza, że termostat grzeje. Pompa włącza się,
+gdy grzeje choć jedna strefa, i wyłącza się po dwóch odczytach `false`.
+W symulacji wpisz w osobnych wierszach `heat1 heating 0 true` i `heat2 heating 0 false`.
+
+[Przykład R](examples/lua/r-buttons.lua) pokazuje stan dwóch lokalnych przycisków
+(`SUPLA_BUTTON`) i ostatnie zdarzenie. Pole `pressed` zwraca `true` podczas
+wciśnięcia. Zdarzenie `change` reaguje na zmiany próbkowanego stanu. Do krótkich
+naciśnięć użyj `click`, `double_click` lub `hold`. Rozpoznawanie zależy od typu
+i ustawień przycisku. Przytrzymanie wywołuje `hold` raz na naciśnięcie.
+W symulacji wpisz `btn1 pressed 0 false`, `btn2 pressed 0 false` i
+`btn1 double_click 0 true` w osobnych wierszach. Podaj najwyżej jedno
+zdarzenie na przycisk. Oba przykłady wymagają podmiany numerów i tokenów
+z zakładki **Kanały**. Termostaty i przyciski są tylko do odczytu.
 
 W [przykładzie F](examples/lua/f-dimmer-relay.lua) jeden przekaźnik zasila siedem
 ściemniaczy. Z zakładki **Kanały** skopiuj numery i tokeny do ośmiu wywołań
