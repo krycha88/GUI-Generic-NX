@@ -129,9 +129,9 @@ static void *tlsCalloc(size_t count, size_t size) {
 
 DeviceWifi wifi;
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_LAN_W5500)
-Supla::ESPETHSPI ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST, SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO, SUPLA_LAN_MOSI);
+DeviceNetwork<Supla::ESPETHSPI> ethernet(ETH_PHY_W5500, 1, SUPLA_LAN_CS, SUPLA_LAN_IRQ, SUPLA_LAN_RST, SPI2_HOST, SUPLA_LAN_SCK, SUPLA_LAN_MISO, SUPLA_LAN_MOSI);
 #elif defined(CONFIG_IDF_TARGET_ESP32) && defined(SUPLA_LAN_RMII)
-Supla::Lan::Ethernet ethernet;
+DeviceNetwork<Supla::Lan::Ethernet> ethernet;
 #endif
 Supla::LittleFsConfig configSupla(2048);
 

@@ -1698,6 +1698,28 @@ The versioned `wol` setting in `/supla-dev.cfg` stores only configured computers
 and uses 1 byte plus 8–31 bytes per computer (up to 249 bytes). It is included
 in full backups. Clearing all MAC addresses removes the setting.
 
+## ESP_SSLClient na ESP32
+
+W builderze opcja eksperymentalna **ESP_SSLClient (TLS)** jest domyślnie wyłączona.
+W PlatformIO steruje nią flaga `-D SUPLA_ESP_SSLCLIENT` w sekcji `[common_esp32_flags]`.
+Opcja dotyczy połączeń TLS 1.2 z SUPLA oraz HTTPS w Lua, Direct Links
+i aktualizacjach. MQTT korzysta ze standardowego transportu ESP-MQTT z mbedTLS.
+
+Jeśli po starcie zegar jest nieustawiony, urządzenie przed sprawdzeniem
+certyfikatu pobiera czas przez SNTP (`pool.ntp.org`, zapasowo `time.nist.gov`).
+Połączenie SUPLA czeka na czas bez zatrzymywania pracy urządzenia.
+Przy braku synchronizacji sprawdź dostęp do DNS i portu UDP 123.
+
+Podczas uzgadniania TLS z SUPLA każda udana wysyłka lub odbiór danych
+odświeża limit bezczynności (domyślnie 3 s). Całe uzgadnianie może trwać do 10 s.
+
+Bufory odbioru i wysyłania mają odpowiednio 1024/512 B dla SUPLA,
+4096/512 B dla połączeń SUPLA na porcie 443 (w tym automatycznego wykrywania
+serwera), Lua i Direct Links oraz 16384/512 B dla aktualizacji.
+To rozmiary buforów danych. Samo połączenie wymaga dodatkowej pamięci.
+Jeśli serwer wysyła większe rekordy TLS, połączenie może się nie udać.
+Wyłączenie opcji przy kolejnej kompilacji przywraca domyślną obsługę TLS.
+
 ## Lokalne skrypty Lua
 
 W builderze dla ESP32, S2, S3, C3, C5 lub C6 zaznacz **Skrypty Lua**.
@@ -1822,7 +1844,15 @@ powtórzyć. Symulacja nie wykonuje zapytań sieciowych.
   Przy błędzie wywołuje `funkcja(0, nil, przyczyna)` i pokazuje przyczynę
   w wyniku skryptu. Tekst zawiera kod błędu `esp_http_client` i dostępne
   szczegóły TLS lub opis problemu lokalnego, np. przekroczenia limitu
-  odpowiedzi. Przekierowania są wyłączone.
+  odpowiedzi. Z opcją `SUPLA_ESP_SSLCLIENT` zamiast kodów ESP-IDF
+  wyświetlany jest opis i kod błędu połączenia lub kod `HTTPClient`.
+  Przy tej opcji po restarcie zapytanie czeka do 30 sekund na adres IP
+  i ustawienie zegara. Jeśli po uzyskaniu adresu IP zegar nadal nie jest
+  ustawiony po upływie limitu, Lua otrzymuje kod 0 i przyczynę
+  `waiting for clock sync (53)`.
+  Na przykład `TLS record too large (6)` oznacza, że rekord TLS
+  nie zmieścił się w buforze odbiorczym.
+  Przekierowania są wyłączone.
 - `nx.json_decode(tekst)` odczytuje JSON do 8 poziomów i 1024 przecinków poza napisami.
   Błąd daje `nil`. Wariant `nx.json_decode(tekst, "schedules", "month", 12)`
   kopiuje do Lua tylko pozycje tablicy `schedules` z tekstowym polem `month`

@@ -30,6 +30,7 @@ actual terms and author credits; this table is not a substitute for them.
 | CSE7766 | No version metadata | Local files contain Xose Perez's 2018 copyright notice, but no complete license grant; see unresolved items below | [header](lib/CSE7766/CSE7766.h), [source](lib/CSE7766/CSE7766.cpp) |
 | [DHT sensor library](https://github.com/adafruit/DHT-sensor-library) | 1.4.7 | MIT | [license.txt](lib/DHT-sensor-library/license.txt) |
 | [Embedded Template Library ETL](https://github.com/ETLCPP/etl-arduino) | 20.44.2 | MIT | [LICENSE](lib/Embedded_Template_Library_ETL/LICENSE) |
+| [ESP_SSLClient](lib/ESP_SSLClient/library.json) | 3.1.4 | MIT | [LICENSE](lib/ESP_SSLClient/LICENSE), [BearSSL notice](lib/ESP_SSLClient/src/bssl/bearssl.h) |
 | [ThingPulse SSD1306/SH1106 OLED driver](https://github.com/ThingPulse/esp8266-oled-ssd1306) | 4.6.2 | MIT | [license](lib/esp8266-oled-ssd1306/license); Daniel Eichhorn and Fabrice Weinberg |
 | [HLW8012](https://github.com/xoseperez/hlw8012) | 1.1.1 | Source headers declare GPL-3.0-or-later and LICENSE contains GPLv3; library.json instead says LGPL-3.0 | [LICENSE](lib/HLW8012/LICENSE), [source notice](lib/HLW8012/src/HLW8012.h), [metadata](lib/HLW8012/library.json); Xose Perez |
 | [MCP23017_RT](https://github.com/RobTillaart/MCP23017_RT) | 0.9.3 | MIT | [LICENSE](lib/MCP23017_RT/LICENSE) |

@@ -25,8 +25,10 @@
 #include <WiFiClientSecureBearSSL.h>
 #else
 #include <WiFi.h>
-#include <WiFiClientSecure.h>
+#include "../network/secure_client.h"
+#ifndef SUPLA_ESP_SSLCLIENT
 #include <mbedtls/ssl.h>
+#endif
 #ifndef CONFIG_IDF_TARGET_ESP32S2
 #define SUPLA_DIRECT_LINKS_VERIFY_CA
 #include "direct_links_ca.h"
@@ -176,7 +178,7 @@ class Manager : public Supla::Element {
 #ifdef ARDUINO_ARCH_ESP8266
   BearSSL::WiFiClientSecure *secure = nullptr;
 #else
-  WiFiClientSecure *secure = nullptr;
+  NxSecureClient *secure = nullptr;
 #endif
   Client *client = nullptr;
   Parser parser;
@@ -240,7 +242,7 @@ void Manager::begin(uint8_t slot) {
 #ifdef SUPLA_DIRECT_LINKS_VERIFY_CA
     if (time(nullptr) < 1700000000) { finish(S_DL_WAIT_TIME); return; }
 #endif
-    if (!secure) secure = new WiFiClientSecure;
+    if (!secure) secure = new NxSecureClient;
     if (!secure) { finish(S_DL_NO_RAM_HTTPS); return; }
 #ifdef SUPLA_DIRECT_LINKS_VERIFY_CA
     secure->setCACert(directLinksCA);
@@ -269,8 +271,18 @@ void Manager::begin(uint8_t slot) {
       SUPLA_LOG_WARNING("DirectLinks[%u]: HTTPS connect failed: %d (%s), maxBlockBefore=%lu",
                         slot + 1, r.tlsError, errorText,
                         static_cast<unsigned long>(maxBlockBeforeConnect));
+#ifdef SUPLA_ESP_SSLCLIENT
+      constexpr int noMemory = NxSecureClient::NoMemory;
+#else
+      constexpr int noMemory = MBEDTLS_ERR_SSL_ALLOC_FAILED;
+#endif
 #ifdef CONFIG_IDF_TARGET_ESP32S2
-      if (state != RetryConnect && r.tlsError == MBEDTLS_ERR_SSL_CONN_EOF) {
+#ifdef SUPLA_ESP_SSLCLIENT
+      constexpr int closed = NxSecureClient::EndOfStream;
+#else
+      constexpr int closed = MBEDTLS_ERR_SSL_CONN_EOF;
+#endif
+      if (state != RetryConnect && r.tlsError == closed) {
         stop();
         started = millis();
         state = RetryConnect;
@@ -278,7 +290,7 @@ void Manager::begin(uint8_t slot) {
         return;
       }
 #endif
-      if (r.tlsError == MBEDTLS_ERR_SSL_ALLOC_FAILED) {
+      if (r.tlsError == noMemory) {
         finish(S_DL_NO_RAM_TLS);
         return;
       }

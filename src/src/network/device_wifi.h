@@ -11,7 +11,23 @@ class DeviceWifi : public Supla::ESPWifi {
   void startConfigModeScan() override {}
 };
 #else
-using DeviceWifi = Supla::ESPWifi;
+#if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_ESP_SSLCLIENT)
+namespace Supla {
+Client *nxSslClient();
+}
+
+template <class Base>
+class DeviceNetwork : public Base {
+ public:
+  using Base::Base;
+  Supla::Client *createClient() override { return Supla::nxSslClient(); }
+};
+#else
+template <class Base>
+using DeviceNetwork = Base;
+#endif
+
+using DeviceWifi = DeviceNetwork<Supla::ESPWifi>;
 #endif
 
 extern DeviceWifi wifi;

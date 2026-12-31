@@ -10,9 +10,16 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef SUPLA_ESP_SSLCLIENT
+#include <supla/network/network.h>
+#include "../network/secure_client.h"
+#include <HTTPClient.h>
+#include <bssl/bearssl_x509.h>
+#else
 #include <esp_crt_bundle.h>
 #include <esp_err.h>
 #include <esp_http_client.h>
+#endif
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 
@@ -26,15 +33,38 @@ struct HttpRequest {
   bool started = false;
   int status = 0;
   const char *failure = nullptr;
+#ifdef SUPLA_ESP_SSLCLIENT
+  uint32_t queuedAt = 0;
+  int error = 0;
+  int tlsError = 0;
+#else
   esp_err_t error = ESP_OK;
   esp_err_t tlsError = ESP_OK;
   int tlsCode = 0;
   int tlsFlags = 0;
+#endif
   char *data = nullptr;
   size_t size = 0;
   char url[513];
   char form[1025];
   bool post;
+
+  size_t append(const void *bytes, size_t count) {
+    if (failure || owners.load() < 2 || !count) return 0;
+    if (count > MaxResponse - size) {
+      failure = "response exceeds 16 KiB";
+      return 0;
+    }
+    auto *next = static_cast<char *>(realloc(data, size + count));
+    if (!next) {
+      failure = "no memory for response";
+      return 0;
+    }
+    data = next;
+    memcpy(data + size, bytes, count);
+    size += count;
+    return count;
+  }
 
   void release() {
     if (owners.fetch_sub(1) == 1) {
@@ -47,8 +77,56 @@ struct HttpRequest {
 namespace {
 std::atomic<bool> busy{false};
 
-void fetch(void *arg) {
-  auto *r = static_cast<HttpRequest *>(arg);
+#ifdef SUPLA_ESP_SSLCLIENT
+class ResponseStream final : public Stream {
+ public:
+  explicit ResponseStream(HttpRequest *request) : request(request) {}
+  size_t write(const uint8_t *bytes, size_t count) override { return request->append(bytes, count); }
+  size_t write(uint8_t byte) override { return write(&byte, 1); }
+  int available() override { return 0; }
+  int read() override { return -1; }
+  int peek() override { return -1; }
+  void flush() override {}
+
+ private:
+  HttpRequest *request;
+};
+
+void perform(HttpRequest *r) {
+  NxSecureClient client;
+  client.setIdleTimeout(10000);
+  HTTPClient http;
+  http.setReuse(false);
+  http.setConnectTimeout(10000);
+  http.setTimeout(10000);
+  http.setFollowRedirects(HTTPC_DISABLE_FOLLOW_REDIRECTS);
+  if (!http.begin(client, r->url)) {
+    r->failure = "HTTP initialization failed";
+    return;
+  }
+  if (r->post) http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+  const int status = r->post ? http.POST(reinterpret_cast<uint8_t *>(r->form), strlen(r->form)) : http.GET();
+  int result = status;
+  if (status > 0) {
+    const int length = http.getSize();
+    if (length > static_cast<int>(MaxResponse)) {
+      r->failure = "response exceeds 16 KiB";
+    } else if (length != 0 && status != 204 && status != 304) {
+      ResponseStream response(r);
+      result = http.writeToStream(&response);
+      if (result >= 0 && length >= 0 && result != length) r->failure = "incomplete response";
+    }
+  }
+  r->tlsError = client.errorCode();
+  if (!r->failure && !r->tlsError) {
+    if (result < 0) r->error = result;
+    else if (status > 0) r->status = status;
+    else r->failure = "missing HTTP status";
+  }
+  http.end();
+}
+#else
+void perform(HttpRequest *r) {
   esp_http_client_config_t config{};
   config.url = r->url;
   config.crt_bundle_attach = esp_crt_bundle_attach;
@@ -60,17 +138,7 @@ void fetch(void *arg) {
   config.event_handler = [](esp_http_client_event_t *event) -> esp_err_t {
     if (event->event_id != HTTP_EVENT_ON_DATA || event->data_len <= 0) return ESP_OK;
     auto *r = static_cast<HttpRequest *>(event->user_data);
-    if (r->failure || r->owners.load() < 2) return ESP_FAIL;
-    const size_t end = r->size + event->data_len;
-    auto *data = end > MaxResponse ? nullptr : static_cast<char *>(realloc(r->data, end));
-    if (!data) {
-      r->failure = end > MaxResponse ? "response exceeds 16 KiB" : "no memory for response";
-      return ESP_FAIL;
-    }
-    r->data = data;
-    memcpy(data + r->size, event->data, event->data_len);
-    r->size = end;
-    return ESP_OK;
+    return r->append(event->data, event->data_len) ? ESP_OK : ESP_FAIL;
   };
   auto client = esp_http_client_init(&config);
   if (!client) {
@@ -97,6 +165,12 @@ void fetch(void *arg) {
     }
     esp_http_client_cleanup(client);
   }
+}
+#endif
+
+void fetch(void *arg) {
+  auto *r = static_cast<HttpRequest *>(arg);
+  perform(r);
   busy.store(false);
   r->release();
   vTaskDelete(nullptr);
@@ -128,6 +202,9 @@ int Vm::http(lua_State *state) {
   vm.httpRef_ = luaL_ref(state, LUA_REGISTRYINDEX);
   auto *r = vm.request_ = new (std::nothrow) HttpRequest;
   if (r) {
+#ifdef SUPLA_ESP_SSLCLIENT
+    r->queuedAt = vm.clock_();
+#endif
     memcpy(r->url, url, urlLen + 1);
     r->post = form != nullptr;
     if (form) memcpy(r->form, form, formLen + 1);
@@ -144,6 +221,12 @@ int Vm::deliverHttp(lua_State *state) {
   char reason[80]{};
   if (r->failure) {
     snprintf(reason, sizeof(reason), "%s", r->failure);
+#ifdef SUPLA_ESP_SSLCLIENT
+  } else if (r->tlsError) {
+    snprintf(reason, sizeof(reason), "%s (%d)", NxSecureClient::describeError(r->tlsError), r->tlsError);
+  } else if (r->error) {
+    snprintf(reason, sizeof(reason), "HTTPClient error %d", r->error);
+#else
   } else if (r->error != ESP_OK) {
     const int used = snprintf(reason, sizeof(reason), "%s (0x%X)",
                               esp_err_to_name(r->error), static_cast<unsigned>(r->error));
@@ -152,6 +235,7 @@ int Vm::deliverHttp(lua_State *state) {
       snprintf(reason + used, sizeof(reason) - used, " TLS 0x%X/%d flags 0x%X",
                static_cast<unsigned>(r->tlsError), r->tlsCode, static_cast<unsigned>(r->tlsFlags));
     }
+#endif
   }
   lua_rawgeti(state, LUA_REGISTRYINDEX, vm.httpRef_);
   luaL_unref(state, LUA_REGISTRYINDEX, vm.httpRef_);
@@ -189,20 +273,30 @@ int Vm::deliverHttp(lua_State *state) {
 }
 
 bool Vm::pollHttp() {
+  if (request_->started && request_->owners.load() != 1) return true;
   if (!request_->started) {
-    request_->started = true;
-    if (!busy.exchange(true)) {
+#ifdef SUPLA_ESP_SSLCLIENT
+    const bool canWait = clock_() - request_->queuedAt < 30000;
+    if (!Supla::Network::IsReady()) {
+      if (canWait) return true;
+      request_->failure = "network not ready";
+    } else if (!NxSecureClient::clockReady()) {
+      if (canWait) return true;
+      request_->tlsError = BR_ERR_X509_TIME_UNKNOWN;
+    } else
+#endif
+    if (busy.exchange(true)) {
+      request_->failure = "HTTPS busy";
+    } else {
+      request_->started = true;
       request_->owners.fetch_add(1);
       if (xTaskCreate(fetch, "NX Lua HTTPS", 8192, request_, tskIDLE_PRIORITY + 1, nullptr) == pdPASS)
         return true;
       request_->failure = "HTTPS task creation failed";
       request_->release();
       busy.store(false);
-    } else {
-      request_->failure = "HTTPS busy";
     }
   }
-  if (request_->owners.load() != 1) return true;
   lua_pushcfunction(state_, deliverHttp);
   return capture(lua_pcall(state_, 0, 0, 0));
 }
