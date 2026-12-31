@@ -4,7 +4,7 @@
 #if defined(ARDUINO_ARCH_ESP32) && defined(SUPLA_ESP_SSLCLIENT)
 #include "secure_client.h"
 
-#include <bssl/bearssl_x509.h>
+#include <ESP_SSLClient.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <lwip/sockets.h>

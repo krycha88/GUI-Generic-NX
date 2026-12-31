@@ -14,7 +14,7 @@
 #ifdef SUPLA_ESP_SSLCLIENT
 #include "../network/secure_client.h"
 #include <HTTPClient.h>
-#include <bssl/bearssl_x509.h>
+#include <ESP_SSLClient.h>
 #else
 #include <esp_crt_bundle.h>
 #include <esp_err.h>

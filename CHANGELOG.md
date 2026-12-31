@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.31.4
+
+<!-- codex-changelog: deba88ecfb507b18e296873b90c75bdcbff020fa..9d2e35085018b4871b1b7cea822be181b420a296 -->
+<!-- Zmiany Lua opisano w NX26.12.31.3. Poza zakresem commitów uwzględniono lokalne zmiany w lua_http.cpp, supla_ssl_client.cpp i BUILD_VERSION. Weryfikacja statyczna bez kompilacji. -->
+
+### Poprawki
+
+- Poprawiono wykrywanie biblioteki ESP_SSLClient w builderze dla ESP32, gdy generowanie firmware kończyło się błędem braku pliku `bssl/bearssl_x509.h`.
+
 ## NX26.12.31.3
 
 <!-- codex-changelog: 2f1273d7b2df6132bb9806a64dcdb5a07c41b696..deba88ecfb507b18e296873b90c75bdcbff020fa -->
