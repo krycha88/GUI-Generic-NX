@@ -48,6 +48,9 @@ constexpr uint16_t kConfig = 0x102;
 constexpr uint16_t kUnlock = 0x0FE;
 constexpr uint16_t kOptimum = 0x120;
 constexpr uint16_t kDisableNoLoad = 0x001;
+constexpr uint16_t kAccMode = 0x301;
+constexpr uint32_t kActNoLoadA = 1UL << 16;
+constexpr uint32_t kActNoLoadB = 1UL << 19;
 constexpr uint16_t kActiveNoLoad = 0x303;
 constexpr uint16_t kReactiveNoLoad = 0x304;
 constexpr uint16_t kPhaseA = 0x108;
@@ -230,12 +233,17 @@ bool ADE7953::readSample(uint32_t now) {
   uint32_t rawCurrentB = 0;
   uint32_t rawPowerA = 0;
   uint32_t rawPowerB = 0;
+  uint32_t accMode = 0;
   if (!readRegister(kVoltage, &rawVoltage, 4) ||
       !readRegister(kCurrentA, &rawCurrentA, 4) ||
       !readRegister(kCurrentB, &rawCurrentB, 4) ||
       !readRegister(kPowerA, &rawPowerA, 4) ||
-      !readRegister(kPowerB, &rawPowerB, 4))
+      !readRegister(kPowerB, &rawPowerB, 4) ||
+      !readRegister(kAccMode, &accMode, 4))
     return false;
+
+  if (accMode & kActNoLoadA) rawPowerA = 0;
+  if (accMode & kActNoLoadB) rawPowerB = 0;
 
   const double voltage =
       rawVoltage / static_cast<double>(SUPLA_ADE7953_VOLTAGE_REFERENCE);

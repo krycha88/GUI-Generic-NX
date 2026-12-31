@@ -1,5 +1,18 @@
 # Lista zmian
 
+## NX26.12.31.7
+
+<!-- codex-changelog: 78cec0af071889b35f3789af7e01f4cc7c69690d..e1b84b3eb6a83029a9d2d31939f9f0fe033d3940 -->
+<!-- Poprawkę TLS opisano w NX26.12.31.6. Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION i obsługę flag braku obciążenia w ADE7953.cpp. Weryfikacja statyczna bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Gdy ADE7953 w Shelly 2PM wykryje brak obciążenia na jednym z wyjść, firmware pokazuje dla niego 0 W i nie nalicza energii.
+
+### Nowe funkcje
+
+- Do przykładów Lua dodano grę [Snake](examples/lua/s-tft-snake.lua) na ekran TFT ze sterowaniem gestami lub przyciskami ekranowymi.
+
 ## NX26.12.31.6
 
 <!-- codex-changelog: e4f0eae41ccac6090393ddb244d1f9115eb0bba8..78cec0af071889b35f3789af7e01f4cc7c69690d -->
