@@ -519,7 +519,6 @@ OTHER:
   SUPLA_ESP_SSLCLIENT:
     name: ESP_SSLClient (TLS)
     desc: Eksperymentalna obsługa TLS z mniejszymi buforami dla SUPLA, Lua, Direct Links i aktualizacji HTTPS na ESP32.
-    test: true
     defOn: true
     soc:
       exclude: [esp8266, esp8285]
