@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX26.12.31.5
+
+<!-- codex-changelog: 9d2e35085018b4871b1b7cea822be181b420a296..e4f0eae41ccac6090393ddb244d1f9115eb0bba8 -->
+<!-- Poprawkę nagłówków TLS opisano w NX26.12.31.4. W builder.yaml usunięto oznaczenie testowe SUPLA_ESP_SSLCLIENT. Lokalnie zmieniono BUILD_VERSION. Weryfikacja statyczna bez kompilacji. -->
+
+### Zmiany techniczne
+
+- Działanie firmware pozostaje bez zmian względem NX26.12.31.4.
+
 ## NX26.12.31.4
 
 <!-- codex-changelog: deba88ecfb507b18e296873b90c75bdcbff020fa..9d2e35085018b4871b1b7cea822be181b420a296 -->
