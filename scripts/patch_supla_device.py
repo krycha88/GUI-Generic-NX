@@ -27,13 +27,16 @@ def check_firmware_size(source, target, env):
 if env["PIOENV"] == "GUI-Generic-NX-ESP8266-1MB-HashBuilder":
     env.AddPostAction("$BUILD_DIR/firmware.bin", check_firmware_size)
 
-patch_names = (
-    "supla-device-settings-pages.patch",
-    "supla-device-unused-html.patch",
-    "supla-device-beta-html.patch",
-)
 if esp32:
-    patch_names += ("supla-device-html-buffer.patch",)
+    series = project_dir / "patches" / "esp32" / "series"
+    patch_names = [name for name in series.read_text(encoding="utf-8").splitlines()
+                   if name and not name.startswith("#")]
+else:
+    patch_names = (
+        "supla-device-settings-pages.patch",
+        "supla-device-unused-html.patch",
+        "supla-device-beta-html.patch",
+    )
 
 
 def apply_patch(patch_path, *options):

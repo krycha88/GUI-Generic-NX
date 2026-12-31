@@ -974,6 +974,7 @@ void TftIli9341::syncLuaPages() {
   const uint32_t session = NxLua::tftSession();
   if (session == luaSession) return;
   const bool leaving = luaPage() != 0;
+  canvas.reset();
   count -= luaPageCount;
   luaPageCount = 0;
   luaSession = 0;
@@ -996,8 +997,106 @@ void TftIli9341::syncLuaPages() {
     screen = {};
     screen.kind = DisplayKind::Custom;
     screen.screenIndex = kLuaPageBase + script.pages[i].number;
+    if (script.show == script.pages[i].number) {
+      currentFrame = count - 1;
+      lastFrame = millis();
+      lastDraw = lastFrame - 500;
+      row = 0;
+    }
     ++luaPageCount;
   }
+}
+
+TftIli9341::TileBounds TftIli9341::blockBounds(const NxLua::Block& b, int grid, int width, int height, int top) {
+  const int x = width * b.x / grid, y = height * b.y / grid;
+  return {int16_t(x), int16_t(top + y), int16_t(width * (b.x + b.w) / grid - x),
+          int16_t(height * (b.y + b.h) / grid - y)};
+}
+
+void TftIli9341::drawCanvas(bool reset) {
+  auto& c = canvas->data;
+  if (!NxLua::readCanvas(c)) return;
+  const int w = tft->width(), h = tft->height() - clockBarHeight;
+  if (reset) tft->fillScreen(c.bg);
+  if (reset || strcmp(pageTitle, c.title) || canvas->titleColor != c.titleColor) {
+    strlcpy(pageTitle, c.title, sizeof(pageTitle));
+    canvas->titleColor = c.titleColor;
+    cardText(pageTitle, 0, clockBarHeight / 2, w, clockBarHeight, c.titleColor, c.bg);
+  }
+  for (unsigned i = 0; i < c.count; ++i) {
+    const auto& b = c.blocks[i];
+    if (!reset && canvas->revision[i] == b.revision) continue;
+    canvas->revision[i] = b.revision;
+    const auto box = blockBounds(b, c.grid, w, h, clockBarHeight);
+    const int x = box.x + 2, y = box.y + 2, width = box.width - 4, height = box.height - 4;
+    if (reset || !b.cols) tft->fillRect(box.x, box.y, box.width, box.height, b.bg);
+    tft->drawRect(box.x, box.y, box.width, box.height, b.border);
+    if (b.cols) {
+      for (int r = 0; r < b.rows; ++r) {
+        for (int col = 0; col < b.cols; ++col) {
+          const int k = b.offset + r * b.cols + col;
+          if (!reset && canvas->colors[k] == c.colors[k]) continue;
+          canvas->colors[k] = c.colors[k];
+          const int left = width * col / b.cols, top = height * r / b.rows;
+          const int cw = width * (col + 1) / b.cols - left;
+          const int ch = height * (r + 1) / b.rows - top;
+          if (cw && ch) tft->fillRect(x + left, y + top, cw - (cw > 2), ch - (ch > 2), c.colors[k]);
+        }
+      }
+    } else {
+      const int band = height / b.lines;
+      for (int j = 0; j < b.lines && band; ++j) {
+        char label[48];
+        strlcpy(label, b.text[j].text, sizeof(label));
+        char* split = strchr(label, '\n');
+        if (split) *split++ = 0;
+        const int cy = y + band * j + band / 2;
+        const int line = split ? band / 2 : band;
+        const int size = line > 48 ? 48 : line;
+        if (!size) continue;
+        cardText(label, x, cy - (split ? band / 4 : 0), width, size, b.text[j].color, b.bg);
+        if (split) cardText(split, x, cy + band / 4, width, size, b.text[j].color, b.bg);
+      }
+    }
+  }
+}
+
+bool TftIli9341::canvasTouch(const TftTouch::Update& update, uint32_t now) {
+  if (!canvas || renderedLuaPage != canvas->data.page || luaPage() != renderedLuaPage) return false;
+  auto& c = canvas->data;
+  if (update.has(TftTouch::Event::Press)) {
+    canvas->pressedAt = now;
+    canvas->pressed = false;
+    for (unsigned i = 0; i < c.count; ++i) {
+      const auto& b = c.blocks[i];
+      const auto box = blockBounds(b, c.grid, tft->width(), tft->height() - clockBarHeight, clockBarHeight);
+      const int x = touchStart.x - box.x, y = touchStart.y - box.y;
+      if (x < 0 || y < 0 || x >= box.width || y >= box.height) continue;
+      canvas->gesture = {};
+      canvas->gesture.block = i + 1;
+      canvas->gesture.col = 1 + x * b.cols / box.width;
+      canvas->gesture.row = 1 + y * b.rows / box.height;
+      canvas->pressed = true;
+      break;
+    }
+  }
+  if (!canvas->pressed) return false;
+  if (update.has(TftTouch::Event::Cancel)) canvas->pressed = false;
+  if (update.has(TftTouch::Event::Release) && canvas->pressed) {
+    canvas->pressed = false;
+    auto& gesture = canvas->gesture;
+    const int dx = update.point.x - touchStart.x, dy = update.point.y - touchStart.y;
+    if (abs(dx) >= TftTouch::kSwipeMovementPixels || abs(dy) >= TftTouch::kSwipeMovementPixels) {
+      if (!c.swipe || !touchSwipeEnabled()) return true;
+      gesture.direction = abs(dx) >= abs(dy) ? (dx < 0 ? 1 : 2) : (dy < 0 ? 3 : 4);
+    } else {
+      if (!c.tap) return true;
+      gesture.hold = now - canvas->pressedAt >= TftTouch::kTapMaximumMs;
+      if (!gesture.hold && !update.has(TftTouch::Event::Tap)) return true;
+    }
+    NxLua::tapTftTile(luaSession, gesture);
+  }
+  return true;
 }
 
 void TftIli9341::drawLuaRow(bool rotationChanged) {
@@ -1011,7 +1110,10 @@ void TftIli9341::drawLuaRow(bool rotationChanged) {
     if (item.page == page && item.slot > tiles)
       tiles = item.slot > 4 ? 8 : item.slot > 2 ? 4 : 2;
   }
-  if (rotationChanged || renderedLuaPage != page || tilesPerPage != tiles) {
+  const bool graphical = script.canvasPage == page;
+  if (graphical) tiles = 8;
+  const bool reset = rotationChanged || renderedLuaPage != page || tilesPerPage != tiles;
+  if (reset) {
     renderedLuaPage = page;
     const auto& info = script.pages[currentFrame - (count - luaPageCount)];
     strlcpy(pageTitle, info.title, sizeof(pageTitle));
@@ -1026,7 +1128,13 @@ void TftIli9341::drawLuaRow(bool rotationChanged) {
       valid[i] = iconValid[i] = false;
       rowModes[i] = 255;
     }
-    tft->fillScreen(kLuaBackground);
+    if (!graphical) tft->fillScreen(kLuaBackground);
+  }
+  if (graphical) {
+    const bool create = !canvas;
+    if (create) canvas.reset(new (std::nothrow) CanvasState{});
+    if (canvas) drawCanvas(reset || create);
+    return;
   }
   drawClockBar();
   if (weather) {
@@ -3426,6 +3534,9 @@ void TftIli9341::pollTouch() {
   }
   holding = touchHoldAction != 0;
 #endif
+#ifdef SUPLA_LUA_TFT
+  if (canvas && canvas->pressed && luaPage() == canvas->data.page && touchTracker.isPressed()) holding = true;
+#endif
   const auto update = touchTracker.update(down, raw, now, tft->getRotation(), tft->width(), tft->height(), holding);
   if (down) {
     lastInput = lastFrame = now;
@@ -3496,6 +3607,9 @@ void TftIli9341::pollTouch() {
     event.screen = touchScreen;
   }
   touchEvent = event;
+#ifdef SUPLA_LUA_TFT
+  if (canvasTouch(update, now)) return;
+#endif
   if (update.has(TftTouch::Event::Tap)
 #ifdef SUPLA_HVAC
       && !touchHoldRepeated

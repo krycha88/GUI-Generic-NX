@@ -27,6 +27,11 @@
 #include <freertos/queue.h>
 #include <freertos/task.h>
 #include <supla/actions.h>
+#ifdef SUPLA_LUA_TFT
+#include <SuplaDevice.h>
+#include <supla/storage/config.h>
+#include <supla/storage/storage.h>
+#endif
 #include <supla/action_handler.h>
 #include <supla/channel.h>
 #include <supla/device/notifications.h>
@@ -47,6 +52,12 @@ extern ChannelManager cm;
 namespace NxLua {
 namespace {
 
+#ifdef SUPLA_LUA_TFT
+constexpr size_t MaxSourceBytes = CanvasLimits.sourceBytes;
+constexpr char NumberKey[] = "luaNumber";
+#else
+constexpr size_t MaxSourceBytes = ExternalLimits.sourceBytes;
+#endif
 constexpr char PendingPath[] = "/nx-lua.tmp";
 constexpr uint32_t FileFormat = 0x31584c4e;
 constexpr uint32_t ManualStart = 0x80000000U;
@@ -55,6 +66,9 @@ constexpr uint32_t InternalReserve = 12 * 1024;
 constexpr uint32_t VmStartupBytes = 4 * 1024;
 constexpr uint32_t TaskCleanupInterval = 50;
 constexpr uint32_t RequestReleaseInterval = 500;
+#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
+constexpr uint32_t RegistrationGraceMs = 5000;
+#endif
 constexpr uint32_t SampleInterval = 50;
 constexpr uint32_t ActionExpiry = 250;
 constexpr uint32_t NotificationInterval = 60000;
@@ -71,6 +85,7 @@ struct Snapshot {
   Sample *samples;
   size_t count;
 #ifdef SUPLA_LUA_TFT
+  Gesture gesture{};
   uint32_t tap = 0;
   uint32_t tappedAt = 0;
 #endif
@@ -80,6 +95,9 @@ struct Batch {
   Action actions[MaxActions];
   size_t count = 0;
   PushNotification *notification = nullptr;
+#ifdef SUPLA_LUA_TFT
+  StoredNumber number{};
+#endif
   char log[96]{};
 };
 
@@ -106,8 +124,12 @@ struct Session {
   QueueHandle_t samples = nullptr;
   QueueHandle_t commands = nullptr;
 #ifdef SUPLA_LUA_TFT
+  QueueHandle_t canvas = nullptr;
+  StoredNumber number{};
+  bool useCanvas = false;
   QueueHandle_t tiles = nullptr;
   std::atomic<uint32_t> tftSession{0};
+  Gesture gesture{};
   uint32_t tap = 0;
   uint32_t tappedAt = 0;
 #endif
@@ -120,6 +142,7 @@ struct Session {
     if (samples) vQueueDelete(samples);
 #ifdef SUPLA_LUA_TFT
     if (tiles) vQueueDelete(tiles);
+    if (canvas) vQueueDelete(canvas);
 #endif
     if (commands) {
       Batch pending;
@@ -196,7 +219,7 @@ struct SourceHeader {
 bool readSourceHeader(fs::File &file, SourceHeader &header) {
   return file && file.read(reinterpret_cast<uint8_t *>(&header), sizeof(header)) == sizeof(header) &&
          (header.format & ~ManualStart) == FileFormat && header.length &&
-         header.length <= ExternalLimits.sourceBytes && file.size() == sizeof(header) + header.length;
+         header.length <= MaxSourceBytes && file.size() == sizeof(header) + header.length;
 }
 
 SourceBuffer readSource(const char *path, size_t &length, bool *autostart = nullptr) {
@@ -505,6 +528,7 @@ bool enqueueSnapshot(Session &session) {
     });
   }
 #ifdef SUPLA_LUA_TFT
+  snapshot.gesture = session.gesture;
   snapshot.tap = session.tap;
   snapshot.tappedAt = session.tappedAt;
   session.tap = 0;
@@ -583,9 +607,16 @@ void addSimulationResult(Session &session, Vm &vm) {
 void runVm(Session &session) {
   const bool simulation = session.operation != Operation::Run;
   if (simulation) simulatedTime = 0;
+  auto limits = session.external ? ExternalLimits : InternalLimits;
+#ifdef SUPLA_LUA_TFT
+  if (session.useCanvas) limits = CanvasLimits;
+#endif
   Vm vm(simulation ? simulationClock : realClock,
         session.external ? externalAlloc : internalAlloc, simulation, realClock,
-        session.external ? ExternalLimits : InternalLimits);
+        limits);
+#ifdef SUPLA_LUA_TFT
+  vm.stored = session.number;
+#endif
   if (!vm.load(session.source.get(), session.length)) {
     snprintf(session.report, sizeof(session.report), "%s", vm.error());
   } else if (session.operation == Operation::Check) {
@@ -623,7 +654,8 @@ void runVm(Session &session) {
 #ifdef SUPLA_LUA_TFT
     if (vm.tftTiles()) {
       session.tiles = xQueueCreate(1, sizeof(TftTiles));
-      if (!session.tiles) {
+      if (vm.canvas()) session.canvas = xQueueCreate(1, sizeof(Canvas));
+      if (!session.tiles || (vm.canvas() && !session.canvas)) {
         snprintf(session.report, sizeof(session.report), "%s (TFT)", S_LUA_NO_MEMORY);
         return;
       }
@@ -643,7 +675,7 @@ void runVm(Session &session) {
 #ifdef SUPLA_LUA_TFT
       if (snapshot.tap && (snapshot.tap & ~3U) == session.tftSession.load() &&
           millis() - snapshot.tappedAt <= ActionExpiry &&
-          !vm.dispatchTap(snapshot.tap & 3)) break;
+          !vm.dispatchTap(snapshot.tap & 3, snapshot.gesture)) break;
 #endif
       Batch batch{};
       batch.count = vm.takeActions(batch.actions);
@@ -653,14 +685,25 @@ void runVm(Session &session) {
         snprintf(publishedLog, sizeof(publishedLog), "%s", vm.lastLog());
         snprintf(batch.log, sizeof(batch.log), "%s", publishedLog);
       }
-      if ((batch.count || batch.notification || logChanged) &&
+      bool send = batch.count || batch.notification || logChanged;
+#ifdef SUPLA_LUA_TFT
+      if (vm.saveNumber) {
+        batch.number = vm.stored;
+        vm.saveNumber = false;
+        send = true;
+      }
+#endif
+      if (send &&
           xQueueSend(session.commands, &batch, 0) != pdTRUE) {
         heap_caps_free(batch.notification);
         snprintf(session.report, sizeof(session.report), "%s", S_LUA_QUEUE_FULL);
         break;
       }
 #ifdef SUPLA_LUA_TFT
-      if (session.tiles && vm.takeTftChange()) xQueueOverwrite(session.tiles, vm.tftTiles());
+      if (session.tiles && vm.takeTftChange()) {
+        if (session.canvas) xQueueOverwrite(session.canvas, vm.canvas());
+        xQueueOverwrite(session.tiles, vm.tftTiles());
+      }
 #endif
       if (session.state.load() == State::Testing) session.state.store(State::Prepared);
     }
@@ -685,15 +728,27 @@ bool extendedAvailable() {
          heap_caps_get_largest_free_block(ExternalHeap) >= VmStartupBytes;
 }
 
+#ifdef SUPLA_LUA_TFT
+bool usesCanvas(const char *source) {
+  return strstr(source, "nx.tft_page") || strstr(source, "nx.tft_show") ||
+         strstr(source, "nx.on_swipe") || strstr(source, "nx.storage");
+}
+#endif
+
 void queueSession(Session *session) {
   if (!session || !session->source) {
     delete session;
     snprintf(report, sizeof(report), "%s", S_LUA_NO_MEMORY);
     return;
   }
-  if (session->length > InternalLimits.sourceBytes && !extendedAvailable()) {
+  size_t internalLimit = InternalLimits.sourceBytes;
+#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
+  session->useCanvas = usesCanvas(session->source.get());
+  if (session->useCanvas) internalLimit = CanvasLimits.sourceBytes;
+#endif
+  if (session->length > internalLimit && !extendedAvailable()) {
     snprintf(report, sizeof(report), "%s: %u B > %u B", S_LUA_SOURCE,
-             static_cast<unsigned>(session->length), static_cast<unsigned>(InternalLimits.sourceBytes));
+             static_cast<unsigned>(session->length), static_cast<unsigned>(internalLimit));
     delete session;
     return;
   }
@@ -707,6 +762,23 @@ void launch() {
   auto *session = candidate;
   candidate = nullptr;
   session->external = extendedAvailable();
+#ifdef SUPLA_LUA_TFT
+  if (session->external && heap_caps_get_free_size(ExternalHeap) >= CanvasLimits.vmBytes)
+    session->useCanvas = session->length > ExternalLimits.sourceBytes || usesCanvas(session->source.get());
+  if (session->length > ExternalLimits.sourceBytes && !session->useCanvas) {
+    snprintf(report, sizeof(report), "%s (PSRAM)", S_LUA_NO_MEMORY);
+    delete session;
+    return;
+  }
+  if (session->useCanvas) {
+    if (auto cfg = Supla::Storage::ConfigInstance()) {
+      const auto size = cfg->getBlobSize(NumberKey);
+      if (size >= 6 && size <= sizeof(session->number.bytes) &&
+          cfg->getBlob(NumberKey, reinterpret_cast<char *>(session->number.bytes), size))
+        session->number.size = size;
+    }
+  }
+#endif
   if (session->operation == Operation::Run) {
     session->samples = xQueueCreate(1, sizeof(Snapshot));
     session->commands = xQueueCreate(1, sizeof(Batch));
@@ -997,7 +1069,11 @@ class Page : public Supla::CustomHtmlElement {
         "body.set('statusOnly','1');"
         "nxLuaPending=body;"
         "let busy=await nxLuaRefresh(fetch('/lua',{method:'POST',body,cache:'no-store'}),body);"
+#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
+        "for(const wait of [150,350,750,1000,1500,2000,1500]){"
+#else
         "for(const wait of [150,350]){"
+#endif
         "if(!busy)break;"
         "await new Promise(resolve=>setTimeout(resolve,wait));"
         "if(nxLuaPending!==body)return;"
@@ -1054,7 +1130,7 @@ class Page : public Supla::CustomHtmlElement {
         sender->tag("label").attr("for", "nxsource").body(S_LUA_SOURCE);
         sender->tag("textarea").attr("name", "source").attr("id", "nxsource")
             .attr("spellcheck", "false").attr("placeholder", S_LUA_PLACEHOLDER)
-            .attr("rows", 14).attr("maxlength", ExternalLimits.sourceBytes)
+            .attr("rows", 14).attr("maxlength", MaxSourceBytes)
             .body([&]() {
               sender->send("\n");
               if (source) sender->sendSafe(source.get(), static_cast<int>(length));
@@ -1177,7 +1253,7 @@ class Page : public Supla::CustomHtmlElement {
         const auto advance = server->arg("advance");
         char *end;
         const auto ms = strtoul(advance.c_str(), &end, 10);
-        if (!source.length() || source.length() > ExternalLimits.sourceBytes ||
+        if (!source.length() || source.length() > MaxSourceBytes ||
             samples.length() >= 768 ||
             advance.length() > 8 || *end || ms > 86400000 ||
             memchr(source.c_str(), 0, source.length()) ||
@@ -1232,9 +1308,14 @@ bool readTftTiles(TftTiles &out) {
   return true;
 }
 
-bool tapTftTile(uint32_t token) {
+bool readCanvas(Canvas &out) {
+  return tftSession() && active->canvas && xQueuePeek(active->canvas, &out, 0) == pdTRUE;
+}
+
+bool tapTftTile(uint32_t token, Gesture gesture) {
   if (!active || active->state.load() != State::Running || active->stop.load() ||
       !active->tiles || active->tap || (token & ~3U) != active->tftSession.load()) return false;
+  active->gesture = gesture;
   active->tap = token;
   active->tappedAt = millis();
   return true;
@@ -1279,10 +1360,19 @@ void iterate() {
       candidate = nullptr;
     } else if (now - taskFinishedAt >= TaskCleanupInterval &&
                (!waitingForRequest || now - queuedAt >= RequestReleaseInterval)) {
-      if (candidate->operation == Operation::Run && active)
+      if (candidate->operation == Operation::Run && active) {
         active->stop.store(true);
-      else
+      } else {
+#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
+        if (candidate->operation == Operation::Run && candidate->useCanvas &&
+            candidate->length > InternalLimits.sourceBytes && now - queuedAt < RegistrationGraceMs) {
+          const auto status = SuplaDevice.getCurrentStatus();
+          if (status != STATUS_REGISTERED_AND_READY && status != STATUS_OFFLINE_MODE &&
+              status != STATUS_SUPLA_PROTOCOL_DISABLED && status != STATUS_CONFIG_MODE) return;
+        }
+#endif
         launch();
+      }
     }
   }
   if (candidate) {
@@ -1335,6 +1425,15 @@ void iterate() {
     active->stop.store(true);
     return;
   }
+#ifdef SUPLA_LUA_TFT
+  if (batch.number.size) {
+    auto cfg = Supla::Storage::ConfigInstance();
+    if (cfg && cfg->setBlob(NumberKey, reinterpret_cast<const char *>(batch.number.bytes), batch.number.size))
+      cfg->saveWithDelay(1000);
+    else
+      snprintf(report, sizeof(report), "%s", S_LUA_STORAGE_ERROR);
+  }
+#endif
   if (batch.log[0]) snprintf(scriptLog, sizeof(scriptLog), "%s", batch.log);
   for (size_t i = 0; i < batch.count; ++i) {
     const auto &action = batch.actions[i];

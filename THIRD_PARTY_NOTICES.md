@@ -70,6 +70,10 @@ project ownership.
 
 ## Items requiring provenance or license clarification
 
+- **Block Foundry v1.2** in `examples/lua/p-tft-block-foundry.lua` was adapted
+  for NX from a script by Zibi_007 on [the SUPLA forum](https://forum.supla.org/viewtopic.php?p=245183#p245183).
+  The supplied script does not specify a redistribution license.
+
 - **Display font and icon data:** `src/src/display/display_common.cpp` embeds
   `ArialMT_Win1250_Plain_10`, `_16`, `_24`; `src/src/display/oled.h` embeds
   measurement icons. These arrays lack a separate origin/license notice.

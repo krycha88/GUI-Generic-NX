@@ -30,8 +30,9 @@ def update():
         git(ROOT, "clone", "--quiet", "--depth", "1", "--branch", "main", "--no-tags",
             UPSTREAM, str(checkout))
         revision = git(checkout, "rev-parse", "HEAD")
-        patches = [str(ROOT / "patches" / "esp32" / f"supla-device-{name}.patch")
-                   for name in ("settings-pages", "unused-html", "beta-html", "html-buffer")]
+        series = ROOT / "patches" / "esp32" / "series"
+        patches = [str(series.parent / name) for name in series.read_text(encoding="utf-8").splitlines()
+                   if name and not name.startswith("#")]
         for patch in patches:
             git(checkout, "apply", "--ignore-space-change", "-p3", patch)
         for patch in patches:

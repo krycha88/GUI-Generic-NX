@@ -110,7 +110,7 @@
 -
 -  if (serverInstance && serverInstance->htmlGenerator) {
 -    Supla::EspSender sender(serverInstance->getServerPtr());
--    serverInstance->notifyClientConnected();
+-    serverInstance->notifyPublicPageOpened();
 -    serverInstance->htmlGenerator->sendBetaPage(&sender,
 -                                                serverInstance->dataSaved);
 -    serverInstance->dataSaved = false;

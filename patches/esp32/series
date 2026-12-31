@@ -1,0 +1,7 @@
+# SPDX-FileCopyrightText: 2026 krycha88
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+supla-device-settings-pages.patch
+supla-device-unused-html.patch
+supla-device-beta-html.patch
+supla-device-html-buffer.patch

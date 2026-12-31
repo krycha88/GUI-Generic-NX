@@ -11,6 +11,8 @@
 #include <new>
 #ifdef SUPLA_LUA_TFT
 #include <math.h>
+#include <stdlib.h>
+#include <initializer_list>
 #endif
 
 #ifdef ARDUINO_ARCH_ESP32
@@ -62,10 +64,19 @@ void *Vm::allocate(void *user, void *ptr, size_t oldSize, size_t size) {
 }
 
 void Vm::hook(lua_State *state, lua_Debug *) {
+  constexpr int MaxInstructions = 20000;
   auto &vm = self(state);
+  int maxTimeMs = 30;
+#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
+  if (vm.initializing_ && vm.limits_.vmBytes == CanvasLimits.vmBytes) maxTimeMs = 150;
+#endif
   vm.instructions_ += 100;
-  if (vm.instructions_ >= 20000 || vm.budgetClock_() - vm.began_ >= 10)
-    luaL_error(state, "execution budget exhausted");
+  const uint32_t elapsed = vm.budgetClock_() - vm.began_;
+  const bool instructionLimit = vm.instructions_ >= MaxInstructions;
+  if (instructionLimit || elapsed >= uint32_t(maxTimeMs))
+    luaL_error(state, "%s budget exhausted (%d/%d ms, %d/%d instructions)",
+               instructionLimit ? "instruction" : "time", int(elapsed), maxTimeMs,
+               int(vm.instructions_), MaxInstructions);
 }
 
 void Vm::startBudget() {
@@ -241,9 +252,19 @@ bool Vm::load(const char *source, size_t length) {
   }
   lua_pushcfunction(state_, install);
   if (!capture(lua_pcall(state_, 0, 0, 0))) return false;
+#ifdef SUPLA_LUA_TFT
+  if (limits_.vmBytes == CanvasLimits.vmBytes) {
+    lua_pushcfunction(state_, installCanvas);
+    if (!capture(lua_pcall(state_, 0, 0, 0))) return false;
+  }
+#endif
   if (!capture(luaL_loadbufferx(state_, source, length, "NX", "t"))) return false;
   startBudget();
-  return capture(lua_pcall(state_, 0, 0, 0));
+  if (!capture(lua_pcall(state_, 0, 0, 0))) return false;
+#if defined(SUPLA_LUA_TFT) && defined(CONFIG_IDF_TARGET_ESP32C6)
+  if (canvas_ && !simulation_) lua_gc(state_, LUA_GCCOLLECT);
+#endif
+  return true;
 }
 
 bool Vm::call(int ref) {
@@ -493,6 +514,324 @@ TftPage &Vm::ensurePage(lua_State *state, uint8_t number) {
   return page;
 }
 
+int Vm::ticks(lua_State *state) {
+  const uint32_t now = self(state).clock_();
+  lua_pushinteger(state, now - uint32_t(luaL_optinteger(state, 1, 0)));
+  return 1;
+}
+
+int Vm::storage(lua_State *state) {
+  auto &vm = self(state);
+  auto &data = vm.stored;
+  const bool write = lua_toboolean(state, 1);
+  size_t len;
+  const char *key = luaL_checklstring(state, 2, &len);
+  luaL_argcheck(state, len && len <= sizeof(data.bytes) - 5, 2, "invalid storage key");
+  const bool match = data.size == len + 5 && data.bytes[0] == 1 && !memcmp(data.bytes + 1, key, len);
+  int32_t value;
+  if (!write) {
+    if (match) {
+      memcpy(&value, data.bytes + 1 + len, sizeof(value));
+      lua_pushinteger(state, value);
+    } else {
+      lua_settop(state, 3);
+    }
+  } else {
+    const auto n = luaL_checkinteger(state, 3);
+    if (vm.initializing_ || vm.evaluating_ || vm.simulation_ || n < INT32_MIN || n > INT32_MAX) {
+      lua_pushboolean(state, false);
+      return 1;
+    }
+    value = n;
+    if (!match || memcmp(data.bytes + 1 + len, &value, sizeof(value))) {
+      data.size = len + 5;
+      data.bytes[0] = 1;
+      memcpy(data.bytes + 1, key, len);
+      memcpy(data.bytes + 1 + len, &value, sizeof(value));
+      vm.saveNumber = true;
+    }
+    lua_pushboolean(state, true);
+  }
+  return 1;
+}
+
+int Vm::installCanvas(lua_State *state) {
+  static const char helpers[] = R"lua(
+local page,update,event,ticks,store,kind,fail,log,protected=...
+type=kind
+function assert(ok,msg) if not ok then fail(msg) end return ok end
+local function nextIndex(t,i)
+  i=i+1
+  if t[i]~=nil then return i,t[i] end
+end
+function ipairs(t) return nextIndex,t,0 end
+local seed=1
+math={
+  min=function(a,b) if a<b then return a else return b end end,
+  max=function(a,b) if a>b then return a else return b end end,
+  floor=function(a) return a//1 end,
+  randomseed=function(a,b) seed=(a ~ (b or 0)) & 0x7fffffff end,
+  random=function(n)
+    seed=(seed*1103515245+12345) & 0x7fffffff
+    return 1+(seed>>8)%n
+  end
+}
+local get=function(k,d) return store(false,k,d) end
+local set=function(k,v) return store(true,k,v) end
+local randomseed=math.randomseed
+function pcall(fn,...)
+  if fn==get or fn==set or fn==randomseed then return protected(fn,...) end
+  return false,"unsupported protected call"
+end
+print=log
+local tilePage,tileSet,tileTap,after=nx.tft_page,nx.tft_set,nx.on_tap,nx.after
+function nx.tft_page(p,layout)
+  if kind(layout)=="table" then return page(p,layout) end
+  return tilePage(p,layout)
+end
+function nx.tft_set(id,...)
+  if kind(id)=="number" then return update(id,...) end
+  return tileSet(id,...)
+end
+function nx.on_tap(id,f)
+  if kind(id)=="number" then return event(id,f,false) end
+  return tileTap(id,f)
+end
+function nx.tft_show(p) return page(p) end
+function nx.tft_title(p,t,c) return page(p,t,c) end
+function nx.on_swipe(p,f) event(p,f,true) end
+nx.storage={get=get,set=set}
+nx.tick_ms=ticks
+nx.elapsed_ms=ticks
+function nx.uptime_s() return ticks()//1000 end
+local serial=0
+function nx.after(ms,fn,callback)
+  if kind(ms)~="number" or callback~=nil then return after(ms,fn,callback) end
+  serial=(serial+1)%1000000000
+  local id="nx"..serial
+  if after(id,ms,fn) then return id end
+end
+)lua";
+  if (luaL_loadbufferx(state, helpers, sizeof(helpers) - 1, "TFT", "t")) return lua_error(state);
+  lua_pushcfunction(state, canvasPage);
+  lua_pushcfunction(state, canvasSet);
+  lua_pushcfunction(state, canvasEvent);
+  lua_pushcfunction(state, ticks);
+  lua_pushcfunction(state, storage);
+  lua_pushliteral(state, "");
+  lua_newtable(state);
+  lua_newtable(state);
+  lua_pushcfunction(state, [](lua_State *s) -> int {
+    size_t len;
+    const char *text = luaL_checklstring(s, 1, &len);
+    const auto first = luaL_checkinteger(s, 2);
+    const auto last = luaL_optinteger(s, 3, len);
+    luaL_argcheck(s, first >= 1 && last >= first && uint64_t(last) <= len, 2, "invalid substring");
+    lua_pushlstring(s, text + first - 1, last - first + 1);
+    return 1;
+  });
+  lua_setfield(state, -2, "sub");
+  lua_setfield(state, -2, "__index");
+  lua_setmetatable(state, -2);
+  lua_pop(state, 1);
+  lua_pushcfunction(state, [](lua_State *s) -> int {
+    lua_pushstring(s, luaL_typename(s, 1));
+    return 1;
+  });
+  lua_pushcfunction(state, [](lua_State *s) -> int { return luaL_error(s, "%s", luaL_optstring(s, 1, "assertion failed")); });
+  lua_pushcfunction(state, [](lua_State *s) -> int {
+    auto &vm = self(s);
+    if (!vm.evaluating_) snprintf(vm.log_, sizeof(vm.log_), "%s", luaL_checkstring(s, 1));
+    return 0;
+  });
+  lua_pushcfunction(state, [](lua_State *s) -> int {
+    const int status = lua_pcall(s, lua_gettop(s) - 1, LUA_MULTRET, 0);
+    lua_pushboolean(s, status == LUA_OK);
+    lua_insert(s, 1);
+    return lua_gettop(s);
+  });
+  lua_call(state, 9, 0);
+  return 0;
+}
+
+static uint16_t rgb(lua_State *s, int index) {
+  size_t len;
+  const char *hex = luaL_checklstring(s, index, &len);
+  if (len != 7 || hex[0] != '#' || strspn(hex + 1, "0123456789abcdefABCDEF") != 6)
+    luaL_error(s, "expected #RRGGBB");
+  const unsigned value = strtoul(hex + 1, nullptr, 16);
+  return ((value >> 8) & 0xf800) | ((value >> 5) & 0x7e0) | ((value >> 3) & 31);
+}
+
+static uint16_t fieldColor(lua_State *s, int index, const char *key, uint16_t fallback) {
+  lua_getfield(s, index, key);
+  const auto color = lua_isnil(s, -1) ? fallback : rgb(s, -1);
+  lua_pop(s, 1);
+  return color;
+}
+
+static void blockData(lua_State *s, int index, Canvas &c, Block &b) {
+  b.bg = fieldColor(s, index, "bg", b.bg);
+  b.border = fieldColor(s, index, "border", b.border);
+  lua_getfield(s, index, b.cols ? "rows" : "items");
+  luaL_checktype(s, -1, LUA_TTABLE);
+  const size_t count = lua_rawlen(s, -1);
+  if (b.cols) {
+    if (count != b.rows) luaL_error(s, "invalid row count");
+    for (unsigned y = 0; y < count; ++y) {
+      lua_rawgeti(s, -1, y + 1);
+      luaL_checktype(s, -1, LUA_TTABLE);
+      if (lua_rawlen(s, -1) != b.cols) luaL_error(s, "invalid column count");
+      for (unsigned x = 0; x < b.cols; ++x) {
+        lua_rawgeti(s, -1, x + 1);
+        c.colors[b.offset + y * b.cols + x] = fieldColor(s, -1, "bg", b.bg);
+        lua_pop(s, 1);
+      }
+      lua_pop(s, 1);
+    }
+  } else {
+    if (!count || count > 4) luaL_error(s, "invalid item count");
+    for (unsigned i = 0; i < count; ++i) {
+      auto &line = b.text[i];
+      lua_rawgeti(s, -1, i + 1);
+      const bool table = lua_istable(s, -1);
+      line.color = table ? fieldColor(s, -1, "color", 0xffff) : 0xffff;
+      if (table) lua_getfield(s, -1, "text");
+      size_t len;
+      const char *value = luaL_checklstring(s, -1, &len);
+      if (len >= sizeof(line.text) || memchr(value, 0, len)) luaL_error(s, "invalid text");
+      char *out = line.text;
+      for (size_t j = 0; j < len; ++j) {
+        if (j + 3 <= len && (!memcmp(value + j, "\u25C0", 3) || !memcmp(value + j, "\u25B6", 3) ||
+                             !memcmp(value + j, "\u25BC", 3) || !memcmp(value + j, "\u21BB", 3))) {
+          const auto code = uint8_t(value[j + 2]);
+          *out++ = code == 0x80 ? '<' : code == 0xb6 ? '>' : code == 0xbc ? 'v' : 'R';
+          j += 2;
+        } else {
+          *out++ = value[j];
+        }
+      }
+      *out = 0;
+      lua_pop(s, table ? 2 : 1);
+    }
+    b.lines = count;
+  }
+  lua_pop(s, 1);
+  ++b.revision;
+}
+
+int Vm::canvasPage(lua_State *s) {
+  auto &vm = self(s);
+  const auto page = luaL_checkinteger(s, 1);
+  if (vm.evaluating_ || page < 1 || page > 32) return luaL_error(s, "invalid canvas page");
+  if (lua_istable(s, 2)) {
+    if (!vm.initializing_ || vm.canvas_) return luaL_error(s, "declare one canvas at startup");
+    auto &info = vm.ensurePage(s, page);
+    if (info.title[0]) return luaL_error(s, "duplicate page");
+    vm.canvas_ = new (lua_newuserdatauv(s, sizeof(Canvas), 0)) Canvas{};
+    lua_rawsetp(s, LUA_REGISTRYINDEX, &vm.canvas_);
+    auto &c = *vm.canvas_;
+    c.page = page;
+    vm.tiles_->canvasPage = page;
+    lua_getfield(s, 2, "title");
+    strcpy(info.title, tileText(s, -1, sizeof(info.title)));
+    strcpy(c.title, info.title);
+    lua_pop(s, 1);
+    c.bg = fieldColor(s, 2, "background_color", 0);
+    c.titleColor = fieldColor(s, 2, "title_color", 0xffff);
+    lua_getfield(s, 2, "grid");
+    const auto grid = luaL_checkinteger(s, -1);
+    if (grid < 1 || grid > 16) return luaL_error(s, "grid must be 1..16");
+    c.grid = grid;
+    lua_pop(s, 1);
+    lua_getfield(s, 2, "blocks");
+    luaL_checktype(s, -1, LUA_TTABLE);
+    const auto count = lua_rawlen(s, -1);
+    if (!count || count > 12) return luaL_error(s, "invalid block count");
+    for (unsigned i = 0; i < count; ++i) {
+      auto &b = c.blocks[i];
+      lua_rawgeti(s, -1, i + 1);
+      const int index = lua_gettop(s);
+      lua_getfield(s, index, "id");
+      strcpy(b.id, tileText(s, -1, sizeof(b.id)));
+      for (unsigned j = 0; j < i; ++j)
+        if (!strcmp(c.blocks[j].id, b.id)) return luaL_error(s, "duplicate block");
+      lua_pop(s, 1);
+      lua_getfield(s, index, "at");
+      luaL_checktype(s, -1, LUA_TTABLE);
+      int component = 0;
+      for (auto *part : {&b.x, &b.y, &b.w, &b.h}) {
+        lua_rawgeti(s, -1, ++component);
+        const auto n = luaL_checkinteger(s, -1);
+        if (n < 1 || n > grid) return luaL_error(s, "invalid coordinates");
+        *part = n;
+        lua_pop(s, 1);
+      }
+      --b.x;
+      --b.y;
+      if (b.x + b.w > grid || b.y + b.h > grid) return luaL_error(s, "block outside grid");
+      lua_pop(s, 1);
+      lua_getfield(s, index, "type");
+      const char *type = luaL_checkstring(s, -1);
+      if (!strcmp(type, "table")) {
+        lua_getfield(s, index, "columns");
+        lua_getfield(s, index, "rows");
+        const auto cols = lua_rawlen(s, -2), rows = lua_rawlen(s, -1);
+        if (!cols || cols > 128 || !rows || rows > 128 || c.cells + cols * rows > 128)
+          return luaL_error(s, "canvas cell limit");
+        b.cols = cols;
+        b.rows = rows;
+        b.offset = c.cells;
+        c.cells += cols * rows;
+        lua_pop(s, 2);
+      } else if (strcmp(type, "text")) return luaL_error(s, "invalid block type");
+      lua_pop(s, 1);
+      blockData(s, index, c, b);
+      lua_pop(s, 1);
+      ++c.count;
+    }
+  } else {
+    if (!vm.canvas_ || vm.canvas_->page != page) return luaL_error(s, "unknown canvas");
+    if (lua_gettop(s) == 1) {
+      if (!vm.initializing_) return luaL_error(s, "show canvas at startup");
+      vm.tiles_->show = page;
+    } else {
+      strcpy(vm.canvas_->title, tileText(s, 2, sizeof(vm.canvas_->title)));
+      vm.canvas_->titleColor = rgb(s, 3);
+    }
+  }
+  vm.tilesChanged_ = true;
+  lua_pushboolean(s, true);
+  return 1;
+}
+
+int Vm::canvasSet(lua_State *s) {
+  auto &vm = self(s);
+  auto *c = vm.canvas_;
+  if (vm.evaluating_ || !c || c->page != luaL_checkinteger(s, 1)) return luaL_error(s, "unknown canvas");
+  const auto *id = tileText(s, 2, sizeof(Block::id));
+  for (unsigned i = 0; i < c->count; ++i) {
+    if (strcmp(c->blocks[i].id, id)) continue;
+    blockData(s, 3, *c, c->blocks[i]);
+    vm.tilesChanged_ = true;
+    lua_pushboolean(s, true);
+    return 1;
+  }
+  return luaL_error(s, "unknown block");
+}
+
+int Vm::canvasEvent(lua_State *s) {
+  auto &vm = self(s);
+  const bool swipe = lua_toboolean(s, 3);
+  if (!vm.initializing_ || !vm.canvas_ || vm.canvas_->page != luaL_checkinteger(s, 1) || vm.gestureRefs_[swipe])
+    return luaL_error(s, "invalid gesture registration");
+  luaL_checktype(s, 2, LUA_TFUNCTION);
+  lua_pushvalue(s, 2);
+  vm.gestureRefs_[swipe] = luaL_ref(s, LUA_REGISTRYINDEX);
+  (swipe ? vm.canvas_->swipe : vm.canvas_->tap) = true;
+  return 0;
+}
+
 int Vm::tftPage(lua_State *state) {
   auto &vm = self(state);
   if (!vm.initializing_) return luaL_error(state, "declare TFT pages at startup");
@@ -607,7 +946,33 @@ int Vm::onTap(lua_State *state) {
   return luaL_error(state, "unknown TFT tile");
 }
 
-bool Vm::dispatchTap(uint8_t index) {
+bool Vm::dispatchTap(uint8_t index, Gesture gesture) {
+  if (gesture.block) {
+    if (!canvas_ || !gestureRefs_[gesture.direction != 0] || gesture.direction > 4 ||
+        gesture.block > canvas_->count) return true;
+    static const char *directions[] = {"", "left", "right", "up", "down"};
+    lua_pushcfunction(state_, [](lua_State *s) -> int {
+      auto &vm = self(s);
+      const auto &event = *static_cast<const Gesture *>(lua_touserdata(s, 1));
+      const auto &block = vm.canvas_->blocks[event.block - 1];
+      lua_rawgeti(s, LUA_REGISTRYINDEX, vm.gestureRefs_[event.direction != 0]);
+      lua_pushinteger(s, vm.canvas_->page);
+      if (event.direction) {
+        lua_pushstring(s, directions[event.direction]);
+        lua_pushstring(s, block.id);
+        lua_call(s, 3, 0);
+      } else {
+        lua_pushstring(s, block.id);
+        lua_pushinteger(s, event.row);
+        lua_pushboolean(s, event.hold);
+        lua_pushinteger(s, event.col);
+        lua_call(s, 5, 0);
+      }
+      return 0;
+    });
+    lua_pushlightuserdata(state_, &gesture);
+    return capture(lua_pcall(state_, 1, 0, 0));
+  }
   return tiles_ && index < tiles_->count && tapRefs_[index] && call(tapRefs_[index]);
 }
 

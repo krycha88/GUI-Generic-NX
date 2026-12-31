@@ -11,6 +11,7 @@
 #include "tft_touch.h"
 #ifdef SUPLA_LUA
 #include "../lua/lua_vm.h"
+#include <memory>
 #endif
 #if defined(SUPLA_RELAY) || defined(SUPLA_DIGITAL_IO_EXPANDER)
 #define SUPLA_TFT_RELAY_TOUCH
@@ -75,6 +76,17 @@ class TftIli9341 : public Supla::Element, public Supla::ActionHandler {
 #ifdef SUPLA_LUA_TFT
   void syncLuaPages();
   uint8_t luaPage() const;
+  struct CanvasState {
+    NxLua::Canvas data;
+    uint32_t revision[12], pressedAt;
+    uint16_t colors[128], titleColor;
+    NxLua::Gesture gesture;
+    bool pressed;
+  };
+  std::unique_ptr<CanvasState> canvas;
+  static TileBounds blockBounds(const NxLua::Block& b, int grid, int width, int height, int top);
+  void drawCanvas(bool reset);
+  bool canvasTouch(const TftTouch::Update& update, uint32_t now);
   void drawLuaRow(bool rotationChanged);
   void drawLuaBar(const char* time, uint8_t status, uint8_t page, uint8_t total);
   void cardText(const char* text, int16_t left, int16_t centerY, int16_t available, uint8_t band,

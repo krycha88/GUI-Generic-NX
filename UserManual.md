@@ -665,11 +665,33 @@ for missing data. Unit and style are optional. Styles are `normal`, `ok`,
 15 for the ID, 31 each for title and text, and 11 for the unit. Use
 `if nx.tft_tile then ... end` around TFT calls in portable scripts.
 
+With `SUPLA_LUA` and `SUPLA_TFT_ILI9341`, graphical Lua scripts can use up to
+16 KiB of source. ESP32-C6 allocates Lua memory on demand from internal RAM,
+up to 160 KiB, keeping a 12 KiB reserve for firmware. Startup can fail if
+free RAM is insufficient. Other ESP32 targets require at least 160 KiB of
+free PSRAM for this mode. Paste only the Lua
+code into **Lua Scripts**. Enable touch and swipes in TFT settings. Set the
+automatic page interval to zero to keep the page on screen.
+
+The NX Lua API supports one graphical page with up to 12 text or
+color table blocks and 128 cells in total. Declare it at startup with
+`nx.tft_page(page, layout)` and select it with `nx.tft_show(page)`.
+Update blocks with `nx.tft_set(page, id, data)` and the title with
+`nx.tft_title(page, text, color)`. Text uses the NX fonts with simplified
+arrow symbols. Register `nx.on_tap(page, callback)` for taps and holds
+and `nx.on_swipe(page, callback)` for four directions. Swipe on the
+header to navigate between pages. `nx.after(ms, callback)` returns a
+timer ID for `nx.cancel(id)`. The named form `nx.after(id, ms, callback)`
+still returns a boolean. `nx.storage.set(key, value)` queues a
+single signed 32-bit integer for automatic saving. A different key
+replaces that entry. Read it with `nx.storage.get(key, default)`.
+
 - [H · Living room](examples/lua/h-tft-salon.lua) changes the reading's color when tapped.
 - [I · Boiler room](examples/lua/i-tft-kotlownia.lua) shows four tiles. Tap the pump to toggle its displayed state.
 - [J · Energy](examples/lua/j-tft-energia.lua) switches between daytime export and nighttime import when you tap PV production.
 - [K · Temperature](examples/lua/k-tft-temperatura.lua) uses a real sensor. Replace its channel number and token in `nx.bind` with the values from **Channels**.
 - [N · Home](examples/lua/n-tft-dom.lua) defines the labels, temperature thresholds and simulated light switch in Lua.
+- [P · Block Foundry](examples/lua/p-tft-block-foundry.lua) is a falling-block game for the ESP32-C6. Enable TFT touch and swipes to play.
 
 **Weather from Lua**
 
@@ -677,9 +699,10 @@ Use a separate script page for weather. Paste [L · Offline weather](examples/lu
 into **Lua Scripts** to preview current conditions and four forecast days.
 For live forecasts, use [M · Open-Meteo](examples/lua/m-tft-open-meteo.lua).
 Set the city, latitude and longitude before running it. It sends the coordinates to the
-[Open-Meteo Forecast API](https://open-meteo.com/en/docs) every 30 minutes
-and retries a rejected request after one minute. It uses one timer and the
-script's single `nx.on_start` callback. When combining scripts, call
+[Open-Meteo Forecast API](https://open-meteo.com/en/docs). After updating the
+display, the script waits 30 minutes. If a request cannot start, fails or
+returns unusable data, the script retries after one minute. It uses one timer
+and the script's single `nx.on_start` callback. When combining scripts, call
 `refresh()` from the existing startup callback. The example uses the
 [free API for non-commercial use](https://open-meteo.com/en/terms).
 
@@ -1839,16 +1862,21 @@ powtórzyć. Symulacja nie wykonuje zapytań sieciowych.
   `nil` zamiast formularza wybiera GET, tekst wybiera POST typu
   `application/x-www-form-urlencoded`. Koduj wartości przez `nx.urlencode(wartość)`.
   Limity wynoszą 512 bajtów URL, 1024 bajty formularza i 16 KiB odpowiedzi.
-  Wynik `false` oznacza, że zapytania nie zlecono. Po odebraniu odpowiedzi
-  Lua wywołuje `funkcja(kod, tekst)`, również dla kodów HTTP 4xx i 5xx.
+  Wynik `true` oznacza przyjęcie zapytania, a `false` jego odrzucenie.
+  Przez pierwsze 30 sekund od przyjęcia zapytania `nx.http` może czekać
+  na adres IP bez blokowania skryptu. W tym samym czasie klient ESP-IDF
+  ponawia GET po błędzie DNS (`0x8001`), rozpoczynając kolejne próby
+  w odstępach co najmniej 5 sekund. POST nie jest ponawiany.
+  Po odebraniu odpowiedzi Lua wywołuje `funkcja(kod, tekst)`, również
+  dla kodów HTTP 4xx i 5xx.
   Przy błędzie wywołuje `funkcja(0, nil, przyczyna)` i pokazuje przyczynę
   w wyniku skryptu. Tekst zawiera kod błędu `esp_http_client` i dostępne
   szczegóły TLS lub opis problemu lokalnego, np. przekroczenia limitu
   odpowiedzi. Z opcją `SUPLA_ESP_SSLCLIENT` zamiast kodów ESP-IDF
   wyświetlany jest opis i kod błędu połączenia lub kod `HTTPClient`.
-  Przy tej opcji po restarcie zapytanie czeka do 30 sekund na adres IP
-  i ustawienie zegara. Jeśli po uzyskaniu adresu IP zegar nadal nie jest
-  ustawiony po upływie limitu, Lua otrzymuje kod 0 i przyczynę
+  Przy tej opcji oczekiwanie na ustawienie zegara wlicza się w ten sam
+  limit 30 sekund. Jeśli zegar nadal nie jest ustawiony po uzyskaniu
+  adresu IP i upływie limitu, Lua otrzymuje kod 0 i przyczynę
   `waiting for clock sync (53)`.
   Na przykład `TLS record too large (6)` oznacza, że rekord TLS
   nie zmieścił się w buforze odbiorczym.

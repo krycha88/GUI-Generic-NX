@@ -10,8 +10,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifdef SUPLA_ESP_SSLCLIENT
 #include <supla/network/network.h>
+#ifdef SUPLA_ESP_SSLCLIENT
 #include "../network/secure_client.h"
 #include <HTTPClient.h>
 #include <bssl/bearssl_x509.h>
@@ -19,6 +19,7 @@
 #include <esp_crt_bundle.h>
 #include <esp_err.h>
 #include <esp_http_client.h>
+#include <esp_tls_errors.h>
 #endif
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
@@ -33,11 +34,12 @@ struct HttpRequest {
   bool started = false;
   int status = 0;
   const char *failure = nullptr;
-#ifdef SUPLA_ESP_SSLCLIENT
   uint32_t queuedAt = 0;
+#ifdef SUPLA_ESP_SSLCLIENT
   int error = 0;
   int tlsError = 0;
 #else
+  uint32_t attemptAt = 0;
   esp_err_t error = ESP_OK;
   esp_err_t tlsError = ESP_OK;
   int tlsCode = 0;
@@ -202,9 +204,7 @@ int Vm::http(lua_State *state) {
   vm.httpRef_ = luaL_ref(state, LUA_REGISTRYINDEX);
   auto *r = vm.request_ = new (std::nothrow) HttpRequest;
   if (r) {
-#ifdef SUPLA_ESP_SSLCLIENT
     r->queuedAt = vm.clock_();
-#endif
     memcpy(r->url, url, urlLen + 1);
     r->post = form != nullptr;
     if (form) memcpy(r->form, form, formLen + 1);
@@ -274,21 +274,33 @@ int Vm::deliverHttp(lua_State *state) {
 
 bool Vm::pollHttp() {
   if (request_->started && request_->owners.load() != 1) return true;
+  const uint32_t now = clock_();
+  const bool canWait = now - request_->queuedAt < 30000;
+#ifndef SUPLA_ESP_SSLCLIENT
+  if (request_->started && canWait && !request_->post &&
+      request_->tlsError == ESP_ERR_ESP_TLS_CANNOT_RESOLVE_HOSTNAME) {
+    if (now - request_->attemptAt < 5000) return true;
+    request_->started = false;
+    request_->error = request_->tlsError = ESP_OK;
+    request_->tlsCode = request_->tlsFlags = 0;
+  }
+#endif
   if (!request_->started) {
-#ifdef SUPLA_ESP_SSLCLIENT
-    const bool canWait = clock_() - request_->queuedAt < 30000;
     if (!Supla::Network::IsReady()) {
       if (canWait) return true;
       request_->failure = "network not ready";
+#ifdef SUPLA_ESP_SSLCLIENT
     } else if (!NxSecureClient::clockReady()) {
       if (canWait) return true;
       request_->tlsError = BR_ERR_X509_TIME_UNKNOWN;
-    } else
 #endif
-    if (busy.exchange(true)) {
+    } else if (busy.exchange(true)) {
       request_->failure = "HTTPS busy";
     } else {
       request_->started = true;
+#ifndef SUPLA_ESP_SSLCLIENT
+      request_->attemptAt = now;
+#endif
       request_->owners.fetch_add(1);
       if (xTaskCreate(fetch, "NX Lua HTTPS", 8192, request_, tskIDLE_PRIORITY + 1, nullptr) == pdPASS)
         return true;

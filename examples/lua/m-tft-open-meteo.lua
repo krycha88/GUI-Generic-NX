@@ -39,10 +39,23 @@ local function update(status, body)
   if t < -100 or t > 100 or h < 0 or h > 100 or w < 0 or w > 500 then return end
   nx.tft_weather(page, {city=city, temperature=t, humidity=h, wind=w,
     icon=icon(c.weather_code), forecast=forecast})
+  return true
 end
 
 local function refresh()
-  local accepted = nx.http(url, nil, update)
-  if not nx.after("weather", accepted and 1800000 or 60000, refresh) then nx.log("TFT: timer") end
+  local function done(status, body, reason)
+    local ok = update(status, body)
+    if ok then
+      nx.log("TFT: pogoda odświeżona")
+    elseif not status then
+      nx.log("TFT: nie zlecono zapytania")
+    elseif status == 200 then
+      nx.log("TFT: nieprawidłowa prognoza")
+    else
+      nx.log("TFT: HTTP " .. status .. (reason and " " .. reason or ""))
+    end
+    if not nx.after("weather", ok and 1800000 or 60000, refresh) then nx.log("TFT: timer") end
+  end
+  if not nx.http(url, nil, done) then done() end
 end
 nx.on_start(refresh)

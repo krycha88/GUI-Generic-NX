@@ -46,7 +46,35 @@ struct TftPage {
   uint8_t number;
   char title[32];
 };
+struct Block {
+  char id[16];
+  uint8_t x, y, w, h, cols, rows, offset, lines;
+  uint16_t bg, border;
+  uint32_t revision;
+  struct {
+    char text[48];
+    uint16_t color;
+  } text[4];
+};
+struct Canvas {
+  uint8_t page, grid, count, cells;
+  bool swipe, tap;
+  uint16_t bg, titleColor;
+  char title[32];
+  Block blocks[12];
+  uint16_t colors[128];
+};
+struct Gesture {
+  uint8_t block, col, row, direction;
+  bool hold;
+};
+struct StoredNumber {
+  uint8_t bytes[37];
+  size_t size;
+};
+bool readCanvas(Canvas &out);
 struct TftTiles {
+  uint8_t show, canvasPage;
   uint32_t session;
   TftTile items[4];
   uint8_t count;
@@ -56,7 +84,7 @@ struct TftTiles {
 };
 uint32_t tftSession();
 bool readTftTiles(TftTiles &out);
-bool tapTftTile(uint32_t token);
+bool tapTftTile(uint32_t token, Gesture gesture = {});
 #endif
 
 #ifdef ARDUINO_ARCH_ESP32
@@ -75,6 +103,9 @@ struct Limits {
 };
 constexpr Limits InternalLimits{4096, 32 * 1024};
 constexpr Limits ExternalLimits{8192, 48 * 1024};
+#ifdef SUPLA_LUA_TFT
+constexpr Limits CanvasLimits{16 * 1024, 160 * 1024};
+#endif
 
 enum class Field : uint8_t { State, Open, Temperature, Humidity, Value, Current, Power, Voltage };
 constexpr const char *FieldNames[] = {
@@ -141,7 +172,10 @@ class Vm {
   size_t peak() const { return peak_; }
 #ifdef SUPLA_LUA_TFT
   const TftTiles *tftTiles() const { return tiles_; }
-  bool dispatchTap(uint8_t index);
+  bool dispatchTap(uint8_t index, Gesture gesture = {});
+  const Canvas *canvas() const { return canvas_; }
+  StoredNumber stored{};
+  bool saveNumber = false;
   bool takeTftChange() {
     const bool changed = tilesChanged_;
     tilesChanged_ = false;
@@ -185,6 +219,14 @@ class Vm {
   static int tftTile(lua_State *state);
   static int tftSet(lua_State *state);
   static int onTap(lua_State *state);
+  static int canvasPage(lua_State *state);
+  static int canvasSet(lua_State *state);
+  static int canvasEvent(lua_State *state);
+  static int storage(lua_State *state);
+  static int ticks(lua_State *state);
+  static int installCanvas(lua_State *state);
+  Canvas *canvas_ = nullptr;
+  int gestureRefs_[2]{};
   int tapRefs_[4]{};
   TftTiles *tiles_ = nullptr;
   bool tilesChanged_ = false;
