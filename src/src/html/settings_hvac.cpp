@@ -11,6 +11,9 @@
 #include "../network/flash_web.h"
 #include "../language/language.h"
 #include <supla/channels/channel.h>
+#ifdef ARDUINO_ARCH_ESP32
+#include <supla/control/hvac_config.h>
+#endif
 #include <supla/storage/storage.h>
 #include <supla/storage/config.h>
 #include <supla/storage/config_tags.h>
@@ -172,16 +175,34 @@ SettingsHvacParameters::SettingsHvacParameters(Supla::Control::HvacBase* hvac)
   first = this;
   auto cfg = Supla::Storage::ConfigInstance();
   if (!hvac || !cfg) return;
-  char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
-  hvac->generateKey(key, Supla::ConfigTag::HvacCfgTag);
-  TChannelConfig_HVAC stored = {};
   const int32_t function = cfg->getChannelFunction(hvac->getChannelNumber());
-  if (hvac->isFunctionSupported(function) &&
-      cfg->getBlob(key, reinterpret_cast<char*>(&stored), sizeof(stored)) &&
-      applyTemperatureLimits(hvac, &stored.Temperatures)) {
-    hvac->setDefaultTemperatureRoomMin(function, hvac->getTemperatureRoomMin());
-    hvac->setDefaultTemperatureRoomMax(function, hvac->getTemperatureRoomMax());
+  if (!hvac->isFunctionSupported(function)) return;
+  char key[SUPLA_CONFIG_MAX_KEY_SIZE] = {};
+#ifdef ARDUINO_ARCH_ESP32
+  using Supla::Control::HvacStoredConfigV2;
+  hvac->generateKey(key, "hvac_cfg2");
+  const int size = cfg->getBlobSize(key);
+  if (size >= 0) {
+    HvacStoredConfigV2 record = {};
+    Supla::Control::HvacConfiguration stored;
+    if ((size != sizeof(record) && size != offsetof(HvacStoredConfigV2, serverNone)) ||
+        !cfg->getBlob(key, reinterpret_cast<char*>(&record), size) ||
+        record.function != static_cast<uint32_t>(function) ||
+        !Supla::Control::restoreHvacConfig(record, &stored) ||
+        !applyTemperatureLimits(hvac, &stored.Temperatures)) return;
+  } else
+#endif
+  {
+    hvac->generateKey(key, Supla::ConfigTag::HvacCfgTag);
+    TChannelConfig_HVAC stored = {};
+#ifdef ARDUINO_ARCH_ESP32
+    if (cfg->getBlobSize(key) != sizeof(stored)) return;
+#endif
+    if (!cfg->getBlob(key, reinterpret_cast<char*>(&stored), sizeof(stored)) ||
+        !applyTemperatureLimits(hvac, &stored.Temperatures)) return;
   }
+  hvac->setDefaultTemperatureRoomMin(function, hvac->getTemperatureRoomMin());
+  hvac->setDefaultTemperatureRoomMax(function, hvac->getTemperatureRoomMax());
 }
 
 bool SettingsHvacParameters::handleResponse(const char* key, const char* value) {

@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX27.01.01.1
+
+<!-- codex-changelog: e1b84b3eb6a83029a9d2d31939f9f0fe033d3940..dfad062bc538eff478d5053792402eb551ee55e6 -->
+<!-- Zmianę ADE7953 opisano w NX26.12.31.7. Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION, poprawkę HVAC i kontrolę zgodności zapisu przy aktualizacji SuplaDeviceESP32. Sprawdzono kod i skrypt aktualizacji bez kompilacji i testów sprzętowych. -->
+
+### Poprawki
+
+- Na ESP32 termostat HVAC po restarcie zachowuje zapisane bezwzględne limity temperatury pomieszczenia i czujnika pomocniczego.
+
 ## NX26.12.31.7
 
 <!-- codex-changelog: 78cec0af071889b35f3789af7e01f4cc7c69690d..e1b84b3eb6a83029a9d2d31939f9f0fe033d3940 -->

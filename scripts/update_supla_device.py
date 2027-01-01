@@ -19,6 +19,20 @@ def git(directory, *args):
     ).stdout.strip()
 
 
+def check_hvac_storage(checkout):
+    control = checkout / "src" / "supla" / "control"
+    source = (control / "hvac_base.cpp").read_text(encoding="utf-8")
+    header = (control / "hvac_config.h").read_text(encoding="utf-8")
+    error = "HVAC storage changed. Review limit restoration in src/src/html/settings_hvac.cpp before updating."
+    if not re.search(r"\bHvacStoredConfigV2\s+storeHvacConfig\s*\(", header):
+        raise RuntimeError(error)
+    for method, codec in (("onLoadConfig", "restoreHvacConfig"), ("persistConfiguration", "storeHvacConfig")):
+        body = source.partition(f"HvacBase::{method}(")[2].partition("\n}")[0]
+        key = re.search(r"\bgenerateKey\s*\(\s*\w+\s*,\s*([^)]+)\)", body)
+        if not key or key.group(1).strip() != '"hvac_cfg2"' or not re.search(rf"\b{codec}\s*\(", body):
+            raise RuntimeError(error)
+
+
 def update():
     if DEST.resolve() != DEST or DEST.is_symlink():
         raise RuntimeError(f"Unexpected library path: {DEST}")
@@ -40,6 +54,7 @@ def update():
 
         if not (checkout / "src" / "SuplaDevice.h").is_file():
             raise RuntimeError("Missing src/SuplaDevice.h in upstream")
+        check_hvac_storage(checkout)
         metadata = (checkout / "library.properties").read_text(encoding="utf-8")
         for key, value in (("name", "SuplaDeviceESP32"), ("architectures", "esp32")):
             metadata, count = re.subn(f"^{key}=.*$", f"{key}={value}", metadata,
