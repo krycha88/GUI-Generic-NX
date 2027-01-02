@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX27.01.02.1
+
+<!-- codex-changelog: dfad062bc538eff478d5053792402eb551ee55e6..700005d01425eb4a3347f811884059367e443365 -->
+<!-- Poprawkę HVAC opisano w NX27.01.01.1. Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION, statystyki oświetlenia, ochronę liczników przy odtwarzaniu kopii i instrukcję. Sprawdzono kod i model zapisu bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- SUPLA pokazuje czas pracy i żywotność źródła światła dla fizycznych przekaźników (`SUPLA_RELAY`) ustawionych jako włącznik światła lub automat schodowy.
+
 ## NX27.01.01.1
 
 <!-- codex-changelog: e1b84b3eb6a83029a9d2d31939f9f0fe033d3940..dfad062bc538eff478d5053792402eb551ee55e6 -->

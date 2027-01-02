@@ -38,7 +38,11 @@
 #include <supla/storage/config_tags.h>
 #include <supla/control/action_trigger.h>
 #include <supla/control/button.h>
+#ifdef SUPLA_RELAY
+#include "../device/light_relay.h"
+#else
 #include <supla/control/relay.h>
+#endif
 #if defined(SUPLA_PCA9685) && defined(SUPLA_RGBW)
 #include <supla/control/group_button_control_rgbw.h>
 #endif
@@ -883,7 +887,11 @@ void setup() {
         SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", pin.suplaChannel);
         continue;
       }
+#ifdef SUPLA_RELAY
+      auto *relay = new NxLightRelay(output);
+#else
       auto *relay = new Supla::Control::Relay(output);
+#endif
       relay->keepTurnOnDuration();
       relay->setDefaultStateRestore();
       relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);

@@ -11,6 +11,9 @@
 
 #ifdef SUPLA_BACKUP
 
+#ifdef SUPLA_RELAY
+#include "../device/light_relay.h"
+#endif
 #include "../html/web_message.h"
 #include "../network/flash_web.h"
 #include "../io_expander/io_expander.h"
@@ -447,6 +450,9 @@ void BackupRestore::upload() {
         }
       }
       if (restored) {
+#ifdef SUPLA_RELAY
+        NxLightRelay::restorePending() = true;
+#endif
         WebMessage::success(PSTR(S_RESTORED), true, "/tools");
         SuplaDevice.scheduleSoftRestart(5000);
       } else {

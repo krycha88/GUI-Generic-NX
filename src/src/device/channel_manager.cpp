@@ -118,6 +118,7 @@ void configureConfigGesture(Supla::Control::Button *button) {
 #endif
 
 #ifdef SUPLA_RELAY
+#include "light_relay.h"
 #include <supla/auto_lock.h>
 
 namespace {
@@ -1074,7 +1075,7 @@ void ChannelManager::initRelays() {
       SUPLA_LOG_ERROR("Relay channel %u: output unavailable; disabled", entry.first);
       continue;
     }
-    auto *relay = new Supla::Control::Relay(pin);
+    auto *relay = new NxLightRelay(pin);
     relay->keepTurnOnDuration();
     relay->setDefaultStateRestore();
     relay->getChannel()->setDefault(SUPLA_CHANNELFNC_POWERSWITCH);

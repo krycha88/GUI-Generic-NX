@@ -431,6 +431,13 @@ page at `/gpio`. In **I/O Parameters**, **Additional** controls the status LED.
 With `SUPLA_BUTTON`, **Buttons** groups the multiclick interval, hold time and
 configuration mode gesture. These settings keep their existing storage format.
 
+With `SUPLA_RELAY`, setting a physical relay to **Light switch** or **Staircase
+timer** in SUPLA Cloud enables light source lifespan and operating time for
+that channel. Set the rated lifespan or reset the counter in SUPLA when
+replacing a lamp. Other functions pause counting. Virtual relays and button
+locks are excluded. The device saves changed counters every 30 minutes and
+before a software restart. A power cut can lose the time since the last save.
+
 With `SUPLA_BUTTON` and `SUPLA_RELAY`, select **Staircase timer** under
 **Button Parameters → Function** for a momentary GPIO button. Both gestures
 control all GPIO relays in the same group, so group only staircase lights
