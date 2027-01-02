@@ -265,6 +265,7 @@ uint8_t customSettings = 0;
 uint32_t extraHiddenScreens = 0;
 uint32_t groupedScreens = 0;
 constexpr uint32_t kEmptySource = 0xFFFFFFFFUL;
+constexpr uint32_t kSecondarySource = 0x100000UL;
 uint32_t customSources[4] = {kEmptySource, kEmptySource, kEmptySource, kEmptySource};
 constexpr uint8_t kCustomScreenId = MAX_FRAMES + 1;
 constexpr uint16_t kMaxPageBytes = 2 * TFT_MAX_FRAMES + 3 * TFT_MAX_FRAMES;
@@ -316,7 +317,7 @@ bool validNames(const uint8_t* data, uint16_t size) {
 
 uint32_t customSource(const oledStruct& screen) {
   return uint16_t(screen.channel->getChannelNumber()) | (uint32_t(screen.kind) << 16) |
-         (screen.forSecondaryValue ? 0x100000UL : 0);
+         (screen.forSecondaryValue ? kSecondarySource : 0);
 }
 
 uint8_t customTiles() {
@@ -391,6 +392,8 @@ bool resolveSource(uint32_t source, oledStruct& result) {
     for (uint8_t i = 0; i < count; ++i) {
       if (uint16_t(available[i].channel->getChannelNumber()) != uint16_t(source)) continue;
       const auto kind = DisplayKind((source >> 16) & 15);
+      if (available[i].kind == DisplayKind::Power)
+        available[i].forSecondaryValue = (source & kSecondarySource) != 0;
       const bool energy = (kind == DisplayKind::ImportedEnergy || kind == DisplayKind::ElectricitySummary) &&
                           available[i].kind == DisplayKind::Voltage;
       const bool combined = kind == DisplayKind::TemperatureHumidity && available[i].kind == DisplayKind::Temperature &&
@@ -2734,6 +2737,14 @@ void TftIli9341::drawScreen(const oledStruct& screen) {
     if (!reading.available) reading.error = "--";
   }
   else DisplayCommon::readScreen(screen, reading);
+  if (screen.kind == DisplayKind::Power && screen.forSecondaryValue && reading.available) {
+    auto ext = screen.channel->getExtValue();
+    auto meter = ext ? reinterpret_cast<TElectricityMeter_ExtendedValue_V3*>(ext->value) : nullptr;
+    reading.count = 1;
+    reading.available = meter && (meter->measured_values & EM_VAR_POWER_ACTIVE);
+    if (reading.available)
+      reading.numbers[0] = reading.aggregate * ((meter->measured_values & EM_VAR_POWER_ACTIVE_KW) ? 1000 : 1);
+  }
   if (count && screens[currentFrame].kind == DisplayKind::Custom && !reading.available && !reading.error)
     reading.error = "--";
   const bool stateScreen = screen.kind == DisplayKind::Relay || screen.kind == DisplayKind::Binary;
@@ -4026,6 +4037,11 @@ void TftIli9341::sendScreenOrder(Supla::WebSender* sender) {
             char option[80];
             snprintf(option, sizeof(option), "#%u - %s", unsigned(available[i].channel->getChannelNumber()), kinds[uint8_t(available[i].kind)]);
             sender->selectOption(int(customSource(available[i])), option, false);
+            if (original == DisplayKind::Power &&
+                !(available[i].channel->getFlags() & (SUPLA_CHANNEL_FLAG_PHASE2_UNSUPPORTED | SUPLA_CHANNEL_FLAG_PHASE3_UNSUPPORTED))) {
+              strlcat(option, " (L1 + L2 + L3)", sizeof(option));
+              sender->selectOption(int(customSource(available[i]) | kSecondarySource), option, false);
+            }
           }
         }
       }

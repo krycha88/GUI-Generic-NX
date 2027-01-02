@@ -124,7 +124,7 @@ void DisplayCommon::readScreen(const oledStruct& screen, DisplayReading& reading
   else if (current)
     reading.aggregate = (emValue->m[0].current[0] + emValue->m[0].current[1] + emValue->m[0].current[2]) / 1000.0;
   else
-    reading.aggregate = (emValue->m[0].power_active[0] + emValue->m[0].power_active[1] + emValue->m[0].power_active[2]) / 100000.0;
+    reading.aggregate = (int64_t(emValue->m[0].power_active[0]) + emValue->m[0].power_active[1] + emValue->m[0].power_active[2]) / 100000.0;
 }
 
 #ifdef SUPLA_HVAC

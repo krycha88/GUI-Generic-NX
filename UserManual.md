@@ -650,6 +650,11 @@ configured source occupies one row. The limits remain 32 pages and 32 assigned
 sources in total, including hidden pages. The existing one-, two- and four-tile
 layouts remain available.
 
+For a three-phase meter, including one connected through a Direct Link, select
+**Power (L1 + L2 + L3)** in the TFT page editor (`SUPLA_TFT_ILI9341`) to show
+total active power in watts on one tile. **Power** keeps the three phase
+readings separate. You can place both on the same page.
+
 **TFT pages from Lua**
 
 On ESP32 with `SUPLA_LUA` and `SUPLA_TFT_ILI9341`, run a script in **Lua Scripts**.

@@ -1,5 +1,14 @@
 # Lista zmian
 
+## NX27.01.02.2
+
+<!-- codex-changelog: 700005d01425eb4a3347f811884059367e443365..db0159e0132c7cfdc361a2c98d62e9a4d92341f4 -->
+<!-- Statystyki oświetlenia opisano w NX27.01.02.1. Poza zakresem commitów uwzględniono lokalną zmianę BUILD_VERSION, kafelek sumy mocy, sumowanie 64-bitowe i instrukcję. Sprawdzono kod oraz model zapisu i sumowania bez kompilacji i testów sprzętowych. -->
+
+### Nowe funkcje
+
+- Kafelek **Moc (L1 + L2 + L3)** na TFT (`SUPLA_TFT_ILI9341`) pokazuje sumę mocy czynnej trzech faz w watach, także dla liczników z linku bezpośredniego.
+
 ## NX27.01.02.1
 
 <!-- codex-changelog: dfad062bc538eff478d5053792402eb551ee55e6..700005d01425eb4a3347f811884059367e443365 -->
